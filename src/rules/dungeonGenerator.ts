@@ -1,0 +1,747 @@
+import {
+  BOSS_ARENA_TEMPLATES,
+  COMBAT_ROOM_TEMPLATES,
+  SANCTUARY_ROOM_INTERIORS,
+  TREASURE_ROOM_INTERIORS,
+  buildProceduralCombatLayout,
+  type BossArenaTemplate,
+  type CombatRoomTemplate,
+  type SpecialRoomInterior
+} from '../data/roomTemplates';
+import { createPuzzleInstance, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzleRules';
+import { SeededRng } from './prng';
+
+export type Direction = 'N' | 'S' | 'E' | 'W';
+
+export type RoomKind = 'START' | 'COMBAT' | 'CHEST' | 'PUZZLE' | 'SANCTUARY' | 'SECRET' | 'BOSS';
+
+/**
+ * Íconos en el minimapa estilo Binding of Isaac:
+ * - inicio -> CASA
+ * - cámara del tesoro -> COFRE
+ * - acertijo -> INTERROGACION (?)
+ * - santuario / hoguera -> SANTUARIO
+ * - sala secreta -> SECRETO
+ * - jefe -> CRANEO
+ * - cuarto normal -> NONE
+ */
+export type MinimapIcon =
+  | 'CASA'
+  | 'COFRE'
+  | 'INTERROGACION'
+  | 'SANTUARIO'
+  | 'SECRETO'
+  | 'CRANEO'
+  | 'NONE';
+
+export type BossArchetypeId = 'GUARDIAN_CRANEO' | 'ARCONTE_ECLIPSE' | 'EMPERADOR_OBSIDIANA';
+
+export interface FloorBossProfile {
+  archetypeId: BossArchetypeId;
+  name: string;
+  title: string;
+  maxHp: number;
+  tintHex: number;
+  accentHex: number;
+  bulletSpeed: number;
+  chaseSpeed: number;
+  spiralShots: boolean;
+  doubleDash: boolean;
+}
+
+export interface FloorBiomeTheme {
+  floorNumber: number;
+  name: string;
+  subtitle: string;
+  floorColorA: number;
+  floorColorB: number;
+  wallTint: number;
+}
+
+export interface BushRuntimeState {
+  id: string;
+  col: number;
+  row: number;
+  maxSpawns: number;
+  spawnedCount: number;
+  depleted: boolean;
+  intervalMs: number;
+  elapsedMs: number;
+  spawnKind: 'melee' | 'ranged';
+}
+
+export interface DungeonRoom {
+  id: string;
+  gx: number;
+  gy: number;
+  kind: RoomKind;
+  minimapIcon: MinimapIcon;
+  distanceFromStart: number;
+  doors: Partial<Record<Direction, string>>; // direction -> target room id
+  visited: boolean;
+  discovered: boolean;
+  cleared: boolean;
+  chestOpened: boolean;
+  chestRewardTier: ChestTier;
+  sanctuaryUsed: boolean;
+  secretHidden: boolean;
+  combatTemplate?: CombatRoomTemplate;
+  bossArena?: BossArenaTemplate;
+  specialInterior?: SpecialRoomInterior;
+  bushes: BushRuntimeState[];
+  puzzle?: PuzzleRoomState;
+}
+
+export type MapSizePreset = 'COMPACT' | 'STANDARD' | 'LARGE';
+
+export interface DungeonGenOptions {
+  floor?: number;
+  sizePreset?: MapSizePreset;
+}
+
+export interface DungeonMap {
+  seed: string;
+  floorNumber: number;
+  sizePreset: MapSizePreset;
+  biome: FloorBiomeTheme;
+  bossProfile: FloorBossProfile;
+  startRoomId: string;
+  bossRoomId: string;
+  secretRoomId: string | null;
+  gridWidth: number;
+  gridHeight: number;
+  rooms: Record<string, DungeonRoom>;
+  roomList: DungeonRoom[];
+}
+
+export const DIR_DELTAS: Record<Direction, { dx: number; dy: number; opp: Direction }> = {
+  N: { dx: 0, dy: -1, opp: 'S' },
+  S: { dx: 0, dy: 1, opp: 'N' },
+  E: { dx: 1, dy: 0, opp: 'W' },
+  W: { dx: -1, dy: 0, opp: 'E' }
+};
+
+const ALL_DIRS: Direction[] = ['N', 'S', 'E', 'W'];
+
+const BIOME_CATALOG: Omit<FloorBiomeTheme, 'floorNumber'>[] = [
+  {
+    name: 'Piso I — Catacumbas de Chavín',
+    subtitle: 'Galerías monolíticas húmedas custodiadas por el Guardián del Cráneo',
+    floorColorA: 0x221d29,
+    floorColorB: 0x272130,
+    wallTint: 0xffffff
+  },
+  {
+    name: 'Piso II — Cripta Lunar Mochica',
+    subtitle: 'Bóvedas cerámicas inundadas de luz astral bajo el Arconte del Eclipse',
+    floorColorA: 0x192331,
+    floorColorB: 0x1e2a3b,
+    wallTint: 0xbfdbfe
+  },
+  {
+    name: 'Piso III — Santuario de Obsidiana',
+    subtitle: ' Cámaras volcánicas imperiales regidas por el Emperador de Obsidiana',
+    floorColorA: 0x2a181d,
+    floorColorB: 0x331d24,
+    wallTint: 0xfecdd3
+  }
+];
+
+export function buildFloorBiome(floorNumber: number): FloorBiomeTheme {
+  const base = BIOME_CATALOG[(Math.max(1, floorNumber) - 1) % BIOME_CATALOG.length];
+  const roman = floorNumber === 1 ? 'I' : floorNumber === 2 ? 'II' : floorNumber === 3 ? 'III' : `${floorNumber}`;
+  const cleanName = base.name.replace(/^Piso [IVX0-9]+/, `Piso ${roman}`);
+  return {
+    ...base,
+    floorNumber,
+    name: cleanName
+  };
+}
+
+export function buildFloorBossProfile(floorNumber: number, rng: SeededRng): FloorBossProfile {
+  const extraFloors = Math.max(0, floorNumber - 1);
+  const archetypes: Omit<FloorBossProfile, 'maxHp'>[] = [
+    {
+      archetypeId: 'GUARDIAN_CRANEO',
+      name: 'Guardián del Cráneo',
+      title: 'Señor de los Umbrales Óseos',
+      tintHex: 0xffffff,
+      accentHex: 0xe11d48,
+      bulletSpeed: 240,
+      chaseSpeed: 94,
+      spiralShots: false,
+      doubleDash: false
+    },
+    {
+      archetypeId: 'ARCONTE_ECLIPSE',
+      name: 'Arconte del Eclipse',
+      title: 'Tejedor de Órbitas Astrales',
+      tintHex: 0x93c5fd,
+      accentHex: 0x38bdf8,
+      bulletSpeed: 265,
+      chaseSpeed: 106,
+      spiralShots: true,
+      doubleDash: false
+    },
+    {
+      archetypeId: 'EMPERADOR_OBSIDIANA',
+      name: 'Emperador de Obsidiana',
+      title: 'Coloso del Fuego Telúrico',
+      tintHex: 0xfda4af,
+      accentHex: 0xf59e0b,
+      bulletSpeed: 280,
+      chaseSpeed: 116,
+      spiralShots: true,
+      doubleDash: true
+    }
+  ];
+
+  // En el piso 1..3 sigue la progresión temática; en pisos >3 o variaciones elige por semilla
+  const idx = floorNumber <= 3 ? floorNumber - 1 : rng.int(0, archetypes.length - 1);
+  const chosen = archetypes[idx];
+  return {
+    ...chosen,
+    maxHp: 600 + extraFloors * 160
+  };
+}
+
+export function coordKey(gx: number, gy: number): string {
+  return `${gx},${gy}`;
+}
+
+export function iconForRoomKind(kind: RoomKind): MinimapIcon {
+  switch (kind) {
+    case 'START':
+      return 'CASA';
+    case 'CHEST':
+      return 'COFRE';
+    case 'PUZZLE':
+      return 'INTERROGACION';
+    case 'SANCTUARY':
+      return 'SANTUARIO';
+    case 'SECRET':
+      return 'SECRETO';
+    case 'BOSS':
+      return 'CRANEO';
+    case 'COMBAT':
+    default:
+      return 'NONE';
+  }
+}
+
+/**
+ * Avanza el temporizador de un arbusto spawner.
+ * Devuelve true cuando debe spawnear un enemigo y apaga el arbusto al llegar a maxSpawns (3).
+ */
+export function stepBushSpawner(bush: BushRuntimeState, deltaMs: number): boolean {
+  if (bush.depleted || bush.spawnedCount >= bush.maxSpawns) {
+    bush.depleted = true;
+    return false;
+  }
+  bush.elapsedMs += deltaMs;
+  if (bush.elapsedMs >= bush.intervalMs) {
+    bush.elapsedMs -= bush.intervalMs;
+    bush.spawnedCount += 1;
+    if (bush.spawnedCount >= bush.maxSpawns) {
+      bush.depleted = true;
+    }
+    return true;
+  }
+  return false;
+}
+
+interface RawCell {
+  gx: number;
+  gy: number;
+  dist: number;
+}
+
+/**
+ * Algoritmo auténtico estilo Binding of Isaac (BFS Random Walk sobre grilla 9x9):
+ * 1. Arranca en el centro (4,4).
+ * 2. Expande candidatos ortogonales rechazando cualquier celda que ya tenga >= 2 vecinos ocupados
+ *    (regla anti-bloques 2x2 de Edmund McMillen: garantiza árbol limpio con pasillos y callejones).
+ * 3. Asegura suficientes "End Rooms" (callejones sin salida, grado = 1) y distancia >= 3 al Jefe.
+ * 4. Especializa los callejones sin salida:
+ *    - El callejón MÁS LEJANO al Inicio se convierte en la Sala del Jefe (CRANEO, 1 sola puerta).
+ *    - Otros callejones se asignan a Cámaras del Tesoro (COFRE), Salas de Acertijo ('?') y Santuario.
+ * 5. Ubica una Sala Secreta (SECRETO) oculta en un hueco cóncavo que toque >= 2 salas no-Jefe.
+ */
+export function generateDungeon(
+  seedInput: string = 'isaac-hades-01',
+  options: DungeonGenOptions = {}
+): DungeonMap {
+  const floorNumber = Math.max(1, options.floor ?? 1);
+  const sizePreset: MapSizePreset = options.sizePreset ?? 'STANDARD';
+  const masterRng = new SeededRng(`${seedInput}::F${floorNumber}::${sizePreset}`);
+
+  const baseTarget =
+    sizePreset === 'COMPACT'
+      ? 12
+      : sizePreset === 'LARGE'
+        ? 17
+        : Math.min(18, 13 + (floorNumber - 1) * 2); // Piso 1: 13, Piso 2: 15, Piso 3: 17
+
+  const requiredDeadEnds = 6; // 1 BOSS + 2 CHEST + 3 PUZZLE (y Santuario en 7mo callejón o antesala)
+  const GRID_SIZE = 9;
+  const CENTER = 4;
+
+  let chosenCells: Map<string, RawCell> | null = null;
+
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const attemptRng = new SeededRng(`${seedInput}_try_${floorNumber}_${attempt}`);
+    const cells = tryBuildIsaacTree(attemptRng, GRID_SIZE, CENTER, baseTarget);
+    if (!cells || cells.size < baseTarget) continue;
+
+    // Verificar callejones sin salida (grado = 1, excluyendo Inicio) y distancia máxima
+    const startKey = coordKey(CENTER, CENTER);
+    const deadEnds = getTreeDeadEnds(cells, startKey);
+    const maxDeadDist = deadEnds.length > 0 ? deadEnds[0].dist : 0;
+
+    if (deadEnds.length >= requiredDeadEnds && maxDeadDist >= 3) {
+      chosenCells = cells;
+      break;
+    }
+  }
+
+  // Fallback determinista: si tras los intentos faltara algún callejón, brotar hojas válidas (adj === 1)
+  if (!chosenCells) {
+    const fallbackRng = new SeededRng(`${seedInput}_fallback_${floorNumber}`);
+    chosenCells = buildGuaranteedIsaacTree(fallbackRng, GRID_SIZE, CENTER, baseTarget, requiredDeadEnds);
+  }
+
+  const startRawKey = coordKey(CENTER, CENTER);
+
+  // Intentar colocar una Sala Secreta estilo Isaac en una celda vacía adyacente a >= 2 salas (nunca tocando BOSS)
+  // Primero identificamos cuál será la sala del Jefe en coordenadas crudas para no pegarle la Sala Secreta
+  const rawDeadEnds = getTreeDeadEnds(chosenCells, startRawKey);
+  const rawBossCell = rawDeadEnds[0];
+  const rawBossKey = coordKey(rawBossCell.gx, rawBossCell.gy);
+
+  const secretCandidate = findSecretRoomCell(chosenCells, rawBossKey, GRID_SIZE, masterRng);
+
+  // Normalizar coordenadas para que el bounding box empiece en (0, 0) limpiamente
+  const allCoords: { gx: number; gy: number }[] = [...chosenCells.values()];
+  if (secretCandidate) {
+    allCoords.push(secretCandidate);
+  }
+  const minGx = Math.min(...allCoords.map((c) => c.gx));
+  const minGy = Math.min(...allCoords.map((c) => c.gy));
+  const maxGx = Math.max(...allCoords.map((c) => c.gx));
+  const maxGy = Math.max(...allCoords.map((c) => c.gy));
+
+  const rooms: Record<string, DungeonRoom> = {};
+
+  for (const raw of chosenCells.values()) {
+    const gx = raw.gx - minGx;
+    const gy = raw.gy - minGy;
+    const id = coordKey(gx, gy);
+    const isStart = raw.gx === CENTER && raw.gy === CENTER;
+    const kind: RoomKind = isStart ? 'START' : 'COMBAT';
+
+    rooms[id] = {
+      id,
+      gx,
+      gy,
+      kind,
+      minimapIcon: iconForRoomKind(kind),
+      distanceFromStart: raw.dist,
+      doors: {},
+      visited: isStart,
+      discovered: isStart,
+      cleared: isStart,
+      chestOpened: false,
+      chestRewardTier: 'RARO',
+      sanctuaryUsed: false,
+      secretHidden: false,
+      bushes: []
+    };
+  }
+
+  // Conectar todas las salas vecinas del árbol principal
+  for (const room of Object.values(rooms)) {
+    for (const dir of ALL_DIRS) {
+      const info = DIR_DELTAS[dir];
+      const nbId = coordKey(room.gx + info.dx, room.gy + info.dy);
+      if (rooms[nbId]) {
+        room.doors[dir] = nbId;
+      }
+    }
+  }
+
+  const startRoomId = coordKey(CENTER - minGx, CENTER - minGy);
+  const startRoom = rooms[startRoomId];
+
+  // Recalcular distancias BFS exactas sobre el grafo conectado
+  computeBfsDistances(rooms, startRoomId);
+
+  // Identificar todos los callejones sin salida reales (grado === 1, excluyendo START)
+  const degreeOf = (r: DungeonRoom) => Object.keys(r.doors).length;
+  const deadEndRooms = Object.values(rooms)
+    .filter((r) => r.id !== startRoomId && degreeOf(r) === 1)
+    .sort((a, b) => b.distanceFromStart - a.distanceFromStart);
+
+  // 1. SALA DEL JEFE (CRANEO): siempre en el callejón sin salida más lejano al Inicio
+  const bossRoom =
+    deadEndRooms[0] ??
+    Object.values(rooms)
+      .filter((r) => r.id !== startRoomId)
+      .sort((a, b) => b.distanceFromStart - a.distanceFromStart)[0];
+
+  setRoomKind(bossRoom, 'BOSS');
+  bossRoom.bossArena = masterRng.pick(BOSS_ARENA_TEMPLATES);
+
+  // Garantía estilo Isaac: el Jefe jamás tiene más de 1 puerta de entrada
+  const bossDirs = Object.keys(bossRoom.doors) as Direction[];
+  if (bossDirs.length > 1) {
+    bossDirs.sort(
+      (d1, d2) =>
+        rooms[bossRoom.doors[d1]!].distanceFromStart - rooms[bossRoom.doors[d2]!].distanceFromStart
+    );
+    for (let i = 1; i < bossDirs.length; i++) {
+      const d = bossDirs[i];
+      const nb = rooms[bossRoom.doors[d]!];
+      delete bossRoom.doors[d];
+      if (nb) delete nb.doors[DIR_DELTAS[d].opp];
+    }
+  }
+
+  // Resto de callejones sin salida disponibles (mezclados por semilla)
+  const remainingDeadEnds = masterRng.shuffle(deadEndRooms.filter((r) => r.id !== bossRoom.id));
+
+  // 2. SALAS DE TESORO / COFRE (COFRE): 2 callejones sin salida (o 3 en mapas grandes)
+  const desiredChests = sizePreset === 'LARGE' || floorNumber >= 3 ? 3 : 2;
+  const chestRooms: DungeonRoom[] = [];
+  while (chestRooms.length < desiredChests && remainingDeadEnds.length > 0) {
+    const r = remainingDeadEnds.shift()!;
+    setRoomKind(r, 'CHEST');
+    r.chestRewardTier = masterRng.next() < 0.28 ? 'EPICO' : 'RARO';
+    r.specialInterior = masterRng.pick(TREASURE_ROOM_INTERIORS);
+    chestRooms.push(r);
+  }
+
+  // 3. SALAS DE ACERTIJO ('?'): 3 salas cubriendo SECUENCIAL, BOOLEANO y PARES
+  const puzzleRooms: DungeonRoom[] = [];
+  while (puzzleRooms.length < 3 && remainingDeadEnds.length > 0) {
+    const r = remainingDeadEnds.shift()!;
+    setRoomKind(r, 'PUZZLE');
+    puzzleRooms.push(r);
+  }
+  // Si quedara faltando alguna (por ej. en mapa ultra compacto), usar sala no-crítica
+  if (puzzleRooms.length < 3) {
+    const fallbackPuz = Object.values(rooms).filter(
+      (r) => r.kind === 'COMBAT' && !Object.values(r.doors).includes(bossRoom.id)
+    );
+    while (puzzleRooms.length < 3 && fallbackPuz.length > 0) {
+      const r = fallbackPuz.pop()!;
+      setRoomKind(r, 'PUZZLE');
+      puzzleRooms.push(r);
+    }
+  }
+
+  const puzzleKinds: PuzzleKind[] = masterRng.shuffle(['SECUENCIAL', 'BOOLEANO', 'PARES']);
+  puzzleRooms.forEach((room, idx) => {
+    room.puzzle = createPuzzleInstance(
+      puzzleKinds[idx % puzzleKinds.length],
+      `${seedInput}_f${floorNumber}_puz_${idx}`
+    );
+  });
+
+  // 4. SANTUARIO ANCESTRAL (Hoguera de curación/bendición): en callejón libre si queda
+  if (remainingDeadEnds.length > 0) {
+    const sanct = remainingDeadEnds.shift()!;
+    setRoomKind(sanct, 'SANCTUARY');
+    sanct.specialInterior = masterRng.pick(SANCTUARY_ROOM_INTERIORS);
+  }
+
+  // 5. CUARTOS NORMALES DE COMBATE: garantizar mínimo 5 moldes distintos + variaciones procedurales
+  const combatRooms = Object.values(rooms).filter((r) => r.kind === 'COMBAT');
+  const shuffledCombatTemplates = masterRng.shuffle(COMBAT_ROOM_TEMPLATES);
+  combatRooms.forEach((room, idx) => {
+    const baseTpl = shuffledCombatTemplates[idx % shuffledCombatTemplates.length];
+    const layout = buildProceduralCombatLayout(
+      baseTpl,
+      masterRng,
+      floorNumber,
+      room.distanceFromStart
+    );
+    room.combatTemplate = layout;
+    room.bushes = layout.bushes.map((b, bIdx) => ({
+      id: `${room.id}_bush_${bIdx}`,
+      col: b.col,
+      row: b.row,
+      maxSpawns: b.maxSpawns,
+      spawnedCount: 0,
+      depleted: false,
+      intervalMs: b.intervalMs,
+      elapsedMs: Math.floor(b.intervalMs * 0.45),
+      spawnKind: b.spawnKind
+    }));
+  });
+
+  // 6. SALA SECRETA (estilo Binding of Isaac: encajada entre >= 2 salas no-Jefe, oculta tras muro agrietado)
+  let secretRoomId: string | null = null;
+  if (secretCandidate) {
+    const sgx = secretCandidate.gx - minGx;
+    const sgy = secretCandidate.gy - minGy;
+    const sId = coordKey(sgx, sgy);
+    const secretRoom: DungeonRoom = {
+      id: sId,
+      gx: sgx,
+      gy: sgy,
+      kind: 'SECRET',
+      minimapIcon: 'SECRETO',
+      distanceFromStart: 0,
+      doors: {},
+      visited: false,
+      discovered: false,
+      cleared: true,
+      chestOpened: false,
+      chestRewardTier: 'EPICO',
+      sanctuaryUsed: false,
+      secretHidden: true,
+      specialInterior: masterRng.pick(TREASURE_ROOM_INTERIORS),
+      bushes: []
+    };
+
+    let minNeighborDist = 99;
+    for (const dir of ALL_DIRS) {
+      const info = DIR_DELTAS[dir];
+      const nbId = coordKey(sgx + info.dx, sgy + info.dy);
+      const nb = rooms[nbId];
+      if (nb && nb.kind !== 'BOSS') {
+        secretRoom.doors[dir] = nbId;
+        nb.doors[info.opp] = sId;
+        minNeighborDist = Math.min(minNeighborDist, nb.distanceFromStart);
+      }
+    }
+
+    if (Object.keys(secretRoom.doors).length >= 2) {
+      secretRoom.distanceFromStart = minNeighborDist + 1;
+      rooms[sId] = secretRoom;
+      secretRoomId = sId;
+    }
+  }
+
+  // Descubrir las salas inmediatamente vecinas al Inicio (excepto Sala Secreta oculta)
+  revealNeighbors(rooms, startRoom);
+
+  const biome = buildFloorBiome(floorNumber);
+  const bossProfile = buildFloorBossProfile(floorNumber, masterRng);
+
+  return {
+    seed: seedInput,
+    floorNumber,
+    sizePreset,
+    biome,
+    bossProfile,
+    startRoomId,
+    bossRoomId: bossRoom.id,
+    secretRoomId,
+    gridWidth: maxGx - minGx + 1,
+    gridHeight: maxGy - minGy + 1,
+    rooms,
+    roomList: Object.values(rooms)
+  };
+}
+
+function setRoomKind(room: DungeonRoom, kind: RoomKind): void {
+  room.kind = kind;
+  room.minimapIcon = iconForRoomKind(kind);
+  room.cleared =
+    kind === 'START' ||
+    kind === 'CHEST' ||
+    kind === 'PUZZLE' ||
+    kind === 'SANCTUARY' ||
+    kind === 'SECRET';
+}
+
+function tryBuildIsaacTree(
+  rng: SeededRng,
+  gridSize: number,
+  center: number,
+  targetCount: number
+): Map<string, RawCell> | null {
+  const cells = new Map<string, RawCell>();
+  const start: RawCell = { gx: center, gy: center, dist: 0 };
+  cells.set(coordKey(center, center), start);
+
+  const queue: RawCell[] = [start];
+  let safety = 0;
+
+  while (cells.size < targetCount && safety < 400) {
+    safety++;
+    const current =
+      queue.length > 0
+        ? queue.shift()!
+        : [...cells.values()][rng.int(0, cells.size - 1)];
+
+    const dirs = rng.shuffle(ALL_DIRS);
+    for (const dir of dirs) {
+      if (cells.size >= targetCount) break;
+      const { dx, dy } = DIR_DELTAS[dir];
+      const nx = current.gx + dx;
+      const ny = current.gy + dy;
+
+      if (nx < 0 || nx >= gridSize || ny < 0 || ny >= gridSize) continue;
+      const nk = coordKey(nx, ny);
+      if (cells.has(nk)) continue;
+
+      // REGLA DE ORO DE ISAAC: si la celda candidata ya tiene > 1 vecino ocupado, se rechaza.
+      // Así nunca se forman cuadrados 2x2 ni ciclos cerrados.
+      if (countOccupiedNeighbors(cells, nx, ny) > 1) continue;
+
+      if (rng.next() < 0.55 || queue.length === 0) {
+        const added: RawCell = { gx: nx, gy: ny, dist: current.dist + 1 };
+        cells.set(nk, added);
+        queue.push(added);
+      }
+    }
+  }
+
+  return cells;
+}
+
+function buildGuaranteedIsaacTree(
+  rng: SeededRng,
+  gridSize: number,
+  center: number,
+  targetCount: number,
+  minDeadEnds: number
+): Map<string, RawCell> {
+  const cells = new Map<string, RawCell>();
+  const startKey = coordKey(center, center);
+  cells.set(startKey, { gx: center, gy: center, dist: 0 });
+
+  // Paso 1: Espina dorsal de longitud >= 3 hacia una dirección para garantizar Jefe lejano
+  const spineDir = rng.pick(ALL_DIRS);
+  const { dx: sdx, dy: sdy } = DIR_DELTAS[spineDir];
+  for (let step = 1; step <= 3; step++) {
+    const gx = center + sdx * step;
+    const gy = center + sdy * step;
+    cells.set(coordKey(gx, gy), { gx, gy, dist: step });
+  }
+
+  // Paso 2: Brotar ramas respetando estrictamente countOccupiedNeighbors === 1
+  let guard = 0;
+  while ((cells.size < targetCount || getTreeDeadEnds(cells, startKey).length < minDeadEnds) && guard < 600) {
+    guard++;
+    const existing = rng.shuffle([...cells.values()]);
+    let addedOne = false;
+    for (const base of existing) {
+      for (const dir of rng.shuffle(ALL_DIRS)) {
+        const nx = base.gx + DIR_DELTAS[dir].dx;
+        const ny = base.gy + DIR_DELTAS[dir].dy;
+        if (nx < 0 || nx >= gridSize || ny < 0 || ny >= gridSize) continue;
+        const nk = coordKey(nx, ny);
+        if (cells.has(nk)) continue;
+        if (countOccupiedNeighbors(cells, nx, ny) !== 1) continue;
+
+        cells.set(nk, { gx: nx, gy: ny, dist: base.dist + 1 });
+        addedOne = true;
+        break;
+      }
+      if (addedOne) break;
+    }
+    if (!addedOne) break;
+  }
+
+  return cells;
+}
+
+function countOccupiedNeighbors(cells: Map<string, RawCell>, gx: number, gy: number): number {
+  let count = 0;
+  for (const dir of ALL_DIRS) {
+    const { dx, dy } = DIR_DELTAS[dir];
+    if (cells.has(coordKey(gx + dx, gy + dy))) count++;
+  }
+  return count;
+}
+
+function getTreeDeadEnds(cells: Map<string, RawCell>, startKey: string): RawCell[] {
+  const deadEnds: RawCell[] = [];
+  for (const [k, cell] of cells.entries()) {
+    if (k === startKey) continue;
+    if (countOccupiedNeighbors(cells, cell.gx, cell.gy) === 1) {
+      deadEnds.push(cell);
+    }
+  }
+  return deadEnds.sort((a, b) => b.dist - a.dist);
+}
+
+function findSecretRoomCell(
+  cells: Map<string, RawCell>,
+  rawBossKey: string,
+  gridSize: number,
+  rng: SeededRng
+): { gx: number; gy: number; adjCount: number } | null {
+  const candidates: { gx: number; gy: number; adjCount: number }[] = [];
+
+  for (let gx = 0; gx < gridSize; gx++) {
+    for (let gy = 0; gy < gridSize; gy++) {
+      if (cells.has(coordKey(gx, gy))) continue;
+
+      let adj = 0;
+      let touchesBoss = false;
+      for (const dir of ALL_DIRS) {
+        const nk = coordKey(gx + DIR_DELTAS[dir].dx, gy + DIR_DELTAS[dir].dy);
+        if (nk === rawBossKey) {
+          touchesBoss = true;
+          break;
+        }
+        if (cells.has(nk)) adj++;
+      }
+
+      if (!touchesBoss && adj >= 2) {
+        candidates.push({ gx, gy, adjCount: adj });
+      }
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  // Como en Binding of Isaac: priorizar huecos rodeados por 3 o 4 cuartos antes que los de 2
+  const maxAdj = Math.max(...candidates.map((c) => c.adjCount));
+  const bestTier = candidates.filter((c) => c.adjCount === maxAdj);
+  return rng.pick(bestTier);
+}
+
+function computeBfsDistances(rooms: Record<string, DungeonRoom>, startId: string): void {
+  for (const r of Object.values(rooms)) {
+    r.distanceFromStart = 999;
+  }
+  const start = rooms[startId];
+  if (!start) return;
+  start.distanceFromStart = 0;
+
+  const queue: DungeonRoom[] = [start];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    for (const nextId of Object.values(curr.doors)) {
+      if (!nextId || !rooms[nextId]) continue;
+      const nb = rooms[nextId];
+      if (nb.distanceFromStart > curr.distanceFromStart + 1) {
+        nb.distanceFromStart = curr.distanceFromStart + 1;
+        queue.push(nb);
+      }
+    }
+  }
+}
+
+export function revealNeighbors(rooms: Record<string, DungeonRoom>, current: DungeonRoom): void {
+  current.visited = true;
+  current.discovered = true;
+  for (const targetId of Object.values(current.doors)) {
+    if (!targetId || !rooms[targetId]) continue;
+    const nb = rooms[targetId];
+    // La Sala Secreta permanece oculta en el minimapa hasta abrir su muro agrietado
+    if (nb.kind === 'SECRET' && nb.secretHidden) continue;
+    nb.discovered = true;
+  }
+}
+
+export function revealEntireMap(dungeon: DungeonMap): void {
+  for (const r of dungeon.roomList) {
+    r.discovered = true;
+  }
+}

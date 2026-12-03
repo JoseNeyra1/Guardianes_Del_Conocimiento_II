@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Códice Cenital — Isaac Map Generator + Hades Combat</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="game-container"></div>
+
+      <!-- Overlay del Códice estilo Libro Abierto de Pergamino (TAB / C) -->
+      <div id="codex-modal" class="modal hidden" role="dialog" aria-label="Códice Antiguo">
+        <div class="codex-tome-wrapper">
+          <div class="codex-ribbons">
+            <button id="codex-index-btn" class="codex-ribbon ribbon-index" type="button" title="Volver al Índice">
+              🔖 Índice
+            </button>
+            <button id="codex-close-btn" class="codex-ribbon ribbon-close" type="button" title="Cerrar Códice (TAB / ESC)">
+              ✕ Cerrar [TAB]
+            </button>
+          </div>
+
+          <div class="codex-tome">
+            <div class="codex-page codex-page-left">
+              <div id="codex-left-content" class="codex-page-inner"></div>
+              <div class="codex-page-footer codex-footer-left">
+                <button id="codex-prev-btn" class="codex-arrow-btn" type="button" title="Página anterior (←)">
+                  <img id="codex-prev-img" alt="Anterior" />
+                </button>
+                <span id="codex-page-num-left" class="codex-page-num"></span>
+              </div>
+            </div>
+
+            <div class="codex-spine" aria-hidden="true"></div>
+
+            <div class="codex-page codex-page-right">
+              <div id="codex-right-content" class="codex-page-inner"></div>
+              <div class="codex-page-footer codex-footer-right">
+                <span id="codex-page-num-right" class="codex-page-num"></span>
+                <button id="codex-next-btn" class="codex-arrow-btn" type="button" title="Página siguiente (→)">
+                  <img id="codex-next-img" alt="Siguiente" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel del Generador de Mapas estilo Binding of Isaac (G) -->
+      <div id="generator-modal" class="modal hidden" role="dialog" aria-label="Generador de Mapas Isaac">
+        <div class="gen-panel">
+          <div class="codex-header">
+            <div>
+              <span class="codex-badge">ALGORITMO PROCEDURAL ESTILO ISAAC</span>
+              <h2>🎲 Generador de Mazmorra y Jefes</h2>
+            </div>
+            <button id="gen-close-btn" class="btn-close" type="button">✕ Cerrar [G]</button>
+          </div>
+
+          <form id="gen-form" class="gen-form">
+            <p class="gen-desc">
+              Genera un árbol procedural sin bloques <code>2x2</code> colocando al <strong>Jefe (💀)</strong> en el callejón más lejano, <strong>Cámaras del Tesoro (🎁)</strong>, <strong>Salas de Acertijo (?)</strong>, <strong>Santuario (✦)</strong> y una <strong>Sala Secreta oculta</strong> tras un muro agrietado.
+            </p>
+
+            <label class="gen-field">
+              <span>Semilla de Run (Seed)</span>
+              <div class="gen-seed-row">
+                <input id="gen-seed-input" type="text" maxlength="28" value="ISAAC-0001" placeholder="Ej. ABCD-1234" />
+                <button id="gen-random-btn" type="button" class="btn-secondary">🎲 Aleatoria</button>
+              </div>
+            </label>
+
+            <div class="gen-grid-2">
+              <label class="gen-field">
+                <span>Piso / Jefe del Sector</span>
+                <select id="gen-floor-select">
+                  <option value="1">Piso I — Catacumbas (Guardián del Cráneo)</option>
+                  <option value="2">Piso II — Cripta Lunar (Arconte del Eclipse)</option>
+                  <option value="3">Piso III — Obsidiana (Emperador de Obsidiana)</option>
+                </select>
+              </label>
+
+              <label class="gen-field">
+                <span>Tamaño del Mapa</span>
+                <select id="gen-size-select">
+                  <option value="COMPACT">Compacto (~12 salas)</option>
+                  <option value="STANDARD" selected>Estándar Isaac (~14-17 salas)</option>
+                  <option value="LARGE">XL Laberinto (~18 salas)</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="gen-check">
+              <input id="gen-reveal-check" type="checkbox" />
+              <span>Revelar todo el minimapa desde el inicio (Modo Inspector [V])</span>
+            </label>
+
+            <div class="gen-actions">
+              <button type="submit" class="btn-primary">⚡ Generar Mapa Ahora</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Modal centrado de lectura del Pilar del Problema (se abre/cierra con [E] o [ESC]) -->
+      <div id="puzzle-note-modal" class="modal hidden" role="dialog" aria-label="Inscripción del Pilar">
+        <div class="puzzle-scroll-card">
+          <div class="puzzle-scroll-header">
+            <span id="puzzle-note-title" class="puzzle-scroll-badge">🗿 INSCRIPCIÓN DEL PILAR</span>
+            <button id="puzzle-note-close-btn" class="puzzle-scroll-close" type="button" title="Cerrar [E / ESC]">
+              ✕ Cerrar [E]
+            </button>
+          </div>
+          <div id="puzzle-note-body" class="puzzle-scroll-body"></div>
+          <div id="puzzle-note-hint" class="puzzle-scroll-hint"></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

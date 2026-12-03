@@ -1,0 +1,591 @@
+import Phaser from 'phaser';
+import type { BossState } from '../rules/bossRules';
+import type { DungeonMap, DungeonRoom } from '../rules/dungeonGenerator';
+import { toggleCodex } from '../ui/codexModal';
+import { toggleGeneratorModal } from '../ui/generatorModal';
+
+export interface HudSnapshot {
+  hp: number;
+  maxHp: number;
+  swordDamage: number;
+  critBonusPct: number;
+  upgradesCount: number;
+  roomTitle: string;
+  roomSubtitle: string;
+  currentRoomId: string;
+  dungeon: DungeonMap;
+  boss: BossState | null;
+  bossName: string;
+  revealAllMap: boolean;
+  fullMapOpen: boolean;
+  toastMessage: string;
+}
+
+export class HudScene extends Phaser.Scene {
+  private gfx!: Phaser.GameObjects.Graphics;
+  private minimapGfx!: Phaser.GameObjects.Graphics;
+  private fullMapGfx!: Phaser.GameObjects.Graphics;
+  private hpText!: Phaser.GameObjects.Text;
+  private statsText!: Phaser.GameObjects.Text;
+  private floorSeedText!: Phaser.GameObjects.Text;
+  private roomTitleText!: Phaser.GameObjects.Text;
+  private roomSubText!: Phaser.GameObjects.Text;
+  private toastText!: Phaser.GameObjects.Text;
+  private controlsText!: Phaser.GameObjects.Text;
+  private bossNameText!: Phaser.GameObjects.Text;
+  private bossStateText!: Phaser.GameObjects.Text;
+  private bossPromptText!: Phaser.GameObjects.Text;
+  private minimapLabels: Phaser.GameObjects.Text[] = [];
+  private fullMapLabels: Phaser.GameObjects.Text[] = [];
+
+  constructor() {
+    super('hud');
+  }
+
+  create(): void {
+    this.gfx = this.add.graphics();
+    this.minimapGfx = this.add.graphics();
+    this.fullMapGfx = this.add.graphics().setDepth(30);
+
+    this.hpText = this.add.text(28, 22, 'VIDA: 100 / 100', {
+      fontFamily: 'Segoe UI, sans-serif',
+      fontSize: '15px',
+      fontStyle: 'bold',
+      color: '#fef2f2'
+    });
+
+    this.statsText = this.add.text(24, 52, '⚔️ Espada: 28  |  ✨ Mejoras: 0', {
+      fontFamily: 'Segoe UI, sans-serif',
+      fontSize: '13px',
+      color: '#fde68a'
+    });
+
+    // Botones interactivos superiores izquierdos (compactos para no tocar barra del Jefe)
+    this.createHudButton(74, 88, 112, '📖 Códice [TAB]', 0xeab308, () => toggleCodex());
+    this.createHudButton(196, 88, 120, '🎲 Semilla [G]', 0xf97316, () => toggleGeneratorModal());
+    this.createHudButton(312, 88, 98, '🗺️ Mapa [M]', 0x38bdf8, () => {
+      this.scene.get('play').events.emit('hud-toggle-fullmap');
+    });
+
+    this.floorSeedText = this.add
+      .text(1068, 16, '', {
+        fontFamily: 'Segoe UI, sans-serif',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#fde68a'
+      })
+      .setOrigin(0.5, 0);
+
+    this.roomTitleText = this.add
+      .text(600, 14, '', {
+        fontFamily: 'Segoe UI, sans-serif',
+        fontSize: '16px',
+        fontStyle: 'bold',
+        color: '#fef3c7'
+      })
+      .setOrigin(0.5, 0);
+
+    this.roomSubText = this.add
+      .text(600, 35, '', {
+        fontFamily: 'Segoe UI, sans-serif',
+        fontSize: '12px',
+        color: '#cbd5e1'
+      })
+      .setOrigin(0.5, 0);
+
+    // Textos del Jefe
+    this.bossNameText = this.add
+      .text(600, 56, '', {
+        fontFamily: 'Segoe UI, sans-serif',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#fda4af'
+      })
+      .setOrigin(0.5, 0);
+
+    this.bossStateText = this.add
+      .text(600, 94, '', {
+        fontFamily: 'Segoe UI, sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#fde047'
+      })
+      .setOrigin(0.5, 0);
+
+    this.bossPromptText = this.add
+      .text(600, 114, '', {
+        fontFamily: 'Segoe UI, sans-serif',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        backgroundColor: '#1e1b2ecc',
+        padding: { x: 10, y: 4 }
+      })
+      .setOrigin(0.5, 0);
+
+    this.toastText = this.add
+      .text(600, 694, '', {
+        fontFamily: 'Segoe UI, sans-serif',
+        fontSize: '14.5px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        backgroundColor: '#140f1acc',
+        padding: { x: 12, y: 5 }
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(25);
+
+    this.controlsText = this.add
+      .text(
+        16,
+        744,
+        'WASD: Mover | Clic/J: Espada | Espacio: Dash | E: Interactuar | TAB: Códice | M: Mapa | V: Ver Todo | G: Semilla/Piso | N: Nueva Run',
+        {
+          fontFamily: 'Segoe UI, sans-serif',
+          fontSize: '11px',
+          color: '#cbd5e1',
+          backgroundColor: '#0f0b14cc',
+          padding: { x: 8, y: 4 }
+        }
+      )
+      .setOrigin(0, 1);
+
+    const onSync = (snap: HudSnapshot) => this.renderHud(snap);
+    this.events.on('sync-hud', onSync);
+    this.events.once('shutdown', () => {
+      this.events.off('sync-hud', onSync);
+    });
+  }
+
+  private createHudButton(
+    x: number,
+    y: number,
+    width: number,
+    label: string,
+    strokeHex: number,
+    onClick: () => void
+  ): void {
+    const bg = this.add
+      .rectangle(x, y, width, 26, 0x2b1e30, 0.94)
+      .setStrokeStyle(1.5, strokeHex)
+      .setInteractive({ useHandCursor: true });
+    this.add
+      .text(x, y, label, {
+        fontFamily: 'Segoe UI, sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#fef08a'
+      })
+      .setOrigin(0.5);
+    bg.on('pointerdown', onClick);
+  }
+
+  private renderHud(snap: HudSnapshot): void {
+    this.gfx.clear();
+
+    // Barra de vida estilo Pixel Art con bisel doble y muescas
+    this.gfx.fillStyle(0x110c15, 1);
+    this.gfx.fillRect(18, 16, 214, 30);
+    this.gfx.fillStyle(0x271d2b, 1);
+    this.gfx.fillRect(20, 18, 210, 26);
+    const hpRatio = Phaser.Math.Clamp(snap.hp / Math.max(1, snap.maxHp), 0, 1);
+    const fillW = Math.floor(204 * hpRatio);
+    if (fillW > 0) {
+      this.gfx.fillStyle(0xb91c1c, 1);
+      this.gfx.fillRect(23, 21, fillW, 20);
+      this.gfx.fillStyle(0xef4444, 1);
+      this.gfx.fillRect(23, 21, fillW, 7);
+    }
+    this.gfx.lineStyle(2, 0xd4a359, 1);
+    this.gfx.strokeRect(20, 18, 210, 26);
+
+    this.hpText.setText(`❤️ ${Math.ceil(snap.hp)} / ${snap.maxHp}`);
+    this.statsText.setText(
+      `⚔️ Espada: ${snap.swordDamage}  |  ✨ Mejoras: ${snap.upgradesCount}  |  🏛️ Piso ${snap.dungeon.floorNumber}`
+    );
+
+    this.roomTitleText.setText(snap.roomTitle);
+    this.roomSubText.setText(snap.roomSubtitle);
+    this.toastText.setText(snap.toastMessage || '');
+    this.toastText.setVisible(Boolean(snap.toastMessage));
+
+    // Barra del Jefe estilo Pixel Art con 3 bloqueos visibles (75%, 50%, 25%)
+    if (snap.boss && snap.boss.phase !== 'DEFEATED') {
+      const b = snap.boss;
+      const barX = 384;
+      const barY = 74;
+      const barW = 468;
+      const barH = 16;
+
+      this.gfx.fillStyle(0x110c15, 1);
+      this.gfx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+      this.gfx.fillStyle(0x1f1421, 1);
+      this.gfx.fillRect(barX, barY, barW, barH);
+
+      const ratio = Phaser.Math.Clamp(b.hp / b.maxHp, 0, 1);
+      const fillColor =
+        b.phase === 'SHIELDED_MINIGAME'
+          ? 0x38bdf8
+          : b.phase === 'VULNERABLE'
+            ? 0xfacc15
+            : 0xe11d48;
+
+      this.gfx.fillStyle(fillColor, 1);
+      this.gfx.fillRect(barX + 2, barY + 2, Math.floor((barW - 4) * ratio), barH - 4);
+      this.gfx.lineStyle(2, 0xfda4af, 1);
+      this.gfx.strokeRect(barX, barY, barW, barH);
+
+      for (let i = 0; i < b.thresholds.length; i++) {
+        const t = b.thresholds[i];
+        const lx = barX + barW * t;
+        const broken = b.triggeredThresholds[i];
+        this.gfx.lineStyle(2, broken ? 0x64748b : 0xfef08a, 1);
+        this.gfx.lineBetween(lx, barY - 3, lx, barY + barH + 3);
+      }
+
+      this.bossNameText
+        .setVisible(true)
+        .setText(`💀 ${snap.bossName.toUpperCase()} — ${b.hp} / ${b.maxHp} (${Math.round(ratio * 100)}%)`);
+
+      if (b.phase === 'SHIELDED_MINIGAME') {
+        this.bossStateText.setVisible(true).setText('🛡️ ESCUDO DE BLOQUEO ACTIVO (INMUNE) — ¡Supera el Minijuego!');
+        this.bossPromptText.setVisible(true).setText(b.activeMinigame ? b.activeMinigame.prompt : '');
+      } else if (b.phase === 'VULNERABLE') {
+        const secs = (b.vulnerableRemainingMs / 1000).toFixed(1);
+        this.bossStateText
+          .setVisible(true)
+          .setText(`⚡ ¡JEFE VULNERABLE! Daño x${b.vulnerableDamageMultiplier} (${secs}s)`);
+        this.bossPromptText.setVisible(false);
+      } else {
+        this.bossStateText.setVisible(true).setText('Bloqueos de escudo en: 75% · 50% · 25%');
+        this.bossPromptText.setVisible(false);
+      }
+    } else {
+      this.bossNameText.setVisible(false);
+      this.bossStateText.setVisible(false);
+      this.bossPromptText.setVisible(false);
+    }
+
+    this.drawCornerMinimap(snap.dungeon, snap.currentRoomId, snap.revealAllMap);
+    this.drawFullMapOverlay(snap);
+  }
+
+  private isRoomVisibleOnMap(room: DungeonRoom, revealAll: boolean): boolean {
+    if (revealAll) return true;
+    if (room.kind === 'SECRET' && room.secretHidden && !room.visited) return false;
+    return room.visited || room.discovered;
+  }
+
+  /**
+   * Minimapa estilo Binding of Isaac auto-centrado en la sala actual con niebla de guerra.
+   */
+  private drawCornerMinimap(dungeon: DungeonMap, currentRoomId: string, revealAll: boolean): void {
+    this.minimapGfx.clear();
+    for (const lbl of this.minimapLabels) lbl.destroy();
+    this.minimapLabels = [];
+
+    const boxX = 948;
+    const boxY = 12;
+    const boxW = 240;
+    const boxH = 150;
+
+    this.minimapGfx.fillStyle(0x110c15, 0.96);
+    this.minimapGfx.fillRect(boxX - 2, boxY - 2, boxW + 4, boxH + 4);
+    this.minimapGfx.fillStyle(0x1b1524, 0.94);
+    this.minimapGfx.fillRect(boxX, boxY, boxW, boxH);
+    this.minimapGfx.lineStyle(2, 0xd4a359, 0.95);
+    this.minimapGfx.strokeRect(boxX, boxY, boxW, boxH);
+
+    const modeBadge = revealAll ? ' · 👁️' : '';
+    this.floorSeedText.setText(`Piso ${dungeon.floorNumber} · ${dungeon.seed}${modeBadge}`);
+
+    const current = dungeon.rooms[currentRoomId];
+    if (!current) return;
+
+    const cellW = 25;
+    const cellH = 19;
+    const gap = 4;
+    const stepX = cellW + gap;
+    const stepY = cellH + gap;
+
+    // Área útil debajo del encabezado de semilla (y >= boxY + 24)
+    const innerTop = boxY + 24;
+    const innerH = boxH - 28;
+    const centerX = boxX + boxW / 2 - cellW / 2;
+    const centerY = innerTop + innerH / 2 - cellH / 2;
+
+    const inBounds = (rx: number, ry: number) =>
+      rx >= boxX + 6 &&
+      rx + cellW <= boxX + boxW - 6 &&
+      ry >= innerTop &&
+      ry + cellH <= boxY + boxH - 5;
+
+    // 1. Conexiones entre salas visibles
+    this.minimapGfx.lineStyle(2.5, 0x94a3b8, 0.72);
+    for (const room of dungeon.roomList) {
+      if (!this.isRoomVisibleOnMap(room, revealAll)) continue;
+      const rx = centerX + (room.gx - current.gx) * stepX;
+      const ry = centerY + (room.gy - current.gy) * stepY;
+      if (!inBounds(rx, ry)) continue;
+
+      if (room.doors.E && dungeon.rooms[room.doors.E]) {
+        const nb = dungeon.rooms[room.doors.E];
+        const nrx = rx + stepX;
+        if (this.isRoomVisibleOnMap(nb, revealAll) && inBounds(nrx, ry)) {
+          this.minimapGfx.lineBetween(rx + cellW, ry + cellH / 2, nrx, ry + cellH / 2);
+        }
+      }
+      if (room.doors.S && dungeon.rooms[room.doors.S]) {
+        const nb = dungeon.rooms[room.doors.S];
+        const nry = ry + stepY;
+        if (this.isRoomVisibleOnMap(nb, revealAll) && inBounds(rx, nry)) {
+          this.minimapGfx.lineBetween(rx + cellW / 2, ry + cellH, rx + cellW / 2, nry);
+        }
+      }
+    }
+
+    // 2. Celdas e íconos
+    for (const room of dungeon.roomList) {
+      if (!this.isRoomVisibleOnMap(room, revealAll)) continue;
+      const rx = centerX + (room.gx - current.gx) * stepX;
+      const ry = centerY + (room.gy - current.gy) * stepY;
+      if (!inBounds(rx, ry)) continue;
+
+      this.drawMapRoomCell(
+        this.minimapGfx,
+        this.minimapLabels,
+        room,
+        room.id === currentRoomId,
+        rx,
+        ry,
+        cellW,
+        cellH,
+        false
+      );
+    }
+  }
+
+  /**
+   * Mapa Completo desplegable con [M] al centro de la pantalla (estilo Tab/Map de Isaac).
+   */
+  private drawFullMapOverlay(snap: HudSnapshot): void {
+    this.fullMapGfx.clear();
+    for (const lbl of this.fullMapLabels) lbl.destroy();
+    this.fullMapLabels = [];
+
+    if (!snap.fullMapOpen) return;
+
+    const dungeon = snap.dungeon;
+    const panelW = 700;
+    const panelH = 490;
+    const panelX = (1200 - panelW) / 2;
+    const panelY = (760 - panelH) / 2;
+
+    this.fullMapGfx.fillStyle(0x09060e, 0.94);
+    this.fullMapGfx.fillRoundedRect(panelX, panelY, panelW, panelH, 14);
+    this.fullMapGfx.lineStyle(2.5, 0xf59e0b, 0.92);
+    this.fullMapGfx.strokeRoundedRect(panelX, panelY, panelW, panelH, 14);
+
+    const clearedCount = dungeon.roomList.filter((r) => r.cleared).length;
+    const bossRoom = dungeon.rooms[dungeon.bossRoomId];
+
+    const header = this.add
+      .text(
+        600,
+        panelY + 18,
+        `🗺️ ${dungeon.biome.name.toUpperCase()}  —  Semilla: ${dungeon.seed}`,
+        {
+          fontFamily: 'Segoe UI, sans-serif',
+          fontSize: '16px',
+          fontStyle: 'bold',
+          color: '#fef08a'
+        }
+      )
+      .setOrigin(0.5, 0)
+      .setDepth(31);
+
+    const sub = this.add
+      .text(
+        600,
+        panelY + 42,
+        `Salas despejadas: ${clearedCount}/${dungeon.roomList.length}  |  Distancia Inicio→Jefe: ${bossRoom?.distanceFromStart ?? '?'} cuartos  |  Jefe: ${snap.bossName}`,
+        {
+          fontFamily: 'Segoe UI, sans-serif',
+          fontSize: '12.5px',
+          color: '#cbd5e1'
+        }
+      )
+      .setOrigin(0.5, 0)
+      .setDepth(31);
+
+    const legend = this.add
+      .text(
+        600,
+        panelY + panelH - 28,
+        '🏠 Inicio   🎁 Cofre   ❓ Acertijo   ✦ Santuario   🕯️ Secreto   💀 Jefe   |   [M] Cerrar Mapa   [V] Alternar Niebla   [G] Cambiar Semilla',
+        {
+          fontFamily: 'Segoe UI, sans-serif',
+          fontSize: '12px',
+          color: '#fde68a'
+        }
+      )
+      .setOrigin(0.5, 0.5)
+      .setDepth(31);
+
+    this.fullMapLabels.push(header, sub, legend);
+
+    const visibleRooms = dungeon.roomList.filter((r) =>
+      this.isRoomVisibleOnMap(r, snap.revealAllMap)
+    );
+    if (visibleRooms.length === 0) return;
+
+    const minX = Math.min(...visibleRooms.map((r) => r.gx));
+    const maxX = Math.max(...visibleRooms.map((r) => r.gx));
+    const minY = Math.min(...visibleRooms.map((r) => r.gy));
+    const maxY = Math.max(...visibleRooms.map((r) => r.gy));
+
+    const colsSpan = Math.max(1, maxX - minX + 1);
+    const rowsSpan = Math.max(1, maxY - minY + 1);
+
+    const cellW = Math.min(44, Math.floor((panelW - 110) / colsSpan) - 6);
+    const cellH = Math.min(32, Math.floor((panelH - 135) / rowsSpan) - 6);
+    const gap = 6;
+    const totalW = colsSpan * cellW + (colsSpan - 1) * gap;
+    const totalH = rowsSpan * cellH + (rowsSpan - 1) * gap;
+
+    const originX = 600 - totalW / 2;
+    const originY = panelY + 72 + (panelH - 122 - totalH) / 2;
+
+    // Pasillos
+    this.fullMapGfx.lineStyle(3.5, 0x94a3b8, 0.8);
+    for (const room of visibleRooms) {
+      const rx = originX + (room.gx - minX) * (cellW + gap);
+      const ry = originY + (room.gy - minY) * (cellH + gap);
+
+      if (room.doors.E && dungeon.rooms[room.doors.E]) {
+        const nb = dungeon.rooms[room.doors.E];
+        if (this.isRoomVisibleOnMap(nb, snap.revealAllMap)) {
+          this.fullMapGfx.lineBetween(rx + cellW, ry + cellH / 2, rx + cellW + gap, ry + cellH / 2);
+        }
+      }
+      if (room.doors.S && dungeon.rooms[room.doors.S]) {
+        const nb = dungeon.rooms[room.doors.S];
+        if (this.isRoomVisibleOnMap(nb, snap.revealAllMap)) {
+          this.fullMapGfx.lineBetween(rx + cellW / 2, ry + cellH, rx + cellW / 2, ry + cellH + gap);
+        }
+      }
+    }
+
+    for (const room of visibleRooms) {
+      const rx = originX + (room.gx - minX) * (cellW + gap);
+      const ry = originY + (room.gy - minY) * (cellH + gap);
+      this.drawMapRoomCell(
+        this.fullMapGfx,
+        this.fullMapLabels,
+        room,
+        room.id === snap.currentRoomId,
+        rx,
+        ry,
+        cellW,
+        cellH,
+        true
+      );
+    }
+  }
+
+  private drawMapRoomCell(
+    gfx: Phaser.GameObjects.Graphics,
+    labelStore: Phaser.GameObjects.Text[],
+    room: DungeonRoom,
+    isCurrent: boolean,
+    rx: number,
+    ry: number,
+    cellW: number,
+    cellH: number,
+    isLarge: boolean
+  ): void {
+    const fill = isCurrent
+      ? 0xfde047
+      : room.visited
+        ? 0x475569
+        : 0x1e2533;
+
+    const strokeByKind =
+      room.kind === 'BOSS'
+        ? 0xf43f5e
+        : room.kind === 'CHEST'
+          ? 0xf59e0b
+          : room.kind === 'PUZZLE'
+            ? 0x38bdf8
+            : room.kind === 'SANCTUARY'
+              ? 0x4ade80
+              : room.kind === 'SECRET'
+                ? 0xc084fc
+                : 0xcbd5e1;
+
+    gfx.fillStyle(fill, isCurrent ? 0.42 : 0.95);
+    gfx.fillRect(rx, ry, cellW, cellH);
+    gfx.lineStyle(isCurrent ? 2 : 1.5, isCurrent ? 0xfacc15 : strokeByKind, 1);
+    gfx.strokeRect(rx, ry, cellW, cellH);
+
+    const mx = rx + cellW / 2;
+    const my = ry + cellH / 2;
+    const depth = isLarge ? 31 : 5;
+
+    if (room.minimapIcon === 'CASA') {
+      gfx.fillStyle(0x4ade80, 1);
+      gfx.fillTriangle(mx - 6, my - 1, mx + 6, my - 1, mx, my - 7);
+      gfx.fillRect(mx - 4.5, my - 1, 9, 7);
+      gfx.fillStyle(0x0f172a, 1);
+      gfx.fillRect(mx - 1.5, my + 2, 3, 4);
+    } else if (room.minimapIcon === 'COFRE') {
+      const opened = room.chestOpened;
+      gfx.fillStyle(opened ? 0x94a3b8 : 0xf59e0b, 1);
+      gfx.fillRect(mx - 5.5, my - 4.5, 11, 9);
+      gfx.lineStyle(1.2, 0x0f172a, 1);
+      gfx.strokeRect(mx - 5.5, my - 4.5, 11, 9);
+      gfx.lineBetween(mx - 5.5, my, mx + 5.5, my);
+    } else if (room.minimapIcon === 'INTERROGACION') {
+      const solved = Boolean(room.puzzle?.solved);
+      const q = this.add
+        .text(mx, my, '?', {
+          fontFamily: 'Segoe UI, sans-serif',
+          fontSize: isLarge ? '15px' : '12.5px',
+          fontStyle: 'bold',
+          color: solved ? '#4ade80' : '#38bdf8'
+        })
+        .setOrigin(0.5)
+        .setDepth(depth);
+      labelStore.push(q);
+    } else if (room.minimapIcon === 'SANTUARIO') {
+      const s = this.add
+        .text(mx, my, '✦', {
+          fontFamily: 'Segoe UI Symbol, sans-serif',
+          fontSize: isLarge ? '15px' : '12px',
+          fontStyle: 'bold',
+          color: room.sanctuaryUsed ? '#94a3b8' : '#4ade80'
+        })
+        .setOrigin(0.5)
+        .setDepth(depth);
+      labelStore.push(s);
+    } else if (room.minimapIcon === 'SECRETO') {
+      const sec = this.add
+        .text(mx, my, '?', {
+          fontFamily: 'Georgia, serif',
+          fontSize: isLarge ? '15px' : '12.5px',
+          fontStyle: 'bold',
+          color: room.chestOpened ? '#94a3b8' : '#e879f9'
+        })
+        .setOrigin(0.5)
+        .setDepth(depth);
+      labelStore.push(sec);
+    } else if (room.minimapIcon === 'CRANEO') {
+      gfx.fillStyle(room.cleared ? 0xfacc15 : 0xf87171, 1);
+      gfx.fillCircle(mx, my - 2, 5.5);
+      gfx.fillRect(mx - 3.5, my + 1, 7, 4.5);
+      gfx.fillStyle(0x0f172a, 1);
+      gfx.fillCircle(mx - 2, my - 2.3, 1.4);
+      gfx.fillCircle(mx + 2, my - 2.3, 1.4);
+    }
+  }
+}

@@ -1,4 +1,4 @@
-# Guardianes_Del_Conocimiento_II
+# Guardianes Del Conocimiento II
 
 ## Cómo jugar / ejecutar
 
@@ -18,10 +18,7 @@ Abre la URL local de Vite (por defecto `http://localhost:5176`).
 - **`E`**: Interactuar (abrir cofres, consultar Códice, acertijos, Santuario, muro secreto y **Trampilla al siguiente piso**).
 - **`TAB` / `C`**: Abrir / cerrar **El Gran Códice**.
 - **`M`**: Abrir / cerrar **Mapa Completo del Piso** con leyenda y distancia al Jefe.
-- **`V`**: Alternar **Modo Inspector** (revelar/ocultar niebla de guerra y Sala Secreta en el minimapa).
-- **`G`**: Abrir **Panel del Generador Isaac** (elegir Semilla tipo `ABCD-1234`, Piso I/II/III y Tamaño Compacto/Estándar/XL).
-- **`N`**: Generar nueva run con semilla aleatoria al instante.
-- **`T`** *(dentro de sala de acertijo)*: Alternar variante (`SECUENCIAL`, `BOOLEANO`, `PARES`).
+
 
 ## Qué genera el algoritmo estilo *Binding of Isaac*
 

@@ -1,6 +1,4 @@
-# Prototipo Cenital — Generador Procedural Estilo Isaac + Combate Hades + Códice
-
-Copia independiente de `prototipo-isaac-hades` ampliada con un **Generador Procedural de Mazmorras, Salas Especiales y Jefes estilo *The Binding of Isaac***.
+# Guardianes_Del_Conocimiento_II
 
 ## Cómo jugar / ejecutar
 

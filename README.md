@@ -19,7 +19,6 @@ Abre la URL local de Vite (por defecto `http://localhost:5176`).
 - **`TAB` / `C`**: Abrir / cerrar **El Gran Códice**.
 - **`M`**: Abrir / cerrar **Mapa Completo del Piso** con leyenda y distancia al Jefe.
 
-
 ## Qué genera el algoritmo estilo *Binding of Isaac*
 
 1. **Árbol BFS con Regla Anti-Bloques `2x2`**:
@@ -37,3 +36,60 @@ Abre la URL local de Vite (por defecto `http://localhost:5176`).
    - **4 Arenas Procedurales de Jefe** (pilares que bloquean balas, brasas y antorchas sin obstruir las zonas `I..IV` de los minijuegos) + **Trampilla** para descender al siguiente piso conservando tus mejoras.
 4. **10 Moldes de Combate con Simetría Procedural y Escalado**:
    - Reflexiones horizontales/verticales por semilla, despeje garantizado frente a las 4 puertas, arbustos spawners (límite 3 enemigos) y refuerzos según piso y distancia al Inicio.
+
+## Novedades v0.6 — ARPG con progresión
+
+La run completa es: **Campamento → Piso I → Campamento → Piso II → Campamento → Piso III → Campamento → Piso IV (jefe final)**. El progreso dura solo la run: se reinicia con `N` o al recargar la página.
+
+### Controles nuevos
+
+- **`Q` / `R` / `F` / `X`**: estas habilidades cuestan maná (máximo 100):
+  - **`Q` Embiste Lineal** (20 de maná).
+  - **`R` Sierra Remota** (25 de maná).
+  - **`F` Tajo de Onda Cargada**: mantén la tecla para cargar (30 de maná o más).
+  - **`X` Juicio**: necesita la barra de maná llena.
+- **Clic derecho (mantener)**: escudo. Bloquea en un arco hacia el cursor y te mueve más lento. Si bloqueas justo a tiempo, es un bloqueo perfecto.
+- **`1`**: poción. **`2`**: bomba (daño en área; también rompe muros agrietados).
+- **`I`**: inventario y equipo.
+- **Depuración**:
+  - **`F7`**: da +150 de XP.
+  - **`F8`**: en la sala del jefe, fuerza el siguiente sello o resuelve el minijuego activo.
+
+### Sistemas
+
+- **Niveles y XP**:
+  - En el nivel 3 eliges 1 de 3 habilidades. En el nivel 5 eliges 1 de 2. En el nivel 8 recibes la última. En el nivel 10 recibes **Juicio**.
+  - Los demás niveles dan +3% a los stats base.
+  - La curva está pensada para llegar al nivel 9 al terminar el Piso III.
+- **Maná**:
+  - +4 por cada golpe de espada (escala con el % del Códice).
+  - +2 por segundo fuera de combate.
+  - Orbes que sueltan los enemigos.
+- **Códice coleccionable**:
+  - Empieza vacío. Los cofres dan hojas.
+  - Las *hojas clave* (Guía del Guardián) están garantizadas antes de cada acertijo. Si te falta una, el Pilar te avisa y marca con ★ en el minimapa la sala donde está.
+  - Las hojas culturales dan **afinidad**: +3% de daño por hoja, Tier II con 2 hojas y Tier III con 4.
+- **Equipo**:
+  - Espadas, armaduras y escudos en rareza Común o Rara.
+  - Una pieza maestra por tipo, que solo se obtiene en la forja.
+- **Campamento**:
+  - Tienda (pociones y bombas).
+  - Forja (recurso de acertijo + oro → pieza maestra; la calidad depende de tus errores).
+  - Portal al siguiente piso.
+- **Enemigos nuevos**:
+  - **Lobo**: va en manada de 3; acecha, avisa con un telegrafiado, embiste y luego se recupera.
+  - **Cuervo**: dispara una ráfaga de 3 proyectiles y después descansa, momento en que es vulnerable.
+- **Jefe final — Amaru, Devorador de Eras (Piso IV)**: tiene 5 sellos, cada uno con su patrón de ataque y su minijuego:
+  1. Tótems booleanos.
+  2. Secuencia en cuadrantes.
+  3. Orbes y pilares.
+  4. Polaridad binaria.
+  5. Piedra sagrada.
+- **Telemetría**: está en memoria. Usa `window.telemetry` en la consola para ver los eventos de la run.
+
+### Pruebas
+
+```bash
+npm test        # vitest: reglas, progresión, enemigos y jefes
+npm run build   # tsc + vite build
+```

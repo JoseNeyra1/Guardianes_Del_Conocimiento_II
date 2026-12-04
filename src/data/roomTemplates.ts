@@ -1,6 +1,25 @@
 import { SeededRng } from '../rules/prng';
+import { BALANCE } from './balanceConfig';
 
-export type EnemyKind = 'melee' | 'ranged';
+/**
+ * Tipos de enemigo. Las CRIATURILLAS (melee y ranged) son las únicas que salen de arbustos.
+ * Lobos y cuervos son enemigos de sala: aparecen de forma natural en cuartos "salvajes".
+ */
+export type CriaturillaKind = 'melee' | 'ranged';
+export type EnemyKind = CriaturillaKind | 'wolf' | 'crow';
+
+export type EnemyTag = 'criaturilla' | 'fauna';
+
+export const ENEMY_TAGS: Record<EnemyKind, EnemyTag> = {
+  melee: 'criaturilla',
+  ranged: 'criaturilla',
+  wolf: 'fauna',
+  crow: 'fauna'
+};
+
+export function isCriaturilla(kind: EnemyKind): kind is CriaturillaKind {
+  return ENEMY_TAGS[kind] === 'criaturilla';
+}
 
 export interface GridPos {
   col: number;
@@ -12,7 +31,8 @@ export interface BushSpawnPoint {
   row: number;
   maxSpawns: number;
   intervalMs: number;
-  spawnKind: EnemyKind;
+  /** Solo criaturillas pueden salir de arbustos y objetos destruibles. */
+  spawnKind: CriaturillaKind;
 }
 
 export interface InitialEnemySpawn {
@@ -20,6 +40,8 @@ export interface InitialEnemySpawn {
   row: number;
   kind: EnemyKind;
 }
+
+export type WildGroup = 'wolf_pack' | 'crows';
 
 export interface CombatRoomTemplate {
   id: string;
@@ -29,6 +51,8 @@ export interface CombatRoomTemplate {
   hazards: GridPos[];
   bushes: BushSpawnPoint[];
   initialEnemies: InitialEnemySpawn[];
+  /** Grupo de fauna salvaje de la sala (si lo hay). */
+  wildGroup?: WildGroup;
 }
 
 export interface BossArenaTemplate {
@@ -577,6 +601,33 @@ export function buildProceduralCombatLayout(
         row: spot.row,
         kind: rng.next() < 0.5 ? 'melee' : 'ranged'
       });
+      occupied.add(key(spot.col, spot.row));
+    }
+  }
+
+  // v0.6: cuartos "salvajes" — lobos (manada) o cuervos aparecen de forma natural, sin arbustos.
+  let wildGroup: WildGroup | undefined;
+  const wildChance = BALANCE.enemies.wildRoomChance[Math.min(4, Math.max(1, floorNumber))] ?? 0.4;
+  const wildRoll = rng.next();
+  const wildKindRoll = rng.next();
+  if (distanceFromStart >= 2 && wildRoll < wildChance) {
+    wildGroup = wildKindRoll < 0.5 ? 'wolf_pack' : 'crows';
+    const count =
+      wildGroup === 'wolf_pack' ? BALANCE.enemies.wolf.packSize : floorNumber >= 3 ? 3 : 2;
+    // Los salvajes reemplazan a parte de las criaturillas iniciales para no saturar la sala
+    const keep = Math.max(1, initialEnemies.length - 2);
+    initialEnemies.splice(keep);
+    const spots: GridPos[] = [];
+    for (let c = 2; c <= 10; c++) {
+      for (let r = 1; r <= 5; r++) {
+        if (!isDoorwaySafeZone(c, r) && !occupied.has(key(c, r))) spots.push({ col: c, row: r });
+      }
+    }
+    const shuffledSpots = rng.shuffle(spots);
+    for (let i = 0; i < Math.min(count, shuffledSpots.length); i++) {
+      const s = shuffledSpots[i];
+      occupied.add(key(s.col, s.row));
+      initialEnemies.push({ col: s.col, row: s.row, kind: wildGroup === 'wolf_pack' ? 'wolf' : 'crow' });
     }
   }
 
@@ -587,6 +638,7 @@ export function buildProceduralCombatLayout(
     obstacles,
     hazards,
     bushes,
-    initialEnemies
+    initialEnemies,
+    wildGroup
   };
 }

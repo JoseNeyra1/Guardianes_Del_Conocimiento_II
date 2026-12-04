@@ -1,0 +1,171 @@
+# Historial de cambios (History Log)
+
+Este archivo registra todos los cambios del prototipo **Guardianes Del Conocimiento II** (`prototipo-isaac-hades-procedural`). La entrada más reciente va primero.
+
+Formato de cada entrada:
+- **Versión** del proyecto (`package.json`) y nombre del commit (`alpha X.Y`).
+- **Fecha.**
+- **Cambios agrupados** en: Añadido, Cambiado, Corregido y Eliminado.
+
+Reglas para versionar:
+- Cada versión con mejoras de juego sube un número la versión alfa: 0.1 → 0.2 → 0.3…
+- Los cambios de infraestructura o despliegue que no son una versión nueva se anotan dentro de la versión vigente.
+- Este archivo se actualiza y se sube **con cada commit**.
+
+---
+
+## [0.2.0] — alpha 0.2 — 2026-12-04
+
+Mejoras v0.6: el prototipo pasa a ser un ARPG con progresión. Las fuentes de diseño son `mejoras/mejoras.md`, `mejoras/Plan_de_Implementacion_v0.6.md` y `mejoras/habilidades.md`.
+
+### Añadido
+
+**Estructura de la run**
+- **Campamento entre pisos:** aparece al iniciar la run y después de cada jefe. Tiene tienda, forja, fogata y portal al siguiente piso.
+- **Piso IV — Templo del Amaru**, con el jefe final **Amaru, Devorador de Eras**:
+  - Tiene 5 sellos (≈83/66/50/33/16% de vida), y cada sello tiene su propio patrón de ataque.
+  - Patrones: marcas de impacto, barrido de cuadrantes, embestidas con estela, espiral y frenesí.
+  - Cada sello abre un minijuego: tótems booleanos, secuencia en cuadrantes, orbes y pilares, polaridad binaria, y piedra sagrada (agarrar con E y lanzar).
+  - Mientras dura un minijuego hay zonas de peligro en el suelo que siguen presionando al jugador.
+  - Al vencerlo aparece una **pantalla de victoria** con las estadísticas de la run.
+- El generador de mapas (G) permite elegir el Piso IV.
+
+**Progresión**
+- **Niveles y XP:**
+  - Hay barra de XP en el HUD.
+  - La curva está calibrada para llegar al nivel 9 al final del Piso III y al nivel 10 a mitad del Piso IV.
+  - Los niveles sin habilidad dan +3% a los stats base.
+- **Maná (máximo 100):**
+  - +4 por golpe de espada (escala con el % del Códice).
+  - +2 por segundo fuera de combate.
+  - Orbes de maná que sueltan los enemigos.
+
+**Habilidades**
+- **4 habilidades con teclas fijas:**
+
+  | Tecla | Habilidad | Costo | Qué hace |
+  | :--- | :--- | :--- | :--- |
+  | `Q` | Embiste Lineal | 20 de maná | Avance recto con estocada y empuje |
+  | `R` | Sierra Remota | 25 de maná | El arma gira en el punto de impacto y vuelve; mientras tanto no hay ataque básico |
+  | `F` | Tajo de Onda Cargada | 30+ de maná | Mantén la tecla para cargar; suelta una onda que viaja lejos |
+  | `X` | Juicio | Barra llena | Atrae enemigos, aplica cortes y detona con bonus de ejecución; eres inmune mientras dura |
+
+- **Pantalla de elección de habilidades:** en el nivel 3 eliges 1 de 3, en el nivel 5 eliges 1 de 2, en el nivel 8 recibes la última y en el nivel 10 recibes Juicio.
+- **Afinidad con el Códice:**
+  - Cada habilidad está ligada a una sección: Chavín, Paracas, Mochica o Inca.
+  - Cada hoja de esa sección da +3% de daño.
+  - Con 2 hojas se llega a Tier II y con 4 hojas a Tier III.
+
+**Códice**
+- **Códice coleccionable:**
+  - Empieza vacío y cada cofre da una hoja.
+  - Las hojas que faltan se ven como huecos en el libro.
+  - Hay seguimiento de lectura de cada hoja.
+- **Hojas clave (Guía del Guardián):**
+  - Se garantizan en un cofre alcanzable antes de su acertijo.
+  - Si falta una, el Pilar avisa y marca con ★ en el minimapa la sala donde está.
+
+**Equipo y economía**
+- **Equipo:**
+  - Espadas, armaduras y escudos en rareza Común o Rara (con regla tipo Ornn).
+  - Una pieza maestra por tipo, que solo se obtiene en la forja.
+  - Inventario con la tecla `I`.
+- **Escudo con clic derecho (mantener):**
+  - Bloquea en un arco de unos 100° hacia el cursor y mueve al jugador a ×0.55.
+  - El bloqueo perfecto aturde (pieza maestra *Guardia de Descarga*).
+- **Economía:**
+  - El juego tiene oro.
+  - **Tienda:** poción (cura 40, tecla `1`) y bomba (daño en área que rompe muros agrietados, tecla `2`).
+  - **Forja:** un recurso de acertijo más oro dan una pieza maestra.
+- **Cofres de recompensa:** algunas salas de combate dan un cofre al limpiarlas.
+
+**Enemigos**
+- **Lobo:** va en manada de 3, con un solo lobo embistiendo a la vez. Ciclo: acecha, avisa con un telegrafiado, embiste y se recupera.
+- **Cuervo:** se mantiene lejos, dispara una ráfaga de 3 proyectiles y luego descansa, momento en que es vulnerable.
+
+**HUD, contenido y herramientas**
+- **HUD ampliado:**
+  - Barras de maná y XP.
+  - Casillas Q/R/F/X con enfriamiento y tier.
+  - Oro y consumibles.
+  - Marcas de umbral del jefe.
+- **Texturas y sonidos procedurales nuevos:** lobo, cuervo, Amaru, campamento, cofres, orbes, habilidades y escudo.
+- **Telemetría en memoria:** se consulta desde la consola con `window.telemetry`.
+- **Atajos de depuración:** `F7` da +150 de XP y `F8` fuerza el siguiente sello del jefe.
+- **Pruebas nuevas** en `progression.test.ts` y `enemiesAndBoss.test.ts`. Ahora pasan 40 de 40.
+
+### Cambiado
+- Todos los stats del jugador salen de un **pipeline único**, `computePlayerStats(run)`: base → nivel → equipo → afinidad.
+- Todos los números de balance están en `src/data/balanceConfig.ts`.
+- **Reglas del jefe:**
+  - `bossRules` ahora admite cualquier número de umbrales.
+  - Los 3 jefes anteriores siguen igual.
+- **Recompensa de los acertijos:**
+  - Antes daban una mejora plana.
+  - Ahora dan un recurso de forja con calidad según los errores: 0 → Épico, 1 → Raro, 2+ → Común.
+- El Códice (`codexModal.ts`) se reescribió como un libro dinámico de hojas, con índice y progreso por sección.
+- Al bajar de piso por la trampilla se pasa por el campamento y se recuperan 25 de vida.
+- Los arbustos solo generan *criaturillas* (melee y ranged).
+- La versión del proyecto pasa de `0.1.0` a `0.2.0`.
+
+### Corregido
+- Un panel recién cerrado ya no se vuelve a abrir solo (antes quedaban pulsaciones de teclas pendientes).
+
+---
+
+## [0.1.0] — README — 2026-12-03
+
+### Cambiado
+- El proyecto se renombra a **Guardianes Del Conocimiento II** en el README.
+- Se simplificó la lista de controles del README. Se quitaron `V`, `G`, `N` y `T` de la lista, aunque esas teclas siguen funcionando en el juego.
+
+---
+
+## [0.1.0] — Despliegue en Railway — 2026-12-03
+
+### Añadido
+- `Dockerfile` de dos etapas (build con Vite y runtime con Node 22 alpine).
+- Servidor estático `server.mjs` para servir `dist/`.
+
+### Cambiado
+- Se sacaron `node_modules` del control de versiones y se ajustó `vite.config.ts` para el despliegue.
+
+---
+
+## [0.1.0] — alpha 0.1 — 2026-12-03
+
+Primera versión jugable del prototipo.
+
+### Añadido
+
+**Mazmorras**
+- **Generador procedural de mazmorras al estilo *Binding of Isaac*:**
+  - Construye un árbol con expansión BFS y regla anti-bloques 2x2.
+  - Es determinista por semilla.
+  - Tiene 3 tamaños de mapa.
+- **Salas especiales:**
+  - Jefe en el callejón sin salida más lejano.
+  - Cámaras del tesoro.
+  - 3 salas de acertijo (SECUENCIAL, BOOLEANO, PARES).
+  - Santuario.
+  - Sala secreta tras un muro agrietado.
+- **10 moldes de combate** con simetría procedural, arbustos que generan enemigos (máximo 3 por arbusto) y refuerzos que escalan.
+
+**Combate y jefes**
+- **Combate al estilo *Hades*:** combo de espada de 3 golpes con avance y empuje, más dash con invulnerabilidad.
+- **Enemigos:** cuerpo a cuerpo (melee) y a distancia (ranged).
+- **3 pisos con su jefe:** Guardián del Cráneo, Arconte del Eclipse y Emperador de Obsidiana.
+  - Cada jefe tiene 3 bloqueos de escudo, en 75%, 50% y 25% de vida.
+  - Cada bloqueo abre un minijuego de zonas y orbes.
+
+**Códice e interfaz**
+- **El Gran Códice:** libro de 14 páginas sobre las culturas andinas y los sellos arcanos.
+- **Interfaz:**
+  - Minimapa con niebla de guerra y mapa completo (`M`).
+  - Modo inspector (`V`).
+  - Panel del generador (`G`).
+  - Nueva run al instante (`N`).
+
+**Técnico**
+- Arte pixel y sonido generados por código, sin assets externos.
+- Pruebas con Vitest: topología del mapa en 25 semillas, determinismo, arbustos, acertijos y reglas del jefe.

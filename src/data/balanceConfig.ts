@@ -1,0 +1,179 @@
+/**
+ * CONFIGURACIÓN DE BALANCE v0.6 (valores PROVISIONALES).
+ *
+ * Todos los números de progresión, economía, habilidades y enemigos nuevos viven aquí.
+ * Ningún sistema debe escribir cifras de balance en su propio código: léelas de BALANCE.
+ * Calibrar con la telemetría (window.telemetry) en la ronda de balance.
+ */
+
+export type Rarity = 'COMUN' | 'RARO' | 'EPICO';
+export type EquipSlot = 'sword' | 'armor' | 'shield';
+
+export const BALANCE = {
+  player: {
+    baseMaxHp: 100,
+    /** Daño base del brazo; la espada inicial (+4) deja el daño inicial en 28 como en v0.5. */
+    baseSwordDamage: 24,
+    baseMoveSpeed: 245,
+    baseDefense: 0,
+    /** Tope de defensa: cada punto reduce 1 de daño recibido, nunca por debajo de minDamageTaken. */
+    maxDefense: 12,
+    minDamageTaken: 3,
+    startingGold: 30,
+    startingPotions: 1,
+    startingBombs: 1
+  },
+
+  levels: {
+    maxLevel: 10,
+    /** Crecimiento automático por nivel sobre las stats BASE (moderado: hay equipo y habilidades). */
+    growthPerLevelPct: 0.03,
+    /**
+     * XP acumulada necesaria para ALCANZAR cada nivel (índice = nivel).
+     * Calibrada para llegar a ~nivel 9 al terminar el Piso III y a 10 a mitad del Piso IV
+     * (ver prueba "curva de XP" en src/__tests__/progression.test.ts).
+     */
+    xpToReach: [0, 0, 100, 240, 430, 760, 1050, 1380, 1650, 2150, 2550],
+    skillChoiceLevels: [3, 5, 8],
+    ultimateLevel: 10
+  },
+
+  xp: {
+    enemy: { melee: 8, ranged: 8, wolf: 14, crow: 12 } as Record<string, number>,
+    /** XP por jefe según piso (índice = piso). */
+    bossByFloor: [0, 140, 200, 260, 500]
+  },
+
+  mana: {
+    max: 100,
+    perSwordHit: 4,
+    /** Multiplicador extra sobre perSwordHit según % global del Códice (0..1): x(1 + pct * este valor). */
+    codexHitBonus: 0.75,
+    regenOutOfCombatPerSec: 2,
+    orbDropChance: 0.22,
+    orbAmount: 14,
+    startingMana: 40
+  },
+
+  codex: {
+    pagesPerCultureSection: 4,
+    /** Hojas de la sección afín necesarias para Tier II y Tier III de una habilidad. */
+    tier2Pages: 2,
+    tier3Pages: 4,
+    /** Bonus continuo de daño por cada hoja de la sección afín. */
+    damagePerAffinityPage: 0.03,
+    /** Segundos mínimos con una hoja en pantalla para registrarla como "leída". */
+    minReadSeconds: 3
+  },
+
+  ornn: {
+    /** Presupuesto de poder que suma el Tier II (rareza Rara) a cada tipo de pieza. */
+    budget: { sword: 60, armor: 60, shield: 50 } as Record<EquipSlot, number>,
+    /** Las habilidades usan la misma regla con la mitad del presupuesto (son "menos bestias"). */
+    skillBudget: 30,
+    /** Valor de poder por punto de cada estadística elegible. */
+    valuePerPoint: {
+      damage: 10,
+      maxHp: 2,
+      defense: 12,
+      blockPct: 2,
+      range: 0.5,
+      durationMs: 0.05,
+      manaCost: 3
+    } as Record<string, number>
+  },
+
+  shield: {
+    /** Multiplicador de velocidad mientras se bloquea (más lento a cambio de bloquear). */
+    moveSpeedFactor: 0.55,
+    /** Ventana (ms) desde que se levanta el escudo para un "bloqueo perfecto". */
+    perfectWindowMs: 220,
+    perfectStunMs: 1300,
+    perfectStunRadius: 150
+  },
+
+  economy: {
+    prices: { potion: 35, bomb: 30 } as Record<string, number>,
+    potionHeal: 40,
+    bombDamage: 70,
+    bombRadius: 115,
+    bombFuseMs: 1100,
+    maxPotions: 5,
+    maxBombs: 5,
+    /** Oro de un cofre normal [min, max]; los cofres de salas de combate dan menos. */
+    chestGold: { treasure: [25, 45], secret: [45, 70], combat: [8, 18], puzzle: [15, 25] } as Record<
+      string,
+      [number, number]
+    >,
+    enemyGoldChance: 0.35,
+    enemyGold: [2, 5] as [number, number],
+    /** Probabilidad de que un cofre de sala de combate incluya una pieza de equipo. */
+    combatChestEquipChance: 0.3,
+    /** Probabilidad de que una pieza del pool estándar salga Rara (si no, Común). */
+    rareChance: { 1: 0.25, 2: 0.4, 3: 0.55, 4: 0.65 } as Record<number, number>,
+    /** Oro que pide la forja por rareza resultante. */
+    forgeGoldCost: { COMUN: 30, RARO: 50, EPICO: 80 } as Record<Rarity, number>,
+    /** Probabilidad (por semilla) de que una sala de combate tenga cofre de recompensa al limpiarla. */
+    combatRewardChestChance: 0.4
+  },
+
+  enemies: {
+    melee: { hp: 68, contactDamage: 14 },
+    ranged: { hp: 52, bulletDamage: 12 },
+    wolf: {
+      hp: 74,
+      stalkMinDist: 150,
+      stalkMaxDist: 230,
+      stalkSpeed: 115,
+      telegraphMs: 520,
+      chargeSpeed: 470,
+      chargeMs: 360,
+      recoverMs: 900,
+      chargeDamage: 16,
+      cooldownMs: [1400, 2400] as [number, number],
+      packSize: 3,
+      maxConcurrentCharges: 1
+    },
+    crow: {
+      hp: 46,
+      keepAwayMin: 230,
+      keepAwayMax: 330,
+      flySpeed: 140,
+      aimMs: 600,
+      volleyShots: 3,
+      volleySpreadRad: 0.22,
+      bulletSpeed: 270,
+      bulletDamage: 11,
+      restMs: 2200,
+      /** Daño extra que recibe mientras descansa (su ventana de castigo). */
+      restDamageMult: 1.5,
+      cooldownMs: [1200, 2000] as [number, number]
+    },
+    /** Probabilidad de que una sala de combate sea "salvaje" (lobos o cuervos) según piso. */
+    wildRoomChance: { 1: 0.3, 2: 0.45, 3: 0.55, 4: 0.6 } as Record<number, number>
+  },
+
+  finalBoss: {
+    maxHp: 1500,
+    thresholds: [0.83, 0.66, 0.5, 0.33, 0.16],
+    healRatioOnFail: 0.08,
+    vulnerableMs: 6500,
+    failPunishDamage: 20
+  }
+};
+
+export function rarityToTier(r: Rarity): 1 | 2 | 3 {
+  return r === 'COMUN' ? 1 : r === 'RARO' ? 2 : 3;
+}
+
+export const RARITY_LABEL: Record<Rarity, string> = {
+  COMUN: 'Común',
+  RARO: 'Raro',
+  EPICO: 'Épico'
+};
+
+export const RARITY_COLOR: Record<Rarity, string> = {
+  COMUN: '#cbd5e1',
+  RARO: '#60a5fa',
+  EPICO: '#c084fc'
+};

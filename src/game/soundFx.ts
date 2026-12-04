@@ -82,6 +82,57 @@ class SoundEffects {
   bossVulnerable(): void {
     this.tone(620, 260, 0.28, 'sawtooth', 0.15);
   }
+
+  // ---------------- v0.6 ----------------
+  wolfHowl(): void {
+    this.tone(300, 620, 0.22, 'sine', 0.07);
+  }
+
+  crowCaw(): void {
+    this.tone(900, 420, 0.1, 'square', 0.05);
+  }
+
+  pickup(): void {
+    this.tone(880, 1320, 0.07, 'sine', 0.06);
+  }
+
+  levelUp(): void {
+    this.tone(392, 784, 0.16, 'triangle', 0.13);
+    setTimeout(() => this.tone(523, 1046, 0.2, 'triangle', 0.13), 120);
+    setTimeout(() => this.tone(659, 1318, 0.28, 'triangle', 0.12), 240);
+  }
+
+  shieldBlock(): void {
+    this.tone(700, 300, 0.08, 'square', 0.08);
+  }
+
+  shieldPerfect(): void {
+    this.tone(1200, 600, 0.14, 'triangle', 0.13);
+  }
+
+  skillCast(): void {
+    this.tone(260, 900, 0.16, 'sawtooth', 0.09);
+  }
+
+  skillCharge(): void {
+    this.tone(200, 420, 0.1, 'sine', 0.05);
+  }
+
+  noMana(): void {
+    this.tone(160, 120, 0.1, 'square', 0.06);
+  }
+
+  explosion(): void {
+    this.tone(140, 40, 0.4, 'sawtooth', 0.18);
+  }
+
+  coin(): void {
+    this.tone(1040, 1560, 0.08, 'square', 0.05);
+  }
+
+  heal(): void {
+    this.tone(440, 880, 0.24, 'sine', 0.1);
+  }
 }
 
 export const sfx = new SoundEffects();

@@ -5,8 +5,11 @@ import { HudScene } from './scenes/HudScene';
 import { PlayScene } from './scenes/PlayScene';
 import { initCodexModal } from './ui/codexModal';
 import { initGeneratorModal } from './ui/generatorModal';
+import { initGamePanel } from './ui/gamePanel';
+import './rules/telemetry';
 
 initCodexModal();
+initGamePanel();
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,

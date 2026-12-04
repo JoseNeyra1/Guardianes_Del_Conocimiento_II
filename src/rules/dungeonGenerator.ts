@@ -6,10 +6,16 @@ import {
   buildProceduralCombatLayout,
   type BossArenaTemplate,
   type CombatRoomTemplate,
+  type CriaturillaKind,
   type SpecialRoomInterior
 } from '../data/roomTemplates';
+import { BALANCE } from '../data/balanceConfig';
+import { KEY_PAGE_FINAL, KEY_PAGE_FOR_PUZZLE, KEY_PAGE_SEALS } from '../data/codexPages';
 import { createPuzzleInstance, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzleRules';
 import { SeededRng } from './prng';
+
+/** Piso del jefe final (Amaru). Tras vencerlo termina la run. */
+export const FINAL_FLOOR = 4;
 
 export type Direction = 'N' | 'S' | 'E' | 'W';
 
@@ -34,7 +40,7 @@ export type MinimapIcon =
   | 'CRANEO'
   | 'NONE';
 
-export type BossArchetypeId = 'GUARDIAN_CRANEO' | 'ARCONTE_ECLIPSE' | 'EMPERADOR_OBSIDIANA';
+export type BossArchetypeId = 'GUARDIAN_CRANEO' | 'ARCONTE_ECLIPSE' | 'EMPERADOR_OBSIDIANA' | 'AMARU_FINAL';
 
 export interface FloorBossProfile {
   archetypeId: BossArchetypeId;
@@ -47,6 +53,8 @@ export interface FloorBossProfile {
   chaseSpeed: number;
   spiralShots: boolean;
   doubleDash: boolean;
+  /** Jefe final de 5 fases con minijuegos propios. */
+  isFinal?: boolean;
 }
 
 export interface FloorBiomeTheme {
@@ -67,7 +75,8 @@ export interface BushRuntimeState {
   depleted: boolean;
   intervalMs: number;
   elapsedMs: number;
-  spawnKind: 'melee' | 'ranged';
+  /** Solo criaturillas salen de arbustos. */
+  spawnKind: CriaturillaKind;
 }
 
 export interface DungeonRoom {
@@ -90,6 +99,15 @@ export interface DungeonRoom {
   specialInterior?: SpecialRoomInterior;
   bushes: BushRuntimeState[];
   puzzle?: PuzzleRoomState;
+  /** v0.6: cofre de recompensa que aparece al limpiar esta sala de combate. */
+  rewardChest?: { opened: boolean };
+  /**
+   * v0.6: hoja clave preasignada al cofre de esta sala (o a la bendición del Santuario).
+   * El generador garantiza que esté en el camino ANTES de la sala que la necesita.
+   */
+  keyPageId?: string | null;
+  /** v0.6: hoja clave que pide esta sala (acertijo o jefe). */
+  requiredPageId?: string;
 }
 
 export type MapSizePreset = 'COMPACT' | 'STANDARD' | 'LARGE';
@@ -112,6 +130,8 @@ export interface DungeonMap {
   gridHeight: number;
   rooms: Record<string, DungeonRoom>;
   roomList: DungeonRoom[];
+  /** Hojas clave que entrega el atril de la sala de inicio (último recurso de la garantía). */
+  startPageIds: string[];
 }
 
 export const DIR_DELTAS: Record<Direction, { dx: number; dy: number; opp: Direction }> = {
@@ -144,12 +164,20 @@ const BIOME_CATALOG: Omit<FloorBiomeTheme, 'floorNumber'>[] = [
     floorColorA: 0x2a181d,
     floorColorB: 0x331d24,
     wallTint: 0xfecdd3
+  },
+  {
+    name: 'Piso IV — Templo del Amaru',
+    subtitle: 'El santuario final donde la serpiente de las eras devora la memoria de los pueblos',
+    floorColorA: 0x1c2418,
+    floorColorB: 0x222c1d,
+    wallTint: 0xd9f99d
   }
 ];
 
 export function buildFloorBiome(floorNumber: number): FloorBiomeTheme {
   const base = BIOME_CATALOG[(Math.max(1, floorNumber) - 1) % BIOME_CATALOG.length];
-  const roman = floorNumber === 1 ? 'I' : floorNumber === 2 ? 'II' : floorNumber === 3 ? 'III' : `${floorNumber}`;
+  const roman =
+    floorNumber === 1 ? 'I' : floorNumber === 2 ? 'II' : floorNumber === 3 ? 'III' : floorNumber === 4 ? 'IV' : `${floorNumber}`;
   const cleanName = base.name.replace(/^Piso [IVX0-9]+/, `Piso ${roman}`);
   return {
     ...base,
@@ -196,7 +224,24 @@ export function buildFloorBossProfile(floorNumber: number, rng: SeededRng): Floo
     }
   ];
 
-  // En el piso 1..3 sigue la progresión temática; en pisos >3 o variaciones elige por semilla
+  // v0.6: el Piso IV es el del jefe final de 5 fases
+  if (floorNumber === FINAL_FLOOR) {
+    return {
+      archetypeId: 'AMARU_FINAL',
+      name: 'Amaru, Devorador de Eras',
+      title: 'Serpiente de los Cinco Sellos',
+      maxHp: BALANCE.finalBoss.maxHp,
+      tintHex: 0xd9f99d,
+      accentHex: 0x84cc16,
+      bulletSpeed: 275,
+      chaseSpeed: 110,
+      spiralShots: true,
+      doubleDash: true,
+      isFinal: true
+    };
+  }
+
+  // En el piso 1..3 sigue la progresión temática; en pisos >4 o variaciones elige por semilla
   const idx = floorNumber <= 3 ? floorNumber - 1 : rng.int(0, archetypes.length - 1);
   const chosen = archetypes[idx];
   return {
@@ -479,6 +524,15 @@ export function generateDungeon(
     }));
   });
 
+  // 5b. v0.6 — Cofres de recompensa en salas de combate + HOJAS CLAVE garantizadas
+  const lootRng = new SeededRng(`${seedInput}::F${floorNumber}::loot`);
+  for (const room of combatRooms) {
+    if (lootRng.next() < BALANCE.economy.combatRewardChestChance) {
+      room.rewardChest = { opened: false };
+    }
+  }
+  const startPageIds = assignKeyPages(rooms, startRoomId, puzzleRooms, bossRoom, floorNumber);
+
   // 6. SALA SECRETA (estilo Binding of Isaac: encajada entre >= 2 salas no-Jefe, oculta tras muro agrietado)
   let secretRoomId: string | null = null;
   if (secretCandidate) {
@@ -541,8 +595,101 @@ export function generateDungeon(
     gridWidth: maxGx - minGx + 1,
     gridHeight: maxGy - minGy + 1,
     rooms,
-    roomList: Object.values(rooms)
+    roomList: Object.values(rooms),
+    startPageIds
   };
+}
+
+/**
+ * Camino de salas desde el inicio hasta `targetId` (incluye ambos extremos).
+ * `skipKinds` permite ignorar salas (p. ej. la Sala Secreta, que crea atajos ocultos).
+ */
+export function pathFromStart(
+  rooms: Record<string, DungeonRoom>,
+  startId: string,
+  targetId: string,
+  skipKinds: RoomKind[] = []
+): DungeonRoom[] {
+  const parent = new Map<string, string | null>([[startId, null]]);
+  const queue = [startId];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    if (curr === targetId) break;
+    for (const next of Object.values(rooms[curr].doors)) {
+      if (!next || parent.has(next) || !rooms[next]) continue;
+      if (next !== targetId && skipKinds.includes(rooms[next].kind)) continue;
+      parent.set(next, curr);
+      queue.push(next);
+    }
+  }
+  if (!parent.has(targetId)) return [];
+  const path: DungeonRoom[] = [];
+  let cur: string | null = targetId;
+  while (cur) {
+    path.unshift(rooms[cur]);
+    cur = parent.get(cur) ?? null;
+  }
+  return path;
+}
+
+/**
+ * GARANTÍA DE HOJAS CLAVE (v0.6): el Códice empieza vacío, así que cada hoja que pide
+ * un acertijo (o el jefe) se coloca en un cofre que el jugador encuentra ANTES:
+ *   1. Un cofre de recompensa en una sala de combate del camino Inicio → sala (la más cercana a ella).
+ *   2. Si no hay: una Cámara del Tesoro a distancia ≤ que la sala.
+ *   3. Último recurso: el atril de la sala de Inicio.
+ * La hoja de Sellos (Pisos I–III) y la Hoja Única (Piso IV) van al Santuario o al camino al jefe.
+ */
+function assignKeyPages(
+  rooms: Record<string, DungeonRoom>,
+  startId: string,
+  puzzleRooms: DungeonRoom[],
+  bossRoom: DungeonRoom,
+  floorNumber: number
+): string[] {
+  const startPages: string[] = [];
+  const holders = new Set<string>();
+
+  const placeBefore = (target: DungeonRoom, pageId: string, allowSanctuary: boolean): void => {
+    target.requiredPageId = pageId;
+    const path = pathFromStart(rooms, startId, target.id).filter((r) => r.id !== target.id);
+
+    if (allowSanctuary) {
+      const sanct = Object.values(rooms).find((r) => r.kind === 'SANCTUARY' && !holders.has(r.id));
+      if (sanct) {
+        sanct.keyPageId = pageId;
+        holders.add(sanct.id);
+        return;
+      }
+    }
+
+    const combatOnPath = [...path].reverse().find((r) => r.kind === 'COMBAT' && !holders.has(r.id));
+    if (combatOnPath) {
+      combatOnPath.rewardChest = { opened: false };
+      combatOnPath.keyPageId = pageId;
+      holders.add(combatOnPath.id);
+      return;
+    }
+
+    const chest = Object.values(rooms)
+      .filter((r) => r.kind === 'CHEST' && !holders.has(r.id) && r.distanceFromStart <= target.distanceFromStart)
+      .sort((a, b) => a.distanceFromStart - b.distanceFromStart)[0];
+    if (chest) {
+      chest.keyPageId = pageId;
+      holders.add(chest.id);
+      return;
+    }
+
+    startPages.push(pageId);
+  };
+
+  for (const pr of puzzleRooms) {
+    if (!pr.puzzle) continue;
+    placeBefore(pr, KEY_PAGE_FOR_PUZZLE[pr.puzzle.kind], false);
+  }
+  placeBefore(bossRoom, floorNumber === FINAL_FLOOR ? KEY_PAGE_FINAL : KEY_PAGE_SEALS, true);
+
+  return startPages;
 }
 
 function setRoomKind(room: DungeonRoom, kind: RoomKind): void {

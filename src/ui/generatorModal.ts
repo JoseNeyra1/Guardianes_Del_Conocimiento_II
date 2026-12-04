@@ -94,7 +94,7 @@ export function syncGeneratorModalFields(
   const revealEl = document.getElementById('gen-reveal-check') as HTMLInputElement | null;
 
   if (seedInput) seedInput.value = seed;
-  if (floorEl) floorEl.value = String(Math.min(3, Math.max(1, floor)));
+  if (floorEl) floorEl.value = String(Math.min(4, Math.max(1, floor)));
   if (sizeEl) sizeEl.value = sizePreset;
   if (revealEl) revealEl.checked = revealMap;
 }

@@ -4,12 +4,37 @@ import type { DungeonMap, DungeonRoom } from '../rules/dungeonGenerator';
 import { toggleCodex } from '../ui/codexModal';
 import { toggleGeneratorModal } from '../ui/generatorModal';
 
+export interface HudSkillSlot {
+  key: string;
+  icon: string;
+  name: string;
+  unlocked: boolean;
+  tier: 1 | 2 | 3;
+  cooldownRatio: number;
+  manaCost: number;
+  affordable: boolean;
+}
+
 export interface HudSnapshot {
   hp: number;
   maxHp: number;
   swordDamage: number;
-  critBonusPct: number;
-  upgradesCount: number;
+  defense: number;
+  level: number;
+  xpCurrent: number;
+  xpNeeded: number;
+  xpRatio: number;
+  mana: number;
+  maxMana: number;
+  gold: number;
+  potions: number;
+  bombs: number;
+  codexPct: number;
+  skills: HudSkillSlot[];
+  tajoCharge: number;
+  hasShield: boolean;
+  hintRoomId: string | null;
+  inHub: boolean;
   roomTitle: string;
   roomSubtitle: string;
   currentRoomId: string;
@@ -36,6 +61,13 @@ export class HudScene extends Phaser.Scene {
   private bossStateText!: Phaser.GameObjects.Text;
   private bossPromptText!: Phaser.GameObjects.Text;
   private minimapLabels: Phaser.GameObjects.Text[] = [];
+  private levelText!: Phaser.GameObjects.Text;
+  private manaText!: Phaser.GameObjects.Text;
+  private invText!: Phaser.GameObjects.Text;
+  private slotLabels: Phaser.GameObjects.Text[] = [];
+  private slotKeyLabels: Phaser.GameObjects.Text[] = [];
+  private slotTierLabels: Phaser.GameObjects.Text[] = [];
+  private hintRoomId: string | null = null;
   private fullMapLabels: Phaser.GameObjects.Text[] = [];
 
   constructor() {
@@ -54,16 +86,58 @@ export class HudScene extends Phaser.Scene {
       color: '#fef2f2'
     });
 
-    this.statsText = this.add.text(24, 52, '⚔️ Espada: 28  |  ✨ Mejoras: 0', {
+    this.statsText = this.add.text(22, 80, '', {
       fontFamily: 'Segoe UI, sans-serif',
       fontSize: '13px',
       color: '#fde68a'
     });
 
     // Botones interactivos superiores izquierdos (compactos para no tocar barra del Jefe)
-    this.createHudButton(74, 88, 112, '📖 Códice [TAB]', 0xeab308, () => toggleCodex());
-    this.createHudButton(196, 88, 120, '🎲 Semilla [G]', 0xf97316, () => toggleGeneratorModal());
-    this.createHudButton(312, 88, 98, '🗺️ Mapa [M]', 0x38bdf8, () => {
+    this.manaText = this.add.text(238, 47, '', {
+      fontFamily: 'Consolas, monospace',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#93c5fd'
+    });
+    this.levelText = this.add.text(238, 62, '', {
+      fontFamily: 'Consolas, monospace',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#a5f3fc'
+    });
+    for (let i = 0; i < 4; i++) {
+      const x = 30 + i * 62;
+      this.slotLabels.push(
+        this.add
+          .text(x + 27, 652, '', { fontFamily: 'Segoe UI Emoji, Segoe UI, sans-serif', fontSize: '22px' })
+          .setOrigin(0.5)
+          .setDepth(2)
+      );
+      this.slotKeyLabels.push(
+        this.add
+          .text(x + 4, 626, '', { fontFamily: 'Consolas, monospace', fontSize: '11px', fontStyle: 'bold', color: '#fef08a' })
+          .setDepth(3)
+      );
+      this.slotTierLabels.push(
+        this.add
+          .text(x + 51, 676, '', { fontFamily: 'Consolas, monospace', fontSize: '10px', fontStyle: 'bold', color: '#c4b5fd' })
+          .setOrigin(1, 1)
+          .setDepth(3)
+      );
+    }
+    this.invText = this.add.text(284, 630, '', {
+      fontFamily: 'Consolas, monospace',
+      fontSize: '13px',
+      fontStyle: 'bold',
+      color: '#fef3c7',
+      backgroundColor: '#110c15cc',
+      padding: { x: 8, y: 4 },
+      lineSpacing: 4
+    });
+
+    this.createHudButton(74, 112, 112, '📖 Códice [TAB]', 0xeab308, () => toggleCodex());
+    this.createHudButton(196, 112, 120, '🎲 Semilla [G]', 0xf97316, () => toggleGeneratorModal());
+    this.createHudButton(312, 112, 98, '🗺️ Mapa [M]', 0x38bdf8, () => {
       this.scene.get('play').events.emit('hud-toggle-fullmap');
     });
 
@@ -124,7 +198,7 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0.5, 0);
 
     this.toastText = this.add
-      .text(600, 694, '', {
+      .text(600, 612, '', {
         fontFamily: 'Segoe UI, sans-serif',
         fontSize: '14.5px',
         fontStyle: 'bold',
@@ -139,7 +213,7 @@ export class HudScene extends Phaser.Scene {
       .text(
         16,
         744,
-        'WASD: Mover | Clic/J: Espada | Espacio: Dash | E: Interactuar | TAB: Códice | M: Mapa | V: Ver Todo | G: Semilla/Piso | N: Nueva Run',
+        'WASD Mover · Clic/J Espada · Clic der. Escudo · Espacio Dash · E Interactuar · Q/R/F/X Habilidades · 1 Poción · 2 Bomba · I Inventario · TAB Códice · M Mapa · N Nueva run · F7 +XP',
         {
           fontFamily: 'Segoe UI, sans-serif',
           fontSize: '11px',
@@ -201,7 +275,67 @@ export class HudScene extends Phaser.Scene {
 
     this.hpText.setText(`❤️ ${Math.ceil(snap.hp)} / ${snap.maxHp}`);
     this.statsText.setText(
-      `⚔️ Espada: ${snap.swordDamage}  |  ✨ Mejoras: ${snap.upgradesCount}  |  🏛️ Piso ${snap.dungeon.floorNumber}`
+      `⚔️ ${snap.swordDamage}  🛡️ Def ${snap.defense}  📖 ${snap.codexPct}%  🏛️ Piso ${snap.dungeon.floorNumber}${snap.hasShield ? '' : '  (sin escudo)'}`
+    );
+    this.hintRoomId = snap.hintRoomId;
+
+    // Barra de maná
+    this.gfx.fillStyle(0x110c15, 1);
+    this.gfx.fillRect(18, 48, 214, 14);
+    const manaRatio = Phaser.Math.Clamp(snap.mana / Math.max(1, snap.maxMana), 0, 1);
+    const manaW = Math.floor(210 * manaRatio);
+    if (manaW > 0) {
+      this.gfx.fillStyle(manaRatio >= 1 ? 0x60a5fa : 0x2563eb, 1);
+      this.gfx.fillRect(20, 50, manaW, 10);
+    }
+    this.gfx.lineStyle(1.5, 0x93c5fd, 1);
+    this.gfx.strokeRect(20, 50, 210, 10);
+    this.manaText.setText(`💧 ${Math.floor(snap.mana)}/${snap.maxMana}${manaRatio >= 1 ? ' LLENO' : ''}`);
+
+    // Barra de XP y nivel
+    this.gfx.fillStyle(0x110c15, 1);
+    this.gfx.fillRect(18, 64, 214, 10);
+    const xpW = Math.floor(210 * Phaser.Math.Clamp(snap.xpRatio, 0, 1));
+    if (xpW > 0) {
+      this.gfx.fillStyle(0x22d3ee, 1);
+      this.gfx.fillRect(20, 66, xpW, 6);
+    }
+    this.levelText.setText(
+      snap.level >= 10 ? `Nv ${snap.level} (MÁX)` : `Nv ${snap.level} · ${snap.xpCurrent}/${snap.xpNeeded} XP`
+    );
+
+    // Slots de habilidades Q R F X (cooldown, maná insuficiente y tier)
+    for (let i = 0; i < 4; i++) {
+      const s = snap.skills[i];
+      const x = 30 + i * 62;
+      const y = 624;
+      this.gfx.fillStyle(0x110c15, 0.95);
+      this.gfx.fillRect(x - 2, y - 2, 58, 58);
+      this.gfx.fillStyle(s?.unlocked ? 0x2b1e30 : 0x16111a, 1);
+      this.gfx.fillRect(x, y, 54, 54);
+      if (s?.unlocked && s.cooldownRatio > 0) {
+        this.gfx.fillStyle(0x000000, 0.6);
+        this.gfx.fillRect(x, y, 54, Math.floor(54 * s.cooldownRatio));
+      }
+      if (s?.unlocked && !s.affordable) {
+        this.gfx.fillStyle(0x1e3a8a, 0.45);
+        this.gfx.fillRect(x, y, 54, 54);
+      }
+      const tierColor = s?.tier === 3 ? 0xc084fc : s?.tier === 2 ? 0x60a5fa : 0xd4a359;
+      this.gfx.lineStyle(2, s?.unlocked ? tierColor : 0x3f3f46, 1);
+      this.gfx.strokeRect(x, y, 54, 54);
+      if (i === 2 && snap.tajoCharge > 0) {
+        this.gfx.fillStyle(snap.tajoCharge >= 1 ? 0xfde047 : 0x38bdf8, 0.95);
+        this.gfx.fillRect(x, y + 57, Math.floor(54 * snap.tajoCharge), 4);
+      }
+      this.slotLabels[i].setText(s?.unlocked ? s.icon : '🔒').setAlpha(s?.unlocked ? 1 : 0.45);
+      this.slotKeyLabels[i].setText(s ? s.key : '');
+      this.slotTierLabels[i].setText(s?.unlocked ? ['', 'I', 'II', 'III'][s.tier] : '');
+    }
+    this.invText.setText(
+      `💰 ${snap.gold}   🧪 ${snap.potions} [1]   💣 ${snap.bombs} [2]\n${
+        snap.inHub ? '🏕️ Campamento: Tienda · Forja · Portal [E]' : '🎒 Inventario [I]'
+      }`
     );
 
     this.roomTitleText.setText(snap.roomTitle);
@@ -257,7 +391,13 @@ export class HudScene extends Phaser.Scene {
           .setText(`⚡ ¡JEFE VULNERABLE! Daño x${b.vulnerableDamageMultiplier} (${secs}s)`);
         this.bossPromptText.setVisible(false);
       } else {
-        this.bossStateText.setVisible(true).setText('Bloqueos de escudo en: 75% · 50% · 25%');
+        this.bossStateText
+          .setVisible(true)
+          .setText(
+            `Bloqueos de escudo en: ${b.thresholds
+              .map((t, i) => `${b.triggeredThresholds[i] ? '✔' : ''}${Math.round(t * 100)}%`)
+              .join(' · ')}`
+          );
         this.bossPromptText.setVisible(false);
       }
     } else {
@@ -531,6 +671,23 @@ export class HudScene extends Phaser.Scene {
     const mx = rx + cellW / 2;
     const my = ry + cellH / 2;
     const depth = isLarge ? 31 : 5;
+
+    // v0.6: sala marcada por el Pilar (ahí está la hoja clave que te falta)
+    if (room.id === this.hintRoomId && !isCurrent) {
+      gfx.lineStyle(2, 0xfde047, 1);
+      gfx.strokeRect(rx - 2, ry - 2, cellW + 4, cellH + 4);
+      const star = this.add
+        .text(rx + cellW, ry, '★', {
+          fontFamily: 'Segoe UI Symbol, sans-serif',
+          fontSize: isLarge ? '14px' : '11px',
+          color: '#fde047',
+          stroke: '#0f172a',
+          strokeThickness: 3
+        })
+        .setOrigin(0.5)
+        .setDepth(depth + 1);
+      labelStore.push(star);
+    }
 
     if (room.minimapIcon === 'CASA') {
       gfx.fillStyle(0x4ade80, 1);

@@ -1,5 +1,17 @@
-import { BOSS_SEALS, CULTURE_GLYPHS } from '../data/codexData';
+import { BALANCE } from '../data/balanceConfig';
+import {
+  CODEX_PAGES,
+  CODEX_SECTIONS,
+  pagesOfSection,
+  type CodexArtRef,
+  type CodexPage,
+  type CodexSectionId
+} from '../data/codexPages';
+import { SKILL_CATALOG } from '../data/skillCatalog';
+import { runCtx } from '../game/runContext';
 import { sfx } from '../game/soundFx';
+import { affinityTierFromPages, globalCodexPct, markPageRead, sectionProgress } from '../rules/codexBook';
+import { track } from '../rules/telemetry';
 import {
   getBossGuardianArt,
   getBossSealsArt,
@@ -9,337 +21,163 @@ import {
   getPuzzleMechanicsArt,
   getRelicArt
 } from './codexArt';
+import { isGamePanelOpen } from './gamePanel';
+
+/**
+ * EL CÓDICE v0.6 — libro de hojas COLECCIONABLES (estilo Patchouli).
+ * Empieza vacío: cada hoja se consigue en cofres, el Santuario o el atril de inicio.
+ * Las hojas que faltan se ven como huecos; las hojas clave muestran su título para saber qué buscar.
+ * Una hoja cuenta como "leída" (telemetría) tras estar BALANCE.codex.minReadSeconds en pantalla.
+ */
 
 interface CodexSpread {
   id: string;
-  indexTitle: string;
-  leftHtml: () => string;
-  rightHtml: () => string;
+  section: CodexSectionId | 'index';
+  left: () => string;
+  right: () => string;
+  pageIds: string[];
 }
 
 let currentSpreadIdx = 0;
+let readTimer: number | null = null;
 
-function findCulture(id: string) {
-  return CULTURE_GLYPHS.find((c) => c.id === id)!;
+function artFor(ref?: CodexArtRef): string {
+  if (!ref) return '';
+  if (ref === 'cover') return getCodexCoverArt();
+  if (ref === 'cultures') return getFourCulturesShowcaseArt();
+  if (ref === 'puzzles') return getPuzzleMechanicsArt();
+  if (ref === 'seals') return getBossSealsArt();
+  if (ref === 'guardian') return getBossGuardianArt();
+  return getRelicArt(ref.split(':')[1] as 'chavin' | 'paracas' | 'mochica' | 'inca');
 }
 
-const CODEX_SPREADS: CodexSpread[] = [
-  // SPREAD 0: ÍNDICE GENERAL (Págs. 1–2)
-  {
-    id: 'indice',
-    indexTitle: 'Índice General',
-    leftHtml: () => `
-      <h2 class="codex-entry-title">El Códice</h2>
-      <p class="codex-p">
-        Compendio arcano-histórico hallado en las cámaras subterráneas. Sus páginas registran las cuatro grandes eras andinas y los sellos que doblegan a los Guardianes.
-      </p>
-      <div class="codex-art-box">
-        <img src="${getCodexCoverArt()}" alt="Cofre y Glifos del Códice" />
-        <span class="codex-art-caption">Cofre Sellado y los 4 Glifos Sagrados</span>
-      </div>
-      <p class="codex-p">
-        En cada sala de acertijo, acércate al <strong>Pilar de Piedra</strong> y pulsa <strong>[E]</strong> para leer el desafío. Luego consulta estas páginas para deducir la respuesta exacta.
-      </p>
-    `,
-    rightHtml: () => `
-      <div class="codex-section-subtitle">Índice de Capítulos</div>
-      <p class="codex-p">Selecciona un capítulo o pasa las hojas con las flechas de las esquinas inferiores:</p>
-      <div class="codex-index-list">
-        <button class="codex-index-item" data-goto-spread="1" type="button">
-          <span>I. Las Cuatro Eras (Resumen)</span>
-          <span class="codex-index-pg">Pág. 3</span>
-        </button>
-        <button class="codex-index-item" data-goto-spread="2" type="button">
-          <span>II. Culturas de la Sierra</span>
-          <span class="codex-index-pg">Pág. 5</span>
-        </button>
-        <button class="codex-index-item" data-goto-spread="3" type="button">
-          <span>III. Culturas de la Costa</span>
-          <span class="codex-index-pg">Pág. 7</span>
-        </button>
-        <button class="codex-index-item" data-goto-spread="4" type="button">
-          <span>IV. Reliquias y Acertijos</span>
-          <span class="codex-index-pg">Pág. 9</span>
-        </button>
-        <button class="codex-index-item" data-goto-spread="5" type="button">
-          <span>V. Sellos Arcanos del Jefe</span>
-          <span class="codex-index-pg">Pág. 11</span>
-        </button>
-        <button class="codex-index-item" data-goto-spread="6" type="button">
-          <span>VI. Guardianes y Cataclismo</span>
-          <span class="codex-index-pg">Pág. 13</span>
-        </button>
-      </div>
-    `
-  },
+function sectionTitle(id: CodexSectionId): string {
+  return CODEX_SECTIONS.find((s) => s.id === id)?.title ?? id;
+}
 
-  // SPREAD 1: LAS CUATRO ERAS — RESUMEN CRONOLÓGICO Y REGIONES (Págs. 3–4)
-  {
-    id: 'cuatro_eras',
-    indexTitle: 'I. Las Cuatro Eras',
-    leftHtml: () => `
-      <h2 class="codex-entry-title">Cuatro Eras</h2>
-      <p class="codex-p">
-        Cuatro civilizaciones dejaron sus glifos tallados en las bases <strong>I, II, III y IV</strong>. Su orden cronológico va desde el milenio antiguo (a.C.) hasta la era imperial (d.C.).
-      </p>
-      <div class="codex-art-box">
-        <img src="${getFourCulturesShowcaseArt()}" alt="Las Cuatro Culturas" />
-        <span class="codex-art-caption">Chavín · Paracas · Mochica · Imperio Inca</span>
-      </div>
-      <p class="codex-p">
-        En pruebas de <strong>Secuencia</strong>, fíjate bien si el pilar pide pulsar desde la <em>más antigua a la más reciente</em> o a la inversa.
-      </p>
-    `,
-    rightHtml: () => `
-      <div class="codex-section-subtitle">Tabla Cronológica y Geográfica</div>
-      <table class="codex-mini-table">
-        <thead>
-          <tr>
-            <th>Glifo</th>
-            <th>Cultura</th>
-            <th>Época / Orden</th>
-            <th>Región</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong style="color:#b45309;font-size:15px;">◆</strong></td>
-            <td>Chavín</td>
-            <td>1200 a.C. (1.ª ant.)</td>
-            <td>SIERRA</td>
-          </tr>
-          <tr>
-            <td><strong style="color:#0f766e;font-size:15px;">▲</strong></td>
-            <td>Paracas</td>
-            <td>700 a.C. (2.ª)</td>
-            <td>COSTA</td>
-          </tr>
-          <tr>
-            <td><strong style="color:#be123c;font-size:15px;">●</strong></td>
-            <td>Mochica</td>
-            <td>150 d.C. (3.ª)</td>
-            <td>COSTA</td>
-          </tr>
-          <tr>
-            <td><strong style="color:#6b21a8;font-size:15px;">✦</strong></td>
-            <td>Inca</td>
-            <td>1438 d.C. (4.ª rec.)</td>
-            <td>SIERRA</td>
-          </tr>
-        </tbody>
-      </table>
-      <div class="codex-section-subtitle" style="margin-top:12px;">Filtro Rápido (Antorchas)</div>
-      <div class="codex-craft-grid">
-        <div class="codex-craft-cell">
-          <span>⛰️ <strong>SIERRA:</strong> ◆ Chavín, ✦ Inca</span>
-        </div>
-        <div class="codex-craft-cell">
-          <span>🌊 <strong>COSTA:</strong> ▲ Paracas, ● Mochica</span>
-        </div>
-        <div class="codex-craft-cell">
-          <span>⏳ <strong>Era a.C.:</strong> ◆ Chavín, ▲ Paracas</span>
-        </div>
-        <div class="codex-craft-cell">
-          <span>☀️ <strong>Era d.C.:</strong> ● Mochica, ✦ Inca</span>
-        </div>
-      </div>
-    `
-  },
-
-  // SPREAD 2: CULTURAS DE LA SIERRA — CHAVÍN E INCA (Págs. 5–6)
-  {
-    id: 'sierra',
-    indexTitle: 'II. Culturas de la Sierra',
-    leftHtml: () => {
-      const ch = findCulture('chavin');
-      return `
-        <h2 class="codex-entry-title">Chavín</h2>
-        <p class="codex-p">
-          <strong>Época:</strong> ${ch.yearLabel} (1.ª más antigua)<br/>
-          <strong>Región:</strong> ${ch.region} (Áncash)
-        </p>
-        <div class="codex-art-box">
-          <img src="${getRelicArt('chavin')}" alt="Lanzón de Piedra" />
-          <span class="codex-art-caption">Reliquia: Lanzón de Piedra</span>
-        </div>
-        <p class="codex-p">${ch.summary}</p>
-        <div class="codex-diagram-row">
-          <span class="codex-glyph-badge" style="color:#b45309;">${ch.symbol}</span>
-          <span><strong>Glifo Chavín</strong> ➔ Base del <strong>Lanzón de Piedra</strong></span>
-        </div>
-      `;
-    },
-    rightHtml: () => {
-      const inc = findCulture('inca');
-      return `
-        <h2 class="codex-entry-title">Inca</h2>
-        <p class="codex-p">
-          <strong>Época:</strong> ${inc.yearLabel} (4.ª, más reciente)<br/>
-          <strong>Región:</strong> ${inc.region} (Cusco)
-        </p>
-        <div class="codex-art-box">
-          <img src="${getRelicArt('inca')}" alt="Cetro de Inti" />
-          <span class="codex-art-caption">Reliquia: Cetro de Inti</span>
-        </div>
-        <p class="codex-p">${inc.summary}</p>
-        <div class="codex-diagram-row">
-          <span class="codex-glyph-badge" style="color:#6b21a8;">${inc.symbol}</span>
-          <span><strong>Glifo Inca</strong> ➔ Base del <strong>Cetro de Inti</strong></span>
-        </div>
-      `;
-    }
-  },
-
-  // SPREAD 3: CULTURAS DE LA COSTA — PARACAS Y MOCHICA (Págs. 7–8)
-  {
-    id: 'costa',
-    indexTitle: 'III. Culturas de la Costa',
-    leftHtml: () => {
-      const pa = findCulture('paracas');
-      return `
-        <h2 class="codex-entry-title">Paracas</h2>
-        <p class="codex-p">
-          <strong>Época:</strong> ${pa.yearLabel} (2.ª más antigua)<br/>
-          <strong>Región:</strong> ${pa.region} (Costa Sur)
-        </p>
-        <div class="codex-art-box">
-          <img src="${getRelicArt('paracas')}" alt="Manto Ritual" />
-          <span class="codex-art-caption">Reliquia: Manto Ritual</span>
-        </div>
-        <p class="codex-p">${pa.summary}</p>
-        <div class="codex-diagram-row">
-          <span class="codex-glyph-badge" style="color:#0f766e;">${pa.symbol}</span>
-          <span><strong>Glifo Paracas</strong> ➔ Base del <strong>Manto Ritual</strong></span>
-        </div>
-      `;
-    },
-    rightHtml: () => {
-      const mo = findCulture('mochica');
-      return `
-        <h2 class="codex-entry-title">Mochica</h2>
-        <p class="codex-p">
-          <strong>Época:</strong> ${mo.yearLabel} (3.ª en antigüedad)<br/>
-          <strong>Región:</strong> ${mo.region} (Costa Norte)
-        </p>
-        <div class="codex-art-box">
-          <img src="${getRelicArt('mochica')}" alt="Huaco Retrato" />
-          <span class="codex-art-caption">Reliquia: Huaco Retrato</span>
-        </div>
-        <p class="codex-p">${mo.summary}</p>
-        <div class="codex-diagram-row">
-          <span class="codex-glyph-badge" style="color:#be123c;">${mo.symbol}</span>
-          <span><strong>Glifo Mochica</strong> ➔ Base del <strong>Huaco Retrato</strong></span>
-        </div>
-      `;
-    }
-  },
-
-  // SPREAD 4: RELIQUIAS Y SALAS DE ACERTIJOS (Págs. 9–10)
-  {
-    id: 'reliquias_acertijos',
-    indexTitle: 'IV. Reliquias y Acertijos',
-    leftHtml: () => `
-      <h2 class="codex-entry-title">Acertijos</h2>
-      <p class="codex-p">
-        Toda cámara de acertijo contiene un <strong>Pilar Inscrito</strong> sobre el cofre. Acércate y pulsa <strong>[E]</strong> para leer el problema sin tapar tu vista al caminar.
-      </p>
-      <div class="codex-art-box">
-        <img src="${getPuzzleMechanicsArt()}" alt="Pilar, Antorcha y Pedestal" />
-        <span class="codex-art-caption">Pilar [E] · Antorchas · Pedestal con Agarre [E]</span>
-      </div>
-      <p class="codex-p">
-        Resolver al primer intento otorga un cofre <strong>ÉPICO</strong>; fallar degrada la recompensa a Raro o Común.
-      </p>
-    `,
-    rightHtml: () => `
-      <div class="codex-section-subtitle">Mapa de Pares: Glifo ↔ Reliquia</div>
-      <p class="codex-p">
-        Los pilares de reliquia son pesados e inamovibles al chocar: acércate y pulsa <strong>[E]</strong> para <strong>agarrarlos</strong>, llévalos a su base (I–IV) y pulsa <strong>[E]</strong> para encajarlos:
-      </p>
-      <div class="codex-craft-grid">
-        ${CULTURE_GLYPHS.map(
-          (g) => `
-          <div class="codex-craft-cell">
-            <span class="codex-glyph-badge" style="color:${g.color}; border-color:${g.color}; background:#241b13;">${g.symbol}</span>
-            <div>
-              <div><strong>${g.relicName}</strong></div>
-              <div style="font-size:11px;color:#5c4328;">${g.name}</div>
-            </div>
-          </div>`
-        ).join('')}
-      </div>
-      <p class="codex-p" style="margin-top:10px;">
-        Cuando las 4 reliquias reposen en sus glifos creadores, el cofre central se desbloqueará.
-      </p>
-    `
-  },
-
-  // SPREAD 5: SELLOS ARCANOS DEL JEFE (Págs. 11–12)
-  {
-    id: 'sellos_jefe',
-    indexTitle: 'V. Sellos Arcanos',
-    leftHtml: () => `
-      <h2 class="codex-entry-title">Sellos</h2>
-      <p class="codex-p">
-        Durante los combates contra Jefes aparecerán cuatro sellos elementales en orbes flotantes o círculos rúnicos sobre el suelo.
-      </p>
-      <div class="codex-art-box">
-        <img src="${getBossSealsArt()}" alt="Los 4 Orbes de Sello" />
-        <span class="codex-art-caption">Eclipse (☽) · Obsidiana (⬢) · Aurora (✧) · Ceniza (❖)</span>
-      </div>
-      <p class="codex-p">
-        Golpear un orbe equivocado curará al Jefe. ¡Jamás toques el corrupto <strong>Sello de Ceniza (❖)</strong>!
-      </p>
-    `,
-    rightHtml: () => `
-      <div class="codex-section-subtitle">Efecto de Cada Sello</div>
-      <div class="codex-craft-grid" style="grid-template-columns: 1fr;">
-        ${BOSS_SEALS.map(
-          (s) => `
-          <div class="codex-craft-cell">
-            <span class="codex-glyph-badge" style="color:${s.color}; background:#1e1622; border-color:#4a3525;">${s.symbol}</span>
-            <div>
-              <div><strong>${s.name}</strong></div>
-              <div style="font-size:11.5px; font-weight:600; color:#3d2c1d;">${s.roleDescription}</div>
-            </div>
-          </div>`
-        ).join('')}
-      </div>
-    `
-  },
-
-  // SPREAD 6: GUARDIANES Y PRUEBA DEL CATACLISMO (Págs. 13–14)
-  {
-    id: 'guardianes',
-    indexTitle: 'VI. Guardianes y Cataclismo',
-    leftHtml: () => `
-      <h2 class="codex-entry-title">Guardianes</h2>
-      <p class="codex-p">
-        Al bajar la salud del Jefe al <strong>75%, 50% y 25%</strong>, activará un escudo invulnerable hasta superar su prueba arcana.
-      </p>
-      <div class="codex-art-box">
-        <img src="${getBossGuardianArt()}" alt="Guardián del Cráneo y Orbe de Ruptura" />
-        <span class="codex-art-caption">Guardián del Cráneo y Orbe Dorado de Ruptura</span>
-      </div>
-      <p class="codex-p">
-        Superar la prueba rompe su coraza y lo deja <strong>Vulnerable (daño x2.25)</strong> durante varios segundos.
-      </p>
-    `,
-    rightHtml: () => `
-      <div class="codex-section-subtitle">Las Dos Pruebas de Escudo</div>
-      <p class="codex-p">
-        <strong>1. Prueba de los 4 Orbes:</strong><br/>
-        • Ante <em>"Escudo del Eclipse"</em> ➔ Golpea <strong>☽ Eclipse</strong>.<br/>
-        • Ante <em>"Escudo Solar"</em> ➔ Golpea <strong>✧ Aurora</strong>.
-      </p>
-      <p class="codex-p">
-        <strong>2. Prueba del Cataclismo (3 Fases):</strong><br/>
-        • <em>Fases 1 y 2:</em> Ponte dentro del círculo seguro antes de la explosión (<strong>⬢ Obsidiana</strong> ante Fuego Telúrico; <strong>✧ Aurora</strong> ante Vacío Astral).<br/>
-        • <em>Fase 3 (Final):</em> ¡Todo el suelo explotará! Corre hacia el <strong>Orbe de Ruptura</strong> amarillo y destrúyelo con tu espada para aturdir al Jefe.
-      </p>
-    `
+function pageHtml(page: CodexPage | undefined): string {
+  if (!page) {
+    return `<p class="codex-p" style="opacity:.5;text-align:center;margin-top:40%">— fin de la sección —</p>`;
   }
-];
+  const run = runCtx.run;
+  const owned = run.pagesOwned.includes(page.id);
+  if (!owned) {
+    return `
+      <div class="codex-missing">
+        <div class="codex-missing-icon">📜</div>
+        <div class="codex-section-subtitle">${sectionTitle(page.section)}</div>
+        ${
+          page.isKey
+            ? `<h3 class="codex-entry-title" style="font-size:18px">Hoja clave: «${page.title}»</h3>
+               <p class="codex-p">Esta hoja la necesita un acertijo o un jefe. Está garantizada en un cofre <strong>antes</strong> de la sala que la pide. Si el Pilar te avisa, mira la sala marcada con ★ en el minimapa.</p>`
+            : `<h3 class="codex-entry-title" style="font-size:18px">Hoja perdida</h3>
+               <p class="codex-p">Ábrela en cofres de tesoro, salas secretas o cofres de recompensa.</p>`
+        }
+      </div>`;
+  }
+  const art = page.art
+    ? `<div class="codex-art-box"><img src="${artFor(page.art)}" alt="${page.title}" /></div>`
+    : '';
+  const read = run.pagesRead.includes(page.id) ? '' : ' <span class="codex-new-badge">NUEVA</span>';
+  return `
+    <div class="codex-section-subtitle">${sectionTitle(page.section)}${page.isKey ? ' · 🗝️ Hoja clave' : ''}</div>
+    <h2 class="codex-entry-title">${page.title}${read}</h2>
+    ${art}
+    ${page.html}`;
+}
+
+function progressBar(owned: number, total: number, color: string): string {
+  const pct = total === 0 ? 0 : Math.round((owned / total) * 100);
+  return `<div class="codex-progress"><div class="codex-progress-fill" style="width:${pct}%;background:${color}"></div></div>`;
+}
+
+function indexLeft(): string {
+  const run = runCtx.run;
+  const pct = Math.round(globalCodexPct(run) * 100);
+  const owned = CODEX_PAGES.filter((p) => run.pagesOwned.includes(p.id)).length;
+  return `
+    <h2 class="codex-entry-title">El Códice</h2>
+    <div class="codex-art-box">
+      <img src="${getCodexCoverArt()}" alt="Cofre y Glifos del Códice" />
+    </div>
+    <p class="codex-p">El libro empieza <strong>vacío</strong>. Cada cofre te da una hoja. Las <strong>hojas clave</strong> (Guía del Guardián) resuelven acertijos y jefes; las <strong>hojas culturales</strong> potencian tus habilidades.</p>
+    <div class="codex-section-subtitle">Progreso del libro: ${owned}/${CODEX_PAGES.length} hojas (${pct}%)</div>
+    ${progressBar(owned, CODEX_PAGES.length, '#b45309')}
+    <p class="codex-p" style="font-size:12px">Cada % del libro aumenta el maná que ganas por golpe de espada.</p>`;
+}
+
+function indexRight(spreads: CodexSpread[]): string {
+  const run = runCtx.run;
+  const rows = CODEX_SECTIONS.map((s) => {
+    const prog = sectionProgress(run, s.id);
+    const target = spreads.findIndex((sp) => sp.section === s.id);
+    const skill = SKILL_CATALOG.find((k) => k.affinity === s.id);
+    const tier = skill ? affinityTierFromPages(prog.owned) : null;
+    const affinity = skill
+      ? `<div style="font-size:11px;color:#3d2c1d">${skill.icon} ${skill.name} [${skill.key}] · Tier ${tier} · +${Math.round(
+          prog.owned * BALANCE.codex.damagePerAffinityPage * 100
+        )}% daño</div>`
+      : '';
+    return `
+      <button class="codex-index-item" data-goto-spread="${target}" type="button">
+        <span style="flex:1;text-align:left">${s.icon} ${s.title}${affinity}${progressBar(prog.owned, prog.total, s.color)}</span>
+        <span class="codex-index-pg">${prog.owned}/${prog.total}</span>
+      </button>`;
+  }).join('');
+  return `
+    <div class="codex-section-subtitle">Secciones</div>
+    <p class="codex-p" style="font-size:12px">Afinidad: ${BALANCE.codex.tier2Pages} hojas de una cultura = Tier II de su habilidad; ${BALANCE.codex.tier3Pages} hojas = Tier III.</p>
+    <div class="codex-index-list">${rows}</div>`;
+}
+
+function buildSpreads(): CodexSpread[] {
+  const spreads: CodexSpread[] = [];
+  spreads.push({ id: 'index', section: 'index', left: indexLeft, right: () => indexRight(spreads), pageIds: [] });
+  for (const s of CODEX_SECTIONS) {
+    const pages = pagesOfSection(s.id);
+    for (let i = 0; i < pages.length; i += 2) {
+      const a = pages[i];
+      const b = pages[i + 1];
+      spreads.push({
+        id: `${s.id}_${i}`,
+        section: s.id,
+        left: () => pageHtml(a),
+        right: () => pageHtml(b),
+        pageIds: [a?.id, b?.id].filter((x): x is string => Boolean(x))
+      });
+    }
+  }
+  return spreads;
+}
+
+let spreadsCache: CodexSpread[] = buildSpreads();
+
+function scheduleReadTracking(spread: CodexSpread): void {
+  if (readTimer !== null) window.clearTimeout(readTimer);
+  readTimer = window.setTimeout(() => {
+    readTimer = null;
+    if (!isCodexOpen()) return;
+    const run = runCtx.run;
+    let changed = false;
+    for (const id of spread.pageIds) {
+      if (run.pagesOwned.includes(id) && markPageRead(run, id)) {
+        track('page_read', { pageId: id, level: run.level, floor: run.floor });
+        changed = true;
+      }
+    }
+    if (changed) {
+      track('codex_pct', { pct: Math.round(globalCodexPct(run) * 100), read: run.pagesRead.length });
+      renderCodexContent();
+    }
+  }, BALANCE.codex.minReadSeconds * 1000);
+}
+
+function goTo(idx: number): void {
+  if (idx < 0 || idx >= spreadsCache.length || idx === currentSpreadIdx) return;
+  currentSpreadIdx = idx;
+  sfx.puzzleStepOk();
+  renderCodexContent();
+}
 
 export function initCodexModal(onToggleChange?: (open: boolean) => void): void {
   const modal = document.getElementById('codex-modal');
@@ -354,38 +192,12 @@ export function initCodexModal(onToggleChange?: (open: boolean) => void): void {
   if (nextImg) nextImg.src = getPageArrowArt('next');
 
   if (modal && closeBtn) {
-    renderCodexContent();
-
-    closeBtn.addEventListener('click', () => {
-      setCodexOpen(false, onToggleChange);
-    });
-
-    indexBtn?.addEventListener('click', () => {
-      currentSpreadIdx = 0;
-      sfx.puzzleStepOk();
-      renderCodexContent();
-    });
-
-    prevBtn?.addEventListener('click', () => {
-      if (currentSpreadIdx > 0) {
-        currentSpreadIdx--;
-        sfx.puzzleStepOk();
-        renderCodexContent();
-      }
-    });
-
-    nextBtn?.addEventListener('click', () => {
-      if (currentSpreadIdx < CODEX_SPREADS.length - 1) {
-        currentSpreadIdx++;
-        sfx.puzzleStepOk();
-        renderCodexContent();
-      }
-    });
-
+    closeBtn.addEventListener('click', () => setCodexOpen(false, onToggleChange));
+    indexBtn?.addEventListener('click', () => goTo(0));
+    prevBtn?.addEventListener('click', () => goTo(currentSpreadIdx - 1));
+    nextBtn?.addEventListener('click', () => goTo(currentSpreadIdx + 1));
     modal.addEventListener('click', (ev) => {
-      if (ev.target === modal) {
-        setCodexOpen(false, onToggleChange);
-      }
+      if (ev.target === modal) setCodexOpen(false, onToggleChange);
     });
   }
 
@@ -394,17 +206,18 @@ export function initCodexModal(onToggleChange?: (open: boolean) => void): void {
   const noteCloseBtn = document.getElementById('puzzle-note-close-btn');
   noteCloseBtn?.addEventListener('click', () => closePuzzleNoteModal());
   noteModal?.addEventListener('click', (ev) => {
-    if (ev.target === noteModal) {
-      closePuzzleNoteModal();
-    }
+    if (ev.target === noteModal) closePuzzleNoteModal();
   });
 
   window.addEventListener('keydown', (ev) => {
+    // No interferir con campos de texto (semilla) ni con los paneles de juego (nivel, tienda…)
+    const target = ev.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
+    if (isGamePanelOpen()) return;
+
     if (ev.key === 'Tab' || ev.key === 'c' || ev.key === 'C') {
       ev.preventDefault();
-      if (isPuzzleNoteModalOpen()) {
-        closePuzzleNoteModal();
-      }
+      if (isPuzzleNoteModalOpen()) closePuzzleNoteModal();
       toggleCodex(onToggleChange);
       return;
     }
@@ -414,19 +227,11 @@ export function initCodexModal(onToggleChange?: (open: boolean) => void): void {
         ev.preventDefault();
         setCodexOpen(false, onToggleChange);
       } else if (ev.key === 'ArrowLeft' || ev.key === 'a' || ev.key === 'A') {
-        if (currentSpreadIdx > 0) {
-          ev.preventDefault();
-          currentSpreadIdx--;
-          sfx.puzzleStepOk();
-          renderCodexContent();
-        }
+        ev.preventDefault();
+        goTo(currentSpreadIdx - 1);
       } else if (ev.key === 'ArrowRight' || ev.key === 'd' || ev.key === 'D') {
-        if (currentSpreadIdx < CODEX_SPREADS.length - 1) {
-          ev.preventDefault();
-          currentSpreadIdx++;
-          sfx.puzzleStepOk();
-          renderCodexContent();
-        }
+        ev.preventDefault();
+        goTo(currentSpreadIdx + 1);
       }
       return;
     }
@@ -453,12 +258,24 @@ export function setCodexOpen(open: boolean, onToggleChange?: (open: boolean) => 
   const modal = document.getElementById('codex-modal');
   if (!modal) return;
   if (open) {
-    renderCodexContent();
     modal.classList.remove('hidden');
+    renderCodexContent();
   } else {
     modal.classList.add('hidden');
+    if (readTimer !== null) {
+      window.clearTimeout(readTimer);
+      readTimer = null;
+    }
   }
   onToggleChange?.(open);
+}
+
+/** Abre el libro directamente en la hoja indicada (p. ej. al recoger una hoja nueva). */
+export function openCodexAtPage(pageId: string): void {
+  spreadsCache = buildSpreads();
+  const idx = spreadsCache.findIndex((s) => s.pageIds.includes(pageId));
+  if (idx >= 0) currentSpreadIdx = idx;
+  setCodexOpen(true);
 }
 
 function renderCodexContent(): void {
@@ -469,45 +286,31 @@ function renderCodexContent(): void {
   const leftNum = document.getElementById('codex-page-num-left');
   const rightNum = document.getElementById('codex-page-num-right');
   const indexBtn = document.getElementById('codex-index-btn');
-
   if (!leftEl || !rightEl) return;
 
-  const spread = CODEX_SPREADS[currentSpreadIdx] ?? CODEX_SPREADS[0];
-  leftEl.innerHTML = spread.leftHtml();
-  rightEl.innerHTML = spread.rightHtml();
+  spreadsCache = buildSpreads();
+  currentSpreadIdx = Math.min(Math.max(0, currentSpreadIdx), spreadsCache.length - 1);
+  const spread = spreadsCache[currentSpreadIdx];
+  leftEl.innerHTML = spread.left();
+  rightEl.innerHTML = spread.right();
   leftEl.scrollTop = 0;
   rightEl.scrollTop = 0;
 
-  // Enlaces interactivos desde el Índice a cada capítulo
   rightEl.querySelectorAll<HTMLButtonElement>('[data-goto-spread]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const target = Number(btn.dataset.gotoSpread);
-      if (!Number.isNaN(target) && target >= 0 && target < CODEX_SPREADS.length) {
-        currentSpreadIdx = target;
-        sfx.puzzleStepOk();
-        renderCodexContent();
-      }
-    });
+    btn.addEventListener('click', () => goTo(Number(btn.dataset.gotoSpread)));
   });
 
-  const leftPageNumber = currentSpreadIdx * 2 + 1;
-  const rightPageNumber = currentSpreadIdx * 2 + 2;
-  if (leftNum) leftNum.textContent = `Pág. ${leftPageNumber}`;
-  if (rightNum) rightNum.textContent = `Pág. ${rightPageNumber}`;
+  if (leftNum) leftNum.textContent = `Pág. ${currentSpreadIdx * 2 + 1}`;
+  if (rightNum) rightNum.textContent = `Pág. ${currentSpreadIdx * 2 + 2}`;
+  prevBtn?.classList.toggle('invisible', currentSpreadIdx <= 0);
+  nextBtn?.classList.toggle('invisible', currentSpreadIdx >= spreadsCache.length - 1);
+  if (indexBtn) indexBtn.style.opacity = currentSpreadIdx === 0 ? '0.65' : '1';
 
-  if (prevBtn) {
-    prevBtn.classList.toggle('invisible', currentSpreadIdx <= 0);
-  }
-  if (nextBtn) {
-    nextBtn.classList.toggle('invisible', currentSpreadIdx >= CODEX_SPREADS.length - 1);
-  }
-  if (indexBtn) {
-    indexBtn.style.opacity = currentSpreadIdx === 0 ? '0.65' : '1';
-  }
+  if (isCodexOpen()) scheduleReadTracking(spread);
 }
 
 /* ============================================================================
- * MODAL DEL PILAR DEL PROBLEMA (Reemplaza el antiguo banner fijo inferior)
+ * MODAL DEL PILAR DEL PROBLEMA
  * ============================================================================ */
 export function isPuzzleNoteModalOpen(): boolean {
   const el = document.getElementById('puzzle-note-modal');

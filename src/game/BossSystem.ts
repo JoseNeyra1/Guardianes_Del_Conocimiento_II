@@ -1,7 +1,12 @@
 import Phaser from 'phaser';
 import { ROMAN_SLOTS, type RomanSlot } from '../data/codexData';
+import { BALANCE } from '../data/balanceConfig';
+import { FINAL_MINIGAME_PLAN, type FinalResolution } from '../rules/finalBossRules';
+import { FinalBossArena, type FinalArenaCallbacks } from './FinalBossArena';
 import {
   applyDamageToBoss,
+  brokenLockCount,
+  enterBossVulnerable,
   createBossState,
   resolveOrbStrike,
   resolveSafeZoneDetonation,
@@ -27,7 +32,45 @@ interface MinigameOrbVisual {
   label: Phaser.GameObjects.Text;
 }
 
-type BossAttackPattern = 'IDLE' | 'RADIAL_HELL' | 'FAN_5' | 'MELEE_SLASH' | 'DASH';
+type BossAttackPattern =
+  | 'IDLE'
+  | 'RADIAL_HELL'
+  | 'FAN_5'
+  | 'MELEE_SLASH'
+  | 'DASH'
+  // Patrones propios del Amaru (jefe final)
+  | 'IMPACT_MARKS'
+  | 'QUADRANT_SWEEP'
+  | 'TRAIL_DASH'
+  | 'SPIRAL'
+  | 'FRENZY';
+
+/** Zona de peligro telegrafiada (marcas de impacto, barridos, estelas). */
+interface HazardZone {
+  shape: 'circle' | 'rect';
+  x: number;
+  y: number;
+  r: number;
+  w: number;
+  h: number;
+  /** ms hasta que detona (telegrafía). */
+  delayMs: number;
+  /** ms que permanece activa tras detonar (estelas). 0 = instantánea. */
+  lingerMs: number;
+  damage: number;
+  detonated: boolean;
+  color: number;
+}
+
+/** Ciclo de patrones del Amaru según cuántos sellos lleva rotos (0..5). */
+const AMARU_PATTERNS: BossAttackPattern[][] = [
+  ['IMPACT_MARKS', 'RADIAL_HELL', 'IMPACT_MARKS', 'FAN_5'],
+  ['QUADRANT_SWEEP', 'DASH', 'IMPACT_MARKS', 'QUADRANT_SWEEP'],
+  ['TRAIL_DASH', 'FAN_5', 'TRAIL_DASH', 'IMPACT_MARKS'],
+  ['SPIRAL', 'IMPACT_MARKS', 'TRAIL_DASH', 'SPIRAL'],
+  ['FRENZY', 'SPIRAL', 'QUADRANT_SWEEP', 'FRENZY'],
+  ['FRENZY', 'TRAIL_DASH', 'SPIRAL', 'QUADRANT_SWEEP']
+];
 
 const DEFAULT_PROFILE: FloorBossProfile = {
   archetypeId: 'GUARDIAN_CRANEO',
@@ -66,8 +109,17 @@ export class BossSystem {
   public hitThisPlayerSwing = false;
   private orbSwingGuard = false;
 
+  // v0.6: jefe final
+  private finalArena: FinalBossArena;
+  private hazards: HazardZone[] = [];
+  private hazardGfx: Phaser.GameObjects.Graphics | null = null;
+  private pressureMs = 0;
+  private lastOnDamage: (amount: number) => void = () => {};
+  private lastOnToast: (msg: string) => void = () => {};
+
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
+    this.finalArena = new FinalBossArena(scene);
     this.bulletsGroup = scene.physics.add.group({
       defaultKey: 'bullet_boss',
       maxSize: 160
@@ -76,6 +128,10 @@ export class BossSystem {
 
   clear(): void {
     this.clearMinigameVisuals();
+    this.finalArena.clear();
+    this.hazards = [];
+    this.hazardGfx?.destroy();
+    this.hazardGfx = null;
     this.arenaGfx?.destroy();
     this.arenaGfx = null;
     this.shieldGfx?.destroy();
@@ -107,12 +163,24 @@ export class BossSystem {
       return;
     }
 
-    this.state = createBossState(profile.maxHp);
+    this.state = profile.isFinal
+      ? createBossState(profile.maxHp, {
+          thresholds: BALANCE.finalBoss.thresholds,
+          minigamePlan: FINAL_MINIGAME_PLAN,
+          healRatioOnFail: BALANCE.finalBoss.healRatioOnFail,
+          vulnerableDurationMs: BALANCE.finalBoss.vulnerableMs,
+          seedBase: `amaru-${Date.now()}`
+        })
+      : createBossState(profile.maxHp);
     this.arenaGfx = this.scene.add.graphics().setDepth(2);
     this.shieldGfx = this.scene.add.graphics().setDepth(11);
+    this.hazardGfx = this.scene.add.graphics().setDepth(3);
+    this.hazards = [];
+    this.pressureMs = 0;
 
-    const texKey =
-      profile.archetypeId === 'ARCONTE_ECLIPSE'
+    const texKey = profile.isFinal
+      ? 'boss_amaru'
+      : profile.archetypeId === 'ARCONTE_ECLIPSE'
         ? 'boss_eclipse'
         : profile.archetypeId === 'EMPERADOR_OBSIDIANA'
           ? 'boss_obsidian'
@@ -120,7 +188,8 @@ export class BossSystem {
 
     this.sprite = this.scene.physics.add.sprite(ROOM_CENTER_X, ROOM_CENTER_Y - 60, texKey);
     this.sprite.setDepth(10);
-    this.sprite.setCircle(32, 16, 16);
+    const radius = profile.isFinal ? 40 : 32;
+    this.sprite.setCircle(radius, this.sprite.width / 2 - radius, this.sprite.height / 2 - radius);
     const bossBody = this.sprite.body as Phaser.Physics.Arcade.Body;
     bossBody.setBoundsRectangle(
       new Phaser.Geom.Rectangle(ROOM_INNER_X + 10, ROOM_INNER_Y + 10, ROOM_INNER_W - 20, ROOM_INNER_H - 20)
@@ -137,6 +206,74 @@ export class BossSystem {
   resetSwingFlags(): void {
     this.hitThisPlayerSwing = false;
     this.orbSwingGuard = false;
+    this.finalArena.resetSwing();
+  }
+
+  // ----------------------------- jefe final: API para PlayScene -----------------------------
+  private isFinalMinigameActive(): boolean {
+    return Boolean(
+      this.state?.phase === 'SHIELDED_MINIGAME' && this.state.activeMinigame?.kind.startsWith('FINAL_')
+    );
+  }
+
+  private arenaCallbacks(onToast: (m: string) => void): FinalArenaCallbacks {
+    return {
+      toast: onToast,
+      damagePlayer: (n) => this.lastOnDamage(n),
+      resolved: (res) => this.onFinalResolved(res, onToast)
+    };
+  }
+
+  private onFinalResolved(res: FinalResolution, _onToast: (m: string) => void): void {
+    this.finalArena.clear();
+    this.hazards = [];
+    if (res.success) {
+      sfx.bossVulnerable();
+    } else if (res.failed) {
+      sfx.puzzleFail();
+      this.scene.cameras.main.shake(220, 0.012);
+      if (res.punishDamage > 0) this.lastOnDamage(res.punishDamage);
+    }
+    this.currentPattern = 'IDLE';
+    this.patternTimerMs = 1200;
+  }
+
+  isCarryingStone(): boolean {
+    return this.finalArena.isCarryingStone(this.state);
+  }
+
+  throwStone(fromX: number, fromY: number, angle: number): void {
+    if (this.state) this.finalArena.throwStone(this.state, fromX, fromY, angle);
+  }
+
+  /** Tecla E en la arena final (agarrar piedras). Devuelve true si la consumió. */
+  handleInteract(px: number, py: number, onToast: (m: string) => void): boolean {
+    if (!this.state || !this.isFinalMinigameActive()) return false;
+    return this.finalArena.handleInteract(this.state, px, py, this.arenaCallbacks(onToast));
+  }
+
+  /** Depuración [F8]: fuerza el siguiente bloqueo (o resuelve el minijuego activo). */
+  debugForceNextLock(onToast: (m: string) => void, onBossDefeated: () => void): void {
+    const st = this.state;
+    if (!st || !this.sprite || st.phase === 'DEFEATED') return;
+    if (st.phase === 'SHIELDED_MINIGAME') {
+      this.clearMinigameVisuals();
+      this.finalArena.clear();
+      this.arenaGfx?.clear();
+      enterBossVulnerable(st);
+      onToast('🛠️ [F8] Minijuego resuelto (depuración).');
+      return;
+    }
+    st.phase = 'COMBAT';
+    const next = st.triggeredThresholds.findIndex((t) => !t);
+    if (next === -1) {
+      this.damageBossDirect(st.hp, onToast, onBossDefeated);
+      return;
+    }
+    const target = Math.round(st.maxHp * st.thresholds[next]);
+    const amount = Math.max(1, st.hp - target + 1);
+    this.damageBossDirect(amount, onToast, onBossDefeated);
+    onToast(`🛠️ [F8] Forzado el bloqueo ${next + 1}/${st.thresholds.length}.`);
   }
 
   handlePlayerSwordArc(
@@ -148,6 +285,20 @@ export class BossSystem {
     onBossDefeated: () => void
   ): void {
     if (!this.state || !this.sprite || this.state.phase === 'DEFEATED') return;
+
+    // 0. Minijuegos del jefe final (tótems y sello central)
+    if (this.isFinalMinigameActive()) {
+      const used = this.finalArena.handleSwordHit(this.state, slashCenterX, slashCenterY, radius, this.arenaCallbacks(onToast));
+      if (!used && !this.hitThisPlayerSwing) {
+        const distBoss = Phaser.Math.Distance.Between(slashCenterX, slashCenterY, this.sprite.x, this.sprite.y);
+        if (distBoss <= radius + 34) {
+          this.hitThisPlayerSwing = true;
+          sfx.puzzleStepOk();
+          onToast('🛡️ El Amaru está sellado: resuelve el minijuego para dañarlo.');
+        }
+      }
+      return;
+    }
 
     // 1. Verificar golpe sobre Orbes de minijuego (4 Orbes o el Orbe de la 3ra ronda de suelo)
     if (this.state.phase === 'SHIELDED_MINIGAME' && !this.orbSwingGuard && this.orbVisuals.length > 0) {
@@ -186,47 +337,70 @@ export class BossSystem {
       const distBoss = Phaser.Math.Distance.Between(slashCenterX, slashCenterY, this.sprite.x, this.sprite.y);
       if (distBoss <= radius + 34) {
         this.hitThisPlayerSwing = true;
-        const dmgRes = applyDamageToBoss(this.state, playerDamage);
-
-        if (dmgRes.blockedByShield) {
-          sfx.puzzleStepOk();
-          onToast('🛡️ ¡El Jefe tiene Escudo de Bloqueo! Completa el minijuego para dañarlo.');
-          return;
-        }
-
-        sfx.enemyHit();
-        this.sprite.setTintFill(0xffffff);
-        this.scene.time.delayedCall(75, () => {
-          if (this.sprite?.active) this.sprite.clearTint();
-        });
-
-        const isVuln = this.state.phase === 'VULNERABLE';
-        const pop = this.scene.add
-          .text(this.sprite.x + Phaser.Math.Between(-20, 20), this.sprite.y - 42, `-${dmgRes.dealtDamage}`, {
-            fontFamily: 'Segoe UI, sans-serif',
-            fontSize: isVuln ? '20px' : '15px',
-            fontStyle: 'bold',
-            color: isVuln ? '#fde047' : '#ffffff'
-          })
-          .setOrigin(0.5)
-          .setDepth(15);
-        this.scene.tweens.add({
-          targets: pop,
-          y: pop.y - 28,
-          alpha: 0,
-          duration: 480,
-          onComplete: () => pop.destroy()
-        });
-
-        if (dmgRes.triggeredLockIndex !== null) {
-          this.enterMinigamePresentation(onToast);
-        } else if (dmgRes.defeatedNow) {
-          sfx.puzzleSolved();
-          this.clear();
-          onBossDefeated();
-        }
+        this.damageBossDirect(playerDamage, onToast, onBossDefeated, true);
       }
     }
+  }
+
+  /** ¿El punto (x,y) con radio r toca el cuerpo del jefe? (para habilidades y bombas) */
+  bossOverlaps(x: number, y: number, r: number): boolean {
+    if (!this.state || !this.sprite || this.state.phase === 'DEFEATED') return false;
+    return Phaser.Math.Distance.Between(x, y, this.sprite.x, this.sprite.y) <= r + 34;
+  }
+
+  /**
+   * Daño directo al jefe (espada, habilidades, bombas). Respeta escudos de bloqueo y umbrales.
+   * Devuelve true si el daño se aplicó.
+   */
+  damageBossDirect(
+    amount: number,
+    onToast: (msg: string) => void,
+    onBossDefeated: () => void,
+    announceShield = false
+  ): boolean {
+    if (!this.state || !this.sprite || this.state.phase === 'DEFEATED') return false;
+    const dmgRes = applyDamageToBoss(this.state, amount);
+
+    if (dmgRes.blockedByShield) {
+      if (announceShield) {
+        sfx.puzzleStepOk();
+        onToast('🛡️ ¡El Jefe tiene Escudo de Bloqueo! Completa el minijuego para dañarlo.');
+      }
+      return false;
+    }
+
+    sfx.enemyHit();
+    this.sprite.setTintFill(0xffffff);
+    this.scene.time.delayedCall(75, () => {
+      if (this.sprite?.active) this.sprite.clearTint();
+    });
+
+    const isVuln = this.state.phase === 'VULNERABLE';
+    const pop = this.scene.add
+      .text(this.sprite.x + Phaser.Math.Between(-20, 20), this.sprite.y - 42, `-${dmgRes.dealtDamage}`, {
+        fontFamily: 'Segoe UI, sans-serif',
+        fontSize: isVuln ? '20px' : '15px',
+        fontStyle: 'bold',
+        color: isVuln ? '#fde047' : '#ffffff'
+      })
+      .setOrigin(0.5)
+      .setDepth(15);
+    this.scene.tweens.add({
+      targets: pop,
+      y: pop.y - 28,
+      alpha: 0,
+      duration: 480,
+      onComplete: () => pop.destroy()
+    });
+
+    if (dmgRes.triggeredLockIndex !== null) {
+      this.enterMinigamePresentation(onToast);
+    } else if (dmgRes.defeatedNow) {
+      sfx.puzzleSolved();
+      this.clear();
+      onBossDefeated();
+    }
+    return true;
   }
 
   private enterMinigamePresentation(onToast: (msg: string) => void): void {
@@ -249,6 +423,13 @@ export class BossSystem {
       ease: 'Cubic.Out'
     });
 
+    this.hazards = [];
+    this.pressureMs = 2500;
+    if (this.isFinalMinigameActive()) {
+      this.finalArena.ensureBuilt(this.state);
+      onToast(`🐍 ¡SELLO DEL AMARU! Lee la consigna y repasa la Hoja Única del Códice [TAB].`);
+      return;
+    }
     this.rebuildMinigameObjects();
     onToast(`🛡️ ¡BLOQUEO DE ${this.profile.name.toUpperCase()}! Consulta la consigna y el Códice [TAB].`);
   }
@@ -367,6 +548,8 @@ export class BossSystem {
     onToast: (msg: string) => void
   ): void {
     if (!this.state || !this.sprite || this.state.phase === 'DEFEATED') return;
+    this.lastOnDamage = onDamagePlayer;
+    this.lastOnToast = onToast;
 
     this.arenaGfx?.clear();
     this.shieldGfx?.clear();
@@ -376,11 +559,30 @@ export class BossSystem {
       this.clearMinigameVisuals();
       sfx.puzzleFail();
       onToast(`⏱️ Tiempo agotado: ${this.profile.name} se curó +${timerRes.orbTimeoutHealed} HP.`);
+    } else if (timerRes.finalTimeoutHealed > 0) {
+      this.onFinalResolved({ success: false, failed: true, healed: timerRes.finalTimeoutHealed, punishDamage: 0 }, onToast);
+      onToast(`⏱️ Se acabó el tiempo del sello: el Amaru se curó +${timerRes.finalTimeoutHealed} HP.`);
     } else if (timerRes.vulnerableEnded) {
       onToast(`${this.profile.name} recuperó la postura.`);
     }
 
-    if (this.state.phase === 'SHIELDED_MINIGAME') {
+    this.updateHazards(deltaMs, playerX, playerY, onDamagePlayer);
+
+    if (this.state.phase === 'SHIELDED_MINIGAME' && this.isFinalMinigameActive()) {
+      this.shieldGfx?.lineStyle(5, 0x84cc16, 0.9);
+      this.shieldGfx?.strokeCircle(this.sprite.x, this.sprite.y, 54 + Math.sin(this.scene.time.now * 0.01) * 4);
+      (this.sprite.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+      this.finalArena.update(
+        this.state,
+        deltaMs,
+        playerX,
+        playerY,
+        this.sprite.x,
+        this.sprite.y,
+        this.arenaCallbacks(onToast)
+      );
+      this.applyMinigamePressure(deltaMs, playerX, playerY);
+    } else if (this.state.phase === 'SHIELDED_MINIGAME') {
       this.shieldGfx?.lineStyle(4, 0x38bdf8, 0.9);
       this.shieldGfx?.strokeCircle(this.sprite.x, this.sprite.y, 46 + Math.sin(this.scene.time.now * 0.01) * 4);
       this.updateMinigameStep(deltaMs, playerX, playerY, onDamagePlayer, onToast);
@@ -397,6 +599,228 @@ export class BossSystem {
         b.disableBody(true, true);
       }
     }
+  }
+
+  // ============================== ZONAS DE PELIGRO (Amaru) ==============================
+  private addCircleHazard(x: number, y: number, r: number, delayMs: number, damage: number, lingerMs = 0, color = 0xef4444): void {
+    this.hazards.push({ shape: 'circle', x, y, r, w: 0, h: 0, delayMs, lingerMs, damage, detonated: false, color });
+  }
+
+  private addRectHazard(x: number, y: number, w: number, h: number, delayMs: number, damage: number): void {
+    this.hazards.push({ shape: 'rect', x, y, r: 0, w, h, delayMs, lingerMs: 0, damage, detonated: false, color: 0xf97316 });
+  }
+
+  private updateHazards(deltaMs: number, px: number, py: number, onDamagePlayer: (n: number) => void): void {
+    const g = this.hazardGfx;
+    g?.clear();
+    for (const z of [...this.hazards]) {
+      const inside =
+        z.shape === 'circle'
+          ? Phaser.Math.Distance.Between(px, py, z.x, z.y) <= z.r
+          : px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h;
+      if (!z.detonated) {
+        z.delayMs -= deltaMs;
+        const pulse = 0.18 + 0.12 * Math.sin(this.scene.time.now * 0.02);
+        g?.fillStyle(z.color, pulse);
+        g?.lineStyle(2, z.color, 0.9);
+        if (z.shape === 'circle') {
+          g?.fillCircle(z.x, z.y, z.r);
+          g?.strokeCircle(z.x, z.y, z.r);
+        } else {
+          g?.fillRect(z.x, z.y, z.w, z.h);
+          g?.strokeRect(z.x, z.y, z.w, z.h);
+        }
+        if (z.delayMs <= 0) {
+          z.detonated = true;
+          if (z.lingerMs <= 0) {
+            this.scene.cameras.main.shake(90, 0.006);
+            const cx = z.shape === 'circle' ? z.x : z.x + z.w / 2;
+            const cy = z.shape === 'circle' ? z.y : z.y + z.h / 2;
+            const boom = this.scene.add.circle(cx, cy, 12, z.color, 0.7).setDepth(12);
+            this.scene.tweens.add({ targets: boom, scale: 3, alpha: 0, duration: 200, onComplete: () => boom.destroy() });
+            if (inside) onDamagePlayer(z.damage);
+            this.hazards = this.hazards.filter((h) => h !== z);
+          }
+        }
+      } else {
+        // Estela persistente: daña al pisarla
+        z.lingerMs -= deltaMs;
+        g?.fillStyle(0xf97316, 0.42);
+        g?.fillCircle(z.x, z.y, z.r);
+        if (inside) onDamagePlayer(z.damage);
+        if (z.lingerMs <= 0) this.hazards = this.hazards.filter((h) => h !== z);
+      }
+    }
+  }
+
+  private randomArenaPoint(margin = 60): { x: number; y: number } {
+    return {
+      x: Phaser.Math.Between(ROOM_INNER_X + margin, ROOM_INNER_X + ROOM_INNER_W - margin),
+      y: Phaser.Math.Between(ROOM_INNER_Y + margin, ROOM_INNER_Y + ROOM_INNER_H - margin)
+    };
+  }
+
+  private spawnImpactMarks(px: number, py: number, count: number, delayMs = 950): void {
+    this.addCircleHazard(px, py, 62, delayMs, 18);
+    for (let i = 1; i < count; i++) {
+      const p = this.randomArenaPoint();
+      this.addCircleHazard(p.x, p.y, 62, delayMs + i * 120, 18);
+    }
+    sfx.bossShieldLock();
+  }
+
+  /** "Bajo fuego": presión ligera mientras el jugador resuelve un minijuego final. */
+  private applyMinigamePressure(deltaMs: number, px: number, py: number): void {
+    if (!this.sprite || !this.state?.activeMinigame) return;
+    const mg = this.state.activeMinigame;
+    this.pressureMs -= deltaMs;
+    if (this.pressureMs > 0) return;
+    if (mg.kind === 'FINAL_STONE' && mg.stage === 'SURVIVE') {
+      // Frenesí: marcas sobre el jugador y ráfagas radiales
+      this.pressureMs = 1100;
+      this.spawnImpactMarks(px, py, 2, 800);
+      this.spiralOffsetRad += 0.4;
+      for (let i = 0; i < 10; i++) {
+        this.fireBullet(this.sprite.x, this.sprite.y, this.spiralOffsetRad + (i * Math.PI * 2) / 10, 190);
+      }
+      sfx.bossShot();
+    } else if (mg.kind === 'FINAL_TOTEMS' || mg.kind === 'FINAL_POLARITY') {
+      this.pressureMs = 2600;
+      this.spawnImpactMarks(px, py, 1, 1100);
+    } else if (mg.kind === 'FINAL_QUADRANTS' || mg.kind === 'FINAL_ORBS_PILLARS') {
+      this.pressureMs = 2200;
+      for (let i = 0; i < 6; i++) {
+        this.fireBullet(this.sprite.x, this.sprite.y, (i * Math.PI * 2) / 6 + Math.random(), 150);
+      }
+      sfx.bossShot();
+    } else {
+      this.pressureMs = 2000;
+    }
+  }
+
+  /** Patrones propios del Amaru. Devuelve true si gestionó el patrón actual. */
+  private updateAmaruPattern(
+    deltaMs: number,
+    playerX: number,
+    playerY: number,
+    onDamagePlayer: (amount: number) => void
+  ): boolean {
+    if (!this.sprite || !this.state || !this.arenaGfx) return false;
+    const body = this.sprite.body as Phaser.Physics.Arcade.Body;
+    const p = this.currentPattern;
+
+    if (p === 'IMPACT_MARKS') {
+      body.setVelocity(0, 0);
+      if (this.patternTimerMs <= 0) {
+        this.spawnImpactMarks(playerX, playerY, 3 + this.subStepCount);
+        this.subStepCount++;
+        if (this.subStepCount >= 2) {
+          this.currentPattern = 'IDLE';
+          this.patternTimerMs = 1300;
+        } else {
+          this.patternTimerMs = 900;
+        }
+      }
+      return true;
+    }
+
+    if (p === 'QUADRANT_SWEEP') {
+      body.setVelocity(0, 0);
+      if (this.patternTimerMs <= 0) {
+        const halfW = ROOM_INNER_W / 2;
+        const halfH = ROOM_INNER_H / 2;
+        const leftSide = playerX < ROOM_CENTER_X;
+        const topSide = playerY < ROOM_CENTER_Y;
+        // Barre la mitad donde está el jugador (horizontal o vertical alternando)
+        if (this.subStepCount % 2 === 0) {
+          this.addRectHazard(leftSide ? ROOM_INNER_X : ROOM_INNER_X + halfW, ROOM_INNER_Y, halfW, ROOM_INNER_H, 1100, 20);
+        } else {
+          this.addRectHazard(ROOM_INNER_X, topSide ? ROOM_INNER_Y : ROOM_INNER_Y + halfH, ROOM_INNER_W, halfH, 1100, 20);
+        }
+        sfx.bossShieldLock();
+        this.subStepCount++;
+        if (this.subStepCount >= 2) {
+          this.currentPattern = 'IDLE';
+          this.patternTimerMs = 1700;
+        } else {
+          this.patternTimerMs = 1300;
+        }
+      }
+      return true;
+    }
+
+    if (p === 'TRAIL_DASH') {
+      if (!this.dashActive) {
+        body.setVelocity(0, 0);
+        this.arenaGfx.lineStyle(8, 0xf97316, 0.5);
+        this.arenaGfx.lineBetween(this.sprite.x, this.sprite.y, this.sprite.x + this.dashDirX * 420, this.sprite.y + this.dashDirY * 420);
+        if (this.patternTimerMs <= 0) {
+          this.dashActive = true;
+          this.patternTimerMs = 420;
+          sfx.dash();
+        }
+      } else {
+        body.setVelocity(this.dashDirX * 560, this.dashDirY * 560);
+        if (Math.random() < 0.5) this.addCircleHazard(this.sprite.x, this.sprite.y + 20, 26, 0, 8, 2600, 0xf97316);
+        if (Phaser.Math.Distance.Between(this.sprite.x, this.sprite.y, playerX, playerY) < 56) onDamagePlayer(18);
+        if (this.patternTimerMs <= 0) {
+          body.setVelocity(0, 0);
+          this.dashActive = false;
+          this.subStepCount++;
+          if (this.subStepCount < 2) {
+            const a = Phaser.Math.Angle.Between(this.sprite.x, this.sprite.y, playerX, playerY);
+            this.dashDirX = Math.cos(a);
+            this.dashDirY = Math.sin(a);
+            this.patternTimerMs = 420;
+          } else {
+            this.currentPattern = 'IDLE';
+            this.patternTimerMs = 1200;
+          }
+        }
+      }
+      return true;
+    }
+
+    if (p === 'SPIRAL') {
+      body.setVelocity(0, 0);
+      if (this.patternTimerMs <= 0) {
+        this.spiralOffsetRad += 0.28;
+        for (let arm = 0; arm < 4; arm++) {
+          this.fireBullet(this.sprite.x, this.sprite.y, this.spiralOffsetRad + (arm * Math.PI) / 2, this.profile.bulletSpeed);
+        }
+        sfx.bossShot();
+        this.subStepCount++;
+        if (this.subStepCount >= 14) {
+          this.currentPattern = 'IDLE';
+          this.patternTimerMs = 1100;
+        } else {
+          this.patternTimerMs = 120;
+        }
+      }
+      return true;
+    }
+
+    if (p === 'FRENZY') {
+      const a = Phaser.Math.Angle.Between(this.sprite.x, this.sprite.y, playerX, playerY);
+      body.setVelocity(Math.cos(a) * 70, Math.sin(a) * 70);
+      if (this.patternTimerMs <= 0) {
+        if (this.subStepCount % 2 === 0) {
+          this.spawnImpactMarks(playerX, playerY, 3, 800);
+        } else {
+          for (let i = -2; i <= 2; i++) this.fireBullet(this.sprite.x, this.sprite.y, a + i * 0.18, this.profile.bulletSpeed + 60);
+          sfx.bossShot();
+        }
+        this.subStepCount++;
+        if (this.subStepCount >= 5) {
+          this.currentPattern = 'IDLE';
+          this.patternTimerMs = 1300;
+        } else {
+          this.patternTimerMs = 650;
+        }
+      }
+      return true;
+    }
+    return false;
   }
 
   private updateMinigameStep(
@@ -480,12 +904,27 @@ export class BossSystem {
       );
 
       if (this.patternTimerMs <= 0) {
-        const order: BossAttackPattern[] = ['RADIAL_HELL', 'DASH', 'FAN_5', 'MELEE_SLASH'];
+        const order: BossAttackPattern[] = this.profile.isFinal
+          ? AMARU_PATTERNS[Math.min(AMARU_PATTERNS.length - 1, brokenLockCount(this.state))]
+          : ['RADIAL_HELL', 'DASH', 'FAN_5', 'MELEE_SLASH'];
         this.currentPattern = order[this.patternCycleIdx % order.length];
         this.patternCycleIdx++;
         this.subStepCount = 0;
 
-        if (this.currentPattern === 'RADIAL_HELL') {
+        if (this.currentPattern === 'TRAIL_DASH') {
+          this.dashActive = false;
+          const a = Phaser.Math.Angle.Between(this.sprite.x, this.sprite.y, playerX, playerY);
+          this.dashDirX = Math.cos(a);
+          this.dashDirY = Math.sin(a);
+          this.patternTimerMs = 650;
+        } else if (
+          this.currentPattern === 'IMPACT_MARKS' ||
+          this.currentPattern === 'QUADRANT_SWEEP' ||
+          this.currentPattern === 'SPIRAL' ||
+          this.currentPattern === 'FRENZY'
+        ) {
+          this.patternTimerMs = 300;
+        } else if (this.currentPattern === 'RADIAL_HELL') {
           this.patternTimerMs = 240;
         } else if (this.currentPattern === 'FAN_5') {
           this.patternTimerMs = 260;
@@ -502,6 +941,8 @@ export class BossSystem {
       }
       return;
     }
+
+    if (this.updateAmaruPattern(deltaMs, playerX, playerY, onDamagePlayer)) return;
 
     if (this.currentPattern === 'RADIAL_HELL') {
       body.setVelocity(0, 0);

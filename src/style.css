@@ -646,3 +646,246 @@ body {
   color: #5c4328;
   text-align: center;
 }
+
+/* ==========================================================================
+ * PANEL DE JUEGO v0.6 (nivel, inventario, tienda, forja, fin de run)
+ * ========================================================================== */
+.gp-card {
+  width: min(640px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #1d1524 0%, #130d18 100%);
+  border: 3px solid #7c5a2e;
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px #0d0911, 0 18px 50px rgba(0, 0, 0, 0.7);
+  padding: 16px 20px 20px;
+  font-family: Consolas, 'Segoe UI', monospace;
+}
+.gp-card.gp-wide {
+  width: min(980px, 96vw);
+}
+.gp-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.gp-badge {
+  font-size: 18px;
+  font-weight: 800;
+  color: #fde68a;
+  letter-spacing: 0.5px;
+}
+.gp-close {
+  background: #3b1d1d;
+  color: #fecaca;
+  border: 2px solid #7f1d1d;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.gp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gp-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #e7dcc8;
+}
+.gp-statline {
+  font-size: 14px;
+  font-weight: 700;
+  color: #fef3c7;
+  background: #0d0911aa;
+  border: 1px solid #3f2d1a;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.gp-msg {
+  font-weight: 700;
+  color: #a7f3d0;
+}
+.gp-section-title {
+  margin-top: 6px;
+  font-weight: 800;
+  color: #fbbf24;
+  border-bottom: 1px solid #3f2d1a;
+  padding-bottom: 2px;
+}
+.gp-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.gp-skill-card {
+  background: #241a2c;
+  border: 2px solid #a16207;
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gp-skill-icon {
+  font-size: 34px;
+  text-align: center;
+}
+.gp-skill-name {
+  font-size: 16px;
+  font-weight: 800;
+  color: #fde68a;
+  text-align: center;
+}
+.gp-skill-role {
+  font-size: 12px;
+  color: #93c5fd;
+  text-align: center;
+}
+.gp-skill-desc {
+  font-size: 12px;
+  color: #e7dcc8;
+  line-height: 1.45;
+  flex: 1;
+}
+.gp-skill-meta,
+.gp-skill-aff {
+  font-size: 12px;
+  color: #fcd34d;
+}
+.gp-skill-t3 {
+  font-size: 12px;
+  color: #c4b5fd;
+}
+.gp-btn {
+  background: #2d2236;
+  color: #f4ece1;
+  border: 2px solid #5b4370;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-weight: 700;
+  font-family: inherit;
+}
+.gp-btn:hover:not(:disabled) {
+  filter: brightness(1.25);
+}
+.gp-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.gp-btn-primary {
+  background: #78350f;
+  border-color: #f59e0b;
+  color: #fef3c7;
+}
+.gp-btn-small {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.gp-equip-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.gp-equip-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gp-slot-label {
+  font-weight: 800;
+  color: #fbbf24;
+  font-size: 13px;
+}
+.gp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.gp-item {
+  background: #1f1726;
+  border: 2px solid #475569;
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gp-item-equipped {
+  box-shadow: 0 0 0 2px #fbbf2455 inset;
+}
+.gp-item-title {
+  font-weight: 800;
+  font-size: 13px;
+  color: #f4ece1;
+}
+.gp-rarity {
+  font-size: 11px;
+}
+.gp-item-stats {
+  font-size: 12px;
+  color: #86efac;
+}
+.gp-item-attr {
+  font-size: 12px;
+  color: #c4b5fd;
+}
+.gp-item-desc {
+  font-size: 11px;
+  color: #a8a29e;
+}
+.gp-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gp-empty {
+  font-size: 12px;
+  color: #9ca3af;
+  font-style: italic;
+}
+.gp-forge-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #1f1726;
+  border: 1px solid #3f2d1a;
+  border-radius: 8px;
+  padding: 8px;
+}
+
+/* Códice v0.6: huecos, barras de progreso y hojas nuevas */
+.codex-missing {
+  text-align: center;
+  padding-top: 30px;
+  opacity: 0.75;
+}
+.codex-missing-icon {
+  font-size: 46px;
+  filter: grayscale(1);
+  opacity: 0.5;
+  margin-bottom: 6px;
+}
+.codex-progress {
+  height: 7px;
+  background: #d6c3a0;
+  border: 1px solid #7c5a2e;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 4px 0 2px;
+}
+.codex-progress-fill {
+  height: 100%;
+}
+.codex-new-badge {
+  font-size: 10px;
+  background: #b45309;
+  color: #fef3c7;
+  border-radius: 4px;
+  padding: 1px 5px;
+  vertical-align: middle;
+}

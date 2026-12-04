@@ -41,6 +41,8 @@ interface PedestalVisual {
 
 export class PuzzleRoomSystem {
   private scene: Phaser.Scene;
+  /** v0.6: aviso extra del Pilar (p. ej. "Te falta la hoja X"). Lo asigna PlayScene. */
+  public pillarExtraHint: ((room: DungeonRoom) => string | null) | null = null;
   private playerRef: Phaser.Physics.Arcade.Sprite | null = null;
   private objects: Phaser.GameObjects.GameObject[] = [];
   private slotGraphics: Partial<Record<RomanSlot, Phaser.GameObjects.Graphics>> = {};
@@ -457,7 +459,12 @@ export class PuzzleRoomSystem {
       );
       if (distProblemPillar < 76) {
         sfx.puzzleStepOk();
-        openPuzzleNoteModal(puzzle.noteTitle, puzzle.noteText, puzzle.codexHint);
+        const extra = this.pillarExtraHint?.(room) ?? null;
+        openPuzzleNoteModal(
+          puzzle.noteTitle,
+          puzzle.noteText,
+          extra ? `${extra}  ·  ${puzzle.codexHint}` : puzzle.codexHint
+        );
         return;
       }
     }

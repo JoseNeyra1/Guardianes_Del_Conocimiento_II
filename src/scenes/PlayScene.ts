@@ -42,6 +42,51 @@ import {
   type GeneratorConfigRequest
 } from '../ui/generatorModal';
 import type { HudScene, HudSnapshot } from './HudScene';
+import { BALANCE, RARITY_LABEL } from '../data/balanceConfig';
+import { KEY_PAGE_FOR_PUZZLE, KEY_PAGE_SEALS, KEY_PAGE_FINAL, PAGE_BY_ID } from '../data/codexPages';
+import { ITEM_BY_ID } from '../data/itemCatalog';
+import { SKILL_BY_ID, type SkillId } from '../data/skillCatalog';
+import { FINAL_FLOOR } from '../rules/dungeonGenerator';
+import { addPage, globalCodexPct, hasPage } from '../rules/codexBook';
+import {
+  addForgeResource,
+  addGold,
+  applyChestLoot,
+  qualityFromChestTier,
+  rollChestLoot,
+  useConsumable,
+  type ChestKind
+} from '../rules/economy';
+import { addMana, gainManaOnSwordHit, regenMana } from '../rules/mana';
+import { grantXp, xpForBoss, xpForEnemyKind, xpProgress } from '../rules/progression';
+import { computeSkillStats } from '../rules/skills';
+import { clampRunVitals, computeDamageTaken, computePlayerStats, type PlayerStats } from '../rules/stats';
+import { track } from '../rules/telemetry';
+import type { ActiveEnemy } from '../game/EnemySystem';
+import { SkillSystem } from '../game/SkillSystem';
+import { resetRun, runCtx } from '../game/runContext';
+import { closeGamePanel, currentGamePanelTitle, isGamePanelOpen } from '../ui/gamePanel';
+import {
+  openForgePanel,
+  openInventoryPanel,
+  openShopPanel,
+  openSkillChoicePanel,
+  openUltimateUnlockedPanel,
+  openVictoryPanel
+} from '../ui/runScreens';
+
+interface Pickup {
+  sprite: Phaser.GameObjects.Image;
+  kind: 'gold' | 'mana';
+  amount: number;
+}
+
+interface LiveBomb {
+  sprite: Phaser.GameObjects.Image;
+  fuseMs: number;
+}
+
+const SKILL_ORDER: SkillId[] = ['embiste', 'sierra', 'tajo', 'juicio'];
 
 interface DoorVisual {
   dir: Direction;
@@ -67,11 +112,22 @@ export class PlayScene extends Phaser.Scene {
   public currentRoom!: DungeonRoom;
   public player!: Phaser.Physics.Arcade.Sprite;
 
-  // Estadísticas RPG estilo Hades (persisten entre pisos)
-  public hp = 100;
-  public maxHp = 100;
-  public swordDamage = 28;
-  public upgradesCount = 0;
+  // Estadísticas RPG v0.6: TODO sale de runCtx.run + pipeline computePlayerStats (sin campos sueltos)
+  private stats!: PlayerStats;
+  private get run() {
+    return runCtx.run;
+  }
+  private skillSystem!: SkillSystem;
+
+  // v0.6: hub entre pisos, recolectables, bombas, escudo
+  private inHub = false;
+  private pickups: Pickup[] = [];
+  private bombs: LiveBomb[] = [];
+  private shieldHeld = false;
+  private shieldRaisedAt = 0;
+  private shieldGfx!: Phaser.GameObjects.Graphics;
+  private hintRoomId: string | null = null;
+  private pendingLevelPanels = false;
 
   // Configuración del Generador estilo Isaac
   public currentSeed = 'ISAAC-0001';
@@ -112,6 +168,15 @@ export class PlayScene extends Phaser.Scene {
     N: Phaser.Input.Keyboard.Key;
     M: Phaser.Input.Keyboard.Key;
     V: Phaser.Input.Keyboard.Key;
+    Q: Phaser.Input.Keyboard.Key;
+    R: Phaser.Input.Keyboard.Key;
+    F: Phaser.Input.Keyboard.Key;
+    X: Phaser.Input.Keyboard.Key;
+    I: Phaser.Input.Keyboard.Key;
+    ONE: Phaser.Input.Keyboard.Key;
+    TWO: Phaser.Input.Keyboard.Key;
+    F7: Phaser.Input.Keyboard.Key;
+    F8: Phaser.Input.Keyboard.Key;
   };
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
 
@@ -135,11 +200,11 @@ export class PlayScene extends Phaser.Scene {
   }
 
   init(): void {
-    this.hp = 100;
-    this.maxHp = 100;
-    this.swordDamage = 28;
-    this.upgradesCount = 0;
     this.currentFloor = 1;
+    this.inHub = false;
+    this.pickups = [];
+    this.bombs = [];
+    this.shieldHeld = false;
     this.doorsLocked = false;
     this.fullMapOpen = false;
     this.comboIndex = 0;
@@ -216,22 +281,45 @@ export class PlayScene extends Phaser.Scene {
       const bullet = b as Phaser.Physics.Arcade.Sprite;
       if (!bullet.active) return;
       if (this.dashActiveMs > 0) return;
+      const body = bullet.body as Phaser.Physics.Arcade.Body;
+      // Origen aproximado del disparo (para el arco del escudo): detrás de la bala según su velocidad
+      const srcX = bullet.x - body.velocity.x;
+      const srcY = bullet.y - body.velocity.y;
       bullet.disableBody(true, true);
-      this.damagePlayer(12);
+      this.damagePlayer((bullet.getData('damage') as number | undefined) ?? 12, srcX, srcY);
     });
 
     this.physics.add.overlap(this.player, this.bossSystem.bulletsGroup, (_p, b) => {
       const bullet = b as Phaser.Physics.Arcade.Sprite;
       if (!bullet.active) return;
       if (this.dashActiveMs > 0) return;
+      const body = bullet.body as Phaser.Physics.Arcade.Body;
+      const srcX = bullet.x - body.velocity.x;
+      const srcY = bullet.y - body.velocity.y;
       bullet.disableBody(true, true);
-      this.damagePlayer(14);
+      this.damagePlayer(14, srcX, srcY);
     });
 
     this.physics.add.overlap(this.player, this.hazardsGroup, () => {
       if (this.dashActiveMs > 0) return;
       this.damagePlayer(10);
     });
+
+    // v0.6: sistemas de habilidades, escudo y botín
+    this.shieldGfx = this.add.graphics().setDepth(12);
+    this.skillSystem = new SkillSystem({
+      scene: this,
+      player: this.player,
+      enemies: this.enemySystem,
+      boss: this.bossSystem,
+      isBossRoom: () => !this.inHub && this.currentRoom?.kind === 'BOSS',
+      aimAngle: () => this.getAimAngle(),
+      toast: (m) => this.showToast(m),
+      sparks: (x, y, c, n) => this.spawnPixelSparks(x, y, c, n),
+      onBossDefeated: () => this.onBossDefeated()
+    });
+    this.enemySystem.onEnemyKilled = (e) => this.onEnemyKilled(e);
+    this.puzzleSystem.pillarExtraHint = (room) => this.missingPageHintForPuzzle(room);
 
     // Configurar controles
     const kb = this.input.keyboard!;
@@ -248,11 +336,26 @@ export class PlayScene extends Phaser.Scene {
       T: kb.addKey(Phaser.Input.Keyboard.KeyCodes.T),
       N: kb.addKey(Phaser.Input.Keyboard.KeyCodes.N),
       M: kb.addKey(Phaser.Input.Keyboard.KeyCodes.M),
-      V: kb.addKey(Phaser.Input.Keyboard.KeyCodes.V)
+      V: kb.addKey(Phaser.Input.Keyboard.KeyCodes.V),
+      Q: kb.addKey(Phaser.Input.Keyboard.KeyCodes.Q),
+      R: kb.addKey(Phaser.Input.Keyboard.KeyCodes.R),
+      F: kb.addKey(Phaser.Input.Keyboard.KeyCodes.F),
+      X: kb.addKey(Phaser.Input.Keyboard.KeyCodes.X),
+      I: kb.addKey(Phaser.Input.Keyboard.KeyCodes.I),
+      ONE: kb.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
+      TWO: kb.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
+      F7: kb.addKey(Phaser.Input.Keyboard.KeyCodes.F7),
+      F8: kb.addKey(Phaser.Input.Keyboard.KeyCodes.F8)
     };
 
+    // Clic derecho = escudo (mantener): sin menú contextual del navegador
+    this.input.mouse?.disableContextMenu();
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (isCodexOpen() || isGeneratorModalOpen() || isPuzzleNoteModalOpen() || this.fullMapOpen) return;
+      if (this.isAnyModalOpen() || this.fullMapOpen) return;
+      if (pointer.rightButtonDown()) {
+        this.raiseShield();
+        return;
+      }
       if (pointer.leftButtonDown()) {
         const angle = Phaser.Math.Angle.Between(
           this.player.x,
@@ -262,6 +365,9 @@ export class PlayScene extends Phaser.Scene {
         );
         this.performSwordAttack(angle);
       }
+    });
+    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.rightButtonDown()) this.lowerShield();
     });
 
     const onToggleFullMap = () => {
@@ -281,6 +387,23 @@ export class PlayScene extends Phaser.Scene {
     this.startNewDungeon(this.currentSeed, 1, 'STANDARD', true);
   }
 
+  private isAnyModalOpen(): boolean {
+    return isCodexOpen() || isGeneratorModalOpen() || isPuzzleNoteModalOpen() || isGamePanelOpen();
+  }
+
+  private getAimAngle(): number {
+    const ptr = this.input.activePointer;
+    return ptr && (ptr.worldX !== 0 || ptr.worldY !== 0)
+      ? Phaser.Math.Angle.Between(this.player.x, this.player.y, ptr.worldX, ptr.worldY)
+      : this.facingAngle;
+  }
+
+  /** Recalcula las stats del pipeline (tras nivel, equipo o bendición). */
+  private refreshStats(): void {
+    clampRunVitals(this.run);
+    this.stats = computePlayerStats(this.run);
+  }
+
   public applyGeneratorConfig(req: GeneratorConfigRequest): void {
     this.revealAllMap = req.revealMap;
     this.startNewDungeon(req.seed, req.floor, req.sizePreset, true);
@@ -298,41 +421,42 @@ export class PlayScene extends Phaser.Scene {
     this.fullMapOpen = false;
 
     if (resetPlayerStats) {
-      this.hp = 100;
-      this.maxHp = 100;
-      this.swordDamage = 28;
-      this.upgradesCount = 0;
+      resetRun(seed);
+      this.ultimateAnnounced = false;
+      this.pendingLevelPanels = false;
     }
+    this.run.floor = floor;
+    this.refreshStats();
+    this.hintRoomId = null;
 
     this.dungeon = generateDungeon(seed, { floor, sizePreset });
     if (this.revealAllMap) {
       revealEntireMap(this.dungeon);
     }
+    track('floor_enter', { floor, level: this.run.level, codexPct: Math.round(globalCodexPct(this.run) * 100) });
 
     syncGeneratorModalFields(seed, floor, sizePreset, this.revealAllMap);
-    this.enterRoom(this.dungeon.startRoomId, null);
+    // v0.6: cada piso (y el inicio de la run) empieza en el Hub: tienda + forja + portal
+    this.enterHub();
     this.showToast(
-      `🎲 ${this.dungeon.biome.name} generado (Semilla: ${seed} · ${this.dungeon.roomList.length} salas)`
+      `🏕️ Campamento antes del ${this.dungeon.biome.name} (Semilla: ${seed}). Tienda, Forja y Portal [E].`
     );
   }
 
   public descendToNextFloor(): void {
+    if (this.currentFloor >= FINAL_FLOOR) return;
     const nextFloor = this.currentFloor + 1;
-    this.hp = Math.min(this.maxHp, this.hp + 25);
+    this.run.hp = Math.min(this.stats.maxHp, this.run.hp + 25);
     sfx.puzzleSolved();
     this.startNewDungeon(this.currentSeed, nextFloor, this.mapSizePreset, false);
-    this.showToast(
-      `🪜 Descendiste al ${this.dungeon.biome.name} (+25 Vida) — Nuevo Jefe: ${this.dungeon.bossProfile.name}`
-    );
   }
 
-  public enterRoom(roomId: string, entryFromDir: Direction | null): void {
-    const room = this.dungeon.rooms[roomId];
-    if (!room) return;
-
+  // ============================== HUB ENTRE PISOS ==============================
+  private clearRoomObjects(): void {
     this.enemySystem.clearAll();
     this.puzzleSystem.clear();
     this.bossSystem.clear();
+    this.skillSystem.clear();
     this.obstaclesGroup.clear(true, true);
     this.hazardsGroup.clear(true, true);
     this.wallsGroup.clear(true, true);
@@ -346,9 +470,140 @@ export class PlayScene extends Phaser.Scene {
     }
     this.roomDecorObjects = [];
     this.animatedTorches = [];
+    for (const p of this.pickups) p.sprite.destroy();
+    this.pickups = [];
+    for (const b of this.bombs) b.sprite.destroy();
+    this.bombs = [];
+    this.lowerShield();
     hideNoteBanner();
+  }
+
+  private static readonly HUB_SHOP = { x: ROOM_CENTER_X - 300, y: ROOM_CENTER_Y };
+  private static readonly HUB_FORGE = { x: ROOM_CENTER_X + 300, y: ROOM_CENTER_Y };
+  private static readonly HUB_PORTAL = { x: ROOM_CENTER_X, y: ROOM_CENTER_Y - 110 };
+
+  private enterHub(): void {
+    this.clearRoomObjects();
+    this.inHub = true;
+    const hubRoom = {
+      id: 'hub',
+      gx: -1,
+      gy: -1,
+      kind: 'SANCTUARY',
+      minimapIcon: 'NONE',
+      distanceFromStart: 0,
+      doors: {},
+      visited: true,
+      discovered: true,
+      cleared: true,
+      chestOpened: true,
+      chestRewardTier: 'COMUN',
+      sanctuaryUsed: true,
+      secretHidden: false,
+      bushes: []
+    } as unknown as DungeonRoom;
+    this.currentRoom = hubRoom;
+    this.drawRoomFloorAndWalls(hubRoom);
+    this.player.setPosition(ROOM_CENTER_X, ROOM_CENTER_Y + 110);
+    (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.doorsLocked = false;
+
+    const label = (x: number, y: number, text: string, color: string) =>
+      this.add
+        .text(x, y, text, {
+          fontFamily: 'Consolas, "Segoe UI", monospace',
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color,
+          align: 'center',
+          backgroundColor: '#110c15ee',
+          padding: { x: 8, y: 3 }
+        })
+        .setOrigin(0.5)
+        .setDepth(8);
+
+    const rug = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y + 20, 'rug_ceremonial').setDepth(1);
+    const fire = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y + 30, 'torch_prop').setDepth(4).setScale(1.3);
+    const fireGlow = this.add
+      .image(ROOM_CENTER_X, ROOM_CENTER_Y + 26, 'light_glow_soft')
+      .setTint(0xf97316)
+      .setAlpha(0.4)
+      .setScale(2)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(3);
+    this.animatedTorches.push({ sprite: fire, texA: 'torch_prop', texB: 'torch_prop_alt', glow: fireGlow, phaseOffset: 0 });
+
+    const H = PlayScene;
+    const shop = this.add.image(H.HUB_SHOP.x, H.HUB_SHOP.y, 'hub_shop').setDepth(5);
+    const forge = this.add.image(H.HUB_FORGE.x, H.HUB_FORGE.y, 'hub_forge').setDepth(5);
+    const forgeGlow = this.add
+      .image(H.HUB_FORGE.x + 22, H.HUB_FORGE.y - 30, 'light_glow_soft')
+      .setTint(0xf97316)
+      .setAlpha(0.35)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(4);
+    const portal = this.add.image(H.HUB_PORTAL.x, H.HUB_PORTAL.y, 'hub_portal').setDepth(5);
+    this.tweens.add({ targets: portal, angle: 360, duration: 6000, repeat: -1 });
+    const portalGlow = this.add
+      .image(H.HUB_PORTAL.x, H.HUB_PORTAL.y, 'light_glow_soft')
+      .setTint(0x818cf8)
+      .setAlpha(0.45)
+      .setScale(1.8)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(4);
+
+    this.roomDecorObjects.push(
+      rug,
+      fire,
+      fireGlow,
+      shop,
+      forge,
+      forgeGlow,
+      portal,
+      portalGlow,
+      label(H.HUB_SHOP.x, H.HUB_SHOP.y + 58, '🛒 Tienda [E]\nPociones y bombas', '#fde68a'),
+      label(H.HUB_FORGE.x, H.HUB_FORGE.y + 52, '⚒️ Forja [E]\nRecurso + oro → pieza maestra', '#fdba74'),
+      label(
+        H.HUB_PORTAL.x,
+        H.HUB_PORTAL.y + 58,
+        `🌀 Entrar al ${this.dungeon.biome.name} [E]`,
+        '#c7d2fe'
+      ),
+      label(ROOM_CENTER_X, ROOM_INNER_Y + ROOM_INNER_H - 22, '🎒 Inventario [I] · 📖 Códice [TAB]', '#a7f3d0')
+    );
+    this.syncHud();
+  }
+
+  private handleHubInteract(): void {
+    const H = PlayScene;
+    const near = (p: { x: number; y: number }, r: number) =>
+      Phaser.Math.Distance.Between(this.player.x, this.player.y, p.x, p.y) < r;
+    const after = () => {
+      this.refreshStats();
+      this.syncHud();
+    };
+    if (near(H.HUB_SHOP, 100)) {
+      openShopPanel(after, after);
+    } else if (near(H.HUB_FORGE, 100)) {
+      openForgePanel(after, after);
+    } else if (near(H.HUB_PORTAL, 90)) {
+      this.inHub = false;
+      sfx.bossVulnerable();
+      this.enterRoom(this.dungeon.startRoomId, null);
+      this.showToast(
+        `🎲 ${this.dungeon.biome.name} (${this.dungeon.roomList.length} salas) — Jefe: ${this.dungeon.bossProfile.name}`
+      );
+    }
+  }
+
+  public enterRoom(roomId: string, entryFromDir: Direction | null): void {
+    const room = this.dungeon.rooms[roomId];
+    if (!room) return;
+    this.inHub = false;
+    this.clearRoomObjects();
 
     this.currentRoom = room;
+    if (this.hintRoomId === room.id) this.hintRoomId = null;
     if (room.kind === 'SECRET') {
       room.secretHidden = false;
     }
@@ -852,10 +1107,96 @@ export class PlayScene extends Phaser.Scene {
       this.setDoorsLocked(true);
     } else {
       this.setDoorsLocked(false);
+      if (room.rewardChest && !room.rewardChest.opened) this.spawnRewardChest();
     }
   }
 
+  /** Cofre de recompensa de sala de combate (aparece al limpiarla, si la semilla lo decidió). */
+  private spawnRewardChest(): void {
+    const x = ROOM_CENTER_X;
+    const y = ROOM_CENTER_Y;
+    const glow = this.add
+      .image(x, y, 'light_glow_soft')
+      .setTint(0xfacc15)
+      .setAlpha(0.35)
+      .setScale(1.2)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(3)
+      .setName('reward_chest_glow');
+    const img = this.add.image(x, y, 'chest_reward').setDepth(6).setName('reward_chest_img');
+    const lbl = this.add
+      .text(x, y + 30, '🎁 Cofre de recompensa [E]', {
+        fontFamily: 'Consolas, "Segoe UI", monospace',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#fde68a',
+        backgroundColor: '#110c15ee',
+        padding: { x: 6, y: 2 }
+      })
+      .setOrigin(0.5)
+      .setDepth(7)
+      .setName('reward_chest_lbl');
+    img.setScale(0.3);
+    this.tweens.add({ targets: img, scale: 1, duration: 260, ease: 'Back.Out' });
+    this.roomDecorObjects.push(glow, img, lbl);
+  }
+
+  /** Abre un cofre normal (tesoro, secreto o de combate): oro + equipo + hoja del Códice. */
+  private openNormalChest(kind: ChestKind, room: DungeonRoom): void {
+    const rng = new SeededRng(`${this.dungeon.seed}::F${this.currentFloor}::${room.id}::${kind}`);
+    const loot = rollChestLoot(this.run, kind, rng, room.keyPageId ?? null, this.currentFloor);
+    const item = applyChestLoot(this.run, loot);
+    sfx.coin();
+    const parts = [`💰 +${loot.gold} oro`];
+    if (item) {
+      const def = ITEM_BY_ID[item.defId];
+      parts.push(`${def.icon} ${def.name} (${RARITY_LABEL[item.rarity]}) → Inventario [I]`);
+    }
+    if (loot.pageId) {
+      const page = PAGE_BY_ID[loot.pageId];
+      parts.push(`📜 Hoja «${page.title}»${page.isKey ? ' (CLAVE)' : ''}`);
+      track('page_found', { pageId: loot.pageId, codexPct: Math.round(globalCodexPct(this.run) * 100) });
+      if (this.hintRoomId === room.id) this.hintRoomId = null;
+    }
+    track('chest_opened', { kind, gold: loot.gold, item: item?.defId ?? null, page: loot.pageId });
+    this.showToast(parts.join(' · '));
+    this.refreshStats();
+    this.syncHud();
+  }
+
+  /** Aviso del Pilar si falta la hoja clave de este acertijo, y marca en el minimapa dónde está. */
+  private missingPageHintForPuzzle(room: DungeonRoom): string | null {
+    if (!room.puzzle) return null;
+    const pageId = KEY_PAGE_FOR_PUZZLE[room.puzzle.kind];
+    return this.missingPageHint(pageId);
+  }
+
+  private missingPageHint(pageId: string): string | null {
+    if (hasPage(this.run, pageId)) return null;
+    const page = PAGE_BY_ID[pageId];
+    const holder = this.dungeon.roomList.find(
+      (r) => r.keyPageId === pageId && !(r.kind === 'SANCTUARY' ? r.sanctuaryUsed : r.kind === 'COMBAT' ? r.rewardChest?.opened : r.chestOpened)
+    );
+    if (holder) {
+      this.hintRoomId = holder.id;
+      holder.discovered = true;
+      this.syncHud();
+      return `📖 Te falta la hoja «${page?.title ?? pageId}». Búscala en la sala marcada con ★ en el minimapa (puedes intentarlo igual).`;
+    }
+    if (this.dungeon.startPageIds.includes(pageId)) {
+      this.hintRoomId = this.dungeon.startRoomId;
+      this.syncHud();
+      return `📖 Te falta la hoja «${page?.title ?? pageId}». Recógela en el atril de la sala de inicio (★).`;
+    }
+    return `📖 Te falta la hoja «${page?.title ?? pageId}» (puedes intentarlo igual).`;
+  }
+
   private setupBossRoom(room: DungeonRoom): void {
+    const sealPage = this.currentFloor >= FINAL_FLOOR ? KEY_PAGE_FINAL : KEY_PAGE_SEALS;
+    const hint = this.missingPageHint(sealPage);
+    if (hint && !room.cleared) {
+      this.time.delayedCall(1800, () => this.showToast(hint));
+    }
     if (room.bossArena) {
       this.spawnInteriorProps({
         id: room.bossArena.id,
@@ -882,7 +1223,14 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private performSwordAttack(angle: number): void {
+    // Sello 5/5 del Amaru: con la piedra en la mano, el clic la lanza
+    if (!this.inHub && this.currentRoom.kind === 'BOSS' && this.bossSystem.isCarryingStone()) {
+      this.bossSystem.throwStone(this.player.x, this.player.y, angle);
+      return;
+    }
     if (this.attackCooldownMs > 0) return;
+    // Sin arma (Sierra lanzada), con escudo levantado o durante una habilidad no hay ataque básico
+    if (this.skillSystem.isSwordAway() || this.shieldHeld || this.skillSystem.isLockingMovement()) return;
 
     this.facingAngle = angle;
     this.comboIndex = (this.comboIndex + 1) % 3;
@@ -935,9 +1283,23 @@ export class PlayScene extends Phaser.Scene {
 
     const hitCenterX = this.player.x + Math.cos(angle) * (slashRadius * 0.55);
     const hitCenterY = this.player.y + Math.sin(angle) * (slashRadius * 0.55);
-    const dmg = isFinisher ? Math.round(this.swordDamage * 1.25) : this.swordDamage;
+    const dmg = isFinisher ? Math.round(this.stats.swordDamage * 1.25) : this.stats.swordDamage;
+
+    // Atributo Tier III de la espada maestra: el golpe final lanza una onda corta
+    if (isFinisher && this.stats.attributes.includes('ONDA_FINAL')) {
+      this.skillSystem.spawnWave(this.player.x, this.player.y, angle, {
+        damage: Math.round(this.stats.swordDamage * 0.8),
+        range: 260,
+        speed: 640,
+        pierce: true,
+        destroyBullets: false,
+        stunMs: 0,
+        scale: 0.7
+      });
+    }
 
     // 1. Impactar enemigos comunes
+    let landedHit = false;
     for (const enemy of [...this.enemySystem.activeEnemies]) {
       if (enemy.hitThisSwing) continue;
       const dist = Phaser.Math.Distance.Between(
@@ -955,10 +1317,13 @@ export class PlayScene extends Phaser.Scene {
       const diff = Math.abs(Phaser.Math.Angle.Wrap(angle - angToEnemy));
       if (dist <= slashRadius + 20 && diff <= arcHalf + 0.38) {
         enemy.hitThisSwing = true;
+        landedHit = true;
         this.spawnPixelSparks(enemy.sprite.x, enemy.sprite.y, 0xfef08a, 6);
         this.enemySystem.damageEnemy(enemy, dmg, this.player.x, this.player.y);
       }
     }
+    // Maná por golpe acertado (potenciado por el % del Códice); un golpe por tajo
+    if (landedHit) gainManaOnSwordHit(this.run);
 
     // 2. Golpear Muros Agrietados para revelar Sala Secreta
     if (!this.doorsLocked) {
@@ -983,7 +1348,8 @@ export class PlayScene extends Phaser.Scene {
     }
 
     // 4. Impactar Jefe u Orbes del Jefe
-    if (this.currentRoom.kind === 'BOSS') {
+    if (this.currentRoom.kind === 'BOSS' && !this.inHub) {
+      const hpBefore = this.bossSystem.state?.hp ?? 0;
       this.bossSystem.handlePlayerSwordArc(
         hitCenterX,
         hitCenterY,
@@ -992,8 +1358,206 @@ export class PlayScene extends Phaser.Scene {
         (msg) => this.showToast(msg),
         () => this.onBossDefeated()
       );
+      const hpAfter = this.bossSystem.state?.hp ?? 0;
+      if (hpAfter < hpBefore) gainManaOnSwordHit(this.run);
     }
   }
+
+  // ============================== ESCUDO (clic derecho) ==============================
+  private raiseShield(): void {
+    if (!this.stats.shield || this.shieldHeld) return;
+    if (this.skillSystem.isLockingMovement()) return;
+    this.shieldHeld = true;
+    this.shieldRaisedAt = this.time.now;
+  }
+
+  private lowerShield(): void {
+    this.shieldHeld = false;
+    this.shieldGfx?.clear();
+  }
+
+  private drawShield(): void {
+    this.shieldGfx.clear();
+    if (!this.shieldHeld || !this.stats.shield) return;
+    const a = this.getAimAngle();
+    const half = Phaser.Math.DegToRad(this.stats.shield.arcDeg / 2);
+    const perfect = this.time.now - this.shieldRaisedAt <= BALANCE.shield.perfectWindowMs;
+    this.shieldGfx.lineStyle(perfect ? 7 : 5, perfect ? 0xfde047 : 0x93c5fd, 0.9);
+    this.shieldGfx.beginPath();
+    this.shieldGfx.arc(this.player.x, this.player.y, 34, a - half, a + half, false);
+    this.shieldGfx.strokePath();
+    this.shieldGfx.fillStyle(0x60a5fa, 0.12);
+    this.shieldGfx.slice(this.player.x, this.player.y, 34, a - half, a + half, false);
+    this.shieldGfx.fillPath();
+  }
+
+  /** % de daño bloqueado por el escudo según el origen del golpe (0 si está fuera del arco). */
+  private shieldBlockFor(srcX?: number, srcY?: number): { pct: number; perfect: boolean } {
+    if (!this.shieldHeld || !this.stats.shield || srcX === undefined || srcY === undefined) {
+      return { pct: 0, perfect: false };
+    }
+    const toSrc = Phaser.Math.Angle.Between(this.player.x, this.player.y, srcX, srcY);
+    const diff = Math.abs(Phaser.Math.Angle.Wrap(toSrc - this.getAimAngle()));
+    if (diff > Phaser.Math.DegToRad(this.stats.shield.arcDeg / 2)) return { pct: 0, perfect: false };
+    const perfect = this.time.now - this.shieldRaisedAt <= BALANCE.shield.perfectWindowMs;
+    return { pct: perfect ? 100 : this.stats.shield.blockPct, perfect };
+  }
+
+  // ============================== CONSUMIBLES ==============================
+  private usePotion(): void {
+    if (this.run.hp >= this.stats.maxHp) {
+      this.showToast('🧪 Ya tienes la vida completa.');
+      return;
+    }
+    if (!useConsumable(this.run, 'potion')) {
+      this.showToast('🧪 No te quedan pociones (cómpralas en la Tienda del campamento).');
+      return;
+    }
+    this.run.hp = Math.min(this.stats.maxHp, this.run.hp + BALANCE.economy.potionHeal);
+    sfx.heal();
+    this.spawnPixelSparks(this.player.x, this.player.y, 0x4ade80, 10);
+    track('consumable_used', { kind: 'potion' });
+    this.showToast(`🧪 +${BALANCE.economy.potionHeal} de vida.`);
+  }
+
+  private dropBomb(): void {
+    if (this.inHub) return;
+    if (!useConsumable(this.run, 'bomb')) {
+      this.showToast('💣 No te quedan bombas (cómpralas en la Tienda del campamento).');
+      return;
+    }
+    const sprite = this.add.image(this.player.x, this.player.y + 8, 'item_bomb').setDepth(7);
+    this.tweens.add({ targets: sprite, scale: 1.25, yoyo: true, repeat: -1, duration: 180 });
+    this.bombs.push({ sprite, fuseMs: BALANCE.economy.bombFuseMs });
+    track('consumable_used', { kind: 'bomb' });
+  }
+
+  private explodeBomb(b: LiveBomb): void {
+    const { x, y } = b.sprite;
+    const r = BALANCE.economy.bombRadius;
+    b.sprite.destroy();
+    sfx.explosion();
+    this.cameras.main.shake(260, 0.016);
+    const ring = this.add.circle(x, y, r * 0.4, 0xf97316, 0.65).setDepth(13);
+    this.tweens.add({ targets: ring, scale: 2.5, alpha: 0, duration: 320, onComplete: () => ring.destroy() });
+    this.spawnPixelSparks(x, y, 0xfb923c, 14);
+
+    for (const e of [...this.enemySystem.activeEnemies]) {
+      if (Phaser.Math.Distance.Between(x, y, e.sprite.x, e.sprite.y) <= r) {
+        this.enemySystem.damageEnemy(e, BALANCE.economy.bombDamage, x, y, 420);
+      }
+    }
+    this.enemySystem.destroyBulletsInCircle(x, y, r);
+    if (this.currentRoom.kind === 'BOSS' && this.bossSystem.bossOverlaps(x, y, r - 30)) {
+      this.bossSystem.damageBossDirect(BALANCE.economy.bombDamage, (m) => this.showToast(m), () => this.onBossDefeated());
+    }
+    // Las bombas también derriban muros agrietados
+    if (!this.doorsLocked) {
+      for (const d of this.doors) {
+        if (d.isHiddenSecretWall && Phaser.Math.Distance.Between(x, y, d.x, d.y) <= r + 40) {
+          this.revealSecretDoor(d);
+        }
+      }
+    }
+  }
+
+  // ============================== BOTÍN DE ENEMIGOS ==============================
+  private onEnemyKilled(e: ActiveEnemy): void {
+    this.run.counters.kills += 1;
+    const xp = xpForEnemyKind(e.kind);
+    track('enemy_killed', { kind: e.kind, floor: this.currentFloor, level: this.run.level });
+    this.giveXp(xp, e.sprite.x, e.sprite.y);
+
+    if (Math.random() < BALANCE.economy.enemyGoldChance) {
+      const [gMin, gMax] = BALANCE.economy.enemyGold;
+      this.spawnPickup('gold', Phaser.Math.Between(gMin, gMax), e.sprite.x - 8, e.sprite.y);
+    }
+    if (Math.random() < BALANCE.mana.orbDropChance) {
+      this.spawnPickup('mana', BALANCE.mana.orbAmount, e.sprite.x + 8, e.sprite.y);
+    }
+  }
+
+  private spawnPickup(kind: Pickup['kind'], amount: number, x: number, y: number): void {
+    const sprite = this.add.image(x, y, kind === 'gold' ? 'pickup_gold' : 'pickup_mana').setDepth(6);
+    this.tweens.add({
+      targets: sprite,
+      x: x + Phaser.Math.Between(-24, 24),
+      y: y + Phaser.Math.Between(-24, 24),
+      duration: 260,
+      ease: 'Cubic.Out'
+    });
+    this.pickups.push({ sprite, kind, amount });
+  }
+
+  private updatePickups(delta: number): void {
+    for (const p of [...this.pickups]) {
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, p.sprite.x, p.sprite.y);
+      if (d < 130) {
+        const a = Phaser.Math.Angle.Between(p.sprite.x, p.sprite.y, this.player.x, this.player.y);
+        const speed = (420 * delta) / 1000;
+        p.sprite.x += Math.cos(a) * speed;
+        p.sprite.y += Math.sin(a) * speed;
+      }
+      if (d < 24) {
+        if (p.kind === 'gold') {
+          addGold(this.run, p.amount);
+          sfx.coin();
+        } else {
+          addMana(this.run, p.amount);
+          sfx.pickup();
+        }
+        p.sprite.destroy();
+        this.pickups = this.pickups.filter((x) => x !== p);
+      }
+    }
+  }
+
+  /** Suma XP con número flotante, sube de nivel y abre la elección de habilidad si toca. */
+  private giveXp(amount: number, x: number, y: number): void {
+    const res = grantXp(this.run, amount);
+    const pop = this.add
+      .text(x, y - 20, `+${amount} XP`, {
+        fontFamily: 'Consolas, monospace',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#a5f3fc'
+      })
+      .setOrigin(0.5)
+      .setDepth(15);
+    this.tweens.add({ targets: pop, y: pop.y - 24, alpha: 0, duration: 700, onComplete: () => pop.destroy() });
+
+    if (res.levelsGained.length > 0) {
+      this.refreshStats();
+      sfx.levelUp();
+      this.spawnPixelSparks(this.player.x, this.player.y, 0xfde047, 16);
+      track('level_up', { level: this.run.level, floor: this.currentFloor });
+      this.showToast(`⬆️ ¡NIVEL ${this.run.level}! Stats base +${Math.round(BALANCE.levels.growthPerLevelPct * 100)}%.`);
+      if (res.newSkillChoices > 0 || res.ultimateUnlocked) {
+        this.pendingLevelPanels = true;
+      }
+    }
+  }
+
+  /** Abre las pantallas de nivel pendientes en un momento seguro (fuera de colisiones). */
+  private flushLevelPanels(): void {
+    if (!this.pendingLevelPanels || isGamePanelOpen()) return;
+    this.pendingLevelPanels = false;
+    (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    const afterChoice = () => {
+      this.refreshStats();
+      if (this.run.skillsUnlocked.includes('juicio') && !this.ultimateAnnounced) {
+        this.ultimateAnnounced = true;
+        openUltimateUnlockedPanel(() => this.syncHud());
+      }
+      this.syncHud();
+    };
+    if (this.run.pendingSkillChoices > 0) {
+      openSkillChoicePanel(afterChoice);
+    } else {
+      afterChoice();
+    }
+  }
+  private ultimateAnnounced = false;
 
   private performDash(moveX: number, moveY: number): void {
     if (this.dashCooldownMs > 0 || this.dashActiveMs > 0) return;
@@ -1030,55 +1594,105 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  private damagePlayer(amount: number): void {
-    if (this.invulnMs > 0 || this.dashActiveMs > 0) return;
-    this.hp = Math.max(0, this.hp - amount);
+  /**
+   * Daño al jugador. Si se conoce el origen (srcX/srcY) el escudo puede bloquearlo dentro de su arco.
+   * Orden: inmunidades → escudo (% bloqueado o bloqueo perfecto) → defensa del pipeline.
+   */
+  private damagePlayer(amount: number, srcX?: number, srcY?: number): void {
+    if (this.invulnMs > 0 || this.dashActiveMs > 0 || this.skillSystem.isInvulnerable()) return;
+    const block = this.shieldBlockFor(srcX, srcY);
+    if (block.pct > 0) {
+      track('shield_block', { perfect: block.perfect, pct: block.pct });
+      if (block.perfect) {
+        sfx.shieldPerfect();
+        this.spawnPixelSparks(this.player.x, this.player.y, 0xfde047, 10);
+        this.showToast('🛡️ ¡BLOQUEO PERFECTO!');
+        // Guardia de Descarga (escudo maestro Épico): aturde a los enemigos cercanos
+        if (this.stats.attributes.includes('GUARDIA_DE_DESCARGA')) {
+          const r = BALANCE.shield.perfectStunRadius;
+          const ring = this.add.circle(this.player.x, this.player.y, 20, 0x93c5fd, 0.6).setDepth(13);
+          this.tweens.add({ targets: ring, scale: r / 20, alpha: 0, duration: 280, onComplete: () => ring.destroy() });
+          for (const e of this.enemySystem.activeEnemies) {
+            if (Phaser.Math.Distance.Between(this.player.x, this.player.y, e.sprite.x, e.sprite.y) <= r) {
+              this.enemySystem.stunEnemy(e, BALANCE.shield.perfectStunMs);
+            }
+          }
+        }
+        this.invulnMs = 250;
+        return;
+      }
+      sfx.shieldBlock();
+    }
+
+    const taken = computeDamageTaken(amount, this.stats.defense, block.pct);
+    if (taken <= 0) return;
+    this.run.hp = Math.max(0, this.run.hp - taken);
     this.invulnMs = 680;
     sfx.playerHurt();
     this.cameras.main.shake(150, 0.009);
     this.player.setTint(0xf87171);
     this.spawnPixelSparks(this.player.x, this.player.y, 0xef4444, 7);
+    // Armadura maestra Épica: recuperas maná al recibir golpes
+    if (this.stats.attributes.includes('MANA_AL_GOLPE')) addMana(this.run, 10);
 
-    if (this.hp <= 0) {
-      this.hp = this.maxHp;
+    if (this.run.hp <= 0) {
+      this.run.counters.deaths += 1;
+      track('player_death', { floor: this.currentFloor, room: this.currentRoom.kind, level: this.run.level });
+      this.run.hp = this.stats.maxHp;
       this.showToast('💀 Caíste en combate — Renaciendo en la Cámara de Inicio con salud completa.');
       this.enterRoom(this.dungeon.startRoomId, null);
     }
     this.syncHud();
   }
 
-  private applyRewardUpgrade(tier: ChestTier): void {
-    this.upgradesCount += 1;
-    if (tier === 'EPICO') {
-      this.swordDamage += 12;
-      this.maxHp += 30;
-      this.hp = Math.min(this.maxHp, this.hp + 45);
-      this.showToast('🌟 ¡ BENDICIÓN ÉPICA ! +12 Daño de Espada y +30 Vida Máxima.');
-    } else if (tier === 'RARO') {
-      this.swordDamage += 8;
-      this.maxHp += 20;
-      this.hp = Math.min(this.maxHp, this.hp + 30);
-      this.showToast('🔷 ¡ MEJORA RARA ! +8 Daño de Espada y +20 Vida Máxima.');
-    } else {
-      this.swordDamage += 5;
-      this.maxHp += 15;
-      this.hp = Math.min(this.maxHp, this.hp + 25);
-      this.showToast('🔸 ¡ MEJORA COMÚN ! +5 Daño de Espada y +15 Vida Máxima.');
-    }
+  /** Cofre de acertijo: recurso de forja (calidad según errores) + algo de oro. */
+  private applyPuzzleReward(tier: ChestTier): void {
+    const quality = qualityFromChestTier(tier);
+    addForgeResource(this.run, quality, this.currentFloor);
+    const [gMin, gMax] = BALANCE.economy.chestGold.puzzle;
+    const gold = Phaser.Math.Between(gMin, gMax);
+    addGold(this.run, gold);
+    this.run.counters.puzzlesSolved += 1;
+    this.run.counters.puzzleMistakes += this.currentRoom.puzzle?.mistakes ?? 0;
+    track('puzzle_solved', { kind: this.currentRoom.puzzle?.kind, mistakes: this.currentRoom.puzzle?.mistakes, quality });
+    sfx.coin();
+    this.showToast(
+      `⚒️ Recurso de forja ${RARITY_LABEL[quality]} + 💰 ${gold} oro. Fórjalo en el campamento entre pisos.`
+    );
     this.syncHud();
   }
 
   private onBossDefeated(): void {
+    if (this.currentRoom.cleared) return;
     this.currentRoom.cleared = true;
     this.setDoorsLocked(false);
+    const isFinal = Boolean(this.dungeon.bossProfile.isFinal);
+    track(isFinal ? 'final_boss_defeated' : 'boss_defeated', {
+      floor: this.currentFloor,
+      level: this.run.level,
+      codexPct: Math.round(globalCodexPct(this.run) * 100)
+    });
+    this.giveXp(xpForBoss(this.currentFloor), this.player.x, this.player.y - 30);
+
+    if (isFinal) {
+      this.run.finalBossDefeated = true;
+      this.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');
+      this.time.delayedCall(1200, () => {
+        openVictoryPanel(() => this.startNewDungeon(makeIsaacStyleSeed(), 1, this.mapSizePreset, true));
+      });
+      this.syncHud();
+      return;
+    }
+
     this.spawnBossTrapdoorAndBanner();
     this.showToast(
-      `🏆 ¡${this.dungeon.bossProfile.name.toUpperCase()} DERROTADO! Baja por la Trampilla [E] al Piso ${this.currentFloor + 1} o pulsa [N].`
+      `🏆 ¡${this.dungeon.bossProfile.name.toUpperCase()} DERROTADO! Baja por la Trampilla [E] al campamento del Piso ${this.currentFloor + 1}.`
     );
     this.syncHud();
   }
 
   private spawnBossTrapdoorAndBanner(): void {
+    if (this.dungeon.bossProfile.isFinal) return;
     const trapX = ROOM_CENTER_X;
     const trapY = ROOM_CENTER_Y + 34;
 
@@ -1130,9 +1744,26 @@ export class PlayScene extends Phaser.Scene {
     this.syncHud();
   }
 
+  /** Consume pulsaciones acumuladas mientras había un modal abierto (evita reabrirlo al cerrarlo). */
+  private drainKeys(): void {
+    for (const k of Object.values(this.keys)) {
+      Phaser.Input.Keyboard.JustDown(k);
+    }
+  }
+
   update(time: number, delta: number): void {
+    if (isGamePanelOpen()) {
+      (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+      const closeInv = Phaser.Input.Keyboard.JustDown(this.keys.I) && currentGamePanelTitle()?.includes('Inventario');
+      this.drainKeys();
+      this.lowerShield();
+      if (closeInv) closeGamePanel();
+      return;
+    }
     if (isCodexOpen() || isGeneratorModalOpen()) {
       (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+      this.drainKeys();
+      this.lowerShield();
       return;
     }
 
@@ -1240,24 +1871,61 @@ export class PlayScene extends Phaser.Scene {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.keys.J)) {
-      const ptr = this.input.activePointer;
-      const aimAngle =
-        ptr && (ptr.worldX !== 0 || ptr.worldY !== 0)
-          ? Phaser.Math.Angle.Between(this.player.x, this.player.y, ptr.worldX, ptr.worldY)
-          : this.facingAngle;
-      this.performSwordAttack(aimAngle);
+      this.performSwordAttack(this.getAimAngle());
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
-      this.handleInteract();
+      if (this.inHub) this.handleHubInteract();
+      else this.handleInteract();
     }
 
+    // v0.6: inventario, consumibles, habilidades y depuración
+    if (Phaser.Input.Keyboard.JustDown(this.keys.I)) {
+      openInventoryPanel(
+        () => {
+          this.refreshStats();
+          this.syncHud();
+        },
+        () => this.syncHud()
+      );
+      return;
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.usePotion();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.TWO)) this.dropBomb();
+    // Habilidades (también se pueden practicar en el campamento)
+    if (Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.skillSystem.tryCast('embiste');
+    if (Phaser.Input.Keyboard.JustDown(this.keys.R)) this.skillSystem.tryCast('sierra');
+    if (Phaser.Input.Keyboard.JustDown(this.keys.X)) this.skillSystem.tryCast('juicio');
+    if (Phaser.Input.Keyboard.JustDown(this.keys.F)) {
+      this.lowerShield();
+      this.skillSystem.tryCast('tajo');
+    }
+    if (Phaser.Input.Keyboard.JustUp(this.keys.F) || (!this.keys.F.isDown && this.skillSystem.isChargingTajo())) {
+      this.skillSystem.releaseTajo();
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.F7)) {
+      // Depuración: +150 XP para probar niveles y habilidades
+      this.giveXp(150, this.player.x, this.player.y);
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.F8) && this.currentRoom.kind === 'BOSS' && !this.inHub) {
+      this.bossSystem.debugForceNextLock((m) => this.showToast(m), () => this.onBossDefeated());
+    }
+    if (this.shieldHeld && !this.input.activePointer.rightButtonDown()) this.lowerShield();
+
+    this.skillSystem.update(delta);
+
     const body = this.player.body as Phaser.Physics.Arcade.Body;
-    if (this.dashActiveMs > 0) {
+    const shieldFactor = this.shieldHeld ? BALANCE.shield.moveSpeedFactor : 1;
+    if (this.skillSystem.isEmbisteActive()) {
+      const v = this.skillSystem.embisteVelocity();
+      body.setVelocity(v.x, v.y);
+    } else if (this.skillSystem.isLockingMovement()) {
+      body.setVelocity(0, 0);
+    } else if (this.dashActiveMs > 0) {
       this.dashActiveMs -= delta;
       body.setVelocity(this.dashDirX * 590, this.dashDirY * 590);
     } else if (this.attackLungeMs <= 0) {
-      const moveSpeed = 245;
+      const moveSpeed = this.stats.moveSpeed * shieldFactor;
       body.setVelocity(moveX, moveY);
       if (moveX !== 0 || moveY !== 0) {
         body.velocity.normalize().scale(moveSpeed);
@@ -1271,16 +1939,40 @@ export class PlayScene extends Phaser.Scene {
     this.player.setTexture(walkFrame ? 'player_knight_walk' : 'player_knight');
     this.playerLight.setPosition(this.player.x, this.player.y);
     this.updateHeldSwordSprite();
+    this.heldSwordSprite.setVisible(!this.skillSystem.isSwordAway());
+    this.drawShield();
 
-    if (this.currentRoom.kind === 'COMBAT') {
-      this.enemySystem.update(delta, this.player.x, this.player.y, () => {
-        this.damagePlayer(14);
+    // Bombas y recolectables
+    for (const b of [...this.bombs]) {
+      b.fuseMs -= delta;
+      if (b.fuseMs <= 0) {
+        this.bombs = this.bombs.filter((x) => x !== b);
+        this.explodeBomb(b);
+      }
+    }
+    this.updatePickups(delta);
+
+    const inCombat =
+      !this.inHub &&
+      ((this.currentRoom.kind === 'COMBAT' || this.currentRoom.kind === 'BOSS') && !this.currentRoom.cleared);
+    regenMana(this.run, delta, inCombat);
+
+    if (this.inHub) {
+      // sin enemigos ni puertas
+    } else if (this.currentRoom.kind === 'COMBAT') {
+      this.enemySystem.update(delta, this.player.x, this.player.y, (dmg, sx, sy) => {
+        this.damagePlayer(dmg, sx, sy);
       });
       if (!this.currentRoom.cleared && !this.enemySystem.hasPendingThreat()) {
         this.currentRoom.cleared = true;
         this.setDoorsLocked(false);
         sfx.puzzleSolved();
-        this.showToast('✔ ¡Cuarto despejado! Puertas abiertas.');
+        if (this.currentRoom.rewardChest && !this.currentRoom.rewardChest.opened) {
+          this.spawnRewardChest();
+          this.showToast('✔ ¡Cuarto despejado! Apareció un cofre de recompensa [E].');
+        } else {
+          this.showToast('✔ ¡Cuarto despejado! Puertas abiertas.');
+        }
       }
     } else if (this.currentRoom.kind === 'PUZZLE') {
       this.puzzleSystem.update(delta, this.currentRoom, this.player.x, this.player.y, (m) =>
@@ -1291,10 +1983,12 @@ export class PlayScene extends Phaser.Scene {
         delta,
         this.player.x,
         this.player.y,
-        (amt) => this.damagePlayer(amt),
+        (amt) => this.damagePlayer(amt, this.bossSystem.sprite?.x, this.bossSystem.sprite?.y),
         (msg) => this.showToast(msg)
       );
     }
+
+    this.flushLevelPanels();
 
     if (!this.doorsLocked && this.roomTransitionGraceMs <= 0) {
       for (const d of this.doors) {
@@ -1332,7 +2026,30 @@ export class PlayScene extends Phaser.Scene {
         ROOM_CENTER_Y - 12
       );
       if (d < 92) {
+        // Atril: entrega las hojas clave de respaldo (último recurso de la garantía) y abre el Códice
+        const fresh = this.dungeon.startPageIds.filter((id) => addPage(this.run, id));
+        if (fresh.length > 0) {
+          sfx.pickup();
+          for (const id of fresh) track('page_found', { pageId: id, source: 'atril' });
+          this.showToast(`📜 El atril te entrega: ${fresh.map((id) => `«${PAGE_BY_ID[id]?.title ?? id}»`).join(', ')}`);
+          if (this.hintRoomId === this.currentRoom.id) this.hintRoomId = null;
+          this.refreshStats();
+        }
         toggleCodex();
+      }
+      return;
+    }
+
+    // Cofre de recompensa de sala de combate
+    if (this.currentRoom.kind === 'COMBAT' && this.currentRoom.cleared && this.currentRoom.rewardChest && !this.currentRoom.rewardChest.opened) {
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, ROOM_CENTER_X, ROOM_CENTER_Y);
+      if (d < 80) {
+        this.currentRoom.rewardChest.opened = true;
+        this.spawnPixelSparks(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 0xfacc15, 10);
+        (this.children.getByName('reward_chest_img') as Phaser.GameObjects.Image | null)?.setTexture('chest_open').setScale(0.7);
+        (this.children.getByName('reward_chest_lbl') as Phaser.GameObjects.Text | null)?.setText('Cofre Abierto');
+        (this.children.getByName('reward_chest_glow') as Phaser.GameObjects.Image | null)?.setAlpha(0.1);
+        this.openNormalChest('combat', this.currentRoom);
       }
       return;
     }
@@ -1355,7 +2072,7 @@ export class PlayScene extends Phaser.Scene {
         const lbl = this.children.getByName('free_chest_lbl') as Phaser.GameObjects.Text | null;
         img?.setTexture('chest_open');
         lbl?.setText('Cofre Abierto');
-        this.applyRewardUpgrade(this.currentRoom.chestRewardTier);
+        this.openNormalChest(this.currentRoom.kind === 'SECRET' ? 'secret' : 'treasure', this.currentRoom);
       }
       return;
     }
@@ -1369,9 +2086,17 @@ export class PlayScene extends Phaser.Scene {
       );
       if (d < 90) {
         this.currentRoom.sanctuaryUsed = true;
-        this.upgradesCount += 1;
-        this.swordDamage += 4;
-        this.hp = Math.min(this.maxHp, this.hp + 45);
+        // La bendición pasa por el pipeline como capa plana (+4 daño)
+        this.run.blessings.damage += 4;
+        this.refreshStats();
+        this.run.hp = Math.min(this.stats.maxHp, this.run.hp + 45);
+        let pageMsg = '';
+        const pid = this.currentRoom.keyPageId;
+        if (pid && addPage(this.run, pid)) {
+          pageMsg = ` · 📜 Hoja «${PAGE_BY_ID[pid]?.title ?? pid}»`;
+          track('page_found', { pageId: pid, source: 'santuario' });
+          if (this.hintRoomId === this.currentRoom.id) this.hintRoomId = null;
+        }
         sfx.puzzleSolved();
         this.spawnPixelSparks(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 0x4ade80, 10);
         const img = this.children.getByName(
@@ -1382,9 +2107,14 @@ export class PlayScene extends Phaser.Scene {
         ) as Phaser.GameObjects.Text | null;
         img?.setAlpha(0.55);
         lbl?.setText('Santuario Consumido');
-        this.showToast('✦ ¡Bendición Ancestral recibida! +45 Vida restaurada y +4 Daño de Espada.');
+        this.showToast(`✦ ¡Bendición Ancestral! +45 Vida y +4 Daño de Espada${pageMsg}`);
         this.syncHud();
       }
+      return;
+    }
+
+    if (this.currentRoom.kind === 'BOSS' && !this.currentRoom.cleared) {
+      this.bossSystem.handleInteract(this.player.x, this.player.y, (m) => this.showToast(m));
       return;
     }
 
@@ -1407,7 +2137,7 @@ export class PlayScene extends Phaser.Scene {
         this.player.x,
         this.player.y,
         (msg) => this.showToast(msg),
-        (tier) => this.applyRewardUpgrade(tier)
+        (tier) => this.applyPuzzleReward(tier)
       );
     }
   }
@@ -1435,6 +2165,12 @@ export class PlayScene extends Phaser.Scene {
 
   private getRoomHeader(): { title: string; subtitle: string } {
     const r = this.currentRoom;
+    if (this.inHub) {
+      return {
+        title: `🏕️ Campamento — antes del ${this.dungeon.biome.name}`,
+        subtitle: 'Tienda (pociones y bombas) · Forja (piezas maestras) · Portal al piso [E]'
+      };
+    }
     if (r.kind === 'START') {
       return {
         title: `🏠 ${this.dungeon.biome.name}`,
@@ -1444,19 +2180,19 @@ export class PlayScene extends Phaser.Scene {
     if (r.kind === 'CHEST') {
       return {
         title: `🎁 Cámara del Tesoro (${r.chestRewardTier})`,
-        subtitle: 'Callejón dorado estilo Isaac — Abre el cofre central [E] para mejorar tu equipo'
+        subtitle: 'Callejón dorado estilo Isaac — Abre el cofre [E]: oro, equipo y una hoja del Códice'
       };
     }
     if (r.kind === 'SECRET') {
       return {
         title: '🕯️ Sala Secreta Ancestral',
-        subtitle: 'Cámara oculta tras muros agrietados entre salas adyacentes — Recompensa Épica'
+        subtitle: 'Cámara oculta tras muros agrietados entre salas adyacentes — Cofre con mejor botín'
       };
     }
     if (r.kind === 'SANCTUARY') {
       return {
         title: '✦ Santuario de Restauración',
-        subtitle: 'Descanso previo al clímax — Cura salud y templa tu espada [E]'
+        subtitle: 'Descanso previo al clímax — Cura, templa tu espada y guarda una hoja clave [E]'
       };
     }
     if (r.kind === 'PUZZLE' && r.puzzle) {
@@ -1468,7 +2204,7 @@ export class PlayScene extends Phaser.Scene {
     if (r.kind === 'BOSS') {
       return {
         title: `💀 ${this.dungeon.bossProfile.name} — ${r.bossArena?.name ?? 'Santuario'}`,
-        subtitle: `${this.dungeon.bossProfile.title} · Bloqueos en 75%, 50% y 25%`
+        subtitle: `${this.dungeon.bossProfile.title} · ${this.dungeon.bossProfile.isFinal ? "5 bloqueos (83·66·50·33·16%)" : "Bloqueos en 75%, 50% y 25%"}`
       };
     }
     if (r.combatTemplate) {
@@ -1485,12 +2221,43 @@ export class PlayScene extends Phaser.Scene {
     if (!hud || !this.scene.isActive('hud')) return;
 
     const header = this.getRoomHeader();
+    const run = this.run;
+    const xp = xpProgress(run);
+    const skills = SKILL_ORDER.map((id) => {
+      const def = SKILL_BY_ID[id];
+      const st = computeSkillStats(run, id);
+      const cd = this.skillSystem.cooldownRemaining(id);
+      return {
+        key: def.key,
+        icon: def.icon,
+        name: def.name,
+        unlocked: st.unlocked,
+        tier: st.tier,
+        cooldownRatio: def.cooldownMs > 0 ? Phaser.Math.Clamp(cd / def.cooldownMs, 0, 1) : 0,
+        manaCost: st.manaCost,
+        affordable: def.requiresFullMana ? run.mana + 1e-6 >= BALANCE.mana.max : run.mana + 1e-6 >= st.manaCost
+      };
+    });
     const snap: HudSnapshot = {
-      hp: this.hp,
-      maxHp: this.maxHp,
-      swordDamage: this.swordDamage,
-      critBonusPct: 0,
-      upgradesCount: this.upgradesCount,
+      hp: run.hp,
+      maxHp: this.stats.maxHp,
+      swordDamage: this.stats.swordDamage,
+      defense: this.stats.defense,
+      level: run.level,
+      xpCurrent: xp.current,
+      xpNeeded: xp.needed,
+      xpRatio: xp.ratio,
+      mana: run.mana,
+      maxMana: this.stats.maxMana,
+      gold: run.gold,
+      potions: run.consumables.potion,
+      bombs: run.consumables.bomb,
+      codexPct: Math.round(globalCodexPct(run) * 100),
+      skills,
+      tajoCharge: this.skillSystem.isChargingTajo() ? this.skillSystem.tajoChargeRatio() : 0,
+      hasShield: Boolean(this.stats.shield),
+      hintRoomId: this.hintRoomId,
+      inHub: this.inHub,
       roomTitle: header.title,
       roomSubtitle: header.subtitle,
       currentRoomId: this.currentRoom.id,

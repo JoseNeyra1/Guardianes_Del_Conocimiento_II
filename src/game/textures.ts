@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { PixelCanvas } from './pixelArtEngine';
+import { generateV06Textures } from './texturesV06';
 
 const OUT = '#0d0911';
 const SHAD = '#09060d';
@@ -12,6 +13,7 @@ export function generateGameTextures(scene: Phaser.Scene): void {
   generateCharactersAndEnemiesPixelArt(scene);
   generateBossesPixelArt(scene);
   generateProjectilesAndFx(scene);
+  generateV06Textures(scene);
 }
 
 /* ============================================================================

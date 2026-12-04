@@ -79,6 +79,7 @@
                   <option value="1">Piso I — Catacumbas (Guardián del Cráneo)</option>
                   <option value="2">Piso II — Cripta Lunar (Arconte del Eclipse)</option>
                   <option value="3">Piso III — Obsidiana (Emperador de Obsidiana)</option>
+                  <option value="4">Piso IV — Templo del Amaru (Jefe final, 5 sellos)</option>
                 </select>
               </label>
 
@@ -115,6 +116,17 @@
           </div>
           <div id="puzzle-note-body" class="puzzle-scroll-body"></div>
           <div id="puzzle-note-hint" class="puzzle-scroll-hint"></div>
+        </div>
+      </div>
+
+      <!-- Panel genérico de juego v0.6: subida de nivel, inventario [I], tienda, forja y fin de run -->
+      <div id="game-panel-modal" class="modal hidden" role="dialog" aria-label="Panel de juego">
+        <div class="gp-card">
+          <div class="gp-header">
+            <span id="gp-title" class="gp-badge"></span>
+            <button id="gp-close-btn" class="gp-close" type="button" title="Cerrar [ESC]">✕ Cerrar [ESC]</button>
+          </div>
+          <div id="gp-body" class="gp-body"></div>
         </div>
       </div>
     </div>

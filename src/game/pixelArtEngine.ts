@@ -167,16 +167,54 @@ export class PixelCanvas {
     if (!tex) return;
     const ctx = tex.getContext();
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, tex.width, tex.height);
 
+    // v0.6.0 (optimización): se escriben los bytes de todos los píxeles y se pinta
+    // una sola vez con putImageData, en vez de un fillRect por píxel.
+    const W = tex.width;
+    const img = ctx.createImageData(W, tex.height);
+    const data = img.data;
+    const s = this.scale;
     for (let y = 0; y < this.h; y++) {
+      const row = this.grid[y];
       for (let x = 0; x < this.w; x++) {
-        const col = this.grid[y][x];
+        const col = row[x];
         if (!col) continue;
-        ctx.fillStyle = col;
-        ctx.fillRect(x * this.scale, y * this.scale, this.scale, this.scale);
+        const rgba = cssColorToRgba(col);
+        for (let dy = 0; dy < s; dy++) {
+          let i = ((y * s + dy) * W + x * s) * 4;
+          for (let dx = 0; dx < s; dx++, i += 4) {
+            data[i] = rgba[0];
+            data[i + 1] = rgba[1];
+            data[i + 2] = rgba[2];
+            data[i + 3] = rgba[3];
+          }
+        }
       }
     }
+    ctx.putImageData(img, 0, 0);
     tex.refresh();
   }
+}
+
+/** Caché de colores CSS (`#rrggbb`, `rgba(...)`, nombres…) ya convertidos a bytes RGBA. */
+const rgbaCache = new Map<string, Uint8ClampedArray>();
+let probeCtx: CanvasRenderingContext2D | null = null;
+
+/** Convierte cualquier color CSS a RGBA usando el propio canvas (mismo resultado que fillStyle). */
+function cssColorToRgba(color: string): Uint8ClampedArray {
+  const hit = rgbaCache.get(color);
+  if (hit) return hit;
+  if (!probeCtx) {
+    const c = document.createElement('canvas');
+    c.width = 1;
+    c.height = 1;
+    probeCtx = c.getContext('2d', { willReadFrequently: true });
+  }
+  const ctx = probeCtx!;
+  ctx.clearRect(0, 0, 1, 1);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 1, 1);
+  const rgba = ctx.getImageData(0, 0, 1, 1).data;
+  rgbaCache.set(color, rgba);
+  return rgba;
 }

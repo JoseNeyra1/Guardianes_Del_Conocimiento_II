@@ -125,6 +125,8 @@ interface AnimatedTorch {
   texB: string;
   glow: Phaser.GameObjects.Image;
   phaseOffset: number;
+  /** v0.6.0: último frame mostrado, para no llamar setTexture cada frame. */
+  lastFrame?: number;
 }
 
 export class PlayScene extends Phaser.Scene {
@@ -146,8 +148,11 @@ export class PlayScene extends Phaser.Scene {
   private shieldHeld = false;
   private shieldRaisedAt = 0;
   private shieldGfx!: Phaser.GameObjects.Graphics;
+  private sparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private hintRoomId: string | null = null;
   private pendingLevelPanels = false;
+  /** v0.6.0: desde update() el HUD se sincroniza a ~20 Hz; los eventos lo siguen forzando al instante. */
+  private lastHudSyncAt = -Infinity;
 
   // Configuración del Generador estilo Isaac
   public currentSeed = 'ISAAC-0001';
@@ -157,6 +162,7 @@ export class PlayScene extends Phaser.Scene {
   public fullMapOpen = false;
 
   private floorGfx!: Phaser.GameObjects.Graphics;
+  private floorRT!: Phaser.GameObjects.RenderTexture;
   private wallsGroup!: Phaser.Physics.Arcade.StaticGroup;
   private obstaclesGroup!: Phaser.Physics.Arcade.StaticGroup;
   private hazardsGroup!: Phaser.Physics.Arcade.StaticGroup;
@@ -247,6 +253,11 @@ export class PlayScene extends Phaser.Scene {
       ROOM_INNER_H + 72
     );
 
+    // v0.6.0: el suelo de la sala se hornea en una sola textura (antes eran ~91 imágenes por sala)
+    this.floorRT = this.add
+      .renderTexture(ROOM_INNER_X, ROOM_INNER_Y, ROOM_INNER_W, ROOM_INNER_H)
+      .setOrigin(0, 0)
+      .setDepth(0);
     this.floorGfx = this.add.graphics().setDepth(0);
     this.wallsGroup = this.physics.add.staticGroup();
     this.obstaclesGroup = this.physics.add.staticGroup();
@@ -330,6 +341,18 @@ export class PlayScene extends Phaser.Scene {
       if (this.dashActiveMs > 0) return;
       this.damagePlayer(10);
     });
+
+    // v0.6.0 (optimización): un solo emisor reutilizable para todas las chispas
+    this.sparkEmitter = this.add
+      .particles(0, 0, 'pixel_spark', {
+        emitting: false,
+        speed: { min: 70, max: 200 },
+        lifespan: { min: 160, max: 260 },
+        alpha: { start: 1, end: 0 },
+        scale: [1, 2],
+        maxParticles: 400
+      })
+      .setDepth(15);
 
     // v0.6: sistemas de habilidades, escudo y botín
     this.shieldGfx = this.add.graphics().setDepth(12);
@@ -710,6 +733,8 @@ export class PlayScene extends Phaser.Scene {
     const tileRng = new SeededRng(`tiles_${this.dungeon.seed}_${room.id}`);
 
     // 1. Suelo de losas Pixel Art 64x64 con variaciones orgánicas por celda
+    this.floorRT.clear();
+    this.floorRT.beginDraw();
     for (let r = 0; r < GRID_ROWS; r++) {
       for (let c = 0; c < GRID_COLS; c++) {
         const p = tileToWorld(c, r);
@@ -724,10 +749,11 @@ export class PlayScene extends Phaser.Scene {
           texKey = `floor_boss_${tileRng.int(0, 1)}`;
         }
 
-        const tileSpr = this.add.image(p.x, p.y, texKey).setDepth(0);
-        this.roomDecorObjects.push(tileSpr);
+        // Esquina superior izquierda de la celda, en coordenadas de la textura
+        this.floorRT.batchDraw(texKey, p.x - TILE_SIZE / 2 - ROOM_INNER_X, p.y - TILE_SIZE / 2 - ROOM_INNER_Y);
       }
     }
+    this.floorRT.endDraw();
 
     // Sombra perimetral proyectada por las 4 murallas sobre los bordes del suelo caminable
     this.floorGfx.setDepth(2);
@@ -826,24 +852,10 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  /** v0.6.0: antes creaba una imagen + un tween por chispa; ahora reutiliza las partículas del emisor. */
   private spawnPixelSparks(x: number, y: number, colorHex: number, count: number = 7): void {
-    for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + Phaser.Math.FloatBetween(-0.25, 0.25);
-      const dist = Phaser.Math.Between(18, 44);
-      const sp = this.add
-        .image(x, y, 'pixel_spark')
-        .setTint(colorHex)
-        .setScale(Phaser.Math.Between(1, 2))
-        .setDepth(15);
-      this.tweens.add({
-        targets: sp,
-        x: x + Math.cos(ang) * dist,
-        y: y + Math.sin(ang) * dist,
-        alpha: 0,
-        duration: Phaser.Math.Between(160, 260),
-        onComplete: () => sp.destroy()
-      });
-    }
+    this.sparkEmitter.setParticleTint(colorHex);
+    this.sparkEmitter.explode(count, x, y);
   }
 
   private resolveDoorTexture(neighborKind: RoomKind, locked: boolean): string {
@@ -1873,7 +1885,10 @@ export class PlayScene extends Phaser.Scene {
     // Animar antorchas y halos cálidos 2D estilo Pixel Art
     for (const at of this.animatedTorches) {
       const f = Math.floor((time + at.phaseOffset) / 160) % 2;
-      at.sprite.setTexture(f === 0 ? at.texA : at.texB);
+      if (at.lastFrame !== f) {
+        at.lastFrame = f;
+        at.sprite.setTexture(f === 0 ? at.texA : at.texB);
+      }
       const flicker = 0.3 + Math.sin((time + at.phaseOffset) * 0.012) * 0.05;
       at.glow.setAlpha(flicker);
     }
@@ -2035,7 +2050,7 @@ export class PlayScene extends Phaser.Scene {
     this.drawShield();
 
     // Bombas y recolectables
-    for (const b of [...this.bombs]) {
+    for (const b of this.bombs) { // v0.6.0: sin copia (la baja usa filter)
       b.fuseMs -= delta;
       if (b.fuseMs <= 0) {
         this.bombs = this.bombs.filter((x) => x !== b);
@@ -2094,7 +2109,7 @@ export class PlayScene extends Phaser.Scene {
       }
     }
 
-    this.syncHud();
+    if (time - this.lastHudSyncAt >= 50) this.syncHud();
   }
 
   /** v0.5.0: Pilar de la Crónica (abre las preguntas) o cofre de la sala de preguntas. */
@@ -2351,6 +2366,7 @@ export class PlayScene extends Phaser.Scene {
   private syncHud(): void {
     const hud = this.scene.get('hud') as HudScene | undefined;
     if (!hud || !this.scene.isActive('hud')) return;
+    this.lastHudSyncAt = this.time.now;
 
     const header = this.getRoomHeader();
     const run = this.run;

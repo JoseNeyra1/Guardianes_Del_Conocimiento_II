@@ -3,7 +3,7 @@ import { GUEST_POOL, type QuestionPool } from '../rules/questionGen';
 /**
  * SESIÓN DEL JUGADOR (v0.5.0): alumno de una clase (resultados guardados en Postgres)
  * o invitado (todos los temas, nada se guarda). Las llamadas a la API nunca bloquean
- * el juego: si fallan, se reintenta la próxima vez o se ignora.
+ * el juego: si fallan por red o por el servidor se reintentan (v0.7.1) y, si no, se ignoran.
  */
 
 export interface StudentInfo {
@@ -106,24 +106,95 @@ export async function serverHasDb(): Promise<boolean> {
 
 const quiet = (p: Promise<unknown>) => p.catch((err) => console.warn('[sesión]', err));
 
+/**
+ * v0.7.1: reintenta errores de red o del servidor (5xx) con espera creciente.
+ * Los errores 4xx (sesión caducada, datos inválidos) no se reintentan.
+ */
+async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const retriable = !(err instanceof ApiError) || err.status >= 500;
+      if (!retriable || i >= attempts) throw err;
+      await new Promise((r) => setTimeout(r, 800 * 2 ** (i - 1)));
+    }
+  }
+}
+
+/**
+ * v0.7.1: id de la partida en el servidor como promesa. Antes, lo que se enviaba
+ * antes de que llegara la respuesta de /api/run/start salía con runId null y se perdía.
+ */
+let runIdReady: Promise<number | null> = Promise.resolve(null);
+
 export function startRunOnServer(): void {
   session.runId = null;
-  if (!session.student) return;
-  quiet(
-    api<{ runId: number }>('/api/run/start', {}).then((r) => {
+  flushAnswers(); // lo pendiente pertenece a la partida anterior
+  if (!session.student) {
+    runIdReady = Promise.resolve(null);
+    return;
+  }
+  runIdReady = withRetry(() => api<{ runId: number }>('/api/run/start', {}))
+    .then((r) => {
       session.runId = r.runId;
+      return r.runId;
     })
-  );
+    .catch((err) => {
+      console.warn('[sesión]', err);
+      return null;
+    });
 }
 
 export function reportFloor(floor: number, victory = false): void {
   if (!session.student) return;
-  quiet(api('/api/run/progress', { runId: session.runId, floor, victory }));
+  const ready = runIdReady;
+  quiet(ready.then((runId) => withRetry(() => api('/api/run/progress', { runId, floor, victory }))));
 }
 
-export function reportAnswers(answers: { questionId: string; topic: number; correct: boolean }[]): void {
+type AnswerReport = { questionId: string; topic: number; correct: boolean };
+
+/** v0.7.1: las respuestas se juntan y se envían en lote (antes, un POST por pregunta). */
+const pendingAnswers: AnswerReport[] = [];
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+const ANSWER_FLUSH_MS = 2000;
+const MAX_ANSWERS_PER_POST = 20; // el servidor acepta hasta 20 por petición
+
+export function reportAnswers(answers: AnswerReport[]): void {
   if (!session.student || answers.length === 0) return;
-  quiet(api('/api/answers', { runId: session.runId, answers }));
+  pendingAnswers.push(...answers);
+  if (pendingAnswers.length >= MAX_ANSWERS_PER_POST) {
+    flushAnswers();
+  } else if (!flushTimer) {
+    flushTimer = setTimeout(flushAnswers, ANSWER_FLUSH_MS);
+  }
+}
+
+function flushAnswers(): void {
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = null;
+  if (pendingAnswers.length === 0) return;
+  const ready = runIdReady;
+  while (pendingAnswers.length > 0) {
+    const batch = pendingAnswers.splice(0, MAX_ANSWERS_PER_POST);
+    quiet(ready.then((runId) => withRetry(() => api('/api/answers', { runId, answers: batch }))));
+  }
+}
+
+// Al cerrar o cambiar de pestaña, lo pendiente sale con sendBeacon (sobrevive al cierre).
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    if (flushTimer) clearTimeout(flushTimer);
+    flushTimer = null;
+    if (!session.student || pendingAnswers.length === 0) return;
+    const batch = pendingAnswers.splice(0, MAX_ANSWERS_PER_POST);
+    const payload = JSON.stringify({ runId: session.runId, answers: batch });
+    const sent = navigator.sendBeacon?.('/api/answers', new Blob([payload], { type: 'application/json' }));
+    if (!sent) pendingAnswers.unshift(...batch);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushAnswers();
+  });
 }
 
 export function reportCronica(topics: number[]): void {

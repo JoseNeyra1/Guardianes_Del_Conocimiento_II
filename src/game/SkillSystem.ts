@@ -463,14 +463,15 @@ export class SkillSystem {
   }
 
   private updateWaves(delta: number): void {
-    for (const w of [...this.waves]) {
+    // v0.6.0: sin copiar; las bajas usan filter() (arreglo nuevo), así que recorrer el original es seguro.
+    for (const w of this.waves) {
       const step = (w.speed * delta) / 1000;
       w.sprite.x += w.dirX * step;
       w.sprite.y += w.dirY * step;
       w.traveled += step;
       let consumed = false;
 
-      for (const e of [...this.host.enemies.activeEnemies]) {
+      for (const e of this.host.enemies.activeEnemies) {
         if (w.hit.has(e)) continue;
         if (Phaser.Math.Distance.Between(w.sprite.x, w.sprite.y, e.sprite.x, e.sprite.y) <= 40) {
           w.hit.add(e);

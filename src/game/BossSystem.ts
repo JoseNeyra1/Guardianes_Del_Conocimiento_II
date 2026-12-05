@@ -613,7 +613,7 @@ export class BossSystem {
   private updateHazards(deltaMs: number, px: number, py: number, onDamagePlayer: (n: number) => void): void {
     const g = this.hazardGfx;
     g?.clear();
-    for (const z of [...this.hazards]) {
+    for (const z of this.hazards) { // v0.6.0: sin copia (las bajas usan filter)
       const inside =
         z.shape === 'circle'
           ? Phaser.Math.Distance.Between(px, py, z.x, z.y) <= z.r

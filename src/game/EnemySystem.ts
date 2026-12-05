@@ -46,6 +46,10 @@ export interface ActiveEnemy {
   /** Ya golpeó al jugador en esta embestida (lobo). */
   chargeHitDone: boolean;
   hpBar: Phaser.GameObjects.Graphics;
+  /** v0.6.0: vida con la que se dibujó la barra (solo se redibuja si cambia). */
+  hpBarDrawnHp?: number;
+  /** v0.6.0: muerto o retirado; reemplaza las búsquedas `includes()` por frame. */
+  dead?: boolean;
   wolf?: WolfBrain;
   crow?: CrowBrain;
 }
@@ -82,6 +86,8 @@ export class EnemySystem {
   public enemiesGroup: Phaser.Physics.Arcade.Group;
   public bulletsGroup: Phaser.Physics.Arcade.Group;
   public activeEnemies: ActiveEnemy[] = [];
+  /** Arreglo reutilizado cada frame para la manada de lobos. */
+  private readonly wolfPackScratch: WolfBrain[] = [];
   private bushes: BushVisual[] = [];
   /** Callback al morir un enemigo (XP, oro, orbes de maná). Lo asigna PlayScene. */
   public onEnemyKilled: ((enemy: ActiveEnemy) => void) | null = null;
@@ -99,6 +105,7 @@ export class EnemySystem {
 
   clearAll(): void {
     for (const e of this.activeEnemies) {
+      e.dead = true;
       e.hpBar.destroy();
       e.sprite.destroy();
     }
@@ -224,7 +231,7 @@ export class EnemySystem {
     fromY: number,
     knockback: number = 290
   ): boolean {
-    if (!this.activeEnemies.includes(enemy)) return false;
+    if (enemy.dead) return false;
     const finalDamage = Math.round(damage * this.damageTakenMultiplier(enemy));
     enemy.hp -= finalDamage;
     sfx.enemyHit();
@@ -285,6 +292,8 @@ export class EnemySystem {
       onComplete: () => burst.destroy()
     });
 
+    enemy.dead = true;
+    // Copia nueva a propósito: update() recorre el arreglo anterior sin copiarlo cada frame.
     this.activeEnemies = this.activeEnemies.filter((item) => item !== enemy);
     this.onEnemyKilled?.(enemy);
     enemy.hpBar.destroy();
@@ -355,9 +364,17 @@ export class EnemySystem {
 
     // 2. IA por tipo
     const animFrame = Math.floor(this.scene.time.now / 180) % 2;
-    const wolfPack = this.activeEnemies.filter((e) => e.wolf).map((e) => e.wolf!);
-    for (const e of [...this.activeEnemies]) {
-      if (!this.activeEnemies.includes(e)) continue;
+    // v0.6.0: sin copiar el arreglo ni buscar con includes() (era O(n²) por frame).
+    // killEnemy() reemplaza this.activeEnemies, así que `list` no cambia bajo el bucle;
+    // los que nazcan durante el bucle (al final) esperan al siguiente frame, como antes.
+    const list = this.activeEnemies;
+    const count = list.length;
+    const wolfPack = this.wolfPackScratch;
+    wolfPack.length = 0;
+    for (let i = 0; i < count; i++) if (list[i].wolf) wolfPack.push(list[i].wolf!);
+    for (let i = 0; i < count; i++) {
+      const e = list[i];
+      if (e.dead) continue;
       const body = e.sprite.body as Phaser.Physics.Arcade.Body;
       const dist = Phaser.Math.Distance.Between(e.sprite.x, e.sprite.y, playerX, playerY);
       const angleToPlayer = Phaser.Math.Angle.Between(e.sprite.x, e.sprite.y, playerX, playerY);
@@ -411,15 +428,21 @@ export class EnemySystem {
         this.scene.cameras.main.shake(70, 0.004);
       }
 
-      // Barra de vida
-      e.hpBar.clear();
+      // Barra de vida: se dibuja en coordenadas locales solo cuando cambia la vida
+      // y luego solo se mueve con el enemigo.
       if (e.hp < e.maxHp) {
-        const bx = e.sprite.x - 18;
-        const by = e.sprite.y - 28;
-        e.hpBar.fillStyle(0x0f172a, 0.85);
-        e.hpBar.fillRect(bx, by, 36, 5);
-        e.hpBar.fillStyle(0xef4444, 1);
-        e.hpBar.fillRect(bx + 1, by + 1, Math.max(0, 34 * (e.hp / e.maxHp)), 3);
+        if (e.hpBarDrawnHp !== e.hp) {
+          e.hpBarDrawnHp = e.hp;
+          e.hpBar.clear();
+          e.hpBar.fillStyle(0x0f172a, 0.85);
+          e.hpBar.fillRect(-18, -28, 36, 5);
+          e.hpBar.fillStyle(0xef4444, 1);
+          e.hpBar.fillRect(-17, -27, Math.max(0, 34 * (e.hp / e.maxHp)), 3);
+        }
+        e.hpBar.setPosition(e.sprite.x, e.sprite.y);
+      } else if (e.hpBarDrawnHp !== undefined) {
+        e.hpBarDrawnHp = undefined;
+        e.hpBar.clear();
       }
     }
 

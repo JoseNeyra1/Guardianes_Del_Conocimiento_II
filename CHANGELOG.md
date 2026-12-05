@@ -14,6 +14,30 @@ Reglas para versionar:
 
 ---
 
+## [0.3.0] — alpha 0.3 — 2026-12-04
+
+El jugador pasa a usar un sprite del Liberated Pixel Cup (LPC), generado con capas del Universal LPC Spritesheet Character Generator.
+
+### Añadido
+- **Caballero LPC en 4 direcciones:** armadura de placas, casco armet y capa roja.
+  - Animaciones: quieto, caminar (9 frames) y tajo de espada (6 frames).
+  - Mira hacia el cursor (o hacia donde camina, si no hay ratón).
+- **Pantalla de créditos (`K`):** lista autores, licencias y enlaces del arte LPC. También hay un botón en la pantalla de victoria.
+- `public/assets/lpc/`: sheet (`knight.png`), metadatos y créditos (`knight.json`) y créditos en texto (`CREDITS.txt`).
+- `tools/lpc/compose-knight.mjs`: script que compone el sheet desde el repo LPC, recolorea la capa y extrae los créditos. Se ejecuta con `pngjs` (nueva dependencia de desarrollo).
+- Prueba `lpcDirection.test.ts` para elegir la dirección del sprite según el ángulo.
+
+### Cambiado
+- El jugador ya no usa la textura generada `player_knight` ni el volteo horizontal: cada dirección tiene su fila en el sheet.
+- Las estelas del dash y del Embiste copian el frame actual del caballero.
+- Al apuntar hacia arriba, la espada se dibuja detrás del caballero.
+- La barra de ayuda y el README incluyen la tecla `K`.
+
+### Licencias
+- El arte LPC se usa bajo **OGA-BY 3.0**. Cada pieza también admite CC-BY-SA 3.0 y GPL 3.0. Hay que mantener los créditos visibles al distribuir el juego.
+
+---
+
 ## [0.2.0] — alpha 0.2 — 2026-12-04
 
 Mejoras v0.6: el prototipo pasa a ser un ARPG con progresión. Las fuentes de diseño son `mejoras/mejoras.md`, `mejoras/Plan_de_Implementacion_v0.6.md` y `mejoras/habilidades.md`.

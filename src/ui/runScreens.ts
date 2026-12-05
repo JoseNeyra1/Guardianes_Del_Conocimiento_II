@@ -356,6 +356,68 @@ export function openVictoryPanel(onNewRun: () => void): void {
           onNewRun();
         }, 'gp-btn gp-btn-primary')
       );
+      body.appendChild(button('📜 Créditos', () => openCreditsPanel(() => openVictoryPanel(onNewRun))));
+    }
+  });
+}
+
+// ===================== CRÉDITOS =====================
+interface LpcCredit {
+  file: string;
+  authors: string[];
+  licenses: string[];
+  urls: string[];
+}
+
+let lpcCredits: LpcCredit[] | null = null;
+
+/** Créditos del arte de terceros. Los del sprite LPC salen de public/assets/lpc/knight.json. */
+export function openCreditsPanel(onClose?: () => void): void {
+  openGamePanel({
+    title: '📜 CRÉDITOS',
+    closable: true,
+    wide: true,
+    onClose,
+    render: (body) => {
+      body.appendChild(
+        h(
+          'p',
+          'gp-desc',
+          'Sprite del jugador: arte del Liberated Pixel Cup, compuesto con el Universal LPC Spritesheet Character Generator. Usado bajo OGA-BY 3.0 (cada pieza también admite CC-BY-SA 3.0 y GPL 3.0). La capa está recoloreada.'
+        )
+      );
+      if (!lpcCredits) {
+        body.appendChild(h('p', 'gp-desc', 'Cargando créditos…'));
+        fetch('assets/lpc/knight.json')
+          .then((r) => r.json())
+          .then((meta: { credits: LpcCredit[] }) => {
+            lpcCredits = meta.credits;
+            refreshGamePanel();
+          })
+          .catch(() => {
+            lpcCredits = [];
+            refreshGamePanel();
+          });
+        return;
+      }
+      if (lpcCredits.length === 0) {
+        body.appendChild(h('p', 'gp-desc', 'No se pudieron cargar los créditos. Ver assets/lpc/CREDITS.txt.'));
+        return;
+      }
+      for (const c of lpcCredits) {
+        const item = h('div', 'gp-statline');
+        item.appendChild(h('strong', '', c.file));
+        item.appendChild(h('div', '', `Autores: ${c.authors.join(', ')}`));
+        item.appendChild(h('div', '', `Licencias: ${c.licenses.join(', ')}`));
+        for (const u of c.urls) {
+          const a = h('a', '', u);
+          a.href = u;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          item.appendChild(h('div')).appendChild(a);
+        }
+        body.appendChild(item);
+      }
     }
   });
 }

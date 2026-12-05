@@ -213,7 +213,7 @@ export class HudScene extends Phaser.Scene {
       .text(
         16,
         744,
-        'WASD Mover · Clic/J Espada · Clic der. Escudo · Espacio Dash · E Interactuar · Q/R/F/X Habilidades · 1 Poción · 2 Bomba · I Inventario · TAB Códice · M Mapa · N Nueva run · F7 +XP',
+        'WASD Mover · Clic/J Espada · Clic der. Escudo · Espacio Dash · E Interactuar · Q/R/F/X Habilidades · 1 Poción · 2 Bomba · I Inventario · TAB Códice · M Mapa · K Créditos · N Nueva run · F7 +XP',
         {
           fontFamily: 'Segoe UI, sans-serif',
           fontSize: '11px',

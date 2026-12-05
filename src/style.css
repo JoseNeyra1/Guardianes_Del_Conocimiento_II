@@ -705,6 +705,14 @@ body {
   border-radius: 6px;
   padding: 6px 10px;
 }
+.gp-statline a {
+  color: #fcd34d;
+  font-weight: 400;
+  word-break: break-all;
+}
+.gp-statline a:hover {
+  color: #fef3c7;
+}
 .gp-msg {
   font-weight: 700;
   color: #a7f3d0;

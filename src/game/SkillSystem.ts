@@ -14,6 +14,7 @@ import { track } from '../rules/telemetry';
 import type { BossSystem } from './BossSystem';
 import type { ActiveEnemy, EnemySystem } from './EnemySystem';
 import { ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X, ROOM_INNER_Y } from './roomGeometry';
+import { playerGhost } from './playerSprite';
 import { runCtx } from './runContext';
 import { sfx } from './soundFx';
 
@@ -229,9 +230,7 @@ export class SkillSystem {
 
     // Estela
     if (Math.random() < 0.6) {
-      const ghost = this.host.scene.add
-        .image(p.x, p.y, p.texture.key)
-        .setFlipX(p.flipX)
+      const ghost = playerGhost(this.host.scene, p)
         .setAlpha(0.5)
         .setTintFill(0xfbbf24)
         .setDepth(9);

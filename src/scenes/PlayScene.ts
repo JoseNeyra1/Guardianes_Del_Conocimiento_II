@@ -64,10 +64,19 @@ import { clampRunVitals, computeDamageTaken, computePlayerStats, type PlayerStat
 import { track } from '../rules/telemetry';
 import type { ActiveEnemy } from '../game/EnemySystem';
 import { SkillSystem } from '../game/SkillSystem';
+import {
+  PLAYER_BODY,
+  PLAYER_ORIGIN,
+  PLAYER_SHEET,
+  playPlayerSlash,
+  playerGhost,
+  updatePlayerAnim
+} from '../game/playerSprite';
 import { resetRun, runCtx } from '../game/runContext';
 import { closeGamePanel, currentGamePanelTitle, isGamePanelOpen } from '../ui/gamePanel';
 import {
   openForgePanel,
+  openCreditsPanel,
   openInventoryPanel,
   openShopPanel,
   openSkillChoicePanel,
@@ -173,6 +182,7 @@ export class PlayScene extends Phaser.Scene {
     F: Phaser.Input.Keyboard.Key;
     X: Phaser.Input.Keyboard.Key;
     I: Phaser.Input.Keyboard.Key;
+    K: Phaser.Input.Keyboard.Key;
     ONE: Phaser.Input.Keyboard.Key;
     TWO: Phaser.Input.Keyboard.Key;
     F7: Phaser.Input.Keyboard.Key;
@@ -240,10 +250,11 @@ export class PlayScene extends Phaser.Scene {
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(8);
 
-    // Crear jugador Pixel Art 3/4
-    this.player = this.physics.add.sprite(ROOM_CENTER_X, ROOM_CENTER_Y, 'player_knight');
+    // Crear jugador: caballero LPC de 4 direcciones (x/y = centro del torso)
+    this.player = this.physics.add.sprite(ROOM_CENTER_X, ROOM_CENTER_Y, PLAYER_SHEET, 2 * 9);
+    this.player.setOrigin(PLAYER_ORIGIN.x, PLAYER_ORIGIN.y);
     this.player.setDepth(10);
-    this.player.setCircle(15, 9, 9);
+    this.player.setCircle(PLAYER_BODY.radius, PLAYER_BODY.offsetX, PLAYER_BODY.offsetY);
     this.player.setCollideWorldBounds(true);
 
     // Espada Pixel Art acoplada a la mano del guerrero
@@ -342,6 +353,7 @@ export class PlayScene extends Phaser.Scene {
       F: kb.addKey(Phaser.Input.Keyboard.KeyCodes.F),
       X: kb.addKey(Phaser.Input.Keyboard.KeyCodes.X),
       I: kb.addKey(Phaser.Input.Keyboard.KeyCodes.I),
+      K: kb.addKey(Phaser.Input.Keyboard.KeyCodes.K),
       ONE: kb.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
       TWO: kb.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
       F7: kb.addKey(Phaser.Input.Keyboard.KeyCodes.F7),
@@ -1237,6 +1249,7 @@ export class PlayScene extends Phaser.Scene {
     this.comboResetMs = 950;
     this.attackCooldownMs = this.comboIndex === 0 ? 310 : 215;
     this.attackLungeMs = 90;
+    playPlayerSlash(this.player, angle);
 
     sfx.swordSlash();
     this.enemySystem.resetSwingFlags();
@@ -1578,9 +1591,7 @@ export class PlayScene extends Phaser.Scene {
 
     for (let i = 1; i <= 2; i++) {
       this.time.delayedCall(i * 40, () => {
-        const ghost = this.add
-          .image(this.player.x, this.player.y, this.player.texture.key)
-          .setFlipX(this.player.flipX)
+        const ghost = playerGhost(this, this.player)
           .setAlpha(0.55)
           .setTintFill(0x38bdf8)
           .setDepth(9);
@@ -1879,6 +1890,11 @@ export class PlayScene extends Phaser.Scene {
       else this.handleInteract();
     }
 
+    if (Phaser.Input.Keyboard.JustDown(this.keys.K)) {
+      openCreditsPanel();
+      return;
+    }
+
     // v0.6: inventario, consumibles, habilidades y depuración
     if (Phaser.Input.Keyboard.JustDown(this.keys.I)) {
       openInventoryPanel(
@@ -1933,12 +1949,10 @@ export class PlayScene extends Phaser.Scene {
       }
     }
 
-    // Animar paso Pixel Art del caballero y acoplar halo y espada
-    const isMoving = moveX !== 0 || moveY !== 0;
-    const walkFrame = isMoving && Math.floor(time / 140) % 2 === 1;
-    this.player.setTexture(walkFrame ? 'player_knight_walk' : 'player_knight');
+    // Animar al caballero LPC y acoplar halo y espada
+    const isMoving = body.velocity.lengthSq() > 1;
     this.playerLight.setPosition(this.player.x, this.player.y);
-    this.updateHeldSwordSprite();
+    this.updateHeldSwordSprite(isMoving);
     this.heldSwordSprite.setVisible(!this.skillSystem.isSwordAway());
     this.drawShield();
 
@@ -2142,18 +2156,16 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  private updateHeldSwordSprite(): void {
+  private updateHeldSwordSprite(isMoving: boolean): void {
     const ptr = this.input.activePointer;
     const aim =
       ptr && (ptr.worldX !== 0 || ptr.worldY !== 0)
         ? Phaser.Math.Angle.Between(this.player.x, this.player.y, ptr.worldX, ptr.worldY)
         : this.facingAngle;
 
-    if (Math.cos(aim) < -0.18) {
-      this.player.setFlipX(true);
-    } else if (Math.cos(aim) > 0.18) {
-      this.player.setFlipX(false);
-    }
+    updatePlayerAnim(this.player, aim, isMoving);
+    // Apuntando hacia arriba la espada queda detrás del caballero
+    this.heldSwordSprite.setDepth(Math.sin(aim) < -0.35 ? 9 : 11);
 
     const sideAngle = aim + (this.comboIndex % 2 === 0 ? 0.58 : -0.58);
     const handX = Math.round(this.player.x + Math.cos(sideAngle) * 14);

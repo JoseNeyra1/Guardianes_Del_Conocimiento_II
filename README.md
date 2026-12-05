@@ -18,6 +18,19 @@ Abre la URL local de Vite (por defecto `http://localhost:5176`).
 - **`E`**: Interactuar (abrir cofres, consultar Códice, acertijos, Santuario, muro secreto y **Trampilla al siguiente piso**).
 - **`TAB` / `C`**: Abrir / cerrar **El Gran Códice**.
 - **`M`**: Abrir / cerrar **Mapa Completo del Piso** con leyenda y distancia al Jefe.
+- **`K`**: **Créditos** del arte de terceros (sprite LPC del jugador).
+
+## Sprite del jugador (LPC)
+
+El caballero usa arte del [Liberated Pixel Cup](https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator) bajo OGA-BY 3.0. Hay que dar crédito a sus autores: los créditos están en `public/assets/lpc/CREDITS.txt` y en el juego con `K`.
+
+Para regenerar el sheet (`public/assets/lpc/knight.png`) cambia las capas en `tools/lpc/compose-knight.mjs` y ejecuta:
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator.git ../lpc
+git -C ../lpc sparse-checkout set --no-cone sheet_definitions palette_definitions spritesheets/body/bodies/male spritesheets/head/heads/human/male spritesheets/torso/armour/plate/male spritesheets/arms/armour/plate/male spritesheets/legs/armour/plate/male spritesheets/feet/armour/plate/male spritesheets/hat/helmet/armet/adult spritesheets/cape/solid
+node tools/lpc/compose-knight.mjs ../lpc
+```
 
 ## Qué genera el algoritmo estilo *Binding of Isaac*
 

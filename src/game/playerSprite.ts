@@ -4,7 +4,7 @@ import { lpcDirection, type LpcDirection } from '../rules/lpcDirection';
 /**
  * Sprite del jugador hecho con capas LPC (Liberated Pixel Cup).
  * El sheet lo genera `tools/lpc/compose-knight.mjs`; los créditos están en
- * `public/assets/lpc/CREDITS.txt` y en la pantalla de créditos del panel.
+ * `public/lpc/CREDITS.txt` y en la pantalla de créditos del panel.
  */
 export const PLAYER_SHEET = 'player_lpc';
 const FRAME = 64;
@@ -19,7 +19,7 @@ export const PLAYER_ORIGIN = { x: 0.5, y: 44 / FRAME };
 export const PLAYER_BODY = { radius: 13, offsetX: 19, offsetY: 31 };
 
 export function preloadPlayerSprite(scene: Phaser.Scene): void {
-  scene.load.spritesheet(PLAYER_SHEET, 'assets/lpc/knight.png', { frameWidth: FRAME, frameHeight: FRAME });
+  scene.load.spritesheet(PLAYER_SHEET, 'lpc/knight.png', { frameWidth: FRAME, frameHeight: FRAME });
 }
 
 export function createPlayerAnims(scene: Phaser.Scene): void {

@@ -22,9 +22,9 @@ Abre la URL local de Vite (por defecto `http://localhost:5176`).
 
 ## Sprite del jugador (LPC)
 
-El caballero usa arte del [Liberated Pixel Cup](https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator) bajo OGA-BY 3.0. Hay que dar crédito a sus autores: los créditos están en `public/assets/lpc/CREDITS.txt` y en el juego con `K`.
+El caballero usa arte del [Liberated Pixel Cup](https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator) bajo OGA-BY 3.0. Hay que dar crédito a sus autores: los créditos están en `public/lpc/CREDITS.txt` y en el juego con `K`.
 
-Para regenerar el sheet (`public/assets/lpc/knight.png`) cambia las capas en `tools/lpc/compose-knight.mjs` y ejecuta:
+Para regenerar el sheet (`public/lpc/knight.png`) cambia las capas en `tools/lpc/compose-knight.mjs` y ejecuta:
 
 ```bash
 git clone --depth 1 --filter=blob:none --sparse https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator.git ../lpc

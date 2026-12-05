@@ -23,7 +23,7 @@ El jugador pasa a usar un sprite del Liberated Pixel Cup (LPC), generado con cap
   - Animaciones: quieto, caminar (9 frames) y tajo de espada (6 frames).
   - Mira hacia el cursor (o hacia donde camina, si no hay ratón).
 - **Pantalla de créditos (`K`):** lista autores, licencias y enlaces del arte LPC. También hay un botón en la pantalla de victoria.
-- `public/assets/lpc/`: sheet (`knight.png`), metadatos y créditos (`knight.json`) y créditos en texto (`CREDITS.txt`).
+- `public/lpc/`: sheet (`knight.png`), metadatos y créditos (`knight.json`) y créditos en texto (`CREDITS.txt`).
 - `tools/lpc/compose-knight.mjs`: script que compone el sheet desde el repo LPC, recolorea la capa y extrae los créditos. Se ejecuta con `pngjs` (nueva dependencia de desarrollo).
 - Prueba `lpcDirection.test.ts` para elegir la dirección del sprite según el ángulo.
 
@@ -35,6 +35,10 @@ El jugador pasa a usar un sprite del Liberated Pixel Cup (LPC), generado con cap
 
 ### Licencias
 - El arte LPC se usa bajo **OGA-BY 3.0**. Cada pieza también admite CC-BY-SA 3.0 y GPL 3.0. Hay que mantener los créditos visibles al distribuir el juego.
+
+### Corregido (despliegue)
+- En Railway la página quedaba en negro: el `Dockerfile` no copiaba `public/` y `knight.png` daba 404. Ahora se copia antes del build.
+- Los archivos LPC pasan de `public/assets/lpc/` a `public/lpc/`. El servidor marca `/assets/` como caché permanente (`immutable`), algo pensado solo para los archivos con hash de Vite.
 
 ---
 

@@ -371,7 +371,7 @@ interface LpcCredit {
 
 let lpcCredits: LpcCredit[] | null = null;
 
-/** Créditos del arte de terceros. Los del sprite LPC salen de public/assets/lpc/knight.json. */
+/** Créditos del arte de terceros. Los del sprite LPC salen de public/lpc/knight.json. */
 export function openCreditsPanel(onClose?: () => void): void {
   openGamePanel({
     title: '📜 CRÉDITOS',
@@ -388,7 +388,7 @@ export function openCreditsPanel(onClose?: () => void): void {
       );
       if (!lpcCredits) {
         body.appendChild(h('p', 'gp-desc', 'Cargando créditos…'));
-        fetch('assets/lpc/knight.json')
+        fetch('lpc/knight.json')
           .then((r) => r.json())
           .then((meta: { credits: LpcCredit[] }) => {
             lpcCredits = meta.credits;
@@ -401,7 +401,7 @@ export function openCreditsPanel(onClose?: () => void): void {
         return;
       }
       if (lpcCredits.length === 0) {
-        body.appendChild(h('p', 'gp-desc', 'No se pudieron cargar los créditos. Ver assets/lpc/CREDITS.txt.'));
+        body.appendChild(h('p', 'gp-desc', 'No se pudieron cargar los créditos. Ver lpc/CREDITS.txt.'));
         return;
       }
       for (const c of lpcCredits) {

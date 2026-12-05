@@ -9,9 +9,9 @@
 //   que aparecen en LAYERS más abajo.
 //
 // Salida:
-//   public/assets/lpc/knight.png      sheet de 9 columnas x 13 filas (64x64)
-//   public/assets/lpc/knight.json     metadatos (filas, frames, créditos)
-//   public/assets/lpc/CREDITS.txt     créditos legibles para distribuir
+//   public/lpc/knight.png      sheet de 9 columnas x 13 filas (64x64)
+//   public/lpc/knight.json     metadatos (filas, frames, créditos)
+//   public/lpc/CREDITS.txt     créditos legibles para distribuir
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +24,7 @@ if (!lpcDir) {
 }
 const SHEETS = path.join(lpcDir, 'spritesheets');
 const DEFS = path.join(lpcDir, 'sheet_definitions');
-const OUT = path.resolve('public/assets/lpc');
+const OUT = path.resolve('public/lpc');
 const FRAME = 64;
 const COLS = 9;
 

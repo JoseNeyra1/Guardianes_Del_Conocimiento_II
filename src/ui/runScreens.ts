@@ -383,7 +383,7 @@ export function openCreditsPanel(onClose?: () => void): void {
         h(
           'p',
           'gp-desc',
-          'Sprite del jugador: arte del Liberated Pixel Cup, compuesto con el Universal LPC Spritesheet Character Generator. Usado bajo OGA-BY 3.0 (cada pieza también admite CC-BY-SA 3.0 y GPL 3.0). La capa está recoloreada.'
+          'Caballero, espada y escudo del jugador: arte del Liberated Pixel Cup, compuesto con el Universal LPC Spritesheet Character Generator. Usado bajo OGA-BY 3.0 (algunas piezas también admiten CC-BY-SA 3.0 y GPL 3.0). La capa y el escudo están recoloreados.'
         )
       );
       if (!lpcCredits) {

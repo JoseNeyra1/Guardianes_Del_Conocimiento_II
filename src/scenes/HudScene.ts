@@ -3,6 +3,7 @@ import type { BossState } from '../rules/bossRules';
 import type { DungeonMap, DungeonRoom } from '../rules/dungeonGenerator';
 import { toggleCodex } from '../ui/codexModal';
 import { toggleGeneratorModal } from '../ui/generatorModal';
+import { DEBUG_MODE } from '../game/debugMode';
 
 export interface HudSkillSlot {
   key: string;
@@ -136,8 +137,8 @@ export class HudScene extends Phaser.Scene {
     });
 
     this.createHudButton(74, 112, 112, '📖 Códice [TAB]', 0xeab308, () => toggleCodex());
-    this.createHudButton(196, 112, 120, '🎲 Semilla [G]', 0xf97316, () => toggleGeneratorModal());
-    this.createHudButton(312, 112, 98, '🗺️ Mapa [M]', 0x38bdf8, () => {
+    if (DEBUG_MODE) this.createHudButton(196, 112, 120, '🎲 Semilla [G]', 0xf97316, () => toggleGeneratorModal());
+    this.createHudButton(DEBUG_MODE ? 312 : 190, 112, 98, '🗺️ Mapa [M]', 0x38bdf8, () => {
       this.scene.get('play').events.emit('hud-toggle-fullmap');
     });
 
@@ -213,7 +214,8 @@ export class HudScene extends Phaser.Scene {
       .text(
         16,
         744,
-        'WASD Mover · Clic/J Espada · Clic der. Escudo · Espacio Dash · E Interactuar · Q/R/F/X Habilidades · 1 Poción · 2 Bomba · I Inventario · TAB Códice · M Mapa · K Créditos · N Nueva run · F7 +XP',
+        'WASD Mover · Clic/J Espada · Clic der. Escudo · Espacio Dash · E Interactuar · Q/R/F/X Habilidades · 1 Poción · 2 Bomba · I Inventario · TAB Códice · M Mapa · K Créditos' +
+          (DEBUG_MODE ? ' · [DEBUG] N Nueva run · G Semilla · V Niebla · T Acertijo · F7 +XP · F8 Sello' : ''),
         {
           fontFamily: 'Segoe UI, sans-serif',
           fontSize: '11px',
@@ -562,7 +564,8 @@ export class HudScene extends Phaser.Scene {
       .text(
         600,
         panelY + panelH - 28,
-        '🏠 Inicio   🎁 Cofre   ❓ Acertijo   ✦ Santuario   🕯️ Secreto   💀 Jefe   |   [M] Cerrar Mapa   [V] Alternar Niebla   [G] Cambiar Semilla',
+        '🏠 Inicio   🎁 Cofre   ❓ Acertijo   ✦ Santuario   🕯️ Secreto   💀 Jefe   |   [M] Cerrar Mapa' +
+          (DEBUG_MODE ? '   [V] Alternar Niebla   [G] Cambiar Semilla' : ''),
         {
           fontFamily: 'Segoe UI, sans-serif',
           fontSize: '12px',

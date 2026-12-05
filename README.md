@@ -18,17 +18,33 @@ Abre la URL local de Vite (por defecto `http://localhost:5176`).
 - **`E`**: Interactuar (abrir cofres, consultar Códice, acertijos, Santuario, muro secreto y **Trampilla al siguiente piso**).
 - **`TAB` / `C`**: Abrir / cerrar **El Gran Códice**.
 - **`M`**: Abrir / cerrar **Mapa Completo del Piso** con leyenda y distancia al Jefe.
-- **`K`**: **Créditos** del arte de terceros (sprite LPC del jugador).
+- **`K`**: **Créditos** del arte de terceros (sprites LPC del jugador, la espada y el escudo).
 
-## Sprite del jugador (LPC)
+### Modo depuración (`?debug=1`)
 
-El caballero usa arte del [Liberated Pixel Cup](https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator) bajo OGA-BY 3.0. Hay que dar crédito a sus autores: los créditos están en `public/lpc/CREDITS.txt` y en el juego con `K`.
+Abre el juego con `?debug=1` al final de la URL (por ejemplo `http://localhost:5176/?debug=1`) para activar las herramientas de prueba. Los alumnos no las ven:
 
-Para regenerar el sheet (`public/lpc/knight.png`) cambia las capas en `tools/lpc/compose-knight.mjs` y ejecuta:
+- **`V`**: Alternar **Modo Inspector** (revelar/ocultar niebla de guerra y Sala Secreta en el minimapa).
+- **`G`** y botón **Semilla [G]**: **Panel del Generador** (semilla `ABCD-1234`, piso y tamaño).
+- **`N`**: Nueva run con semilla aleatoria.
+- **`T`** *(en sala de acertijo)*: cambiar el tipo de acertijo (`SECUENCIAL`, `BOOLEANO`, `PARES`).
+- **`F7`**: +150 de XP. **`F8`**: en la sala del jefe, fuerza el siguiente sello o resuelve el minijuego activo.
+
+## Sprites del jugador (LPC)
+
+El caballero, la espada y el escudo usan arte del [Liberated Pixel Cup](https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator) bajo OGA-BY 3.0. Hay que dar crédito a sus autores: los créditos están en `public/lpc/CREDITS.txt` y en el juego con `K`.
+
+Todas las hojas tienen frames de 128×128 y las mismas filas, así que en el juego se apilan copiando el frame del caballero:
+
+- `knight.png`: el caballero.
+- `sword_<bronze|steel|gold>_<bg|fg>.png`: espada común, rara o épica, detrás (`bg`) o delante (`fg`) del cuerpo.
+- `shield_<comun|raro|epico>_<bg|fg>.png`: escudo de madera con ribete de hierro, acero u oro (los raros y épicos con pintura roja).
+
+Para regenerarlas cambia las capas en `tools/lpc/compose-knight.mjs` y ejecuta:
 
 ```bash
 git clone --depth 1 --filter=blob:none --sparse https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator.git ../lpc
-git -C ../lpc sparse-checkout set --no-cone sheet_definitions palette_definitions spritesheets/body/bodies/male spritesheets/head/heads/human/male spritesheets/torso/armour/plate/male spritesheets/arms/armour/plate/male spritesheets/legs/armour/plate/male spritesheets/feet/armour/plate/male spritesheets/hat/helmet/armet/adult spritesheets/cape/solid
+git -C ../lpc sparse-checkout set --no-cone sheet_definitions palette_definitions spritesheets/body/bodies/male spritesheets/head/heads/human/male spritesheets/torso/armour/plate/male spritesheets/arms/armour/plate/male spritesheets/legs/armour/plate/male spritesheets/feet/armour/plate/male spritesheets/hat/helmet/armet/adult spritesheets/cape/solid spritesheets/weapon/sword/arming spritesheets/shield/heater/original/wood spritesheets/shield/heater/original/trim spritesheets/shield/heater/original/paint
 node tools/lpc/compose-knight.mjs ../lpc
 ```
 
@@ -52,7 +68,7 @@ node tools/lpc/compose-knight.mjs ../lpc
 
 ## Novedades v0.6 — ARPG con progresión
 
-La run completa es: **Campamento → Piso I → Campamento → Piso II → Campamento → Piso III → Campamento → Piso IV (jefe final)**. El progreso dura solo la run: se reinicia con `N` o al recargar la página.
+La run completa es: **Campamento → Piso I → Campamento → Piso II → Campamento → Piso III → Campamento → Piso IV (jefe final)**. El progreso dura solo la run: se reinicia al recargar la página (o con `N` en modo depuración).
 
 ### Controles nuevos
 
@@ -64,9 +80,7 @@ La run completa es: **Campamento → Piso I → Campamento → Piso II → Campa
 - **Clic derecho (mantener)**: escudo. Bloquea en un arco hacia el cursor y te mueve más lento. Si bloqueas justo a tiempo, es un bloqueo perfecto.
 - **`1`**: poción. **`2`**: bomba (daño en área; también rompe muros agrietados).
 - **`I`**: inventario y equipo.
-- **Depuración**:
-  - **`F7`**: da +150 de XP.
-  - **`F8`**: en la sala del jefe, fuerza el siguiente sello o resuelve el minijuego activo.
+- Las teclas de depuración (`F7`, `F8` y otras) solo funcionan con `?debug=1` (ver arriba).
 
 ### Sistemas
 

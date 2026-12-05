@@ -1,6 +1,7 @@
 {
-  "frameWidth": 64,
-  "frameHeight": 64,
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "bodyOffset": 32,
   "columns": 9,
   "animations": {
     "idle": {
@@ -23,6 +24,26 @@
       "frames": 6,
       "dirs": 1
     }
+  },
+  "sheets": [
+    "knight",
+    "sword_bronze_bg",
+    "sword_bronze_fg",
+    "sword_steel_bg",
+    "sword_steel_fg",
+    "sword_gold_bg",
+    "sword_gold_fg",
+    "shield_comun_bg",
+    "shield_comun_fg",
+    "shield_raro_bg",
+    "shield_raro_fg",
+    "shield_epico_bg",
+    "shield_epico_fg"
+  ],
+  "swordMetals": {
+    "comun": "bronze",
+    "raro": "steel",
+    "epico": "gold"
   },
   "credits": [
     {
@@ -202,6 +223,66 @@
         "https://opengameart.org/content/lpc-expanded-hats-facial-helmets"
       ],
       "notes": "previously called helmet/armor, original version by Johannes Sjölund (wulax), adjustments by bluecarrot16, color reduction by JaidynReiman"
+    },
+    {
+      "file": "weapon/sword/arming",
+      "authors": [
+        "ElizaWy; walk and down by JaidynReiman"
+      ],
+      "licenses": [
+        "OGA-BY 3.0"
+      ],
+      "urls": [
+        "https://github.com/ElizaWy/LPC/tree/main/Characters/Props/Sword%2001%20-%20Arming%20Sword",
+        "https://opengameart.org/content/lpc-expanded-sit-run-jump-more"
+      ],
+      "notes": ""
+    },
+    {
+      "file": "shield/heater/original/wood",
+      "authors": [
+        "bluecarrot16",
+        "Sander Frenken (castelonia)",
+        "ElizaWy"
+      ],
+      "licenses": [
+        "OGA-BY 3.0"
+      ],
+      "urls": [
+        "https://opengameart.org/content/lpc-shields"
+      ],
+      "notes": ""
+    },
+    {
+      "file": "shield/heater/original/trim",
+      "authors": [
+        "bluecarrot16",
+        "Sander Frenken (castelonia)",
+        "ElizaWy"
+      ],
+      "licenses": [
+        "OGA-BY 3.0"
+      ],
+      "urls": [
+        "https://opengameart.org/content/lpc-shields"
+      ],
+      "notes": ""
+    },
+    {
+      "file": "shield/heater/original/paint",
+      "authors": [
+        "bluecarrot16",
+        "ElizaWy",
+        "JaidynReiman"
+      ],
+      "licenses": [
+        "OGA-BY 3.0"
+      ],
+      "urls": [
+        "https://github.com/ElizaWy/LPC/tree/main/Characters/Props/Shield%2001%20-%20Heater%20Shield",
+        "https://opengameart.org/content/lpc-expanded-sit-run-jump-more"
+      ],
+      "notes": "original by ElizaWy, extended to all animation frames and v3 character base by bluecarrot16, expanded by JaidynReiman"
     }
   ]
 }

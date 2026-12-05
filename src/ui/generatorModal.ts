@@ -1,4 +1,5 @@
 import type { MapSizePreset } from '../rules/dungeonGenerator';
+import { DEBUG_MODE } from '../game/debugMode';
 
 export interface GeneratorConfigRequest {
   seed: string;
@@ -60,7 +61,7 @@ export function initGeneratorModal(onApply: (req: GeneratorConfigRequest) => voi
 
   window.addEventListener('keydown', (ev) => {
     if (document.activeElement === seedInput) return;
-    if (ev.key === 'g' || ev.key === 'G') {
+    if (DEBUG_MODE && (ev.key === 'g' || ev.key === 'G')) {
       ev.preventDefault();
       toggleGeneratorModal();
     } else if (ev.key === 'Escape' && isGeneratorModalOpen()) {

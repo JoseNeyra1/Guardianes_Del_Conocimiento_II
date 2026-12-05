@@ -1,7 +1,7 @@
-Créditos del sprite del jugador (Liberated Pixel Cup / Universal LPC Spritesheet Character Generator)
+Créditos del arte del jugador (Liberated Pixel Cup / Universal LPC Spritesheet Character Generator)
 Generador: https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator
 Cada capa admite cualquiera de las licencias listadas; este juego la usa bajo OGA-BY 3.0.
-Capa de capa (cloth) recoloreada de blanco a rojo con la paleta ULPC.
+Capa y pintura del escudo recoloreadas a rojo; ribete del escudo recoloreado (hierro/oro) con las paletas ULPC.
 
 - cape/solid/bg
   Autores: Nila122, JaidynReiman
@@ -69,3 +69,26 @@ Capa de capa (cloth) recoloreada de blanco a rojo con la paleta ULPC.
   Notas: previously called helmet/armor, original version by Johannes Sjölund (wulax), adjustments by bluecarrot16, color reduction by JaidynReiman
   https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
   https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+- weapon/sword/arming
+  Autores: ElizaWy; walk and down by JaidynReiman
+  Licencias: OGA-BY 3.0
+  https://github.com/ElizaWy/LPC/tree/main/Characters/Props/Sword%2001%20-%20Arming%20Sword
+  https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+- shield/heater/original/wood
+  Autores: bluecarrot16, Sander Frenken (castelonia), ElizaWy
+  Licencias: OGA-BY 3.0
+  https://opengameart.org/content/lpc-shields
+
+- shield/heater/original/trim
+  Autores: bluecarrot16, Sander Frenken (castelonia), ElizaWy
+  Licencias: OGA-BY 3.0
+  https://opengameart.org/content/lpc-shields
+
+- shield/heater/original/paint
+  Autores: bluecarrot16, ElizaWy, JaidynReiman
+  Licencias: OGA-BY 3.0
+  Notas: original by ElizaWy, extended to all animation frames and v3 character base by bluecarrot16, expanded by JaidynReiman
+  https://github.com/ElizaWy/LPC/tree/main/Characters/Props/Shield%2001%20-%20Heater%20Shield
+  https://opengameart.org/content/lpc-expanded-sit-run-jump-more

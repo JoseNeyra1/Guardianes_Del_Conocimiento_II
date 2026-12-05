@@ -15,6 +15,27 @@ Reglas para versionar:
 
 ---
 
+## [0.4.0] — alpha 0.4 — 2026-12-05
+
+Cambios medianos de `mejoras/mejoras2.md` (segunda de tres entregas).
+
+### Añadido
+- **Espada LPC en la mano:** la espada ya no flota. Es la espada armada (*arming sword*) del generador LPC, que sigue la mano en cada frame y dirección, y en el tajo hace su propio arco. Su metal depende de la rareza: **bronce** (Común), **acero** (Rara) y **oro** (Épica).
+- **Escudo visible:** el escudo equipado se ve en el brazo del caballero y desaparece al quitarlo. Es un escudo *heater* de madera con ribete de **hierro** (Común), o con ribete de **acero** (Raro) u **oro** (Épico) y pintura roja.
+- **Tutorial del Piso I:** en la primera sala del Piso I aparecen flechas en el suelo que llevan a la puerta del camino más corto hacia el Guardián, con un cartel explicativo. Solo salen la primera vez y desaparecen al salir de la sala.
+- **Modo depuración (`?debug=1`):** nuevo `src/game/debugMode.ts`.
+
+### Cambiado
+- **Teclas solo para pruebas:** `V` (niebla), `G` y el botón **Semilla [G]** (generador), `N` (nueva run), `T` (tipo de acertijo), `F7` (+XP) y `F8` (forzar sello) solo funcionan con `?debug=1`. Para los alumnos desaparecen de la barra de ayuda, de la leyenda del mapa y de los carteles de las salas.
+- **Sprites del jugador a 128×128:** todas las hojas LPC (caballero, 3 espadas y 3 escudos, cada una con capa trasera y delantera) usan frames de 128×128 con las mismas filas. Así se apilan copiando el frame del caballero. `tools/lpc/compose-knight.mjs` ahora genera las 13 hojas y sus créditos.
+- Créditos (`K`) y `CREDITS.txt` incluyen la espada y el escudo (OGA-BY 3.0).
+- README: nueva sección de modo depuración y de las hojas LPC.
+
+### Eliminado
+- La espada pixel que flotaba junto al caballero (`heldSwordSprite`).
+
+---
+
 ## [0.3.1] — alpha 0.3.1 — 2026-12-05
 
 Correcciones pequeñas de `mejoras/mejoras2.md` (primera de tres entregas).

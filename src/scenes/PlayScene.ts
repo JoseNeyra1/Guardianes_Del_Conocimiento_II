@@ -18,6 +18,7 @@ import { sfx } from '../game/soundFx';
 import type { SpecialRoomInterior } from '../data/roomTemplates';
 import {
   generateDungeon,
+  pathFromStart,
   revealEntireMap,
   revealNeighbors,
   type Direction,
@@ -69,10 +70,14 @@ import {
   PLAYER_BODY,
   PLAYER_ORIGIN,
   PLAYER_SHEET,
+  PLAYER_START_FRAME,
+  PlayerGearLayers,
   playPlayerSlash,
   playerGhost,
   updatePlayerAnim
 } from '../game/playerSprite';
+import { getEquipped } from '../rules/equipment';
+import { DEBUG_MODE } from '../game/debugMode';
 import { resetRun, runCtx } from '../game/runContext';
 import { closeGamePanel, currentGamePanelTitle, isGamePanelOpen } from '../ui/gamePanel';
 import {
@@ -161,7 +166,8 @@ export class PlayScene extends Phaser.Scene {
 
   // Iluminación dinámica suave del jugador + espada pixel-art + viñeta
   private playerLight!: Phaser.GameObjects.Image;
-  private heldSwordSprite!: Phaser.GameObjects.Image;
+  /** Espada y escudo LPC apilados sobre el caballero. */
+  private gearLayers!: PlayerGearLayers;
   private roomVignette!: Phaser.GameObjects.Image;
 
   // Controles
@@ -205,12 +211,15 @@ export class PlayScene extends Phaser.Scene {
   private roomTransitionGraceMs = 0;
   private toastMessage = '';
   private toastTimerMs = 0;
+  /** El tutorial de flechas del Piso I solo se muestra la primera vez por run. */
+  private floorOneGuideShown = false;
 
   constructor() {
     super('play');
   }
 
   init(): void {
+    this.floorOneGuideShown = false;
     this.currentFloor = 1;
     this.inHub = false;
     this.pickups = [];
@@ -252,15 +261,14 @@ export class PlayScene extends Phaser.Scene {
       .setDepth(8);
 
     // Crear jugador: caballero LPC de 4 direcciones (x/y = centro del torso)
-    this.player = this.physics.add.sprite(ROOM_CENTER_X, ROOM_CENTER_Y, PLAYER_SHEET, 2 * 9);
+    this.player = this.physics.add.sprite(ROOM_CENTER_X, ROOM_CENTER_Y, PLAYER_SHEET, PLAYER_START_FRAME);
     this.player.setOrigin(PLAYER_ORIGIN.x, PLAYER_ORIGIN.y);
     this.player.setDepth(10);
     this.player.setCircle(PLAYER_BODY.radius, PLAYER_BODY.offsetX, PLAYER_BODY.offsetY);
     this.player.setCollideWorldBounds(true);
 
-    // Espada Pixel Art acoplada a la mano del guerrero
-    this.heldSwordSprite = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y, 'sword_pixel').setDepth(11);
-    this.heldSwordSprite.setOrigin(0.15, 0.5);
+    // Espada y escudo LPC: siguen la mano y el brazo del caballero en cada frame
+    this.gearLayers = new PlayerGearLayers(this, this.player);
 
     // Viñeta atmosférica sobre los bordes de la mazmorra
     this.roomVignette = this.add
@@ -479,6 +487,7 @@ export class PlayScene extends Phaser.Scene {
     }
     this.doors = [];
     for (const obj of this.roomDecorObjects) {
+      this.tweens.killTweensOf(obj);
       obj.destroy();
     }
     this.roomDecorObjects = [];
@@ -640,6 +649,10 @@ export class PlayScene extends Phaser.Scene {
 
     if (room.kind === 'START') {
       this.setupStartRoom();
+      if (this.currentFloor === 1 && !this.floorOneGuideShown) {
+        this.floorOneGuideShown = true;
+        this.showFloorOneGuide();
+      }
     } else if (room.kind === 'CHEST') {
       this.setupChestRoom(room, false);
     } else if (room.kind === 'SECRET') {
@@ -944,6 +957,54 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Tutorial del Piso I: flechas en el suelo desde el centro hasta la puerta que
+   * lleva por el camino más corto hacia el jefe. Solo en la primera sala y la
+   * primera vez; desaparecen al salir (son objetos de la sala).
+   */
+  private showFloorOneGuide(): void {
+    const path = pathFromStart(this.dungeon.rooms, this.dungeon.startRoomId, this.dungeon.bossRoomId, ['SECRET']);
+    const door = path.length > 1 ? this.doors.find((d) => d.targetRoomId === path[1].id) : undefined;
+    if (!door) return;
+
+    // Empiezan fuera de la alfombra central (≈ 120 px) y terminan antes de la puerta
+    const fromX = ROOM_CENTER_X;
+    const fromY = ROOM_CENTER_Y;
+    const angle = Phaser.Math.Angle.Between(fromX, fromY, door.x, door.y);
+    const dist = Phaser.Math.Distance.Between(fromX, fromY, door.x, door.y) - 70;
+    const step = 46;
+    for (let i = 0, d = 125; d < dist; i++, d += step) {
+      const x = fromX + Math.cos(angle) * d;
+      const y = fromY + Math.sin(angle) * d;
+      const g = this.add.graphics().setDepth(2).setPosition(x, y).setRotation(angle);
+      // Chevrón ">" a ras del suelo
+      g.lineStyle(5, 0xfde68a, 1);
+      g.beginPath();
+      g.moveTo(-9, -12);
+      g.lineTo(5, 0);
+      g.lineTo(-9, 12);
+      g.strokePath();
+      g.setAlpha(0.25);
+      this.tweens.add({ targets: g, alpha: 0.95, duration: 420, delay: i * 140, yoyo: true, repeat: -1, repeatDelay: 600 });
+      this.roomDecorObjects.push(g);
+    }
+
+    const hint = this.add
+      .text(ROOM_CENTER_X, ROOM_INNER_Y + 22, '➜ Sigue las flechas: ese camino lleva al Guardián. Explora las demás salas para encontrar hojas del Códice.', {
+        fontFamily: 'Consolas, "Segoe UI", monospace',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#fde68a',
+        backgroundColor: '#110c15ee',
+        padding: { x: 8, y: 3 },
+        wordWrap: { width: 760 },
+        align: 'center'
+      })
+      .setOrigin(0.5, 0)
+      .setDepth(7);
+    this.roomDecorObjects.push(hint);
+  }
+
   private setupStartRoom(): void {
     const rug = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y - 2, 'rug_ceremonial').setDepth(1);
     const dais = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y - 4, 'dais_stone').setDepth(2);
@@ -977,7 +1038,7 @@ export class PlayScene extends Phaser.Scene {
       .text(
         ROOM_CENTER_X,
         ROOM_CENTER_Y + 34,
-        '📖 Códice [E / TAB]  ·  🗺️ Mapa [M]  ·  🎲 Semilla [G]',
+        DEBUG_MODE ? '📖 Códice [E / TAB]  ·  🗺️ Mapa [M]  ·  🎲 Semilla [G]' : '📖 Códice [E / TAB]  ·  🗺️ Mapa [M]',
         {
           fontFamily: 'Consolas, "Segoe UI", monospace',
           fontSize: '12px',
@@ -1730,7 +1791,7 @@ export class PlayScene extends Phaser.Scene {
       .text(
         ROOM_CENTER_X,
         ROOM_CENTER_Y - 52,
-        `🏆 ¡${this.dungeon.bossProfile.name.toUpperCase()} DERROTADO!\nUsa la Trampilla [E] para bajar al siguiente piso o [N] para otra semilla`,
+        `🏆 ¡${this.dungeon.bossProfile.name.toUpperCase()} DERROTADO!\nUsa la Trampilla [E] para bajar al siguiente piso${DEBUG_MODE ? ' o [N] para otra semilla' : ''}`,
         {
           fontFamily: 'Consolas, "Segoe UI", monospace',
           fontSize: '14px',
@@ -1797,7 +1858,7 @@ export class PlayScene extends Phaser.Scene {
       this.fullMapOpen = !this.fullMapOpen;
       this.syncHud();
     }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.V)) {
+    if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.V)) {
       this.revealAllMap = !this.revealAllMap;
       if (this.revealAllMap) {
         revealEntireMap(this.dungeon);
@@ -1843,12 +1904,13 @@ export class PlayScene extends Phaser.Scene {
       }
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.keys.N)) {
+    if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.N)) {
       const nextSeed = makeIsaacStyleSeed();
       this.startNewDungeon(nextSeed, 1, this.mapSizePreset, true);
       return;
     }
     if (
+      DEBUG_MODE &&
       Phaser.Input.Keyboard.JustDown(this.keys.T) &&
       this.currentRoom.kind === 'PUZZLE' &&
       this.currentRoom.puzzle
@@ -1917,11 +1979,11 @@ export class PlayScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustUp(this.keys.F) || (!this.keys.F.isDown && this.skillSystem.isChargingTajo())) {
       this.skillSystem.releaseTajo();
     }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.F7)) {
+    if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F7)) {
       // Depuración: +150 XP para probar niveles y habilidades
       this.giveXp(150, this.player.x, this.player.y);
     }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.F8) && this.currentRoom.kind === 'BOSS' && !this.inHub) {
+    if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F8) && this.currentRoom.kind === 'BOSS' && !this.inHub) {
       this.bossSystem.debugForceNextLock((m) => this.showToast(m), () => this.onBossDefeated());
     }
     if (this.shieldHeld && !this.input.activePointer.rightButtonDown()) this.lowerShield();
@@ -1950,8 +2012,7 @@ export class PlayScene extends Phaser.Scene {
     // Animar al caballero LPC y acoplar halo y espada
     const isMoving = body.velocity.lengthSq() > 1;
     this.playerLight.setPosition(this.player.x, this.player.y);
-    this.updateHeldSwordSprite(isMoving);
-    this.heldSwordSprite.setVisible(!this.skillSystem.isSwordAway());
+    this.updatePlayerFacing(isMoving);
     this.drawShield();
 
     // Bombas y recolectables
@@ -2156,7 +2217,8 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  private updateHeldSwordSprite(isMoving: boolean): void {
+  /** Orienta al caballero hacia el cursor (o hacia donde camina) y sincroniza espada y escudo. */
+  private updatePlayerFacing(isMoving: boolean): void {
     const ptr = this.input.activePointer;
     const aim =
       ptr && (ptr.worldX !== 0 || ptr.worldY !== 0)
@@ -2164,15 +2226,12 @@ export class PlayScene extends Phaser.Scene {
         : this.facingAngle;
 
     updatePlayerAnim(this.player, aim, isMoving);
-    // Apuntando hacia arriba la espada queda detrás del caballero
-    this.heldSwordSprite.setDepth(Math.sin(aim) < -0.35 ? 9 : 11);
-
-    const sideAngle = aim + (this.comboIndex % 2 === 0 ? 0.58 : -0.58);
-    const handX = Math.round(this.player.x + Math.cos(sideAngle) * 14);
-    const handY = Math.round(this.player.y + Math.sin(sideAngle) * 14);
-
-    this.heldSwordSprite.setPosition(handX, handY);
-    this.heldSwordSprite.setRotation(aim);
+    const sword = getEquipped(this.run, 'sword');
+    const shield = getEquipped(this.run, 'shield');
+    this.gearLayers.update({
+      sword: sword && !this.skillSystem.isSwordAway() ? sword.rarity : null,
+      shield: shield ? shield.rarity : null
+    });
   }
 
   private getRoomHeader(): { title: string; subtitle: string } {
@@ -2186,7 +2245,7 @@ export class PlayScene extends Phaser.Scene {
     if (r.kind === 'START') {
       return {
         title: `🏠 ${this.dungeon.biome.name}`,
-        subtitle: `${this.dungeon.biome.subtitle} · [G] Semilla · [M] Mapa`
+        subtitle: `${this.dungeon.biome.subtitle}${DEBUG_MODE ? ' · [G] Semilla' : ''} · [M] Mapa`
       };
     }
     if (r.kind === 'CHEST') {
@@ -2210,7 +2269,7 @@ export class PlayScene extends Phaser.Scene {
     if (r.kind === 'PUZZLE' && r.puzzle) {
       return {
         title: `❓ Sala de Acertijo — ${r.puzzle.kind}`,
-        subtitle: '4 espacios (I–IV) + Pilar del problema [E] + Cofre central ([T] cambiar tipo)'
+        subtitle: `4 espacios (I–IV) + Pilar del problema [E] + Cofre central${DEBUG_MODE ? ' ([T] cambiar tipo)' : ''}`
       };
     }
     if (r.kind === 'BOSS') {

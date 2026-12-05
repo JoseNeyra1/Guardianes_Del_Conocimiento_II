@@ -18,7 +18,6 @@ Abre la URL local de Vite (por defecto `http://localhost:5176`).
 - **`E`**: Interactuar (abrir cofres, consultar Códice, acertijos, Santuario, muro secreto y **Trampilla al siguiente piso**).
 - **`TAB` / `C`**: Abrir / cerrar **El Gran Códice**.
 - **`M`**: Abrir / cerrar **Mapa Completo del Piso** con leyenda y distancia al Jefe.
-- **`K`**: **Créditos** del arte de terceros (sprites LPC del jugador, la espada y el escudo).
 
 ### Modo depuración (`?debug=1`)
 
@@ -32,7 +31,7 @@ Abre el juego con `?debug=1` al final de la URL (por ejemplo `http://localhost:5
 
 ## Sprites del jugador (LPC)
 
-El caballero, la espada y el escudo usan arte del [Liberated Pixel Cup](https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator) bajo OGA-BY 3.0. Hay que dar crédito a sus autores: los créditos están en `public/lpc/CREDITS.txt` y en el juego con `K`.
+El caballero, la espada y el escudo usan arte del [Liberated Pixel Cup](https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator) bajo OGA-BY 3.0. Hay que dar crédito a sus autores: los créditos están en `public/lpc/CREDITS.txt` y en el botón **Créditos** de la pantalla de victoria.
 
 Todas las hojas tienen frames de 128×128 y las mismas filas, así que en el juego se apilan copiando el frame del caballero:
 

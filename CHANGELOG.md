@@ -15,6 +15,13 @@ Reglas para versionar:
 
 ---
 
+## [0.4.1] — alpha 0.4.1 — 2026-12-05
+
+### Eliminado
+- **Tecla `K` de créditos:** ya no abre el panel de créditos y se quitó de la barra de ayuda y del README. Los créditos del arte LPC siguen en el botón **Créditos** de la pantalla de victoria y en `public/lpc/CREDITS.txt`, porque la licencia OGA-BY pide dar crédito a sus autores.
+
+---
+
 ## [0.4.0] — alpha 0.4 — 2026-12-05
 
 Cambios medianos de `mejoras/mejoras2.md` (segunda de tres entregas).

@@ -82,7 +82,6 @@ import { resetRun, runCtx } from '../game/runContext';
 import { closeGamePanel, currentGamePanelTitle, isGamePanelOpen } from '../ui/gamePanel';
 import {
   openForgePanel,
-  openCreditsPanel,
   openInventoryPanel,
   openShopPanel,
   openSkillChoicePanel,
@@ -189,7 +188,6 @@ export class PlayScene extends Phaser.Scene {
     F: Phaser.Input.Keyboard.Key;
     X: Phaser.Input.Keyboard.Key;
     I: Phaser.Input.Keyboard.Key;
-    K: Phaser.Input.Keyboard.Key;
     ONE: Phaser.Input.Keyboard.Key;
     TWO: Phaser.Input.Keyboard.Key;
     F7: Phaser.Input.Keyboard.Key;
@@ -362,7 +360,6 @@ export class PlayScene extends Phaser.Scene {
       F: kb.addKey(Phaser.Input.Keyboard.KeyCodes.F),
       X: kb.addKey(Phaser.Input.Keyboard.KeyCodes.X),
       I: kb.addKey(Phaser.Input.Keyboard.KeyCodes.I),
-      K: kb.addKey(Phaser.Input.Keyboard.KeyCodes.K),
       ONE: kb.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
       TWO: kb.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
       F7: kb.addKey(Phaser.Input.Keyboard.KeyCodes.F7),
@@ -1948,11 +1945,6 @@ export class PlayScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
       if (this.inHub) this.handleHubInteract();
       else this.handleInteract();
-    }
-
-    if (Phaser.Input.Keyboard.JustDown(this.keys.K)) {
-      openCreditsPanel();
-      return;
     }
 
     // v0.6: inventario, consumibles, habilidades y depuración

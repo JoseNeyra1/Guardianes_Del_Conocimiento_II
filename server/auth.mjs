@@ -12,19 +12,35 @@ const SECRET =
     return crypto.randomBytes(32).toString('hex');
   })();
 
-export function hashSecret(plain) {
+/**
+ * v0.7.2: scrypt asíncrono. La versión síncrona congelaba todo el servidor
+ * (~50-100 ms por cada inicio de sesión), incluidos los archivos del juego.
+ */
+const scryptAsync = (plain, salt) =>
+  new Promise((resolve, reject) =>
+    crypto.scrypt(String(plain), salt, 32, (err, key) => (err ? reject(err) : resolve(key)))
+  );
+
+export async function hashSecret(plain) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(String(plain), salt, 32).toString('hex');
+  const hash = (await scryptAsync(plain, salt)).toString('hex');
   return `scrypt$${salt}$${hash}`;
 }
 
-export function verifySecret(plain, stored) {
+export async function verifySecret(plain, stored) {
   if (!stored) return false;
   const [, salt, hash] = stored.split('$');
   if (!salt || !hash) return false;
-  const test = crypto.scryptSync(String(plain), salt, 32);
+  const test = await scryptAsync(plain, salt);
   const real = Buffer.from(hash, 'hex');
   return real.length === test.length && crypto.timingSafeEqual(real, test);
+}
+
+/** Hash de relleno: permite gastar el mismo tiempo cuando el correo no existe. */
+const DUMMY_HASH = `scrypt$${crypto.randomBytes(16).toString('hex')}$${'0'.repeat(64)}`;
+export async function burnVerifyTime(plain) {
+  await verifySecret(plain, DUMMY_HASH);
+  return false;
 }
 
 const COOKIE = { t: 'gdc_t', s: 'gdc_s' };
@@ -89,13 +105,47 @@ export function sessionId(req, role) {
 
 /** Límite simple de intentos de inicio de sesión (en memoria). */
 const attempts = new Map();
+const MAX_WINDOW_MS = 60 * 60 * 1000; // la ventana más larga que se usa (registro)
+const MAX_KEYS = 20000;
+
 export function tooManyAttempts(key, max = 10, windowMs = 5 * 60 * 1000) {
   const now = Date.now();
   const list = (attempts.get(key) || []).filter((t) => now - t < windowMs);
   list.push(now);
+  attempts.delete(key); // reinsertar = queda al final (más reciente) en el orden del Map
   attempts.set(key, list);
-  if (attempts.size > 5000) attempts.clear();
+  if (attempts.size > MAX_KEYS) pruneAttempts(now);
   return list.length > max;
+}
+
+/** Tras un inicio de sesión correcto, los intentos de esa clave dejan de contar. */
+export function clearAttempts(key) {
+  attempts.delete(key);
+}
+
+/**
+ * v0.7.2: antes se vaciaba el mapa entero al llegar a 5000 claves, así que bastaba
+ * con mandar claves distintas para borrar todos los contadores. Ahora se quitan
+ * solo las caducadas y, si aún sobran, las más antiguas.
+ */
+function pruneAttempts(now) {
+  for (const [k, list] of attempts) {
+    if (now - list[list.length - 1] >= MAX_WINDOW_MS) attempts.delete(k);
+  }
+  for (const k of attempts.keys()) {
+    if (attempts.size <= MAX_KEYS * 0.75) break;
+    attempts.delete(k);
+  }
+}
+
+/**
+ * IP del cliente. Railway (como la mayoría de proxies) AÑADE la IP real al final de
+ * X-Forwarded-For; las primeras entradas las puede inventar el cliente.
+ */
+export function clientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '');
+  const last = xff.split(',').pop().trim();
+  return last || String(req.socket.remoteAddress || '');
 }
 
 export function randomClassCode() {

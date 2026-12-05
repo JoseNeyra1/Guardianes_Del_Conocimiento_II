@@ -70,12 +70,22 @@ export class HudScene extends Phaser.Scene {
   private slotTierLabels: Phaser.GameObjects.Text[] = [];
   private hintRoomId: string | null = null;
   private fullMapLabels: Phaser.GameObjects.Text[] = [];
+  private lastMapKey = '';
+  private lastMapDungeon: DungeonMap | null = null;
 
   constructor() {
     super('hud');
   }
 
   create(): void {
+    // La escena se reutiliza al reiniciar: olvidar la firma para forzar el primer dibujo.
+    this.lastMapKey = '';
+    this.lastMapDungeon = null;
+    this.minimapLabels = [];
+    this.fullMapLabels = [];
+    this.slotLabels = [];
+    this.slotKeyLabels = [];
+    this.slotTierLabels = [];
     this.gfx = this.add.graphics();
     this.minimapGfx = this.add.graphics();
     this.fullMapGfx = this.add.graphics().setDepth(30);
@@ -408,8 +418,31 @@ export class HudScene extends Phaser.Scene {
       this.bossPromptText.setVisible(false);
     }
 
-    this.drawCornerMinimap(snap.dungeon, snap.currentRoomId, snap.revealAllMap);
-    this.drawFullMapOverlay(snap);
+    // v0.6.0: los mapas crean textos (★ ? ✦); solo se redibujan si algo del mapa cambió.
+    const mapKey = this.mapSignature(snap);
+    if (snap.dungeon !== this.lastMapDungeon || mapKey !== this.lastMapKey) {
+      this.lastMapDungeon = snap.dungeon;
+      this.lastMapKey = mapKey;
+      this.drawCornerMinimap(snap.dungeon, snap.currentRoomId, snap.revealAllMap);
+      this.drawFullMapOverlay(snap);
+    }
+  }
+
+  /** Resume todo lo que dibujan los mapas; si no cambia, el dibujo anterior sigue valiendo. */
+  private mapSignature(snap: HudSnapshot): string {
+    let key = `${snap.currentRoomId}|${snap.revealAllMap ? 1 : 0}|${snap.fullMapOpen ? 1 : 0}|${snap.hintRoomId ?? ''}|${snap.bossName}|`;
+    for (const r of snap.dungeon.roomList) {
+      const solved = r.puzzle?.solved ?? r.quiz?.solved;
+      key +=
+        (r.visited ? 'v' : '-') +
+        (r.discovered ? 'd' : '-') +
+        (r.cleared ? 'c' : '-') +
+        (r.chestOpened ? 'o' : '-') +
+        (r.sanctuaryUsed ? 's' : '-') +
+        (r.secretHidden ? 'h' : '-') +
+        (solved ? 'q' : '-');
+    }
+    return key;
   }
 
   private isRoomVisibleOnMap(room: DungeonRoom, revealAll: boolean): boolean {

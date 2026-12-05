@@ -15,6 +15,106 @@ Reglas para versionar:
 
 ---
 
+## [0.7.4] — alpha 0.7.4 — 2026-12-05
+
+Optimización, fase 6 de 6: imagen Docker y arranque/apagado del servidor.
+
+### Cambiado
+- **Imagen ~146 MB más pequeña:** `phaser` pasó a `devDependencies` (solo se usa al compilar el juego), así que la imagen final solo instala `pg`. También se limpia la caché de npm.
+- **Contenedor sin root** (`USER node`) y con `HEALTHCHECK` contra `/health`.
+- `.dockerignore` excluye `.omc`, `tools`, `CHANGELOG.md` y `coverage`.
+
+### Corregido
+- **Apagado ordenado:** con `SIGTERM` (Railway al redesplegar) o `SIGINT`, el servidor deja de aceptar conexiones, termina las peticiones en curso y cierra el pool de Postgres (máximo 10 s).
+- **Base de datos no lista al arrancar:** si la migración falla, se reintenta en segundo plano (hasta 6 veces, con espera creciente) en vez de quedarse sin tablas hasta el siguiente reinicio. El error se muestra aunque venga sin mensaje (p. ej. `ECONNREFUSED`).
+
+---
+
+## [0.7.3] — alpha 0.7.3 — 2026-12-05
+
+Optimización, fase 5 de 6: base de datos y reportes del profesor.
+
+### Añadido
+- **Índices nuevos** (se crean solos al arrancar el servidor): `classes(teacher_id)`, `runs(student_id)`, `answers(run_id)`, `answers(student_id, created_at DESC)` y `custom_questions(class_id)`.
+- `transaction()` en `server/db.mjs` para agrupar varias escrituras.
+
+### Cambiado
+- **Reporte de clase más ligero:**
+  - los totales de cada alumno solo cuentan las respuestas y partidas de esa clase (antes recorrían las de toda la base en cada reporte);
+  - las estadísticas por tema, por pregunta y por alumno salen de una sola consulta (`GROUPING SETS`) en vez de tres;
+  - pasa de 6 consultas simultáneas a 2, así varios profesores a la vez ya no acaparan el pool de conexiones;
+  - los resultados son los mismos (comprobado contra las consultas anteriores).
+
+### Corregido
+- Crear una pregunta que reemplaza a otra, y borrar una pregunta propia, ahora se hacen en una transacción: o se guardan todos los cambios o ninguno.
+
+---
+
+## [0.7.2] — alpha 0.7.2 — 2026-12-05
+
+Optimización, fase 4 de 6: estabilidad y seguridad del servidor.
+
+### Corregido
+- **Los inicios de sesión congelaban el servidor:** contraseñas y PIN usan `scrypt` asíncrono; antes cada login bloqueaba ~50-100 ms todas las peticiones, incluidos los archivos del juego.
+- **Caída por la base de datos:** el pool de Postgres tiene listener de errores (una conexión inactiva cortada ya no tumba el proceso) y un tiempo máximo de 10 s para conectar.
+- **Límite de intentos fácil de saltar:**
+  - la IP se toma de la última entrada de `X-Forwarded-For` (la que añade Railway), no de la primera, que la inventa el cliente;
+  - nuevo límite por cuenta (30 intentos cada 15 min) que no depende de la IP, para que el PIN de 4 números no se pueda adivinar;
+  - el contador ya no se vacía entero al llegar a 5000 claves; solo se borran las caducadas o las más antiguas;
+  - un inicio de sesión correcto limpia los intentos de esa cuenta.
+- **Primer inicio de sesión simultáneo** del mismo alumno: daba error 500; ahora usa `ON CONFLICT`.
+- **Cuerpos de petición raros:** `null`, números o listas responden 400 (antes 500), y el 413 de una petición demasiado grande ahora le llega al cliente.
+- **Correo de profesor inexistente:** tarda lo mismo que uno existente, para no revelar qué correos tienen cuenta.
+
+---
+
+## [0.7.1] — alpha 0.7.1 — 2026-12-05
+
+Optimización, fase 3 de 6: entrega de archivos y red del cliente.
+
+### Cambiado
+- **Archivos comprimidos:** el servidor envía JS, CSS, HTML y JSON con brotli (o gzip si el navegador no lo soporta). Phaser pasa de 1,48 MB a ~297 KB. La compresión se hace una sola vez por archivo y no bloquea el servidor.
+- **Archivos en memoria con ETag:** `dist/` se guarda en memoria (con un `stat()` por petición para detectar un build nuevo). `index.html`, `profesor.html` y los sprites responden **304** si el navegador ya los tiene.
+- **Respuestas en lote:** las respuestas del Pilar se juntan y se envían juntas (antes, un POST por pregunta). Lo pendiente se envía al ocultar la pestaña, y al cerrarla con `sendBeacon`.
+- **Reintentos:** si falla la red o el servidor (5xx), las llamadas se reintentan hasta 3 veces con espera creciente.
+
+### Corregido
+- **Progreso perdido al empezar una partida:** el piso y las respuestas enviados antes de que el servidor devolviera el id de la partida salían con `runId: null` y no se guardaban. Ahora esperan a ese id.
+- **Caída del servidor con URLs mal formadas** (`/%E0%A4%A`, bytes nulos): ahora responde 400.
+- Cabecera `X-Content-Type-Options: nosniff` en los archivos estáticos y tipo correcto para `.txt`.
+
+---
+
+## [0.7.0] — alpha 0.7 — 2026-12-05
+
+Optimización, fase 2 de 6: carga y memoria.
+
+### Cambiado
+- **Sprites LPC bajo demanda:** al arrancar solo se cargan el caballero y la espada de bronce inicial. Las demás espadas y escudos se descargan la primera vez que se equipan. Cada hoja ocupa ~7,7 MB de memoria de vídeo: se pasa de 13 hojas (~100 MB) a las que de verdad se usan.
+- **Pantalla de entrada más rápida:** Phaser y las escenas se movieron a `src/startGame.ts`, que se carga con `import()` dinámico. El archivo inicial bajó de 1,74 MB a 43 KB; el motor se descarga en paralelo mientras se muestra el login.
+- **Phaser en su propio archivo** (`phaser-*.js`, `manualChunks` en `vite.config.ts`): el navegador lo reutiliza de caché aunque cambie el código del juego.
+- **Texturas procedurales:** cada textura se pinta con un solo `putImageData` en vez de un `fillRect` por píxel (arranque más rápido, mismo resultado).
+
+---
+
+## [0.6.0] — alpha 0.6 — 2026-12-05
+
+Optimización, fase 1 de 6: fluidez durante la partida. El juego se ve y se juega igual; solo hace menos trabajo por frame.
+
+### Cambiado
+- **HUD:** desde el bucle del juego se actualiza a ~20 veces por segundo en vez de en cada frame. Los eventos (golpes, compras, abrir el mapa…) lo siguen actualizando al instante.
+- **Minimapa y mapa completo:** solo se redibujan cuando cambia algo del mapa (sala actual, salas descubiertas o despejadas, cofres, pista ★…). Antes destruían y volvían a crear sus textos (★ ? ✦) en cada frame.
+- **Chispas:** todas salen de un único emisor de partículas reutilizable, en vez de crear una imagen y una animación por chispa en cada golpe.
+- **Barras de vida de los enemigos:** se redibujan solo cuando cambia la vida; el resto del tiempo solo se mueven con el enemigo.
+- **Bucles de enemigos, ondas, bombas y peligros del jefe:** ya no copian listas ni buscan con `includes()` en cada frame (era O(n²) con muchos enemigos).
+- **Suelo de las salas:** se dibuja en una sola textura por sala en vez de ~91 imágenes sueltas.
+- **Antorchas y capas de espada/escudo:** solo cambian de imagen cuando cambia el frame.
+
+### Corregido
+- El HUD reinicia sus listas de etiquetas al recrearse la escena, para no quedarse con textos ya destruidos.
+
+---
+
 ## [0.5.0] — alpha 0.5 — 2026-12-05
 
 Cambios grandes de `mejoras/mejoras2.md` (tercera y última entrega): preguntas de historia, base de datos y panel del profesor.

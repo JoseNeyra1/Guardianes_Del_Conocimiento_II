@@ -18,13 +18,46 @@ function sslFor(connectionString) {
   return { rejectUnauthorized: false };
 }
 
-export const pool = url ? new pg.Pool({ connectionString: url, ssl: sslFor(url), max: 8 }) : null;
+export const pool = url
+  ? new pg.Pool({
+      connectionString: url,
+      ssl: sslFor(url),
+      max: 8,
+      // v0.7.2: si la base no responde, fallar en 10 s en vez de esperar para siempre
+      connectionTimeoutMillis: 10_000,
+      idleTimeoutMillis: 30_000
+    })
+  : null;
+
+// v0.7.2: sin este listener, una conexión inactiva que se corta (p. ej. Postgres de
+// Railway reiniciándose) emite 'error' y tumba todo el proceso.
+pool?.on('error', (err) => console.error('[db] Error en una conexión inactiva:', err.message));
 
 export const hasDb = () => pool !== null;
 
 export async function query(text, params = []) {
   if (!pool) throw Object.assign(new Error('Sin base de datos'), { status: 503 });
   return pool.query(text, params);
+}
+
+/**
+ * v0.7.3: ejecuta `fn(q)` dentro de una transacción. `q(text, params)` usa la misma
+ * conexión; si `fn` lanza un error se deshace todo.
+ */
+export async function transaction(fn) {
+  if (!pool) throw Object.assign(new Error('Sin base de datos'), { status: 503 });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn((text, params = []) => client.query(text, params));
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 const SCHEMA = `
@@ -90,6 +123,12 @@ CREATE TABLE IF NOT EXISTS disabled_questions (
   question_id TEXT NOT NULL,
   PRIMARY KEY (class_id, question_id)
 );
+-- v0.7.3: índices para las consultas del panel del profesor y los borrados en cascada
+CREATE INDEX IF NOT EXISTS classes_teacher_idx ON classes(teacher_id);
+CREATE INDEX IF NOT EXISTS runs_student_idx ON runs(student_id);
+CREATE INDEX IF NOT EXISTS answers_run_idx ON answers(run_id);
+CREATE INDEX IF NOT EXISTS answers_student_created_idx ON answers(student_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS custom_questions_class_idx ON custom_questions(class_id);
 `;
 
 /** Crea las tablas si no existen. Se llama al arrancar el servidor. */

@@ -5,7 +5,7 @@ import { lpcDirection, type LpcDirection } from '../rules/lpcDirection';
 /**
  * Sprite del jugador hecho con capas LPC (Liberated Pixel Cup).
  * Las hojas las genera `tools/lpc/compose-knight.mjs`; los créditos están en
- * `public/lpc/CREDITS.txt` y en la pantalla de créditos (K).
+ * `public/lpc/CREDITS.txt` y en la pantalla de créditos.
  *
  * Todas las hojas (caballero, espada y escudo) tienen el mismo formato: frames
  * de 128x128 con el cuerpo centrado, así que basta con poner el mismo frame en
@@ -30,16 +30,20 @@ const SHIELD_LOOK: Record<Rarity, string> = { COMUN: 'comun', RARO: 'raro', EPIC
 const swordKey = (r: Rarity, side: 'bg' | 'fg') => `lpc_sword_${SWORD_METAL[r]}_${side}`;
 const shieldKey = (r: Rarity, side: 'bg' | 'fg') => `lpc_shield_${SHIELD_LOOK[r]}_${side}`;
 
+const SHEET_OPTS = { frameWidth: FRAME, frameHeight: FRAME };
+/** `lpc_sword_bronze_bg` → `lpc/sword_bronze_bg.png` */
+const gearUrl = (key: string) => `${key.replace(/^lpc_/, 'lpc/')}.png`;
+
+/**
+ * v0.6.0 (optimización): cada hoja ocupa ~7,7 MB de memoria de vídeo. Al arrancar
+ * solo se cargan el caballero y la espada inicial (bronce); el resto de espadas y
+ * escudos se cargan la primera vez que se equipan (ver PlayerGearLayers).
+ */
 export function preloadPlayerSprite(scene: Phaser.Scene): void {
-  const opts = { frameWidth: FRAME, frameHeight: FRAME };
-  scene.load.spritesheet(PLAYER_SHEET, 'lpc/knight.png', opts);
+  scene.load.spritesheet(PLAYER_SHEET, 'lpc/knight.png', SHEET_OPTS);
   for (const side of ['bg', 'fg'] as const) {
-    for (const metal of new Set(Object.values(SWORD_METAL))) {
-      scene.load.spritesheet(`lpc_sword_${metal}_${side}`, `lpc/sword_${metal}_${side}.png`, opts);
-    }
-    for (const look of Object.values(SHIELD_LOOK)) {
-      scene.load.spritesheet(`lpc_shield_${look}_${side}`, `lpc/shield_${look}_${side}.png`, opts);
-    }
+    const key = swordKey('COMUN', side);
+    scene.load.spritesheet(key, gearUrl(key), SHEET_OPTS);
   }
 }
 
@@ -94,7 +98,10 @@ export class PlayerGearLayers {
   private readonly shieldFg: Phaser.GameObjects.Image;
   private readonly swordFg: Phaser.GameObjects.Image;
 
-  constructor(scene: Phaser.Scene, private readonly player: Phaser.Physics.Arcade.Sprite) {
+  /** Hojas ya pedidas al cargador (para no pedirlas dos veces). */
+  private readonly requested = new Set<string>();
+
+  constructor(private readonly scene: Phaser.Scene, private readonly player: Phaser.Physics.Arcade.Sprite) {
     const make = (depth: number) =>
       scene.add
         .image(player.x, player.y, PLAYER_SHEET, PLAYER_START_FRAME)
@@ -108,14 +115,28 @@ export class PlayerGearLayers {
     this.swordFg = make(base + 0.6);
   }
 
+  /** true si la hoja ya está cargada; si no, la pide (la capa se ve en cuanto llegue). */
+  private ensureLoaded(key: string): boolean {
+    if (this.scene.textures.exists(key)) return true;
+    if (!this.requested.has(key)) {
+      this.requested.add(key);
+      this.scene.load.spritesheet(key, gearUrl(key), SHEET_OPTS);
+      // Si falla la descarga no se reintenta cada frame: la capa simplemente no se ve.
+      if (!this.scene.load.isLoading()) this.scene.load.start();
+    }
+    return false;
+  }
+
   update(gear: PlayerGear): void {
     const p = this.player;
     const frame = p.frame.name;
-    const sync = (img: Phaser.GameObjects.Image, key: string | null) => {
+    const sync = (img: Phaser.GameObjects.Image, wanted: string | null) => {
+      const key = wanted !== null && this.ensureLoaded(wanted) ? wanted : null;
       img.setVisible(key !== null && p.visible);
       if (key === null) return;
+      // v0.6.0: solo cambiar textura/frame cuando de verdad cambian
       if (img.texture.key !== key) img.setTexture(key, frame);
-      else img.setFrame(frame);
+      else if (img.frame.name !== frame) img.setFrame(frame);
       img.setPosition(p.x, p.y).setAlpha(p.alpha);
       if (p.isTinted) img.setTint(p.tintTopLeft);
       else img.clearTint();

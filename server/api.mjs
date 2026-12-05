@@ -1,5 +1,8 @@
 import {
+  burnVerifyTime,
+  clearAttempts,
   clearSession,
+  clientIp,
   hashSecret,
   randomClassCode,
   sessionId,
@@ -7,7 +10,7 @@ import {
   tooManyAttempts,
   verifySecret
 } from './auth.mjs';
-import { hasDb, query } from './db.mjs';
+import { hasDb, query, transaction } from './db.mjs';
 
 /**
  * API del juego (v0.5.0): /api/student/* para alumnos, /api/teacher/* para el panel del profesor.
@@ -36,21 +39,29 @@ function send(res, status, data) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
+    let tooBig = false;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > 64 * 1024) {
-        reject(new HttpError(413, 'Petición demasiado grande'));
-        req.destroy();
-      } else chunks.push(c);
+      // v0.7.2: se sigue leyendo (sin guardar) para poder responder el 413;
+      // antes se cortaba la conexión y el cliente nunca veía el error.
+      if (size > 64 * 1024) tooBig = true;
+      else chunks.push(c);
     });
     req.on('end', () => {
+      if (tooBig) return reject(new HttpError(413, 'Petición demasiado grande'));
       if (chunks.length === 0) return resolve({});
+      let data;
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       } catch {
-        reject(new HttpError(400, 'JSON inválido'));
+        return reject(new HttpError(400, 'JSON inválido'));
       }
+      // v0.7.2: `null`, números o listas hacían fallar a las rutas con un 500
+      if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+        return reject(new HttpError(400, 'Se esperaba un objeto JSON'));
+      }
+      resolve(data);
     });
     req.on('error', reject);
   });
@@ -65,7 +76,6 @@ const nameKey = (name) =>
     .replace(/\s+/g, ' ')
     .trim();
 const validTopic = (t) => Number.isInteger(t) && t >= 1 && t <= MAX_TOPIC;
-const clientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 
 function requireTeacher(req) {
   const id = sessionId(req, 't');
@@ -150,32 +160,48 @@ route('POST', '/api/student/login', async (req, res, body) => {
   const pin = str(body.pin, 8);
   if (!code || !name) fail(400, 'Escribe el código de clase y tu nombre.');
   if (!/^\d{4}$/.test(pin)) fail(400, 'El PIN debe tener 4 números.');
-  if (tooManyAttempts(`s:${clientIp(req)}:${code}:${nameKey(name)}`)) fail(429, 'Demasiados intentos. Espera unos minutos.');
+  // v0.7.2: además del límite por IP, uno por cuenta que no depende de la IP
+  // (el PIN de 4 números se podía adivinar cambiando de IP o falseando X-Forwarded-For).
+  const ipKey = `s:${clientIp(req)}:${code}:${nameKey(name)}`;
+  const acctKey = `s:acct:${code}:${nameKey(name)}`;
+  const limited = tooManyAttempts(ipKey) | tooManyAttempts(acctKey, 30, 15 * 60 * 1000);
+  if (limited) fail(429, 'Demasiados intentos. Espera unos minutos.');
 
   const cls = await query('SELECT * FROM classes WHERE code = $1', [code]);
   if (cls.rowCount === 0) fail(404, 'Ese código de clase no existe. Pídeselo a tu profesor.');
   const klass = cls.rows[0];
   const key = nameKey(name);
-  const found = await query('SELECT * FROM students WHERE class_id = $1 AND name_key = $2', [klass.id, key]);
+  const findStudent = () => query('SELECT * FROM students WHERE class_id = $1 AND name_key = $2', [klass.id, key]);
+  let found = await findStudent();
 
   let student;
   let created = false;
   if (found.rowCount === 0) {
+    // v0.7.2: ON CONFLICT: dos primeros inicios de sesión a la vez ya no dan error 500
     const ins = await query(
-      'INSERT INTO students (class_id, name, name_key, pin_hash) VALUES ($1, $2, $3, $4) RETURNING *',
-      [klass.id, name, key, hashSecret(pin)]
+      `INSERT INTO students (class_id, name, name_key, pin_hash, last_seen) VALUES ($1, $2, $3, $4, now())
+       ON CONFLICT (class_id, name_key) DO NOTHING RETURNING *`,
+      [klass.id, name, key, await hashSecret(pin)]
     );
-    student = ins.rows[0];
-    created = true;
-  } else {
-    student = found.rows[0];
-    if (!student.pin_hash) {
-      await query('UPDATE students SET pin_hash = $1 WHERE id = $2', [hashSecret(pin), student.id]);
-    } else if (!verifySecret(pin, student.pin_hash)) {
-      fail(401, 'PIN incorrecto. Si lo olvidaste, pídele a tu profesor que lo reinicie.');
+    if (ins.rowCount > 0) {
+      student = ins.rows[0];
+      created = true;
+    } else {
+      found = await findStudent();
     }
   }
-  await query('UPDATE students SET last_seen = now() WHERE id = $1', [student.id]);
+  if (!created) {
+    student = found.rows[0];
+    if (!student.pin_hash) {
+      await query('UPDATE students SET pin_hash = $1, last_seen = now() WHERE id = $2', [await hashSecret(pin), student.id]);
+    } else if (!(await verifySecret(pin, student.pin_hash))) {
+      fail(401, 'PIN incorrecto. Si lo olvidaste, pídele a tu profesor que lo reinicie.');
+    } else {
+      await query('UPDATE students SET last_seen = now() WHERE id = $1', [student.id]);
+    }
+  }
+  clearAttempts(ipKey);
+  clearAttempts(acctKey);
   setSession(req, res, 's', student.id);
   return { created, name: student.name, className: klass.name };
 });
@@ -262,7 +288,7 @@ route('POST', '/api/teacher/register', async (req, res, body) => {
   const r = await query('INSERT INTO teachers (name, email, pass_hash) VALUES ($1, $2, $3) RETURNING id, name, email', [
     name,
     email,
-    hashSecret(password)
+    await hashSecret(password)
   ]);
   setSession(req, res, 't', r.rows[0].id);
   return { teacher: r.rows[0] };
@@ -271,9 +297,16 @@ route('POST', '/api/teacher/register', async (req, res, body) => {
 route('POST', '/api/teacher/login', async (req, res, body) => {
   const email = str(body.email, 120).toLowerCase();
   const password = typeof body.password === 'string' ? body.password : '';
-  if (tooManyAttempts(`t:${clientIp(req)}:${email}`)) fail(429, 'Demasiados intentos. Espera unos minutos.');
+  const ipKey = `t:${clientIp(req)}:${email}`;
+  const acctKey = `t:acct:${email}`;
+  const limited = tooManyAttempts(ipKey) | tooManyAttempts(acctKey, 30, 15 * 60 * 1000);
+  if (limited) fail(429, 'Demasiados intentos. Espera unos minutos.');
   const r = await query('SELECT * FROM teachers WHERE email = $1', [email]);
-  if (r.rowCount === 0 || !verifySecret(password, r.rows[0].pass_hash)) fail(401, 'Correo o contraseña incorrectos.');
+  // v0.7.2: si el correo no existe se gasta el mismo tiempo, para no revelar qué correos tienen cuenta
+  const ok = r.rowCount > 0 ? await verifySecret(password, r.rows[0].pass_hash) : await burnVerifyTime(password);
+  if (!ok) fail(401, 'Correo o contraseña incorrectos.');
+  clearAttempts(ipKey);
+  clearAttempts(acctKey);
   setSession(req, res, 't', r.rows[0].id);
   return { teacher: { id: r.rows[0].id, name: r.rows[0].name, email: r.rows[0].email } };
 });
@@ -342,48 +375,58 @@ route('DELETE', '/api/teacher/classes/:id', async (req, res, body, p) => {
 route('GET', '/api/teacher/classes/:id/report', async (req, res, body, p) => {
   const tid = requireTeacher(req);
   const cls = await ownClass(tid, p.id);
-  const [students, topics, missed, byStudentTopic] = await Promise.all([
+  // v0.7.3: antes los agregados de alumnos recorrían TODAS las respuestas y partidas
+  // de la base (de todas las clases) y se lanzaban 6 consultas a la vez, ocupando
+  // casi todo el pool. Ahora se filtra por la clase dentro de cada agregado y las
+  // estadísticas por tema / pregunta / alumno salen de una sola consulta (GROUPING SETS).
+  const [students, agg] = await Promise.all([
     query(
-      `SELECT s.id, s.name, s.last_seen, s.created_at, (s.pin_hash IS NULL) AS pin_reset,
+      `WITH cs AS (SELECT id FROM students WHERE class_id = $1)
+       SELECT s.id, s.name, s.last_seen, s.created_at, (s.pin_hash IS NULL) AS pin_reset,
               COALESCE(a.answered, 0)::int AS answered, COALESCE(a.correct, 0)::int AS correct,
               COALESCE(r.runs, 0)::int AS runs, COALESCE(r.max_floor, 0)::int AS max_floor,
               COALESCE(r.victories, 0)::int AS victories
          FROM students s
          LEFT JOIN (SELECT student_id, count(*) AS answered, count(*) FILTER (WHERE correct) AS correct
-                      FROM answers GROUP BY student_id) a ON a.student_id = s.id
+                      FROM answers WHERE student_id IN (SELECT id FROM cs)
+                     GROUP BY student_id) a ON a.student_id = s.id
          LEFT JOIN (SELECT student_id, count(*) AS runs, max(max_floor) AS max_floor,
                            count(*) FILTER (WHERE victory) AS victories
-                      FROM runs GROUP BY student_id) r ON r.student_id = s.id
+                      FROM runs WHERE student_id IN (SELECT id FROM cs)
+                     GROUP BY student_id) r ON r.student_id = s.id
         WHERE s.class_id = $1 ORDER BY lower(s.name)`,
       [cls.id]
     ),
     query(
-      `SELECT a.topic, count(*)::int AS answered, count(*) FILTER (WHERE a.correct)::int AS correct
-         FROM answers a JOIN students s ON s.id = a.student_id
-        WHERE s.class_id = $1 GROUP BY a.topic ORDER BY a.topic`,
-      [cls.id]
-    ),
-    query(
-      `SELECT a.question_id, a.topic, count(*)::int AS answered, count(*) FILTER (WHERE NOT a.correct)::int AS wrong
-         FROM answers a JOIN students s ON s.id = a.student_id
-        WHERE s.class_id = $1 GROUP BY a.question_id, a.topic
-       HAVING count(*) FILTER (WHERE NOT a.correct) > 0
-        ORDER BY wrong DESC, answered DESC LIMIT 15`,
-      [cls.id]
-    ),
-    query(
-      `SELECT a.student_id, a.topic, count(*)::int AS answered, count(*) FILTER (WHERE a.correct)::int AS correct
-         FROM answers a JOIN students s ON s.id = a.student_id
-        WHERE s.class_id = $1 GROUP BY a.student_id, a.topic`,
+      `SELECT GROUPING(a.student_id, a.question_id)::int AS g, a.student_id, a.question_id, a.topic,
+              count(*)::int AS answered, count(*) FILTER (WHERE a.correct)::int AS correct
+         FROM answers a
+        WHERE a.student_id IN (SELECT id FROM students WHERE class_id = $1)
+        GROUP BY GROUPING SETS ((a.student_id, a.topic), (a.topic), (a.question_id, a.topic))`,
       [cls.id]
     )
   ]);
+  // g = 1: por alumno y tema · g = 3: por tema · g = 2: por pregunta
+  const topics = [];
+  const missed = [];
+  const byStudentTopic = [];
+  for (const r of agg.rows) {
+    if (r.g === 1) {
+      byStudentTopic.push({ student_id: r.student_id, topic: r.topic, answered: r.answered, correct: r.correct });
+    } else if (r.g === 3) {
+      topics.push({ topic: r.topic, answered: r.answered, correct: r.correct });
+    } else if (r.g === 2 && r.answered > r.correct) {
+      missed.push({ question_id: r.question_id, topic: r.topic, answered: r.answered, wrong: r.answered - r.correct });
+    }
+  }
+  topics.sort((x, y) => x.topic - y.topic);
+  missed.sort((x, y) => y.wrong - x.wrong || y.answered - x.answered);
   return {
     class: cls,
     students: students.rows,
-    topics: topics.rows,
-    missed: missed.rows,
-    byStudentTopic: byStudentTopic.rows,
+    topics,
+    missed: missed.slice(0, 15),
+    byStudentTopic,
     pool: await classPool(cls)
   };
 });
@@ -424,20 +467,24 @@ route('POST', '/api/teacher/classes/:id/questions', async (req, res, body, p) =>
   const tid = requireTeacher(req);
   const cls = await ownClass(tid, p.id);
   const q = parseQuestion(body);
-  const r = await query('INSERT INTO custom_questions (class_id, topic, kind, data) VALUES ($1, $2, $3, $4) RETURNING id', [
-    cls.id,
-    q.topic,
-    q.kind,
-    q.data
-  ]);
   const replaces = str(body.replaces, 20);
-  if (/^[tyo]\d+(-\d+)?$/.test(replaces)) {
-    await query('INSERT INTO disabled_questions (class_id, question_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+  // v0.7.3: crear la pregunta y desactivar la que reemplaza van juntas (o ninguna)
+  const newId = await transaction(async (tq) => {
+    const r = await tq('INSERT INTO custom_questions (class_id, topic, kind, data) VALUES ($1, $2, $3, $4) RETURNING id', [
       cls.id,
-      replaces
+      q.topic,
+      q.kind,
+      q.data
     ]);
-  }
-  return { id: `c${r.rows[0].id}` };
+    if (/^[tyo]\d+(-\d+)?$/.test(replaces)) {
+      await tq('INSERT INTO disabled_questions (class_id, question_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        cls.id,
+        replaces
+      ]);
+    }
+    return r.rows[0].id;
+  });
+  return { id: `c${newId}` };
 });
 
 route('PUT', '/api/teacher/classes/:id/questions/:qid', async (req, res, body, p) => {
@@ -458,8 +505,10 @@ route('PUT', '/api/teacher/classes/:id/questions/:qid', async (req, res, body, p
 route('DELETE', '/api/teacher/classes/:id/questions/:qid', async (req, res, body, p) => {
   const tid = requireTeacher(req);
   const cls = await ownClass(tid, p.id);
-  await query('DELETE FROM custom_questions WHERE id = $1 AND class_id = $2', [p.qid, cls.id]);
-  await query('DELETE FROM disabled_questions WHERE class_id = $1 AND question_id = $2', [cls.id, `c${p.qid}`]);
+  await transaction(async (tq) => {
+    await tq('DELETE FROM custom_questions WHERE id = $1 AND class_id = $2', [p.qid, cls.id]);
+    await tq('DELETE FROM disabled_questions WHERE class_id = $1 AND question_id = $2', [cls.id, `c${p.qid}`]);
+  });
   return { ok: true };
 });
 

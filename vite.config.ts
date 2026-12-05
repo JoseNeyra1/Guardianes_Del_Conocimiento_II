@@ -20,7 +20,16 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         profesor: resolve(__dirname, 'profesor.html')
+      },
+      output: {
+        // v0.6.0: Phaser en su propio archivo; casi nunca cambia, así el navegador
+        // lo reutiliza de caché aunque cambie el código del juego.
+        manualChunks(id) {
+          if (id.includes('node_modules/phaser')) return 'phaser';
+        }
       }
-    }
+    },
+    // Phaser minificado pesa ~1,2 MB; el aviso de 500 KB no aplica a ese archivo.
+    chunkSizeWarningLimit: 1500
   }
 });

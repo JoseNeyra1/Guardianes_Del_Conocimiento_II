@@ -7,3 +7,7 @@ dist
 .env.*
 README.md
 src/__tests__
+.omc
+tools
+CHANGELOG.md
+coverage

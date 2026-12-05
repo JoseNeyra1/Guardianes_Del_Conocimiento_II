@@ -1,15 +1,20 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { handleApi } from './server/api.mjs';
-import { migrate } from './server/db.mjs';
+import { migrate, pool } from './server/db.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DIST_DIR = path.join(__dirname, 'dist');
 const PORT = Number(process.env.PORT) || 3001;
 const HOST = '0.0.0.0';
+const gzipAsync = promisify(zlib.gzip);
+const brotliAsync = promisify(zlib.brotliCompress);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -17,6 +22,7 @@ const MIME_TYPES = {
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -44,7 +50,18 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const rawPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  // v0.7.1: una URL mal codificada (`/%E0%A4%A`) o con byte nulo tiraba el proceso.
+  let rawPath;
+  try {
+    rawPath = decodeURIComponent(pathname);
+  } catch {
+    rawPath = null;
+  }
+  if (rawPath === null || rawPath.includes('\0')) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Request');
+    return;
+  }
 
   if (rawPath === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -63,39 +80,149 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const serveFile = (targetPath, isFallback = false) => {
-    fs.readFile(targetPath, (err, content) => {
-      if (err) {
-        if (err.code === 'ENOENT' && !isFallback && !path.extname(relPath)) {
-          serveFile(path.join(DIST_DIR, 'index.html'), true);
-          return;
-        }
-        const code = err.code === 'ENOENT' ? 404 : 500;
-        res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end(code === 404 ? '404 Not Found' : '500 Internal Server Error');
-        return;
+  const serveFile = async (targetPath, isFallback = false) => {
+    let entry;
+    try {
+      entry = await loadStatic(targetPath);
+    } catch (err) {
+      if ((err.code === 'ENOENT' || err.code === 'EISDIR') && !isFallback && !path.extname(relPath)) {
+        return serveFile(path.join(DIST_DIR, 'index.html'), true);
       }
+      const code = err.code === 'ENOENT' || err.code === 'EISDIR' ? 404 : 500;
+      if (code === 500) console.error('[static]', targetPath, err);
+      res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(code === 404 ? '404 Not Found' : '500 Internal Server Error');
+      return;
+    }
 
-      const ext = path.extname(targetPath).toLowerCase();
-      const cacheControl = targetPath.includes(`${path.sep}assets${path.sep}`)
-        ? 'public, max-age=31536000, immutable'
-        : 'no-cache';
+    const headers = {
+      'Content-Type': entry.type,
+      'Cache-Control': entry.cacheControl,
+      ETag: entry.etag,
+      'X-Content-Type-Options': 'nosniff'
+    };
+    if (entry.compressible) headers.Vary = 'Accept-Encoding';
 
-      res.writeHead(200, {
-        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-        'Cache-Control': cacheControl
-      });
-      res.end(method === 'HEAD' ? undefined : content);
-    });
+    // v0.7.1: el navegador ya tiene esta versión → 304 sin cuerpo
+    if (req.headers['if-none-match'] === entry.etag) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+
+    let body = entry.body;
+    const accept = String(req.headers['accept-encoding'] || '');
+    if (entry.compressible) {
+      if (/\bbr\b/.test(accept)) {
+        body = await entry.br();
+        headers['Content-Encoding'] = 'br';
+      } else if (/\bgzip\b/.test(accept)) {
+        body = await entry.gzip();
+        headers['Content-Encoding'] = 'gzip';
+      }
+    }
+    headers['Content-Length'] = body.length;
+    res.writeHead(200, headers);
+    res.end(method === 'HEAD' ? undefined : body);
   };
 
-  serveFile(resolvedPath);
+  try {
+    await serveFile(resolvedPath);
+  } catch (err) {
+    console.error('[static]', err);
+    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end();
+  }
 });
 
-migrate()
-  .catch((err) => console.error('[db] No se pudieron crear las tablas:', err.message))
-  .finally(() => {
-    server.listen(PORT, HOST, () => {
-      console.log(`Server listening on http://${HOST}:${PORT}`);
-    });
+// ---------------------------------------------------------------------------
+// v0.7.1: archivos estáticos en memoria, con ETag y versiones comprimidas.
+// dist/ pesa ~2 MB, así que cabe entero. Cada petición solo hace un stat() para
+// detectar si el archivo cambió (p. ej. tras `npm run build` en local).
+// ---------------------------------------------------------------------------
+const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg', '.txt']);
+const staticCache = new Map();
+
+/** Comprime una sola vez y guarda la promesa (zlib asíncrono: no bloquea el servidor). */
+function lazyCompress(fn, buf) {
+  let p = null;
+  return () => (p ??= fn(buf));
+}
+
+async function loadStatic(filePath) {
+  const st = await fs.promises.stat(filePath);
+  if (st.isDirectory()) throw Object.assign(new Error('directory'), { code: 'EISDIR' });
+  const hit = staticCache.get(filePath);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit;
+
+  const body = await fs.promises.readFile(filePath);
+  const ext = path.extname(filePath).toLowerCase();
+  const compressible = COMPRESSIBLE.has(ext) && body.length > 1024;
+  const entry = {
+    mtimeMs: st.mtimeMs,
+    size: st.size,
+    body,
+    type: MIME_TYPES[ext] || 'application/octet-stream',
+    // Los archivos de assets/ llevan hash en el nombre: se pueden cachear para siempre.
+    cacheControl: filePath.includes(`${path.sep}assets${path.sep}`)
+      ? 'public, max-age=31536000, immutable'
+      : 'no-cache',
+    etag: `"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 22)}"`,
+    compressible,
+    gzip: lazyCompress((b) => gzipAsync(b, { level: 9 }), body),
+    br: lazyCompress(
+      (b) =>
+        brotliAsync(b, {
+          params: {
+            [zlib.constants.BROTLI_PARAM_QUALITY]: 9,
+            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length
+          }
+        }),
+      body
+    )
+  };
+  staticCache.set(filePath, entry);
+  return entry;
+}
+
+/**
+ * v0.7.4: si la base no está lista al arrancar (p. ej. Postgres de Railway todavía
+ * levantándose), se reintenta la migración en segundo plano en vez de rendirse.
+ */
+async function migrateWithRetry(attempt = 1) {
+  try {
+    await migrate();
+  } catch (err) {
+    console.error(`[db] No se pudieron crear las tablas (intento ${attempt}):`, err.message || err.code || String(err));
+    if (attempt < 6) {
+      const timer = setTimeout(() => migrateWithRetry(attempt + 1), Math.min(60_000, 5_000 * attempt));
+      timer.unref();
+    }
+  }
+}
+
+// Como antes, se espera al primer intento para que las primeras peticiones encuentren
+// las tablas; si falla, los reintentos siguen en segundo plano y el juego (invitado) funciona.
+migrateWithRetry().finally(() => {
+  server.listen(PORT, HOST, () => {
+    console.log(`Server listening on http://${HOST}:${PORT}`);
   });
+});
+
+// v0.7.4: apagado ordenado (Railway manda SIGTERM al redesplegar): se dejan de
+// aceptar conexiones, se terminan las peticiones en curso y se cierra el pool.
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[server] ${signal} recibido: cerrando…`);
+  const force = setTimeout(() => process.exit(1), 10_000);
+  force.unref();
+  server.close(async () => {
+    await pool?.end().catch(() => {});
+    process.exit(0);
+  });
+  server.closeIdleConnections?.();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

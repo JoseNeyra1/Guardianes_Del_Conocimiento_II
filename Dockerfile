@@ -18,13 +18,21 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-# Solo dependencias de producción (pg para la base de datos de Railway)
+# Solo dependencias de producción: pg para la base de datos de Railway.
+# v0.7.4: Phaser pasó a devDependencies (solo se usa al compilar), ~146 MB menos.
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
 COPY server.mjs ./
 COPY server ./server
 
+# v0.7.4: sin permisos de root dentro del contenedor
+USER node
+
 EXPOSE 3001
+# Railway usa su propio healthcheck; este sirve para `docker run` y otras plataformas.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${PORT:-3001}/health" > /dev/null || exit 1
+# server.mjs atiende SIGTERM/SIGINT para cerrar ordenadamente aunque sea el PID 1
 CMD ["node", "server.mjs"]

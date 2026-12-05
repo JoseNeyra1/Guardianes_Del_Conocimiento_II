@@ -2,6 +2,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleApi } from './server/api.mjs';
+import { migrate } from './server/db.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,8 +31,13 @@ const MIME_TYPES = {
   '.wav': 'audio/wav'
 };
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const method = req.method || 'GET';
+  const pathname = (req.url || '/').split('?')[0];
+  if (pathname.startsWith('/api/')) {
+    await handleApi(req, res, pathname);
+    return;
+  }
   if (method !== 'GET' && method !== 'HEAD') {
     res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Method Not Allowed');
@@ -45,7 +52,9 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const relPath = rawPath === '/' ? 'index.html' : rawPath.replace(/^[/\\]+/, '');
+  // Panel del profesor: /profesor sirve profesor.html (página aparte de Vite)
+  const isTeacherPage = rawPath === '/profesor' || rawPath === '/profesor/';
+  const relPath = rawPath === '/' ? 'index.html' : isTeacherPage ? 'profesor.html' : rawPath.replace(/^[/\\]+/, '');
   const resolvedPath = path.resolve(DIST_DIR, relPath);
 
   if (!resolvedPath.startsWith(DIST_DIR + path.sep) && resolvedPath !== DIST_DIR) {
@@ -83,6 +92,10 @@ const server = http.createServer((req, res) => {
   serveFile(resolvedPath);
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Server listening on http://${HOST}:${PORT}`);
-});
+migrate()
+  .catch((err) => console.error('[db] No se pudieron crear las tablas:', err.message))
+  .finally(() => {
+    server.listen(PORT, HOST, () => {
+      console.log(`Server listening on http://${HOST}:${PORT}`);
+    });
+  });

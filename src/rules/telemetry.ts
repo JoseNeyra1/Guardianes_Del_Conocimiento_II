@@ -24,7 +24,9 @@ export type TelemetryEventName =
   | 'shield_block'
   | 'boss_lock'
   | 'boss_defeated'
-  | 'final_boss_defeated';
+  | 'final_boss_defeated'
+  | 'cronica_pages'
+  | 'question_answered';
 
 export interface TelemetryEvent {
   t: number;

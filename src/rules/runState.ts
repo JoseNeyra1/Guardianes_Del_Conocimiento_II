@@ -31,6 +31,10 @@ export interface RunState {
   equipped: Record<EquipSlot, string | null>;
   pagesOwned: string[];
   pagesRead: string[];
+  /** v0.5.0: temas de historia (1..78) cuyas hojas de la Crónica del Perú tiene la partida. */
+  cronica: number[];
+  /** v0.5.0: ids de preguntas ya respondidas en la partida (para no repetirlas). */
+  answered: string[];
   resources: ForgeResource[];
   consumables: { potion: number; bomb: number };
   skillsUnlocked: SkillId[];
@@ -65,6 +69,8 @@ export function createRunState(): RunState {
     equipped: { sword: null, armor: null, shield: null },
     pagesOwned: [],
     pagesRead: [],
+    cronica: [],
+    answered: [],
     resources: [],
     consumables: { potion: BALANCE.player.startingPotions, bomb: BALANCE.player.startingBombs },
     skillsUnlocked: [],

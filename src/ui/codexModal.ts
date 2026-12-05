@@ -8,6 +8,8 @@ import {
   type CodexSectionId
 } from '../data/codexPages';
 import { SKILL_CATALOG } from '../data/skillCatalog';
+import { HIST_BLOCKS, TOPIC_BY_ID, formatYear } from '../data/history';
+import { session } from '../game/session';
 import { runCtx } from '../game/runContext';
 import { sfx } from '../game/soundFx';
 import { affinityTierFromPages, globalCodexPct, markPageRead, sectionProgress } from '../rules/codexBook';
@@ -32,7 +34,7 @@ import { isGamePanelOpen } from './gamePanel';
 
 interface CodexSpread {
   id: string;
-  section: CodexSectionId | 'index';
+  section: CodexSectionId | 'index' | 'cronica';
   left: () => string;
   right: () => string;
   pageIds: string[];
@@ -86,6 +88,36 @@ function pageHtml(page: CodexPage | undefined): string {
     ${page.html}`;
 }
 
+/** v0.5.0: hoja de la Crónica del Perú (un tema del temario del curso). */
+function cronicaPageHtml(topicId: number | undefined): string {
+  const topic = topicId === undefined ? undefined : TOPIC_BY_ID[topicId];
+  if (!topic) {
+    return `<p class="codex-p" style="opacity:.5;text-align:center;margin-top:40%">— fin de la Crónica —</p>`;
+  }
+  const block = HIST_BLOCKS.find((b) => b.id === topic.block);
+  const events =
+    topic.events.length > 0
+      ? `<div class="codex-section-subtitle">Fechas clave</div><ul class="codex-p" style="margin:4px 0 0 18px;padding:0">${topic.events
+          .map(([label, year]) => `<li><strong>${formatYear(year)}</strong> — ${label}</li>`)
+          .join('')}</ul>`
+      : '';
+  return `
+    <div class="codex-section-subtitle">📜 Crónica del Perú · ${block?.title ?? ''}</div>
+    <h2 class="codex-entry-title">Tema ${topic.id}: ${topic.title}</h2>
+    <p class="codex-p" style="font-style:italic">${topic.period}</p>
+    <p class="codex-p">${topic.summary}</p>
+    ${events}`;
+}
+
+function cronicaEmptyHtml(): string {
+  return `
+    <div class="codex-missing">
+      <div class="codex-missing-icon">📜</div>
+      <h3 class="codex-entry-title" style="font-size:18px">Crónica del Perú</h3>
+      <p class="codex-p">Al llegar a cada piso recibes <strong>2 hojas nuevas</strong> con temas de la historia del Perú. Léelas: el <strong>Pilar de la Crónica</strong> (salas ❓ en ámbar) te preguntará sobre ellas.</p>
+    </div>`;
+}
+
 function progressBar(owned: number, total: number, color: string): string {
   const pct = total === 0 ? 0 : Math.round((owned / total) * 100);
   return `<div class="codex-progress"><div class="codex-progress-fill" style="width:${pct}%;background:${color}"></div></div>`;
@@ -124,10 +156,18 @@ function indexRight(spreads: CodexSpread[]): string {
         <span class="codex-index-pg">${prog.owned}/${prog.total}</span>
       </button>`;
   }).join('');
+  const cronicaIdx = spreads.findIndex((sp) => sp.section === 'cronica');
+  const cronOwned = run.cronica.length;
+  const cronTotal = session.pool.topics.length;
+  const cronica = `
+      <button class="codex-index-item" data-goto-spread="${cronicaIdx}" type="button">
+        <span style="flex:1;text-align:left">📜 Crónica del Perú<div style="font-size:11px;color:#3d2c1d">Temas de historia de esta partida · las preguntas salen de aquí</div>${progressBar(cronOwned, cronTotal, '#7c2d12')}</span>
+        <span class="codex-index-pg">${cronOwned}/${cronTotal}</span>
+      </button>`;
   return `
     <div class="codex-section-subtitle">Secciones</div>
     <p class="codex-p" style="font-size:12px">Afinidad: ${BALANCE.codex.tier2Pages} hojas de una cultura = Tier II de su habilidad; ${BALANCE.codex.tier3Pages} hojas = Tier III.</p>
-    <div class="codex-index-list">${rows}</div>`;
+    <div class="codex-index-list">${cronica}${rows}</div>`;
 }
 
 function buildSpreads(): CodexSpread[] {
@@ -146,6 +186,16 @@ function buildSpreads(): CodexSpread[] {
         pageIds: [a?.id, b?.id].filter((x): x is string => Boolean(x))
       });
     }
+  }
+  // v0.5.0: Crónica del Perú, en orden del temario
+  const topics = [...runCtx.run.cronica].sort((a, b) => a - b);
+  if (topics.length === 0) {
+    spreads.push({ id: 'cronica_0', section: 'cronica', left: cronicaEmptyHtml, right: () => cronicaPageHtml(undefined), pageIds: [] });
+  }
+  for (let i = 0; i < topics.length; i += 2) {
+    const a = topics[i];
+    const b = topics[i + 1];
+    spreads.push({ id: `cronica_${i}`, section: 'cronica', left: () => cronicaPageHtml(a), right: () => cronicaPageHtml(b), pageIds: [] });
   }
   return spreads;
 }

@@ -73,8 +73,12 @@ describe('Isaac-Style Procedural Dungeon Generator & Multi-Floor Bosses', () => 
       }
 
       // Los 3 acertijos cubren siempre SECUENCIAL, BOOLEANO y PARES
-      const puzKinds = new Set(puzzleRooms.map((r) => r.puzzle?.kind));
-      expect(puzKinds).toEqual(new Set(['SECUENCIAL', 'BOOLEANO', 'PARES']));
+      // v0.5.0: las salas alternan acertijo lógico / preguntas; el patrón se invierte por piso
+      const quizCount = puzzleRooms.filter((r) => r.quiz && !r.puzzle).length;
+      expect(quizCount).toBe(floor % 2 === 1 ? 1 : 2);
+      const logic = puzzleRooms.filter((r) => r.puzzle && !r.quiz);
+      expect(logic).toHaveLength(3 - quizCount);
+      expect(new Set(logic.map((r) => r.puzzle!.kind)).size).toBe(logic.length);
 
       // Ningún cuarto de combate bloquea entradas de puertas
       for (const cr of combatRooms) {

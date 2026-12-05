@@ -7,7 +7,7 @@ ENV NPM_CONFIG_PRODUCTION=false
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev
 
-COPY index.html tsconfig.json vite.config.ts ./
+COPY index.html profesor.html tsconfig.json vite.config.ts ./
 COPY src ./src
 # Archivos estáticos sin hash (sprite LPC y créditos): Vite los copia a dist/
 COPY public ./public
@@ -18,8 +18,13 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
+# Solo dependencias de producción (pg para la base de datos de Railway)
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
 COPY --from=build /app/dist ./dist
-COPY server.mjs package.json ./
+COPY server.mjs ./
+COPY server ./server
 
 EXPOSE 3001
 CMD ["node", "server.mjs"]

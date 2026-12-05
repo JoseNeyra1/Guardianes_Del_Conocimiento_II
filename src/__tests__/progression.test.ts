@@ -296,7 +296,8 @@ describe('Generador v0.6: hojas clave, criaturillas y Piso IV', () => {
     for (let i = 1; i <= 25; i++) {
       for (let floor = 1; floor <= 4; floor++) {
         const map = generateDungeon(`key-pages-${i}`, { floor });
-        const targets = map.roomList.filter((r) => r.kind === 'PUZZLE' || r.kind === 'BOSS');
+        // Las salas de preguntas (v0.5.0) no piden hoja clave: usan las hojas de la Crónica
+        const targets = map.roomList.filter((r) => (r.kind === 'PUZZLE' && r.puzzle) || r.kind === 'BOSS');
         for (const target of targets) {
           const pageId = target.requiredPageId!;
           expect(pageId).toBeDefined();

@@ -78,6 +78,12 @@ import {
 } from '../game/playerSprite';
 import { getEquipped } from '../rules/equipment';
 import { DEBUG_MODE } from '../game/debugMode';
+import { QuizRoomSystem } from '../game/QuizRoomSystem';
+import { reportAnswers, reportCronica, reportFloor, session, startRunOnServer } from '../game/session';
+import { TOPIC_BY_ID } from '../data/history';
+import { pickCronicaTopics } from '../rules/questionGen';
+import { prepareQuiz } from '../rules/quizRules';
+import { openQuizPanel } from '../ui/quizPanel';
 import { resetRun, runCtx } from '../game/runContext';
 import { closeGamePanel, currentGamePanelTitle, isGamePanelOpen } from '../ui/gamePanel';
 import {
@@ -161,6 +167,7 @@ export class PlayScene extends Phaser.Scene {
 
   private enemySystem!: EnemySystem;
   private puzzleSystem!: PuzzleRoomSystem;
+  private quizSystem!: QuizRoomSystem;
   public bossSystem!: BossSystem;
 
   // Iluminación dinámica suave del jugador + espada pixel-art + viñeta
@@ -247,6 +254,7 @@ export class PlayScene extends Phaser.Scene {
 
     this.enemySystem = new EnemySystem(this);
     this.puzzleSystem = new PuzzleRoomSystem(this);
+    this.quizSystem = new QuizRoomSystem(this);
     this.bossSystem = new BossSystem(this);
 
     // Halo de luz cálida sutil alrededor del jugador
@@ -442,6 +450,9 @@ export class PlayScene extends Phaser.Scene {
       resetRun(seed);
       this.ultimateAnnounced = false;
       this.pendingLevelPanels = false;
+      startRunOnServer();
+    } else {
+      reportFloor(floor);
     }
     this.run.floor = floor;
     this.refreshStats();
@@ -456,9 +467,21 @@ export class PlayScene extends Phaser.Scene {
     syncGeneratorModalFields(seed, floor, sizePreset, this.revealAllMap);
     // v0.6: cada piso (y el inicio de la run) empieza en el Hub: tienda + forja + portal
     this.enterHub();
+    const pages = this.grantCronicaPages();
     this.showToast(
-      `🏕️ Campamento antes del ${this.dungeon.biome.name} (Semilla: ${seed}). Tienda, Forja y Portal [E].`
+      pages.length > 0
+        ? `📜 Nuevas hojas de la Crónica del Perú: ${pages.join(' · ')}. Léelas en el Códice [TAB]: el Pilar de la Crónica te preguntará sobre ellas.`
+        : `🏕️ Campamento antes del ${this.dungeon.biome.name}${DEBUG_MODE ? ` (Semilla: ${seed})` : ''}. Tienda, Forja y Portal [E].`
     );
+  }
+
+  /** v0.5.0: al entrar a cada piso se ganan 2 hojas de la Crónica (temas activos de la clase). */
+  private grantCronicaPages(): string[] {
+    const fresh = pickCronicaTopics(session.pool, this.run.cronica, session.seen, 2);
+    this.run.cronica.push(...fresh);
+    reportCronica(fresh);
+    if (fresh.length > 0) track('cronica_pages', { topics: fresh, floor: this.currentFloor });
+    return fresh.map((id) => TOPIC_BY_ID[id]?.title ?? `Tema ${id}`);
   }
 
   public descendToNextFloor(): void {
@@ -473,6 +496,7 @@ export class PlayScene extends Phaser.Scene {
   private clearRoomObjects(): void {
     this.enemySystem.clearAll();
     this.puzzleSystem.clear();
+    this.quizSystem.clear();
     this.bossSystem.clear();
     this.skillSystem.clear();
     this.obstaclesGroup.clear(true, true);
@@ -659,7 +683,8 @@ export class PlayScene extends Phaser.Scene {
     } else if (room.kind === 'COMBAT') {
       this.setupCombatRoom(room);
     } else if (room.kind === 'PUZZLE') {
-      this.puzzleSystem.buildPuzzleRoom(room, this.player, (msg) => this.showToast(msg));
+      if (room.quiz) this.quizSystem.build(room, this.player);
+      else this.puzzleSystem.buildPuzzleRoom(room, this.player, (msg) => this.showToast(msg));
       this.spawnDecorativeCornerPots();
       this.setDoorsLocked(false);
     } else if (room.kind === 'BOSS') {
@@ -1720,8 +1745,9 @@ export class PlayScene extends Phaser.Scene {
     const gold = Phaser.Math.Between(gMin, gMax);
     addGold(this.run, gold);
     this.run.counters.puzzlesSolved += 1;
-    this.run.counters.puzzleMistakes += this.currentRoom.puzzle?.mistakes ?? 0;
-    track('puzzle_solved', { kind: this.currentRoom.puzzle?.kind, mistakes: this.currentRoom.puzzle?.mistakes, quality });
+    const mistakes = this.currentRoom.puzzle?.mistakes ?? this.currentRoom.quiz?.mistakes ?? 0;
+    this.run.counters.puzzleMistakes += mistakes;
+    track('puzzle_solved', { kind: this.currentRoom.puzzle?.kind ?? 'PREGUNTAS', mistakes, quality });
     sfx.coin();
     this.showToast(
       `⚒️ Recurso de forja ${RARITY_LABEL[quality]} + 💰 ${gold} oro. Fórjalo en el campamento entre pisos.`
@@ -1743,6 +1769,7 @@ export class PlayScene extends Phaser.Scene {
 
     if (isFinal) {
       this.run.finalBossDefeated = true;
+      reportFloor(this.currentFloor, true);
       this.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');
       this.time.delayedCall(1200, () => {
         openVictoryPanel(() => this.startNewDungeon(makeIsaacStyleSeed(), 1, this.mapSizePreset, true));
@@ -2070,6 +2097,37 @@ export class PlayScene extends Phaser.Scene {
     this.syncHud();
   }
 
+  /** v0.5.0: Pilar de la Crónica (abre las preguntas) o cofre de la sala de preguntas. */
+  private handleQuizInteract(room: DungeonRoom): void {
+    const quiz = room.quiz!;
+    const action = this.quizSystem.interactionAt(room, this.player.x, this.player.y);
+    if (action === 'CHEST') {
+      this.quizSystem.openChest(room);
+      this.applyPuzzleReward(quiz.chestTier);
+      return;
+    }
+    if (action !== 'PILLAR') return;
+    prepareQuiz(quiz, session.pool, this.run.cronica, this.run.answered);
+    sfx.puzzleStepOk();
+    openQuizPanel(
+      quiz,
+      (correct) => {
+        const last = quiz.results[quiz.results.length - 1];
+        this.run.answered.push(last.questionId);
+        reportAnswers([last]);
+        track('question_answered', { id: last.questionId, topic: last.topic, correct });
+        if (correct) sfx.puzzleStepOk();
+        else sfx.puzzleFail();
+        this.quizSystem.refresh(room);
+      },
+      () => {
+        sfx.puzzleSolved();
+        this.quizSystem.refresh(room);
+        this.showToast('🔓 Respondiste el Pilar de la Crónica: el cofre se desbloqueó. Ábrelo con [E].');
+      }
+    );
+  }
+
   private handleInteract(): void {
     if (!this.doorsLocked) {
       for (const d of this.doors) {
@@ -2198,6 +2256,11 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
 
+    if (this.currentRoom.kind === 'PUZZLE' && this.currentRoom.quiz) {
+      this.handleQuizInteract(this.currentRoom);
+      return;
+    }
+
     if (this.currentRoom.kind === 'PUZZLE') {
       this.puzzleSystem.handleInteractKey(
         this.currentRoom,
@@ -2256,6 +2319,12 @@ export class PlayScene extends Phaser.Scene {
       return {
         title: '✦ Santuario de Restauración',
         subtitle: 'Descanso previo al clímax — Cura, templa tu espada y guarda una hoja clave [E]'
+      };
+    }
+    if (r.kind === 'PUZZLE' && r.quiz) {
+      return {
+        title: '📜 Sala de la Crónica — Preguntas de Historia',
+        subtitle: 'Pilar de la Crónica [E] · 3 preguntas de tus hojas de la Crónica · cada error baja la calidad del cofre'
       };
     }
     if (r.kind === 'PUZZLE' && r.puzzle) {

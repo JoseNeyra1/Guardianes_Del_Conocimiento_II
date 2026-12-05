@@ -10,6 +10,34 @@ npm run dev
 
 Abre la URL local de Vite (por defecto `http://localhost:5176`).
 
+### Con base de datos (alumnos y panel del profesor)
+
+Para entrar con clase y usar el panel del profesor en local hace falta el archivo `.env` (no se sube a Git) con:
+
+```
+DATABASE_URL=postgresql://...      # la URL pública de Postgres en Railway (DATABASE_PUBLIC_URL)
+SESSION_SECRET=...                 # texto largo al azar
+```
+
+Luego, en dos terminales:
+
+```bash
+npm run api   # servidor + API en http://localhost:3001 (crea las tablas al arrancar)
+npm run dev   # juego en http://localhost:5176 (Vite reenvía /api al 3001)
+```
+
+El panel del profesor está en `http://localhost:5176/profesor.html` (en Railway: `/profesor`). Sin `npm run api` el juego funciona igual, pero solo como invitado.
+
+En Railway, el servicio del juego necesita las variables `DATABASE_URL` (referencia a `${{Postgres.DATABASE_URL}}`) y `SESSION_SECRET`.
+
+## Modo clase (v0.5.0)
+
+- **Alumnos**: al abrir el juego escriben el **código de clase** (por ejemplo `HIST-4K7P`), su **nombre** y un **PIN de 4 números** que eligen la primera vez. También pueden **jugar como invitado** (todos los temas, sin guardar resultados).
+- **Crónica del Perú**: al llegar a cada piso se ganan 2 hojas con temas del curso (los 78 temas del temario, en `src/data/history/`). Se leen en el Códice (`TAB`), sección «Crónica del Perú».
+- **Salas de preguntas** (❓ en ámbar en el mapa): alternan con los acertijos lógicos. El **Pilar de la Crónica** hace 3 preguntas de tus hojas recientes: opción múltiple, verdadero/falso u ordenar en el tiempo. Cada error baja la calidad del cofre (0 errores: Épico, 1: Raro, 2 o más: Común).
+- **Generador de variantes**: además de las preguntas del banco, crea preguntas de «¿en qué año…?» y de ordenar hechos con las fechas de cada tema, distintas en cada partida.
+- **Panel del profesor** (`/profesor`): cuenta con correo y contraseña; crear clases (genera el código); marcar los temas ya avanzados; resultados por alumno (aciertos, partidas, piso máximo, última conexión), reiniciar PIN, estadísticas por tema, preguntas más falladas, exportar a Excel (CSV) y editar, añadir o desactivar preguntas.
+
 ## Controles
 
 - **`W A S D` / Flechas**: Movimiento cenital en 8 direcciones (estilo *Binding of Isaac*).

@@ -12,6 +12,7 @@ import {
 import { BALANCE } from '../data/balanceConfig';
 import { KEY_PAGE_FINAL, KEY_PAGE_FOR_PUZZLE, KEY_PAGE_SEALS } from '../data/codexPages';
 import { createPuzzleInstance, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzleRules';
+import { createQuizRoom, type QuizRoomState } from './quizRules';
 import { SeededRng } from './prng';
 
 /** Piso del jefe final (Amaru). Tras vencerlo termina la run. */
@@ -99,6 +100,8 @@ export interface DungeonRoom {
   specialInterior?: SpecialRoomInterior;
   bushes: BushRuntimeState[];
   puzzle?: PuzzleRoomState;
+  /** v0.5.0: sala de preguntas de historia (alterna con los acertijos lógicos; sin `puzzle`). */
+  quiz?: QuizRoomState;
   /** v0.6: cofre de recompensa que aparece al limpiar esta sala de combate. */
   rewardChest?: { opened: boolean };
   /**
@@ -485,7 +488,13 @@ export function generateDungeon(
   }
 
   const puzzleKinds: PuzzleKind[] = masterRng.shuffle(['SECUENCIAL', 'BOOLEANO', 'PARES']);
+  // v0.5.0: las salas alternan acertijo lógico / preguntas de historia, y el patrón
+  // se invierte en cada piso (Piso I: 1 de preguntas, Piso II: 2, Piso III: 1…)
   puzzleRooms.forEach((room, idx) => {
+    if ((idx + floorNumber) % 2 === 0) {
+      room.quiz = createQuizRoom(`${seedInput}_f${floorNumber}_quiz_${idx}`);
+      return;
+    }
     room.puzzle = createPuzzleInstance(
       puzzleKinds[idx % puzzleKinds.length],
       `${seedInput}_f${floorNumber}_puz_${idx}`

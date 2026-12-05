@@ -15,6 +15,29 @@ Reglas para versionar:
 
 ---
 
+## [0.5.0] — alpha 0.5 — 2026-12-05
+
+Cambios grandes de `mejoras/mejoras2.md` (tercera y última entrega): preguntas de historia, base de datos y panel del profesor.
+
+### Añadido
+- **Banco de historia:** los 78 temas del temario del curso (`cursos/temario_…md`) en `src/data/history/`, cada uno con resumen, fechas clave y 2 preguntas.
+- **Generador de variantes:** además del banco, crea preguntas de «¿en qué año…?» (con años distractores cercanos) y de ordenar hechos en el tiempo, distintas en cada partida. No repite preguntas ya respondidas en la partida mientras haya otras.
+- **Salas de preguntas:** las salas ❓ alternan entre acertijo lógico y preguntas de historia, y el patrón se invierte en cada piso (Piso I: 1 de preguntas, Piso II: 2…). El **Pilar de la Crónica** hace 3 preguntas (opción múltiple, verdadero/falso u ordenar) con corrección y repaso del tema. Cada error baja la calidad del cofre, igual que en los acertijos. En el mapa salen en ámbar.
+- **Crónica del Perú:** al llegar a cada piso se ganan 2 hojas con temas del curso (primero los que el alumno ha visto menos). Nueva sección en el Códice; las preguntas salen de las hojas más recientes.
+- **Base de datos PostgreSQL (Railway):** el servidor crea las tablas al arrancar y guarda alumnos, partidas, respuestas y preguntas propias de cada clase.
+- **Entrada del alumno:** pantalla inicial con código de clase + nombre + PIN de 4 números (lo elige la primera vez), o **jugar como invitado** (todos los temas, sin guardar). Etiqueta arriba a la derecha con el alumno y botón para salir.
+- **Panel del profesor** en `/profesor`: cuenta con correo y contraseña, clases con código generado (`HIST-XXXX`), temas avanzados por clase, resultados por alumno, reiniciar PIN, borrar alumnos, estadísticas por tema, preguntas más falladas, exportar a Excel (CSV) y editor de preguntas (añadir, editar y desactivar).
+- **API** en `server/` (`/api/student/*`, `/api/teacher/*`): contraseñas y PIN con scrypt, sesiones en cookies firmadas y límite de intentos de inicio de sesión.
+- Script `npm run api` para el servidor en local (lee `.env`); Vite reenvía `/api` al puerto 3001.
+
+### Cambiado
+- El juego se crea después de la pantalla de entrada.
+- El aviso al llegar a un piso anuncia las hojas nuevas de la Crónica; la semilla solo se muestra en modo depuración.
+- El Dockerfile copia el servidor y `profesor.html`, e instala solo las dependencias de producción (`pg`) en la imagen final.
+- Tests del generador actualizados a la alternancia de salas; 7 tests nuevos (banco, generador y sala de preguntas).
+
+---
+
 ## [0.4.1] — alpha 0.4.1 — 2026-12-05
 
 ### Eliminado

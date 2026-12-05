@@ -564,7 +564,7 @@ export class HudScene extends Phaser.Scene {
       .text(
         600,
         panelY + panelH - 28,
-        '🏠 Inicio   🎁 Cofre   ❓ Acertijo   ✦ Santuario   🕯️ Secreto   💀 Jefe   |   [M] Cerrar Mapa' +
+        '🏠 Inicio   🎁 Cofre   ❓ Acertijo (azul) / Preguntas (ámbar)   ✦ Santuario   🕯️ Secreto   💀 Jefe   |   [M] Cerrar Mapa' +
           (DEBUG_MODE ? '   [V] Alternar Niebla   [G] Cambiar Semilla' : ''),
         {
           fontFamily: 'Segoe UI, sans-serif',
@@ -706,13 +706,14 @@ export class HudScene extends Phaser.Scene {
       gfx.strokeRect(mx - 5.5, my - 4.5, 11, 9);
       gfx.lineBetween(mx - 5.5, my, mx + 5.5, my);
     } else if (room.minimapIcon === 'INTERROGACION') {
-      const solved = Boolean(room.puzzle?.solved);
+      // v0.5.0: las salas de preguntas de historia van en ámbar
+      const solved = Boolean(room.puzzle?.solved ?? room.quiz?.solved);
       const q = this.add
         .text(mx, my, '?', {
           fontFamily: 'Segoe UI, sans-serif',
           fontSize: isLarge ? '15px' : '12.5px',
           fontStyle: 'bold',
-          color: solved ? '#4ade80' : '#38bdf8'
+          color: solved ? '#4ade80' : room.quiz ? '#fbbf24' : '#38bdf8'
         })
         .setOrigin(0.5)
         .setDepth(depth);

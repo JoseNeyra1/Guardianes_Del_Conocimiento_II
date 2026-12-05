@@ -64,6 +64,7 @@ import { clampRunVitals, computeDamageTaken, computePlayerStats, type PlayerStat
 import { track } from '../rules/telemetry';
 import type { ActiveEnemy } from '../game/EnemySystem';
 import { SkillSystem } from '../game/SkillSystem';
+import { findChestTile } from '../rules/chestPlacement';
 import {
   PLAYER_BODY,
   PLAYER_ORIGIN,
@@ -1124,9 +1125,16 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** Cofre de recompensa de sala de combate (aparece al limpiarla, si la semilla lo decidió). */
+  /** Posición del cofre de recompensa: el centro, o la celda libre más cercana si hay roca, pinchos o arbusto. */
+  private rewardChestPos(): { x: number; y: number } {
+    const tpl = this.currentRoom.combatTemplate;
+    if (!tpl) return { x: ROOM_CENTER_X, y: ROOM_CENTER_Y };
+    const tile = findChestTile([...tpl.obstacles, ...tpl.hazards, ...this.currentRoom.bushes]);
+    return tileToWorld(tile.col, tile.row);
+  }
+
   private spawnRewardChest(): void {
-    const x = ROOM_CENTER_X;
-    const y = ROOM_CENTER_Y;
+    const { x, y } = this.rewardChestPos();
     const glow = this.add
       .image(x, y, 'light_glow_soft')
       .setTint(0xfacc15)
@@ -1338,16 +1346,6 @@ export class PlayScene extends Phaser.Scene {
     // Maná por golpe acertado (potenciado por el % del Códice); un golpe por tajo
     if (landedHit) gainManaOnSwordHit(this.run);
 
-    // 2. Golpear Muros Agrietados para revelar Sala Secreta
-    if (!this.doorsLocked) {
-      for (const d of this.doors) {
-        if (!d.isHiddenSecretWall) continue;
-        const distWall = Phaser.Math.Distance.Between(hitCenterX, hitCenterY, d.x, d.y);
-        if (distWall <= slashRadius + 24) {
-          this.revealSecretDoor(d);
-        }
-      }
-    }
 
     // 3. Impactar mecanismos de sala de acertijo
     if (this.currentRoom.kind === 'PUZZLE') {
@@ -2025,7 +2023,8 @@ export class PlayScene extends Phaser.Scene {
         if (d.isHiddenSecretWall) {
           const distWall = Phaser.Math.Distance.Between(this.player.x, this.player.y, d.x, d.y);
           if (distWall < 78) {
-            this.revealSecretDoor(d);
+            // El muro secreto solo se derriba con una bomba
+            this.showToast('🧱 El muro está agrietado... Una bomba [2] podría derribarlo.');
             return;
           }
         }
@@ -2056,10 +2055,11 @@ export class PlayScene extends Phaser.Scene {
 
     // Cofre de recompensa de sala de combate
     if (this.currentRoom.kind === 'COMBAT' && this.currentRoom.cleared && this.currentRoom.rewardChest && !this.currentRoom.rewardChest.opened) {
-      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, ROOM_CENTER_X, ROOM_CENTER_Y);
+      const chest = this.rewardChestPos();
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, chest.x, chest.y);
       if (d < 80) {
         this.currentRoom.rewardChest.opened = true;
-        this.spawnPixelSparks(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 0xfacc15, 10);
+        this.spawnPixelSparks(chest.x, chest.y - 8, 0xfacc15, 10);
         (this.children.getByName('reward_chest_img') as Phaser.GameObjects.Image | null)?.setTexture('chest_open').setScale(0.7);
         (this.children.getByName('reward_chest_lbl') as Phaser.GameObjects.Text | null)?.setText('Cofre Abierto');
         (this.children.getByName('reward_chest_glow') as Phaser.GameObjects.Image | null)?.setAlpha(0.1);

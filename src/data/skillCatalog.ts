@@ -71,13 +71,13 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🌊',
     role: 'Daño pesado a distancia',
     description:
-      'Mantén [F] para cargar quieto y suelta para lanzar una onda de energía a ras del suelo que viaja lejos y derriba. Más carga = más daño y más maná.',
+      'Mantén [F] para cargar quieto y suelta para lanzar una onda de energía a ras del suelo que atraviesa a todos los enemigos de su camino y se desvanece al final del recorrido. Más carga = más daño y más maná.',
     affinity: 'mochica',
     cooldownMs: 1800,
     choosable: true,
     requiresFullMana: false,
     base: { damage: 42, range: 620, durationMs: 1000, manaCost: 30 },
-    tier3Text: 'La onda atraviesa enemigos y destruye proyectiles.'
+    tier3Text: 'La onda destruye los proyectiles enemigos que encuentra en su recorrido.'
   },
   {
     id: 'juicio',

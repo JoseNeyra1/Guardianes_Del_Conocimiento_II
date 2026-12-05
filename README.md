@@ -13,7 +13,7 @@ Abre la URL local de Vite (por defecto `http://localhost:5176`).
 ## Controles
 
 - **`W A S D` / Flechas**: Movimiento cenital en 8 direcciones (estilo *Binding of Isaac*).
-- **Clic Izquierdo / `J`**: Combo de **Espada** en arco con avance y empuje (estilo *Hades*) — también derriba **muros agrietados** hacia la Sala Secreta.
+- **Clic Izquierdo / `J`**: Combo de **Espada** en arco con avance y empuje (estilo *Hades*).
 - **`ESPACIO` / `SHIFT`**: **Dash** con *i-frames* (atraviesa proyectiles y trampas sin daño).
 - **`E`**: Interactuar (abrir cofres, consultar Códice, acertijos, Santuario, muro secreto y **Trampilla al siguiente piso**).
 - **`TAB` / `C`**: Abrir / cerrar **El Gran Códice**.
@@ -41,7 +41,7 @@ node tools/lpc/compose-knight.mjs ../lpc
    - **Cámaras del Tesoro (`🎁`)**: callejones con puertas doradas e interiores procedurales.
    - **Salas de Acertijo (`?`)**: 3 salas cubriendo `SECUENCIAL`, `BOOLEANO` y `PARES` con puertas arcanas azules.
    - **Santuario de Restauración (`✦`)**: cámara de descanso para curar vida y templar la espada antes del Jefe.
-   - **Sala Secreta (`🕯️`)**: oculta en un hueco cóncavo rodeado por 2 a 4 salas (nunca pegada al Jefe), accesible golpeando el **muro agrietado** con la espada o `[E]`.
+   - **Sala Secreta (`🕯️`)**: oculta en un hueco cóncavo rodeado por 2 a 4 salas (nunca pegada al Jefe), accesible solo derribando el **muro agrietado** con una **bomba** (`2`).
 3. **Progresión Multi-Piso + 3 Jefes + Arenas Procedurales**:
    - **Piso I (Catacumbas de Chavín)**: *Guardián del Cráneo*.
    - **Piso II (Cripta Lunar Mochica)**: *Arconte del Eclipse* (ráfagas en espiral).

@@ -402,7 +402,8 @@ export class SkillSystem {
       damage: dmg,
       range: st.range,
       speed: 760,
-      pierce: st.hasTier3,
+      // Siempre atraviesa enemigos y recorre todo su alcance; el Tier III además destruye proyectiles
+      pierce: true,
       destroyBullets: st.hasTier3,
       stunMs: 650,
       scale: 1 + ratio * 0.6
@@ -496,8 +497,16 @@ export class SkillSystem {
       const outOfRoom =
         w.sprite.x < MIN_X || w.sprite.x > MAX_X || w.sprite.y < MIN_Y || w.sprite.y > MAX_Y;
       if (consumed || outOfRoom || w.traveled >= w.range) {
-        w.sprite.destroy();
         this.waves = this.waves.filter((x) => x !== w);
+        // Al final del recorrido la onda se desvanece (ya no hace daño)
+        const s = w.sprite;
+        this.host.scene.tweens.add({
+          targets: s,
+          alpha: 0,
+          scaleX: s.scaleX * 1.25,
+          duration: 180,
+          onComplete: () => s.destroy()
+        });
       }
     }
   }

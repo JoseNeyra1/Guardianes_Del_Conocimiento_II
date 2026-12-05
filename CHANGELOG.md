@@ -8,9 +8,29 @@ Formato de cada entrada:
 - **Cambios agrupados** en: Añadido, Cambiado, Corregido y Eliminado.
 
 Reglas para versionar:
-- Cada versión con mejoras de juego sube un número la versión alfa: 0.1 → 0.2 → 0.3…
-- Los cambios de infraestructura o despliegue que no son una versión nueva se anotan dentro de la versión vigente.
+- **Error pequeño o corrección menor:** sube el último número (parche). Ejemplo: 0.3.0 → 0.3.1 (commit `alpha 0.3.1`).
+- **Cambio mediano o grande** (mejoras de juego, sistemas nuevos): sube el número del medio y el último vuelve a 0. Ejemplo: 0.3.1 → 0.4.0 (commit `alpha 0.4`).
+- Cada versión tiene su propia entrada, también las correcciones pequeñas.
 - Este archivo se actualiza y se sube **con cada commit**.
+
+---
+
+## [0.3.1] — alpha 0.3.1 — 2026-12-05
+
+Correcciones pequeñas de `mejoras/mejoras2.md` (primera de tres entregas).
+
+### Corregido
+- **Cofre de recompensa sobre pinchos:** el cofre de las salas de combate aparecía siempre en el centro, aunque ahí hubiera pinchos, una roca o un arbusto. Ahora busca la celda libre más cercana: primero a la derecha, luego a la izquierda, y si toda la fila está ocupada, en la de arriba o abajo. Nunca usa el borde de la sala. Abrirlo con `E` funciona en su nueva posición.
+- **Tajo de Onda:** ya no se detiene en el primer enemigo. Siempre los atraviesa a todos, recorre todo su alcance y al final se desvanece.
+
+### Cambiado
+- **Muro agrietado de la Sala Secreta:** solo se derriba con una **bomba** (`2`). La espada y la tecla `E` ya no lo abren; con `E` aparece un aviso de que una bomba podría derribarlo.
+- **Tajo de Onda Tier III:** como la onda ya atraviesa siempre, el Tier III queda solo en destruir los proyectiles enemigos de su recorrido. Se actualizaron los textos de la habilidad.
+- README: controles y Sala Secreta explican que el muro se abre con bomba.
+
+### Añadido
+- `src/rules/chestPlacement.ts` (`findChestTile`) y su prueba `chestPlacement.test.ts` (47 pruebas en total).
+- Las reglas de versión del CHANGELOG: error pequeño → 0.X.Y+1; cambio mediano o grande → 0.X+1.0.
 
 ---
 

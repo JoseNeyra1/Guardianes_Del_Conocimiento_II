@@ -15,6 +15,22 @@ Reglas para versionar:
 
 ---
 
+## [0.8.0] — alpha 0.8 — 2026-12-06
+
+Modularidad, fase 1: registro de enemigos. No cambia cómo se juega.
+
+### Añadido
+- **Carpeta `src/game/enemies/`:** cada enemigo (criaturilla cuerpo a cuerpo, criaturilla a distancia, lobo y cuervo) tiene su propio archivo con sus texturas, color al morir, radio de colisión e IA.
+- **Registro `ENEMY_DEFS`** (`enemies/index.ts`), con los pasos para agregar un enemigo nuevo. Si falta registrarlo o ponerle vida o XP, TypeScript da error.
+- **Test `enemyRegistry.test.ts`:** revisa que todos los enemigos estén completos y que el radio y el cerebro sigan iguales a la v0.7.4.
+
+### Cambiado
+- **`EnemySystem.ts`** pasa de 666 a 413 líneas y ya no tiene ningún `kind === '...'`. Las reglas especiales del lobo y del cuervo (no frenarse al embestir, aturdirse al chocar, recibir más daño al descansar) ahora son funciones dentro de su propio archivo.
+- `ActiveEnemy` guarda la IA propia en un solo campo `brain` en vez de `wolf` y `crow`.
+- `BALANCE.xp.enemy` y `xpForEnemyKind` usan el tipo `EnemyKind` en vez de `string`.
+
+---
+
 ## [0.7.4] — alpha 0.7.4 — 2026-12-05
 
 Optimización, fase 6 de 6: imagen Docker y arranque/apagado del servidor.

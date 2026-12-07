@@ -15,6 +15,26 @@ Reglas para versionar:
 
 ---
 
+## [0.14.1] — alpha 0.14.1 — 2026-12-07
+
+Escalabilidad, fase 2: **la run de cada héroe es un `HeroRun`** con dos partes a la vista (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo.
+
+### Cambiado
+- `RunState` se divide en `HeroState` (lo de cada héroe: clase, nivel, XP, vida, maná, equipo puesto, habilidades) y `PartyState` (lo del grupo: oro, mochila, hojas, consumibles, bendición, piso, contadores).
+- La run de cada héroe en la partida es una clase `HeroRun` con `hero` y `party`. Cada campo va a su parte con un getter/setter escrito a mano, así se ve de dónde sale cada dato. Antes se usaba `Object.defineProperty` con campos ocultos.
+- `HERO_KEYS` y `PARTY_KEYS` listan los campos de cada lado. Si se agrega un campo y no se pone en su lista, TypeScript da error.
+- `JSON.stringify` de un héroe da solo lo suyo. La foto de red manda la bolsa una vez y lo de cada héroe aparte (`run.hero`), y al aplicarla se actualiza `run.hero` sin cambiar el objeto.
+- `match.runs` está tipado como `Record<string, HeroRun>`.
+
+### Eliminado
+- `blankRun` y los tipos `PartyKey`/`Pick` del truco anterior.
+
+### Tests
+- 5 tests nuevos en `heroRun.test.ts`: la bolsa es común y lo del héroe es de cada uno; el equipo inicial va a la mochila común sin uids repetidos; copiar o pasar a JSON un héroe no arrastra la bolsa; mismas estadísticas que una run plana; la foto de red y su aplicación.
+- 358 tests en verde, `npm run build` correcto. Probado en el navegador: cooperativo con el bot anfitrión (pistolero 85/85) y un invitado caballero (100/100), cada uno con su vida y clase, sin errores en el servidor.
+
+---
+
 ## [0.14.0] — alpha 0.14.0 — 2026-12-07
 
 Escalabilidad, fase 1: **la partida ya no tiene "primer jugador"** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego.

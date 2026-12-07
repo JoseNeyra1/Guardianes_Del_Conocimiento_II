@@ -177,9 +177,12 @@ export interface MatchSnapshot {
 function lazySection(match: SimMatch, s: LazySection): Wire {
   const w = match.world;
   switch (s) {
-    case 'run':
-      // Las runs de los héroes solo llevan lo suyo: lo del grupo va una vez, en la bolsa
-      return toWire({ party: match.party, runs: match.runs });
+    case 'run': {
+      // v0.14.1: de cada héroe va su parte (`hero`); lo del grupo va una vez, en la bolsa
+      const runs: Record<string, unknown> = {};
+      for (const [id, run] of Object.entries(match.runs)) runs[id] = run.hero;
+      return toWire({ party: match.party, runs });
+    }
     case 'dun':
       return toWire(match.dungeon.rooms);
     case 'geo':
@@ -312,7 +315,7 @@ export function applySnapshot(match: SimMatch, snap: MatchSnapshot, alpha = 1): 
     mergeWire(match.party, r.party);
     for (const [id, w] of Object.entries(r.runs)) {
       const run = match.runs[id];
-      if (run) mergeWire(run, w);
+      if (run) mergeWire(run.hero, w);
     }
   }
   if (snap.dun !== undefined) mergeWire(match.dungeon.rooms, snap.dun);

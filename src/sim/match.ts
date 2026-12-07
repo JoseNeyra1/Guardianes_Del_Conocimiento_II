@@ -3,7 +3,7 @@ import type { SkillId } from '../data/skillCatalog';
 import { BALANCE } from '../data/balanceConfig';
 import type { GridPos } from '../data/roomTemplates';
 import { generateDungeon, type DungeonMap, type DungeonRoom, type MapSizePreset } from '../rules/dungeonGenerator';
-import { createHeroRun, createParty, equippedByOther, type PartyState, type RunState } from '../rules/runState';
+import { createHeroRun, createParty, equippedByOther, type HeroRun, type PartyState, type RunState } from '../rules/runState';
 import { GUEST_POOL } from '../rules/questionGen';
 import { regenMana } from '../rules/mana';
 import { computePlayerStats, type PlayerStats } from '../rules/stats';
@@ -51,7 +51,7 @@ export interface SimMatch {
    * v0.13.0: la run de cada héroe (por id de jugador). v0.14.0: no hay run "del primer jugador":
    * se usa siempre `runOf` / `statsOf` / `classOf` con el jugador.
    */
-  runs: Record<string, RunState>;
+  runs: Record<string, HeroRun>;
   dungeon: DungeonMap;
   world: SimWorld;
   players: SimPlayer[];

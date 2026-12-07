@@ -352,6 +352,7 @@ export class PuzzleRoomSystem {
   private findSafeFloorDropPos(
     playerX: number,
     playerY: number,
+    facingAngle: number,
     ignorePedestalId: string
   ): { x: number; y: number } {
     const doorwaySpots = [
@@ -387,17 +388,12 @@ export class PuzzleRoomSystem {
       return true;
     };
 
-    const clampedHere = {
-      x: Phaser.Math.Clamp(playerX, PEDESTAL_MIN_X, PEDESTAL_MAX_X),
-      y: Phaser.Math.Clamp(playerY, PEDESTAL_MIN_Y, PEDESTAL_MAX_Y)
-    };
-    if (isSpotValid(clampedHere.x, clampedHere.y)) {
-      return clampedHere;
-    }
-
-    for (const radius of [38, 56, 76, 98]) {
-      for (let i = 0; i < 12; i++) {
-        const ang = (Math.PI * 2 * i) / 12;
+    // Primero delante del personaje (hacia donde mira), alejándose si no cabe; solo después
+    // se prueban ángulos cada vez más girados respecto a esa dirección.
+    const angleOffsets = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6].map((k) => (k * Math.PI) / 6);
+    for (const off of angleOffsets) {
+      for (const radius of [42, 56, 76, 98]) {
+        const ang = facingAngle + off;
         const cx = Phaser.Math.Clamp(Math.round(playerX + Math.cos(ang) * radius), PEDESTAL_MIN_X, PEDESTAL_MAX_X);
         const cy = Phaser.Math.Clamp(Math.round(playerY + Math.sin(ang) * radius), PEDESTAL_MIN_Y, PEDESTAL_MAX_Y);
         if (isSpotValid(cx, cy)) {
@@ -444,7 +440,8 @@ export class PuzzleRoomSystem {
     playerX: number,
     playerY: number,
     onToast: (msg: string) => void,
-    onOpenRewardChest: (tier: 'EPICO' | 'RARO' | 'COMUN') => void
+    onOpenRewardChest: (tier: 'EPICO' | 'RARO' | 'COMUN') => void,
+    facingAngle = Math.PI / 2
   ): void {
     const puzzle = room.puzzle;
     if (!puzzle) return;
@@ -558,7 +555,7 @@ export class PuzzleRoomSystem {
 
         // Soltar sobre el suelo interior caminable
         this.carriedPedestalId = null;
-        const dropPos = this.findSafeFloorDropPos(playerX, playerY, pv.id);
+        const dropPos = this.findSafeFloorDropPos(playerX, playerY, facingAngle, pv.id);
         const body = pv.sprite.body as Phaser.Physics.Arcade.Body;
         pv.sprite.setDepth(8);
         pv.sprite.clearTint();

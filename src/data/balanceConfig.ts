@@ -6,6 +6,8 @@
  * Calibrar con la telemetría (window.telemetry) en la ronda de balance.
  */
 
+import type { EnemyKind } from './roomTemplates';
+
 export type Rarity = 'COMUN' | 'RARO' | 'EPICO';
 export type EquipSlot = 'sword' | 'armor' | 'shield';
 
@@ -39,7 +41,8 @@ export const BALANCE = {
   },
 
   xp: {
-    enemy: { melee: 8, ranged: 8, wolf: 14, crow: 12 } as Record<string, number>,
+    /** XP por enemigo (v0.8.0: `Record<EnemyKind>`, TypeScript avisa si falta uno). */
+    enemy: { melee: 8, ranged: 8, wolf: 14, crow: 12 } satisfies Record<EnemyKind, number>,
     /** XP por jefe según piso (índice = piso). */
     bossByFloor: [0, 140, 200, 260, 500]
   },

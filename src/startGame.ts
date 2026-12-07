@@ -4,6 +4,7 @@ import { BootScene } from './scenes/BootScene';
 import { HudScene } from './scenes/HudScene';
 import { PlayScene } from './scenes/PlayScene';
 import { initGeneratorModal } from './ui/generatorModal';
+import { initDebugPanel } from './ui/debugPanel';
 
 /**
  * v0.6.0 (optimización): Phaser y las escenas viven en este módulo, que `main.ts`
@@ -41,5 +42,15 @@ export function startGame(): void {
     if (play && game.scene.isActive('play')) {
       play.applyGeneratorConfig(req);
     }
+  });
+
+  const withPlay = (fn: (play: PlayScene) => void) => () => {
+    const play = game.scene.getScene('play') as PlayScene | undefined;
+    if (play && game.scene.isActive('play')) fn(play);
+  };
+  initDebugPanel({
+    killAll: withPlay((p) => p.debugKillAll()),
+    openDoors: withPlay((p) => p.debugOpenDoors()),
+    nextFloor: withPlay((p) => p.debugNextFloor())
   });
 }

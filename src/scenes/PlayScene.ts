@@ -85,6 +85,7 @@ import { pickCronicaTopics } from '../rules/questionGen';
 import { prepareQuiz } from '../rules/quizRules';
 import { openQuizPanel } from '../ui/quizPanel';
 import { resetRun, runCtx } from '../game/runContext';
+import { debugCheats } from '../ui/debugPanel';
 import { closeGamePanel, currentGamePanelTitle, isGamePanelOpen } from '../ui/gamePanel';
 import {
   openForgePanel,
@@ -107,6 +108,8 @@ interface LiveBomb {
 }
 
 const SKILL_ORDER: SkillId[] = ['embiste', 'sierra', 'tajo', 'juicio'];
+/** Colisión de las rocas (textura 64×64): igual al dibujo, casi la casilla entera (v0.8.1). */
+const ROCK_BODY = { w: 60, h: 52, offX: 2, offY: 4 };
 
 interface DoorVisual {
   dir: Direction;
@@ -493,7 +496,7 @@ export class PlayScene extends Phaser.Scene {
     const pages = this.grantCronicaPages();
     this.showToast(
       pages.length > 0
-        ? `📜 Nuevas hojas de la Crónica del Perú: ${pages.join(' · ')}. Léelas en el Códice [TAB]: el Pilar de la Crónica te preguntará sobre ellas.`
+        ? `📜 Nuevas hojas de la Crónica del Perú: ${pages.join(' · ')}. Léelas en el Códice [TAB].`
         : `🏕️ Campamento antes del ${this.dungeon.biome.name}${DEBUG_MODE ? ` (Semilla: ${seed})` : ''}. Tienda, Forja y Portal [E].`
     );
   }
@@ -505,6 +508,35 @@ export class PlayScene extends Phaser.Scene {
     reportCronica(fresh);
     if (fresh.length > 0) track('cronica_pages', { topics: fresh, floor: this.currentFloor });
     return fresh.map((id) => TOPIC_BY_ID[id]?.title ?? `Tema ${id}`);
+  }
+
+  // ============================== PANEL DE DEBUG (?debug=1) ==============================
+  public debugKillAll(): void {
+    if (this.inHub) return;
+    if (this.currentRoom.kind === 'BOSS' && !this.currentRoom.cleared) {
+      this.bossSystem.debugForceNextLock((m) => this.showToast(m), () => this.onBossDefeated());
+      return;
+    }
+    this.enemySystem.debugKillAll();
+  }
+
+  public debugOpenDoors(): void {
+    if (this.inHub) return;
+    this.setDoorsLocked(false);
+    this.showToast('[DEBUG] Puertas abiertas.');
+  }
+
+  /** En el campamento entra al piso; en un piso baja al siguiente (pasa por el campamento). */
+  public debugNextFloor(): void {
+    if (this.inHub) {
+      this.enterRoom(this.dungeon.startRoomId, null);
+      return;
+    }
+    if (this.currentFloor >= FINAL_FLOOR) {
+      this.showToast('[DEBUG] Ya estás en el último piso.');
+      return;
+    }
+    this.descendToNextFloor();
   }
 
   public descendToNextFloor(): void {
@@ -955,8 +987,8 @@ export class PlayScene extends Phaser.Scene {
       ) as Phaser.Physics.Arcade.Sprite;
       rock.setDepth(5);
       const body = rock.body as Phaser.Physics.Arcade.StaticBody;
-      body.setSize(48, 44);
-      body.setOffset(8, 10);
+      body.setSize(ROCK_BODY.w, ROCK_BODY.h);
+      body.setOffset(ROCK_BODY.offX, ROCK_BODY.offY);
     }
     for (const haz of interior.hazards) {
       const p = tileToWorld(haz.col, haz.row);
@@ -1188,8 +1220,8 @@ export class PlayScene extends Phaser.Scene {
       ) as Phaser.Physics.Arcade.Sprite;
       rock.setDepth(5);
       const body = rock.body as Phaser.Physics.Arcade.StaticBody;
-      body.setSize(48, 44);
-      body.setOffset(8, 10);
+      body.setSize(ROCK_BODY.w, ROCK_BODY.h);
+      body.setOffset(ROCK_BODY.offX, ROCK_BODY.offY);
     }
 
     for (const haz of tpl.hazards) {
@@ -1703,6 +1735,7 @@ export class PlayScene extends Phaser.Scene {
    * Orden: inmunidades → escudo (% bloqueado o bloqueo perfecto) → defensa del pipeline.
    */
   private damagePlayer(amount: number, srcX?: number, srcY?: number): void {
+    if (debugCheats.infiniteHp) return;
     if (this.invulnMs > 0 || this.dashActiveMs > 0 || this.skillSystem.isInvulnerable()) return;
     const block = this.shieldBlockFor(srcX, srcY);
     if (block.pct > 0) {
@@ -2063,6 +2096,7 @@ export class PlayScene extends Phaser.Scene {
       !this.inHub &&
       ((this.currentRoom.kind === 'COMBAT' || this.currentRoom.kind === 'BOSS') && !this.currentRoom.cleared);
     regenMana(this.run, delta, inCombat);
+    if (debugCheats.infiniteMana) this.run.mana = BALANCE.mana.max;
 
     if (this.inHub) {
       // sin enemigos ni puertas
@@ -2282,7 +2316,8 @@ export class PlayScene extends Phaser.Scene {
         this.player.x,
         this.player.y,
         (msg) => this.showToast(msg),
-        (tier) => this.applyPuzzleReward(tier)
+        (tier) => this.applyPuzzleReward(tier),
+        this.getAimAngle()
       );
     }
   }

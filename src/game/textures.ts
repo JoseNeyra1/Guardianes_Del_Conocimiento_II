@@ -539,28 +539,46 @@ function generatePropsPixelArt(scene: Phaser.Scene): void {
   sanct.commit(scene, 'sanctuary_fountain');
 
   const rock = new PixelCanvas(32, 32, 2);
-  rock.ellipse(16, 26, 12, 4, SHAD, true);
+  // v0.8.1: la roca ocupa casi toda la casilla (30×26 px de arte → 60×52 en el mundo)
+  // para que lo que se ve coincida con su colisión (ROCK_BODY en PlayScene).
+  rock.ellipse(16, 28, 14, 3, SHAD, true);
   const rockRows = [
-    '......HHHHHHHH......',
-    '....HHHHHHHHMMMM....',
-    '...HHHHHMMMMMMMMDD..',
-    '..HHHHMMMMMMMMMMMDD.',
-    '..HHHMMMMCMMMMMMMMDD',
-    '.HHHMMMMCCMMMMMMMMDD',
-    '.HHMMMMC.MMMMMMMMDDD',
-    '.HHMMMMMMMMMMMMDDDDD',
-    '.DDDDMMMMMMMMDDDDDDD',
-    '..DDDDDDDDDDDDDDDDD.',
-    '...DDDDDDDDDDDDDDD..'
+    '..........HHHHHHHHHH..........',
+    '.......HHHHHHHHHHHHHHMM.......',
+    '.....HHHHHHHHHHHHHMMMMMMM.....',
+    '....HHHHHHHHHHMMMMMMMMMMMD....',
+    '...HHHHHHHHMMMMMMMMMMMMMMMD...',
+    '..HHHHHHHMMMMMMMMMMMMMMMMMDD..',
+    '..HHHHHMMMMMMCMMMMMMMMMMMMMD..',
+    '.HHHHHMMMMMMCCMMMMMMMMMMMMMDD.',
+    '.HHHHMMMMMMCCMMMMMMMMMMMMMMDD.',
+    '.HHHMMMMMMMMMMMMMMMMMMMMMMMDD.',
+    'HHHHMMMMMMMMMMMMMMMMMMMCMMMDDD',
+    'HHHMMMMMMMMMMMMMMMMMMMCCMMMDDD',
+    'HHHMMMMMMMMMMMMMMMMMMCCMMMMDDD',
+    'HHMMMMMMMMMMMMMMMMMMMMMMMMDDDD',
+    'HHMMMMMMMCMMMMMMMMMMMMMMMMDDDD',
+    'HMMMMMMMCCMMMMMMMMMMMMMMMDDDDD',
+    'HMMMMMMMMMMMMMMMMMMMMMMMMDDDDD',
+    'DMMMMMMMMMMMMMMMMMMMMMMMDDDDDD',
+    'DDMMMMMMMMMMMMMMMMMMMMMDDDDDDD',
+    'DDDMMMMMMMMMMMMMMMMMMMDDDDDDDD',
+    'DDDDDMMMMMMMMMMMMMMMDDDDDDDDDD',
+    '.DDDDDDDMMMMMMMMMDDDDDDDDDDDD.',
+    '.DDDDDDDDDDDDDDDDDDDDDDDDDDDD.',
+    '..DDDDDDDDDDDDDDDDDDDDDDDDDD..',
+    '....DDDDDDDDDDDDDDDDDDDDDD....',
+    '.......DDDDDDDDDDDDDDDD.......'
   ];
-  rock.drawArt(6, 14, rockRows, {
+  rock.drawArt(1, 2, rockRows, {
     H: '#cbd5e1',
     M: '#64748b',
     D: '#1e293b',
     C: '#0f172a'
   });
-  rock.px(9, 22, '#4d7c0f');
-  rock.px(10, 23, '#65a30d');
+  rock.px(5, 22, '#4d7c0f');
+  rock.px(6, 23, '#65a30d');
+  rock.px(23, 24, '#4d7c0f');
   rock.outline(OUT, [SHAD]);
   rock.commit(scene, 'obstacle_rock');
 

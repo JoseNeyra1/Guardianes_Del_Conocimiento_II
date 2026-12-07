@@ -1,4 +1,5 @@
 import { BALANCE } from '../data/balanceConfig';
+import type { EnemyKind } from '../data/roomTemplates';
 import { CHOOSABLE_SKILLS, type SkillId } from '../data/skillCatalog';
 import type { RunState } from './runState';
 import { computePlayerStats } from './stats';
@@ -24,7 +25,7 @@ export function xpProgress(run: RunState): { current: number; needed: number; ra
   return { current, needed, ratio: needed <= 0 ? 1 : Math.min(1, current / needed) };
 }
 
-export function xpForEnemyKind(kind: string): number {
+export function xpForEnemyKind(kind: EnemyKind): number {
   return BALANCE.xp.enemy[kind] ?? 0;
 }
 

@@ -60,16 +60,19 @@ export function runLobby(): Promise<LobbyStart> {
       resolve(start);
     };
 
+    /** v0.12.8: vio la sala antes de empezar (si no, la partida ya corría: recargó la página). */
+    let sawLobby = false;
     /** Lo que escribió en el código no se pierde al redibujar. */
     let typedCode = '';
 
     const render = (s: Readonly<NetState>) => {
       const room = s.room;
       const myId = s.welcome?.id ?? '';
+      if (room && room.state !== 'playing') sawLobby = true;
       if (room && room.state === 'playing' && room.seed) {
         const host = room.players.find((p) => p.id === room.hostId);
         if (host?.classId && room.players.some((p) => p.id === myId)) {
-          return finish({ classId: host.classId, seed: room.seed, net: { playerId: host.id, spectator: host.id !== myId } });
+          return finish({ classId: host.classId, seed: room.seed, net: { playerId: host.id, spectator: host.id !== myId, resumed: !sawLobby } });
         }
       }
       // Solo se redibuja si cambió algo visible (el ping cambia cada 2 s)

@@ -31,6 +31,9 @@ export interface NetState {
   lobbyError: string | null;
   /** v0.12.4: tick de la última foto de la partida en el servidor (null: sin partida). */
   serverTick: number | null;
+  /** v0.12.8: carga del servidor: ms del último tick de todas las partidas y de la suya. */
+  serverTickMs: number | null;
+  matchTickMs: number | null;
 }
 
 const PING_EVERY_MS = 2000;
@@ -41,7 +44,7 @@ type Listener = (state: Readonly<NetState>) => void;
 type MatchListener = (msg: MatchMsg) => void;
 
 export class NetClient {
-  readonly state: NetState = { status: 'offline', welcome: null, rttMs: null, lastError: null, room: null, lobbyError: null, serverTick: null };
+  readonly state: NetState = { status: 'offline', welcome: null, rttMs: null, lastError: null, room: null, lobbyError: null, serverTick: null, serverTickMs: null, matchTickMs: null };
   private ws: WebSocket | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -137,7 +140,7 @@ export class NetClient {
         this.pingTimer = setInterval(() => this.ping(), PING_EVERY_MS);
         break;
       case MSG.pong:
-        this.set({ rttMs: Math.max(0, Math.round(performance.now() - msg.at)) });
+        this.set({ rttMs: Math.max(0, Math.round(performance.now() - msg.at)), serverTickMs: msg.tickMs, matchTickMs: msg.matchTickMs });
         break;
       case MSG.snapshot:
         if (this.state.serverTick === null) this.set({ serverTick: msg.s.ent.tick });

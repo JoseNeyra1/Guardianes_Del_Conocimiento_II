@@ -6,6 +6,7 @@ import { chooseClass, chooseNet, chooseSeed } from './game/runContext';
 import { net } from './game/netClient';
 import './rules/telemetry';
 import { installGameListeners } from './game/listeners';
+import { installNetBadge } from './ui/netBadge';
 
 // v0.8.7: telemetría, sonidos y reportes al servidor escuchan los eventos del juego
 installGameListeners();
@@ -23,6 +24,7 @@ void runLoginFlow()
   .then(() => {
     // Ya con la cookie del alumno (si entró con su clase): el servidor lo reconoce
     net.start();
+    installNetBadge();
     return runLobby();
   })
   .then(({ classId, seed, net: play }) => {

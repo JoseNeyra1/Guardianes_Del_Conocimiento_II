@@ -128,8 +128,16 @@ async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
  */
 let runIdReady: Promise<number | null> = Promise.resolve(null);
 
-export function startRunOnServer(): void {
+/** v0.12.8: la run de esta pestaña (para retomarla al recargar en plena partida). */
+const RUN_KEY = 'gdc-run';
+
+export function startRunOnServer(seed = ''): void {
   session.runId = null;
+  try {
+    sessionStorage.removeItem(RUN_KEY);
+  } catch {
+    /* sin almacenamiento */
+  }
   flushAnswers(); // lo pendiente pertenece a la partida anterior
   if (!session.student) {
     runIdReady = Promise.resolve(null);
@@ -138,12 +146,30 @@ export function startRunOnServer(): void {
   runIdReady = withRetry(() => api<{ runId: number }>('/api/run/start', {}))
     .then((r) => {
       session.runId = r.runId;
+      try {
+        sessionStorage.setItem(RUN_KEY, JSON.stringify({ seed, runId: r.runId }));
+      } catch {
+        /* sin almacenamiento */
+      }
       return r.runId;
     })
     .catch((err) => {
       console.warn('[sesión]', err);
       return null;
     });
+}
+
+/** v0.12.8: se volvió a una partida en curso: sigue con su run (si esta pestaña la conocía). */
+export function resumeRunOnServer(seed: string): void {
+  let runId: number | null = null;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(RUN_KEY) ?? 'null') as { seed: string; runId: number } | null;
+    if (saved && saved.seed === seed && typeof saved.runId === 'number') runId = saved.runId;
+  } catch {
+    /* sin almacenamiento */
+  }
+  session.runId = runId;
+  runIdReady = Promise.resolve(runId);
 }
 
 export function reportFloor(floor: number, victory = false): void {

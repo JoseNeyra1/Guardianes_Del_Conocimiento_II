@@ -21,6 +21,7 @@ beforeAll(async () => {
   gs = attachGameServer(server, {
     game,
     debug: true,
+    reconnectGraceMs: 300,
     async cronicaOf(id) {
       return id === 'g:cronica0001' ? { topics: [3, 5, 7], seen: { 3: 4 } } : null;
     },
@@ -172,13 +173,13 @@ describe('servidor de partidas (v0.12.2)', () => {
     expect(sa.room.seed).toBeTruthy();
     expect(sb.room.seed).toBe(sa.room.seed);
 
-    // Si uno se desconecta, sale de la sala y el otro se entera
+    // Si uno se desconecta en plena partida, se le espera un rato (v0.12.8); luego sale y el otro se entera
     b.ws.close();
     await b.closedP;
     expect((await a.until((m) => m.t === MSG.room && m.room?.players.length === 1)).room.hostId).toBe('g:anfitrion01');
     a.ws.close();
     await a.closedP;
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 400));
     expect(gs.stats().rooms).toBe(0);
   });
 
@@ -253,6 +254,35 @@ describe('servidor de partidas (v0.12.2)', () => {
     expect(inFloor.s.full).toBe(true);
     a.ws.close();
     await a.closedP;
+  });
+
+  it('v0.12.8: si recarga en plena partida, la partida espera en pausa y sigue al volver', async () => {
+    const a = await player('vuelve00001');
+    a.send({ t: MSG.createRoom });
+    const { room } = await a.until((m) => m.t === MSG.room && m.room);
+    a.send({ t: MSG.startMatch });
+    await a.until((m) => m.t === MSG.snapshot);
+    const runner = gs.runners.get(room.code);
+    a.ws.close();
+    await a.closedP;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(runner.paused).toBe(true);
+    const tick = runner.match.world.tick;
+    await new Promise((r) => setTimeout(r, 120));
+    expect(runner.match.world.tick).toBe(tick);
+    // Vuelve (otra conexión del mismo jugador): sigue en su sala jugando, con una foto completa
+    const again = await player('vuelve00001');
+    // Tras el welcome llega su sala
+    expect(again.msgs[1]).toMatchObject({ t: MSG.room, room: { code: room.code, state: 'playing' } });
+    expect((await again.until((m) => m.t === MSG.snapshot && m.s.full)).s.ent.tick).toBeGreaterThanOrEqual(tick);
+    expect(runner.paused).toBe(false);
+    expect(gs.runners.get(room.code)).toBe(runner);
+    // Con pong llega la carga de su partida
+    again.send({ t: MSG.ping, at: 1 });
+    const pong = await again.until((m) => m.t === MSG.pong);
+    expect(pong.matchTickMs).not.toBeNull();
+    again.ws.close();
+    await again.closedP;
   });
 
   it('si el que juega se va, la partida termina y la sala pasa a resultados', async () => {

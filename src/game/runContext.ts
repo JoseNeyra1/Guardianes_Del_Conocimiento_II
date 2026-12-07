@@ -33,6 +33,8 @@ export interface NetPlay {
   playerId: string;
   /** Este navegador solo mira (no es el anfitrión) hasta el cooperativo de la 0.13. */
   spectator: boolean;
+  /** v0.12.8: la partida ya estaba en curso (recargó la página): se retoma, no es una run nueva. */
+  resumed: boolean;
 }
 
 let netPlay: NetPlay | null = null;

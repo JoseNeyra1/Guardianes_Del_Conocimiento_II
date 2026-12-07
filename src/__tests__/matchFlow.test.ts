@@ -170,6 +170,17 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     expect(r.snapshot().ack).toBe(40 - MAX_QUEUED_COMMANDS + 3);
   });
 
+  it('v0.12.8: al descartar comandos viejos no se pierden los clics', () => {
+    const r = new MatchRunner({ seed: 'cola-clic', classId: 'caballero', playerId: 'g:a' });
+    const cmds = Array.from({ length: 20 }, (_, i) => emptyCommand(i + 1));
+    cmds[2].pressed = BTN.potion;
+    r.match.run.consumables.potion = 1;
+    r.match.run.hp = 10;
+    r.pushCommands('g:a', cmds);
+    const evs = [r.tick(), r.tick()].flat();
+    expect(evs.some((ev) => ev.type === 'consumableUsed' && ev.ok)).toBe(true);
+  });
+
   it('snapshot: run, jugador y sala; acciones de menú validadas', () => {
     const r = new MatchRunner({ seed: 'foto', classId: 'pistolero', playerId: 'g:a' });
     r.tick();

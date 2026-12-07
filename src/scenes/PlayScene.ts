@@ -97,12 +97,13 @@ import { createClassKit, type ClassKit } from '../game/classes';
 import { playClassFx } from '../game/classes/classFxView';
 import { getEquipped } from '../rules/equipment';
 import { DEBUG_MODE } from '../game/debugMode';
-import { session } from '../game/session';
+import { resumeRunOnServer, session } from '../game/session';
 import { TOPIC_BY_ID } from '../data/history';
 import { announceNewRun, chosenClass, chosenNet, chosenSeed } from '../game/runContext';
 import { net, type MatchMsg } from '../game/netClient';
 import { MAX_INPUT_COMMANDS, MSG, SERVER_TICK_HZ } from '../net/protocol';
 import { applySnapshot, type MatchSnapshot } from '../net/replica';
+import { MovePredictor } from '../net/prediction';
 import { debugCheats } from '../ui/debugPanel';
 import {
   PlayerCombat,
@@ -227,6 +228,8 @@ export class PlayScene extends Phaser.Scene {
   private netFromTick = 0;
   private netToTick = 0;
   private netCheats = '';
+  /** v0.12.8: el jugador local se mueve al instante (predicción) y se corrige con las fotos. */
+  private predictor: MovePredictor | null = null;
   /** Hojas de la Crónica que llegaron con el campamento (para su aviso). */
   private lastCronicaPages: string[] = [];
   /** Pilares y pedestales que frenan al jugador (acertijos). */
@@ -474,8 +477,14 @@ export class PlayScene extends Phaser.Scene {
 
   /** v0.12.6: la run ya empezó en el servidor: se escuchan sus fotos y eventos. */
   private startNetMatch(): void {
-    announceNewRun(this.currentSeed);
-    this.pendingNewRun = true;
+    // v0.12.8: al recargar en plena partida se retoma (su run sigue; no se anuncia otra)
+    if (this.netPlay?.resumed) {
+      resumeRunOnServer(this.currentSeed);
+    } else {
+      announceNewRun(this.currentSeed);
+      this.pendingNewRun = true;
+    }
+    if (!this.netPlay?.spectator) this.predictor = new MovePredictor(this.pSim.id);
     const off = net.onMatch((m) => this.netQueue.push(m));
     this.events.once('shutdown', off);
   }
@@ -1300,7 +1309,13 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** Sprite del jugador en la posición interpolada de la simulación. */
-  private renderPlayer(): void {
+  private renderPlayer(delta: number): void {
+    if (this.predictor) {
+      // v0.12.8: el jugador local, donde lo predice el navegador (al ritmo de sus pasos)
+      const at = this.predictor.render(this.simClock.alpha, delta);
+      this.player.setPosition(at.x, at.y);
+      return;
+    }
     const p = this.pSim;
     const a = this.simFrame.alpha;
     this.player.setPosition(p.prevX + (p.body.x - p.prevX) * a, p.prevY + (p.body.y - p.prevY) * a);
@@ -1620,7 +1635,7 @@ export class PlayScene extends Phaser.Scene {
         for (const ev of stepMatchFlow(this.match, this.flow, [c])) this.onSimEvent(ev);
       }
     }
-    this.renderPlayer();
+    this.renderPlayer(delta);
     this.kit.render(delta);
 
     // Parpadeo mientras es invulnerable (tras un golpe o un bloqueo perfecto)
@@ -1634,7 +1649,7 @@ export class PlayScene extends Phaser.Scene {
     this.wasImmune = immune;
 
     // Animar al caballero LPC y acoplar halo y espada
-    const isMoving = this.pSim.moving;
+    const isMoving = (this.predictor?.player ?? this.pSim).moving;
     this.playerLight.setPosition(this.player.x, this.player.y);
     this.updatePlayerFacing(isMoving);
 
@@ -1676,6 +1691,7 @@ export class PlayScene extends Phaser.Scene {
     const first = !this.netSynced;
     this.netSynced = true;
     const res = applySnapshot(this.match, s, first ? 1 : this.simFrame.alpha);
+    this.predictor?.reconcile(this.match, this.pSim, s.ack, this.simClock.alpha, first || res.roomChanged);
     this.match.world.events = [];
     if (this.revealAllMap && res.dungeonChanged) revealEntireMap(this.dungeon);
     if (first || res.roomChanged || s.ent.tick < this.netShowTick) this.netShowTick = s.ent.tick;
@@ -1714,7 +1730,9 @@ export class PlayScene extends Phaser.Scene {
   private queueNetCommands(cmd: PlayerCommand, steps: number): void {
     if (!this.netPlay || this.netPlay.spectator) return;
     for (let i = 0; i < steps; i++) {
-      this.netOut.push({ ...cmd, seq: ++this.cmdSeq, pressed: this.carryPressed, released: this.carryReleased });
+      const c: PlayerCommand = { ...cmd, seq: ++this.cmdSeq, pressed: this.carryPressed, released: this.carryReleased };
+      this.netOut.push(c);
+      this.predictor?.push(this.match, this.pSim, c);
       this.carryPressed = 0;
       this.carryReleased = 0;
     }

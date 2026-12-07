@@ -17,8 +17,8 @@ import type { DebugOp } from '../sim/run/debug';
 import { readAction, readCommand, readDebug } from './matchRunner';
 import type { MatchSnapshot } from './replica';
 
-/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). v3: partida en el servidor (0.12.4). v4: réplica completa y depuración (0.12.6). */
-export const PROTOCOL_VERSION = 4;
+/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). v3: partida en el servidor (0.12.4). v4: réplica completa y depuración (0.12.6). v5: carga en el pong (0.12.8). */
+export const PROTOCOL_VERSION = 5;
 
 /** Ruta del WebSocket en el mismo servidor y puerto que el juego y la API. */
 export const WS_PATH = '/ws';
@@ -123,7 +123,8 @@ export interface WelcomeMsg {
 export type ServerMsg =
   | WelcomeMsg
   | { t: typeof MSG.error; code: NetErrorCode; msg: string }
-  | { t: typeof MSG.pong; at: number; serverTime: number }
+  /** v0.12.8: con la carga: ms del último tick de todas las partidas y de la suya (null: sin partida). */
+  | { t: typeof MSG.pong; at: number; serverTime: number; tickMs: number; matchTickMs: number | null }
   | { t: typeof MSG.room; room: LobbyRoomView | null }
   | { t: typeof MSG.lobbyError; code: LobbyFail; msg: string }
   | { t: typeof MSG.snapshot; s: MatchSnapshot }
@@ -222,7 +223,8 @@ export function decodeServer(raw: string): ServerMsg | null {
       if (typeof m.msg !== 'string' || !ERROR_CODES.includes(m.code as NetErrorCode)) return null;
       return { t: MSG.error, code: m.code as NetErrorCode, msg: m.msg };
     case MSG.pong:
-      return isNum(m.at) && isNum(m.serverTime) ? { t: MSG.pong, at: m.at, serverTime: m.serverTime } : null;
+      if (!isNum(m.at) || !isNum(m.serverTime)) return null;
+      return { t: MSG.pong, at: m.at, serverTime: m.serverTime, tickMs: isNum(m.tickMs) ? m.tickMs : 0, matchTickMs: isNum(m.matchTickMs) ? m.matchTickMs : null };
     case MSG.room: {
       if (m.room === null) return { t: MSG.room, room: null };
       const room = readRoom(m.room);

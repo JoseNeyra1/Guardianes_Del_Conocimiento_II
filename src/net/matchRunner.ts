@@ -20,8 +20,11 @@ import { SnapshotWriter, type MatchSnapshot } from './replica';
  * Por ahora juega el anfitrión de la sala; los demás miran (el cooperativo llega en la 0.13).
  */
 export const SIM_STEPS_PER_TICK = 3;
-/** Comandos en espera como máximo (si llegan más, se descartan los más viejos: menos retraso). */
-export const MAX_QUEUED_COMMANDS = 12;
+/**
+ * Comandos en espera como máximo (si llegan más, se descartan los más viejos: menos retraso).
+ * v0.12.8: 6 (dos ticks, ~100 ms) en vez de 12; lo apretado en los descartados pasa al siguiente.
+ */
+export const MAX_QUEUED_COMMANDS = 6;
 
 const EQUIP_SLOTS: readonly EquipSlot[] = ['sword', 'armor', 'shield'];
 
@@ -44,6 +47,10 @@ export class MatchRunner {
   /** Eventos que quedaron del arranque (llegada al campamento): salen en el primer tick. */
   private pending: SimEvent[] = [];
   private readonly writer = new SnapshotWriter();
+  /** v0.12.8: lo que tardó su último tick en el servidor (ms, promedio suave): la carga de la partida. */
+  tickMs = 0;
+  /** v0.12.8: el jugador se desconectó (recargó la página): la partida espera a que vuelva. */
+  paused = false;
 
   constructor(opts: MatchRunnerOpts) {
     this.playerId = opts.playerId;
@@ -66,7 +73,12 @@ export class MatchRunner {
       this.lastQueuedSeq = c.seq;
       this.queue.push(c);
     }
-    if (this.queue.length > MAX_QUEUED_COMMANDS) this.queue.splice(0, this.queue.length - MAX_QUEUED_COMMANDS);
+    while (this.queue.length > MAX_QUEUED_COMMANDS) {
+      // Se descarta el más viejo, pero sus clics y teclas apretadas no se pierden
+      const old = this.queue.shift()!;
+      const next = this.queue[0];
+      this.queue[0] = { ...next, pressed: next.pressed | old.pressed, released: next.released | old.released };
+    }
   }
 
   /** Acción de menú o consumible (tienda, forja, equipo, habilidad, poción, bomba). */
@@ -93,6 +105,7 @@ export class MatchRunner {
   tick(): SimEvent[] {
     const events = this.pending;
     this.pending = [];
+    if (this.paused) return events;
     for (let i = 0; i < SIM_STEPS_PER_TICK && !this.flow.over; i++) {
       // Sin comando nuevo se repite el último sin botones apretados (mismo seq: no se reaplica)
       const cmd = this.queue.shift() ?? { ...this.last, pressed: 0, released: 0 };

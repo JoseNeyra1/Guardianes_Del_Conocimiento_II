@@ -15,6 +15,34 @@ Reglas para versionar:
 
 ---
 
+## [0.12.8] — alpha 0.12.8 — 2026-12-07
+
+Red y lobby, fase 8: **predicción y reconexión** (`mejoras/Plan_Red_v0.12.md`). El jugador local se mueve al instante aunque la partida corra en el servidor, se ve el ping, y al recargar la página se vuelve a la partida. Falta la prueba en Railway: hay que desplegar esta rama.
+
+### Añadido
+- `src/net/prediction.ts`: **predicción del movimiento local**.
+  - El navegador mueve a su jugador con el mismo paso que el servidor (`stepPlayer`: caminar, dash, muros).
+  - Con cada foto, reconcilia: parte de la posición del servidor y repite los comandos que el servidor aún no aplicó.
+  - Si la predicción se equivocó (un empujón, una habilidad), el error se corrige de a poco (unos 50 ms). Un salto, como una puerta o renacer, se corrige de golpe.
+  - Solo se predice el movimiento: golpes, daño, enemigos y salas siguen llegando del servidor.
+- **Volver a la partida al recargar**:
+  - Si el jugador se desconecta en plena partida, el servidor lo espera 30 s con la partida en pausa.
+  - Al volver, la pantalla de la sala lo lleva directo a la partida, que se retoma con su run (no se registra otra en la API).
+  - Si la red se corta sin recargar, el cliente reconecta solo y recibe una foto completa.
+- **Ping y carga del servidor**:
+  - Indicador bajo la insignia del jugador: 📶 ping (verde, ámbar o rojo).
+  - En depuración también muestra los ms por tick del servidor y de su partida, que llegan con el `pong`.
+- Protocolo v5: carga en el `pong`.
+- Tests:
+  - `prediction.test.ts` (3): con 150 ms de red lo predicho coincide con el servidor; el error se corrige de a poco; con la pausa no se predice movimiento.
+  - Servidor: recargar en plena partida (pausa, foto completa y carga en el pong).
+  - Cola: los clics de comandos descartados no se pierden.
+
+### Cambiado
+- La cola de comandos del servidor guarda como mucho 6 (~100 ms; antes 12).
+  - Al descartar los más viejos, sus clics y teclas apretadas pasan al siguiente comando.
+  - El servidor responde en 70–100 ms en local (antes ~300 ms).
+
 ## [0.12.7] — alpha 0.12.7 — 2026-12-07
 
 Corrección de la 0.12.6. La predicción del movimiento y la prueba en Railway pasan a la **0.12.8**.

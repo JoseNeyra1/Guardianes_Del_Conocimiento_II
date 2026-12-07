@@ -1278,3 +1278,26 @@ body {
   background: #475569;
   color: #e2e8f0;
 }
+
+/* v0.12.8 — Indicador de red (ping y, en depuración, carga del servidor) */
+.net-badge {
+  position: fixed;
+  top: 36px;
+  right: 8px;
+  z-index: 120;
+  background: #130d18e6;
+  border: 1px solid #5b4370;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-family: Consolas, monospace;
+  color: #86efac;
+  pointer-events: none;
+}
+.net-badge[data-level='slow'] {
+  color: #fcd34d;
+}
+.net-badge[data-level='bad'],
+.net-badge[data-level='off'] {
+  color: #fca5a5;
+}

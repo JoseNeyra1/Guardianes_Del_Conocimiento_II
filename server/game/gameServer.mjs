@@ -15,6 +15,11 @@ import { WebSocketServer } from 'ws';
 
 /** Más mensajes por segundo que esto cierra la conexión (un cliente normal manda ~30). */
 const MAX_MSGS_PER_SEC = 120;
+/**
+ * v0.12.8: si se desconecta en plena partida (recargó la página, se cortó el wifi) se le espera
+ * este tiempo con la partida en pausa; si vuelve, sigue donde estaba.
+ */
+export const RECONNECT_GRACE_MS = 30_000;
 /** Cada cuánto se comprueba que la conexión sigue viva (ping del propio WebSocket). */
 const HEARTBEAT_MS = 15_000;
 
@@ -37,7 +42,7 @@ export function originAllowed(req, { dev = false } = {}) {
   return dev && (o.hostname === 'localhost' || o.hostname === '127.0.0.1');
 }
 
-export function attachGameServer(httpServer, { game, identify, cronicaOf = null, dev = false, debug = dev, log = console }) {
+export function attachGameServer(httpServer, { game, identify, cronicaOf = null, dev = false, debug = dev, reconnectGraceMs = RECONNECT_GRACE_MS, log = console }) {
   const { MSG, PROTOCOL_VERSION, WS_PATH, SERVER_TICK_HZ, MAX_CLIENT_MESSAGE_BYTES, HELLO_TIMEOUT_MS, encode, decodeClient } = game;
   const { Lobby, LOBBY_FAIL_TEXT, isLobbyFail } = game;
   /** Azar del servidor para los códigos de sala y las semillas. */
@@ -55,6 +60,8 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
   });
   /** Conexiones presentadas (con `hello` válido). */
   const players = new Map();
+  /** v0.12.8: jugadores desconectados en plena partida a los que se espera (id → temporizador). */
+  const awaiting = new Map();
   let closing = false;
 
   // La cookie nueva del invitado viaja en la respuesta del upgrade
@@ -130,16 +137,29 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
         players.set(conn.id, conn);
         send(ws, { t: MSG.welcome, id: conn.id, kind: conn.kind, v: PROTOCOL_VERSION, tickHz: SERVER_TICK_HZ, serverTime: Date.now(), debug });
         // Si recargó la página sigue en su sala: se la manda de nuevo (y la partida, completa)
+        const waiting = awaiting.get(conn.id);
+        if (waiting) {
+          clearTimeout(waiting);
+          awaiting.delete(conn.id);
+        }
         const room = lobby.roomOfPlayer(conn.id);
         send(ws, { t: MSG.room, room });
-        if (room) runners.get(room.code)?.requestFull();
+        const runner = room ? runners.get(room.code) : null;
+        if (runner) {
+          if (runner.playerId === conn.id) runner.paused = false;
+          runner.requestFull();
+        }
         return;
       }
 
       switch (msg.t) {
-        case MSG.ping:
-          send(ws, { t: MSG.pong, at: msg.at, serverTime: Date.now() });
+        case MSG.ping: {
+          const room = lobby.roomOfPlayer(conn.id);
+          const runner = room ? runners.get(room.code) : null;
+          const r2 = (v) => Math.round(v * 100) / 100;
+          send(ws, { t: MSG.pong, at: msg.at, serverTime: Date.now(), tickMs: r2(lastTickMs), matchTickMs: runner ? r2(runner.tickMs) : null });
           break;
+        }
         case MSG.createRoom:
           answer(conn, lobby.create(me(conn)));
           break;
@@ -199,6 +219,21 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
       // Reemplazada por otra pestaña: el jugador sigue en su sala con la conexión nueva
       if (players.get(conn.id) !== conn) return;
       players.delete(conn.id);
+      // v0.12.8: en plena partida se le espera (la partida, en pausa si es el que juega)
+      const playing = lobby.roomOfPlayer(conn.id);
+      if (playing?.state === 'playing' && !closing) {
+        const runner = runners.get(playing.code);
+        if (runner?.playerId === conn.id) runner.paused = true;
+        const timer = setTimeout(() => {
+          awaiting.delete(conn.id);
+          if (players.has(conn.id)) return;
+          const left = lobby.leave(conn.id);
+          if (left) broadcastRoom(left);
+        }, reconnectGraceMs);
+        timer.unref?.();
+        awaiting.set(conn.id, timer);
+        return;
+      }
       const room = lobby.leave(conn.id);
       if (room) broadcastRoom(room);
     });
@@ -305,10 +340,13 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
         continue;
       }
       try {
+        const r0 = performance.now();
         const events = [];
         for (let i = 0; i < ticks && !runner.over; i++) events.push(...runner.tick());
         if (events.length) sendToRoom(room, encode({ t: MSG.events, tick: runner.match.world.tick, events }));
         sendToRoom(room, encode({ t: MSG.snapshot, s: runner.snapshot() }));
+        // Carga de la partida: simular y armar la foto, por tick (promedio suave)
+        runner.tickMs = runner.tickMs * 0.9 + ((performance.now() - r0) / ticks) * 0.1;
         if (runner.over) endRunner(code);
       } catch (err) {
         log.error('[juego] partida', code, err);
@@ -329,6 +367,8 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
       closing = true;
       clearInterval(heartbeat);
       clearInterval(loop);
+      for (const timer of awaiting.values()) clearTimeout(timer);
+      awaiting.clear();
       httpServer.off('upgrade', onUpgrade);
       for (const ws of wss.clients) {
         send(ws, { t: MSG.error, code: 'SHUTDOWN', msg: 'El servidor se está reiniciando.' });

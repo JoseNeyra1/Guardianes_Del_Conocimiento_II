@@ -31,7 +31,7 @@ export class MovePredictor {
   private synced = false;
 
   constructor(id: string) {
-    this.player = { id, body: { x: 0, y: 0, r: 0, vx: 0, vy: 0 }, prevX: 0, prevY: 0, state: createPlayerState(id), moving: false, lastSeq: -1, downed: false };
+    this.player = { id, body: { x: 0, y: 0, r: 0, vx: 0, vy: 0 }, prevX: 0, prevY: 0, state: createPlayerState(id), moving: false, lastSeq: -1, downed: false, away: false };
   }
 
   get pendingCount(): number {

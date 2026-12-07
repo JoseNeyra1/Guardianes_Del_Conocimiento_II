@@ -173,6 +173,9 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
           break;
         }
         case MSG.leaveRoom: {
+          // v0.13.5: en plena partida su héroe sale y el grupo sigue
+          const before = lobby.roomOfPlayer(conn.id);
+          if (before) runners.get(before.code)?.removePlayer(conn.id);
           const room = lobby.leave(conn.id);
           send(ws, { t: MSG.room, room: null });
           if (room) broadcastRoom(room);
@@ -226,6 +229,8 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
         const timer = setTimeout(() => {
           awaiting.delete(conn.id);
           if (players.has(conn.id)) return;
+          // v0.13.5: no volvió a tiempo: su héroe sale (y si era el anfitrión, el anfitrión pasa a otro)
+          runners.get(playing.code)?.removePlayer(conn.id);
           const left = lobby.leave(conn.id);
           if (left) broadcastRoom(left);
         }, reconnectGraceMs);

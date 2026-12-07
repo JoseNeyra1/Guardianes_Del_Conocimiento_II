@@ -9,7 +9,7 @@ import { clearEnemies } from '../enemySim';
 import type { SimEvent } from '../events';
 import { allDowned, clearKits, enterMatchRoom, newRun, reviveDowned, runOf, startFloor, statsOf, stepMatch, type SimMatch } from '../match';
 import { clearPickups } from '../pickups';
-import { teleportPlayer, type SimPlayer } from '../player/playerSim';
+import { outOfPlay, teleportPlayer, type SimPlayer } from '../player/playerSim';
 import { setBushes } from '../room/bushes';
 import { ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X, ROOM_INNER_Y, TILE_SIZE } from '../room/layout';
 import { applyTerrain, buildRoomTerrain, doorReached } from '../room/terrain';
@@ -226,6 +226,15 @@ export function stepMatchFlow(match: SimMatch, flow: MatchFlow, cmds: readonly (
     drain();
     return events;
   }
+  // v0.13.5: el grupo se fue y el que queda estaba caído: como solo, a la sala de inicio
+  const lone = match.players.length === 1 ? match.players[0] : null;
+  if (lone?.downed && match.roomId !== null) {
+    lone.downed = false;
+    runOf(match, lone).hp = statsOf(match, lone).maxHp;
+    goToRoom(match, flow, match.dungeon.startRoomId, null);
+    drain();
+    return events;
+  }
   // Trampilla del jefe: al piso siguiente
   if (events.some((ev) => ev.type === 'roomUsed' && ev.use.kind === 'trapdoor')) {
     if (descend(match)) drain();
@@ -234,7 +243,7 @@ export function stepMatchFlow(match: SimMatch, flow: MatchFlow, cmds: readonly (
   // Puerta abierta: a la sala de al lado (cualquiera que llegue a una puerta lleva al grupo)
   if (match.roomId !== null && flow.graceMs <= 0) {
     for (const p of match.players) {
-      if (p.downed) continue;
+      if (outOfPlay(p)) continue;
       const d = doorReached(match.world, p.body.x, p.body.y);
       if (!d) continue;
       goToRoom(match, flow, d.targetRoomId, DIR_DELTAS[d.dir].opp);

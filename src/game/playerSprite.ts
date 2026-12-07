@@ -152,6 +152,11 @@ export class PlayerGearLayers {
     return false;
   }
 
+  /** v0.13.5: borra las capas (el compañero se fue de la partida). */
+  destroy(): void {
+    for (const img of [this.shieldBg, this.swordBg, this.shieldFg, this.swordFg]) img.destroy();
+  }
+
   update(gear: PlayerGear): void {
     const p = this.player;
     const frame = p.frame.name;

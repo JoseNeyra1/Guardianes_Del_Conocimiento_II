@@ -14,7 +14,7 @@ import { applyRunAction, type ActionResult, type RunAction } from './run/actions
 import { clearEnemies, spawnEnemy, stepEnemies, stunEnemy, type EnemyTarget } from './enemySim';
 import type { SimEvent } from './events';
 import { clearPickups, stepPickups } from './pickups';
-import { adoptPlayer, createPlayer, stepPlayer, teleportPlayer, type SimPlayer } from './player/playerSim';
+import { adoptPlayer, createPlayer, outOfPlay, stepPlayer, teleportPlayer, type SimPlayer } from './player/playerSim';
 import { createPlayerKit, type KitEnv, type PlayerKitSim } from './player/playerKit';
 import { setBushes, stepBushes } from './room/bushes';
 import { PuzzleSim } from './room/puzzle';
@@ -63,6 +63,11 @@ export interface SimMatch {
   statsBy: Record<string, PlayerStats>;
   /** Trucos del panel de depuración (solo en la partida local). */
   cheats: { infiniteHp: boolean; infiniteMana: boolean };
+  /**
+   * v0.13.5: interruptor del daño entre jugadores. Existe pero está APAGADO y no tiene efecto:
+   * los golpes, balas y habilidades de un jugador nunca alcanzan a otro (decisión del cooperativo).
+   */
+  pvp: false;
   /** v0.12.6: temas de la Crónica del jugador (los de su clase) y cuántas veces vio cada uno. */
   cronica: MatchCronica;
 }
@@ -79,6 +84,8 @@ export interface CreateMatchOpts {
   sizePreset?: MapSizePreset;
   /** Temas de la Crónica (invitado: todos). */
   cronica?: MatchCronica;
+  /** v0.13.5: daño entre jugadores. Solo se acepta apagado. */
+  pvp?: false;
 }
 
 export function createMatch(opts: CreateMatchOpts): SimMatch {
@@ -102,6 +109,7 @@ export function createMatch(opts: CreateMatchOpts): SimMatch {
     stats: null as unknown as PlayerStats,
     statsBy: {},
     cheats: { infiniteHp: false, infiniteMana: false },
+    pvp: false,
     cronica: opts.cronica ?? { topics: GUEST_POOL.topics, seen: {} }
   };
   match.puzzle = new PuzzleSim(() => match.world);
@@ -147,6 +155,30 @@ export function addMatchPlayer(match: SimMatch, id: string, x = ROOM_CENTER_X, y
   match.kits[p.id] = createPlayerKit(classId, kitEnv(match, p), p);
   match.statsBy[p.id] = computePlayerStats(match.runs[p.id]);
   return p;
+}
+
+/**
+ * v0.13.5: un jugador se fue de la partida: su héroe sale (su run y su kit). Lo que llevaba
+ * puesto vuelve a estar libre en la mochila común; si cargaba un pilar, lo suelta. Si era el
+ * primero, la run "del primer jugador" (`match.run`) pasa al siguiente.
+ */
+export function removeMatchPlayer(match: SimMatch, id: string): boolean {
+  const i = match.players.findIndex((p) => p.id === id);
+  if (i < 0 || match.players.length === 1) return false;
+  const p = match.players[i];
+  match.puzzle.dropCarried(currentRoom(match), id);
+  match.players.splice(i, 1);
+  const w = match.world.players.indexOf(p);
+  if (w >= 0) match.world.players.splice(w, 1);
+  delete match.runs[id];
+  delete match.kits[id];
+  delete match.statsBy[id];
+  const first = match.players[0];
+  match.run = match.runs[first.id];
+  match.classId = match.run.classId;
+  refreshStats(match);
+  match.world.events.push({ type: 'playerLeft', playerId: id });
+  return true;
 }
 
 /** La run del héroe que llega: la del primer jugador ya existe; los demás traen una nueva. */
@@ -396,7 +428,7 @@ const hitIds: string[] = [];
 
 /** Un golpe al jugador: inmunidades (habilidad, depuración), escudo y defensa. */
 function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: number, fromX?: number, fromY?: number): void {
-  if (p.downed) return;
+  if (outOfPlay(p)) return;
   const stats = statsOf(match, p);
   const kit = kitOf(match, p);
   hitIds.length = 0;
@@ -446,7 +478,8 @@ export function reviveDowned(match: SimMatch): void {
 
 /** v0.13.2: ¿cayeron todos? (solo cuenta con 2 o más jugadores). */
 export function allDowned(match: SimMatch): boolean {
-  return match.players.length > 1 && match.players.every((p) => p.downed);
+  // v0.13.5: los desconectados no cuentan (si cayeron todos los que juegan, cayó el grupo)
+  return match.players.length > 1 && match.players.every(outOfPlay) && match.players.some((p) => p.downed);
 }
 
 /** El jugador más cercano a un punto (a quién le llega el golpe de un enemigo o del jefe). */
@@ -454,7 +487,7 @@ function nearestPlayer(match: SimMatch, x: number, y: number): SimPlayer | null 
   let best: SimPlayer | null = null;
   let bestD = Infinity;
   for (const p of match.players) {
-    if (p.downed) continue;
+    if (outOfPlay(p)) continue;
     const d = (p.body.x - x) * (p.body.x - x) + (p.body.y - y) * (p.body.y - y);
     if (d < bestD) {
       bestD = d;
@@ -531,7 +564,7 @@ const targets: EnemyTarget[] = [];
 function enemyTargets(match: SimMatch): EnemyTarget[] {
   let i = 0;
   for (const p of match.players) {
-    if (p.downed) continue;
+    if (outOfPlay(p)) continue;
     const t = (targets[i++] ??= { id: '', x: 0, y: 0, hitR: 0, dodging: false });
     t.id = p.id;
     t.x = p.body.x;
@@ -578,7 +611,7 @@ export function stepMatch(match: SimMatch, cmds: readonly (PlayerCommand | undef
   if (room) {
     match.puzzle.tick(dtMs);
     for (const p of match.players) {
-      if (p.downed) continue;
+      if (outOfPlay(p)) continue;
       stepHazards(world, p);
       if (room.kind === 'PUZZLE' && room.puzzle) match.puzzle.step(room, p, dtMs);
     }

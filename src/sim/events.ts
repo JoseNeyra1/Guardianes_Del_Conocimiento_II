@@ -66,6 +66,8 @@ export type SimEvent =
   | { type: 'playerDowned'; playerId: string }
   /** v0.13.2: un caído revivió al pasar el grupo a otra sala (con `hp` de vida). */
   | { type: 'playerRevived'; playerId: string; hp: number }
+  /** v0.13.5: un jugador se fue de la partida (su héroe sale; la vista lo borra). */
+  | { type: 'playerLeft'; playerId: string }
   /** v0.13.2: cayeron todos: run nueva desde 0 (otra semilla, piso 1). */
   | { type: 'partyWiped'; seed: string }
   /** La run terminó (por ahora solo con la victoria sobre el jefe final). */

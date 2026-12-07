@@ -24,6 +24,7 @@ import {
   SIM_STEP_MS_CLIENT,
   SKILL_BUTTONS,
   addMatchPlayer,
+  removeMatchPlayer,
   CAMP,
   createFlow,
   createMatch,
@@ -1259,6 +1260,19 @@ export class PlayScene extends Phaser.Scene {
           if (ally) this.showToast(`💀 ${ally.hero.name} cayó — Revive al pasar a la siguiente sala.`);
         }
         break;
+      case 'playerLeft': {
+        // v0.13.5: un compañero se fue: su héroe sale de la copia (antes de la foto de este tick)
+        const ally = this.allies.get(ev.playerId);
+        if (!ally) break;
+        this.allies.delete(ev.playerId);
+        ally.destroy();
+        const events = this.match.world.events.length;
+        removeMatchPlayer(this.match, ev.playerId);
+        this.match.world.events.length = events;
+        this.showToast(`🚪 ${ally.hero.name} salió de la partida.`);
+        this.syncHud();
+        break;
+      }
       case 'playerRevived':
         if (ev.playerId === this.pSim.id) {
           this.spawnPixelSparks(this.player.x, this.player.y, 0xfde047, 14);
@@ -1903,7 +1917,8 @@ export class PlayScene extends Phaser.Scene {
         classId: a.hero.classId,
         hp: runOf(this.match, a.sim).hp,
         maxHp: statsOf(this.match, a.sim).maxHp,
-        downed: a.sim.downed
+        downed: a.sim.downed,
+        away: a.sim.away
       }))
     );
 

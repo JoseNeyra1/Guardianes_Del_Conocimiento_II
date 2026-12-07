@@ -3,7 +3,7 @@ import type { EquipSlot } from '../data/balanceConfig';
 import type { MapSizePreset } from '../rules/dungeonGenerator';
 import { BTN, emptyCommand, type PlayerCommand } from '../sim/commands';
 import type { SimEvent } from '../sim/events';
-import { addMatchPlayer, applyMatchAction, createMatch, type MatchCronica, type SimMatch } from '../sim/match';
+import { addMatchPlayer, applyMatchAction, createMatch, removeMatchPlayer, type MatchCronica, type SimMatch } from '../sim/match';
 import { SIZE_PRESETS, applyDebugOp, type DebugOp } from '../sim/run/debug';
 import type { ActionResult, RunAction } from '../sim/run/actions';
 import { createFlow, enterCamp, stepMatchFlow, type MatchFlow } from '../sim/run/matchFlow';
@@ -117,13 +117,35 @@ export class MatchRunner {
     if (this.solo) this.paused = true;
     q.queue.length = 0;
     q.last = { ...emptyCommand(q.last.seq), aim: q.last.aim };
+    // v0.13.5: en grupo su héroe queda fuera del juego mientras se le espera (nadie lo ataca)
+    const p = this.heroOf(playerId);
+    if (p && !this.solo) p.away = true;
   }
 
   /** Volvió (recargó la página): sigue, y su próxima foto va completa. */
   reconnected(playerId: string): void {
     if (!this.queues.has(playerId)) return;
     this.paused = false;
+    const p = this.heroOf(playerId);
+    if (p) p.away = false;
     this.writer.requestFull();
+  }
+
+  /**
+   * v0.13.5: se fue de la partida (salió de la sala o no volvió a tiempo): su héroe sale y el
+   * grupo sigue. Al último no se le quita: la sala se cierra sin nadie.
+   */
+  removePlayer(playerId: string): boolean {
+    if (!this.queues.has(playerId) || !removeMatchPlayer(this.match, playerId)) return false;
+    this.queues.delete(playerId);
+    this.pending.push(...this.match.world.events);
+    this.match.world.events = [];
+    this.writer.requestFull();
+    return true;
+  }
+
+  private heroOf(playerId: string) {
+    return this.match.players.find((p) => p.id === playerId) ?? null;
   }
 
   /** Acción de menú o consumible (tienda, forja, equipo, habilidad, poción, bomba). */

@@ -300,7 +300,7 @@ describe('servidor de partidas (v0.12.2)', () => {
     await again.closedP;
   });
 
-  it('v0.13.1: si uno se va, la partida sigue con el otro (que pasa a ser el anfitrión)', async () => {
+  it('v0.13.1/v0.13.5: si uno se va, su héroe sale y la partida sigue con el otro (que pasa a ser el anfitrión)', async () => {
     const a = await player('sevaa000001');
     const b = await player('sequeda0002');
     a.send({ t: MSG.createRoom });
@@ -313,11 +313,21 @@ describe('servidor de partidas (v0.12.2)', () => {
     await b.until((m) => m.t === MSG.snapshot);
     const runner = gs.runners.get(room.code);
     a.ws.close();
+    // Mientras se le espera, su héroe queda fuera del juego (desconectado)
+    await a.closedP;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(runner.match.players.find((p) => p.id === 'g:sevaa000001')?.away).toBe(true);
     // Tras la espera (300 ms en los tests) se va de la sala; la partida no se pausa ni termina
     const res = await b.until((m) => m.t === MSG.room && m.room?.players.length === 1);
     expect(res.room.state).toBe('playing');
     expect(res.room.hostId).toBe('g:sequeda0002');
     expect(runner.paused).toBe(false);
+    // v0.13.5: su héroe salió de la partida y el otro recibe el aviso
+    const left = await b.until((m) => m.t === MSG.events && m.events.some((e) => e.type === 'playerLeft'));
+    expect(left.events.find((e) => e.type === 'playerLeft').playerId).toBe('g:sevaa000001');
+    expect(runner.has('g:sevaa000001')).toBe(false);
+    expect(runner.match.players.map((p) => p.id)).toEqual(['g:sequeda0002']);
+    expect(runner.match.run.classId).toBe(runner.match.runs['g:sequeda0002'].classId);
     const tick = runner.match.world.tick;
     await b.until((m) => m.t === MSG.snapshot && m.s.ent.tick > tick);
     expect(gs.runners.get(room.code)).toBe(runner);

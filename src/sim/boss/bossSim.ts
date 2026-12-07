@@ -140,7 +140,7 @@ function strike(world: SimWorld, b: SimBoss, damage: number): void {
  */
 function strikeAll(world: SimWorld, b: SimBoss, damage: number, hits: (x: number, y: number) => boolean): void {
   for (const p of world.players) {
-    if (p.downed || !hits(p.body.x, p.body.y)) continue;
+    if (p.downed || p.away || !hits(p.body.x, p.body.y)) continue;
     emit(world.events, { type: 'bossStrike', damage, fromX: b.body.x, fromY: b.body.y, playerId: p.id });
   }
 }

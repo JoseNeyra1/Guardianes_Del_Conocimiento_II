@@ -37,6 +37,7 @@ export class AllyView {
   private readonly tag: Phaser.GameObjects.Text;
   private readonly bar: Phaser.GameObjects.Graphics;
   private wasDowned = false;
+  private look: 'ok' | 'downed' | 'away' = 'ok';
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -103,13 +104,17 @@ export class AllyView {
     const sword = getEquipped(run, 'sword');
     const shield = CLASS_BY_ID[this.hero.classId].usesShield ? getEquipped(run, 'shield') : null;
     // v0.13.2: caído es un fantasma gris; si no, parpadea mientras es invulnerable (tras un golpe)
-    if (p.downed !== this.wasDowned) {
+    // v0.13.5: desconectado (la partida lo espera): translúcido y con aviso en su nombre
+    const look = p.downed ? 'downed' : p.away ? 'away' : 'ok';
+    if (look !== this.look) {
+      this.look = look;
       this.wasDowned = p.downed;
       if (p.downed) this.sprite.setTint(0x64748b);
       else this.sprite.clearTint();
-      this.tag.setText(`${p.downed ? '💀' : CLASS_BY_ID[this.hero.classId].icon} ${this.hero.name}`);
+      const icon = p.downed ? '💀' : p.away ? '📡' : CLASS_BY_ID[this.hero.classId].icon;
+      this.tag.setText(`${icon} ${this.hero.name}${p.away ? ' (desconectado)' : ''}`);
     }
-    this.sprite.setAlpha(p.downed ? 0.35 : p.state.status.has(STATUS_TAG.immune) && Math.sin(this.scene.time.now * 0.035) <= 0 ? 0.45 : 1);
+    this.sprite.setAlpha(p.downed ? 0.35 : p.away ? 0.5 : p.state.status.has(STATUS_TAG.immune) && Math.sin(this.scene.time.now * 0.035) <= 0 ? 0.45 : 1);
     this.gear.update({ sword: sword && this.kit.showsEquippedSword() ? sword.rarity : null, shield: shield ? shield.rarity : null });
     this.kit.render(delta);
 
@@ -144,6 +149,15 @@ export class AllyView {
   /** v0.13.2: revivió: chispas doradas. */
   revived(): void {
     this.deps.sparks(this.sprite.x, this.sprite.y, 0xfde047, 14);
+  }
+
+  /** v0.13.5: se fue de la partida: se borra todo lo suyo. */
+  destroy(): void {
+    this.kit.clear();
+    this.gear.destroy();
+    this.tag.destroy();
+    this.bar.destroy();
+    this.sprite.destroy();
   }
 
   /** Cambio de sala: se borra lo que dibujaba su kit. */

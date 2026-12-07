@@ -15,6 +15,33 @@ Reglas para versionar:
 
 ---
 
+## [0.13.5] — alpha 0.13.5 — 2026-12-07
+
+Cooperativo, fase 5: **salidas, reconexión y PvP apagado** (`mejoras/Plan_Coop_v0.13.md`).
+
+### Añadido
+- **Irse a mitad de partida.** Si un jugador sale de la sala, o no vuelve en los 30 s de espera, su héroe sale de la partida (`removeMatchPlayer`, `MatchRunner.removePlayer`).
+  - Su run y su kit se borran; lo que llevaba puesto queda libre en la mochila común.
+  - Si cargaba un pilar del acertijo, lo suelta.
+  - Si era el primero, la run "del primer jugador" pasa al siguiente.
+  - Los demás reciben el evento `playerLeft`: su sprite desaparece y sale el aviso "X salió de la partida".
+- **El anfitrión pasa a otro** si el que se va era el anfitrión. La partida sigue con los demás y termina solo cuando no queda nadie.
+- **Reconexión por jugador.** Mientras la partida espera a alguien que se desconectó, su héroe queda fuera del juego (`away`): nadie lo ataca, no recoge nada y no abre puertas.
+  - Se ve translúcido, con 📡 y "(desconectado)" en su nombre, y "📡 fuera" en el panel del grupo.
+  - Si vuelve a tiempo, sigue como estaba.
+- **Interruptor PvP** (`match.pvp`): existe, está apagado y no tiene efecto. Los ataques de un jugador nunca alcanzan a otro.
+- 7 tests nuevos (`coopLeave.test.ts`). El test del servidor "si uno se va" ahora revisa que su héroe salga y que llegue `playerLeft`. Ahora son 349.
+
+### Cambiado
+- **Si caen todos los que juegan, el grupo cayó**, aunque otro esté desconectado: run nueva desde 0.
+- **Si el grupo se va y el que queda estaba caído**, renace como en solitario: en la sala de inicio con la vida llena.
+- Protocolo v8: `away` en cada jugador y el evento `playerLeft`. Un navegador viejo debe recargar.
+
+### Pendiente
+- La prueba final de la etapa en Railway con 2 navegadores. Esta rama aún no está en `main` ni desplegada.
+
+---
+
 ## [0.13.4] — alpha 0.13.4 — 2026-12-07
 
 Cooperativo, fase 4: **escalado, acertijos y jefe** (`mejoras/Plan_Coop_v0.13.md`).

@@ -15,6 +15,41 @@ Reglas para versionar:
 
 ---
 
+## [0.12.0] — alpha 0.12.0 — 2026-12-07
+
+Red y lobby, fase 1: lo que faltaba de las salas pasa a la simulación (`mejoras/Plan_Red_v0.12.md`). Abrir cofres, el santuario, el atril, el cofre del acertijo, la trampilla y la caída del jefe ya los decide la partida. El navegador solo dibuja y avisa. Así, en la 0.12.4 el servidor podrá decidirlo todo. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/room/roomUse.ts`: lo que pasa al usar [E] en una sala, resuelto en la simulación y emitido como evento `roomUsed`.
+  - Cofre de tesoro, secreto y de combate: oro, equipo y hoja, con la misma semilla de siempre.
+  - Cofre del acertijo: recurso de forja según la calidad, y oro.
+  - Santuario: +4 de espada, cura de 45 y su hoja clave.
+  - Atril: entrega las hojas de respaldo.
+  - Enunciado del acertijo y trampilla.
+  - `defeatRoomBoss`: al caer el jefe, la sala queda limpia, se abren las puertas, da XP y, si era el final, termina la run.
+- La partida (`sim/match.ts`) también:
+  - guarda el acertijo de la sala (`match.puzzle`);
+  - arma las salas de acertijo al entrar;
+  - calcula qué frena al jugador (`refreshPlayerSolids`);
+  - resuelve el [E] (`matchInteract`, que incluye las piedras del Amaru).
+- `stepMatch` también usa [E], da los pasos del acertijo y aplica la caída del jefe.
+- Tests (246 en total):
+  - Nuevo `simRoomUse.test.ts`: cofre (una sola vez y con el mismo botín para la misma semilla), santuario, atril y acertijo.
+  - **Un piso entero en Node:** el bot limpia cada sala de combate, abre los cofres, vence al jefe y baja por la trampilla.
+  - El bot de prueba pasa a `__tests__/helpers/matchBot.ts` y ahora también ataca al jefe.
+
+### Cambiado
+- **El navegador entra a las salas con la partida** (`enterMatchRoom`). La partida arma el terreno, los arbustos, los enemigos, el jefe, el acertijo y las puertas, y la escena dibuja lo que quedó. Ya no hay dos caminos para armar una sala.
+- `CombatRoom`, `BossRoom`, `EnemySystem.setupBushes` y `PuzzleRoomSystem` solo dibujan. El jefe se engancha con `BossSystem.attachBoss`.
+- Los `RoomHandler` piden el [E] a la partida (`ctx.interact`) y dibujan el resultado. Los avisos y los eventos de juego son los mismos de antes.
+- El test del registro de salas usa la regla real de la simulación.
+
+### Eliminado
+- Las **salas de preguntas** (`QuizRoomSystem` y `ui/quizPanel.ts`). No se generaban desde la 0.8.1, y se decidió sacar las preguntas. Las reglas `rules/quizRules.ts` se quedan con sus tests.
+- `openNormalChest` y el armado del terreno de las salas dentro de `PlayScene`.
+
+---
+
 ## [0.11.6] — alpha 0.11.6 — 2026-12-07
 
 Simulación sin Phaser, fase 7 y última de la etapa: partida completa en Node (`mejoras/Plan_Simulacion_v0.11.md`). El estado de la run deja de ser global: es parte de la **partida**. Un test juega una sala de combate entera en Node, sin Phaser ni navegador. **No cambia cómo se juega.**

@@ -3,11 +3,14 @@ import type { GridPos } from '../../data/roomTemplates';
 import type { BossSystem } from '../../game/BossSystem';
 import type { EnemySystem } from '../../game/EnemySystem';
 import type { PuzzleRoomSystem } from '../../game/PuzzleRoomSystem';
-import type { QuizRoomSystem } from '../../game/QuizRoomSystem';
 import type { DungeonMap, DungeonRoom } from '../../rules/dungeonGenerator';
 import type { RunState } from '../../rules/runState';
-import type { ChestKind } from '../../rules/economy';
+import type { XpGrantResult } from '../../rules/progression';
 import type { SimWorld } from '../../sim/world';
+import type { RoomUse } from '../../sim/room/roomUse';
+
+/** v0.12.0: lo que dejó un cofre normal al abrirse (oro, equipo, hoja). */
+export type ChestUse = Extract<RoomUse, { kind: 'chest' }>;
 
 /**
  * Id del jugador que causa una acción. Hoy siempre es LOCAL_PLAYER; en el cooperativo
@@ -33,7 +36,6 @@ export interface TerrainLayout {
 export interface RoomSystems {
   enemies: EnemySystem;
   puzzles: PuzzleRoomSystem;
-  quiz: QuizRoomSystem;
   boss: BossSystem;
 }
 
@@ -73,7 +75,15 @@ export interface RoomCtx {
   healPlayer(id: PlayerId, amount: number): void;
   damagePlayer(id: PlayerId, amount: number, srcX?: number, srcY?: number): void;
   giveXp(amount: number, x: number, y: number): void;
-  openNormalChest(kind: ChestKind, room: DungeonRoom): void;
+  /** v0.12.0: número flotante y subida de nivel de una XP que ya dio la partida. */
+  showXpGain(amount: number, grant: XpGrantResult, x: number, y: number): void;
+  /**
+   * v0.12.0: [E] del jugador `by`: la partida resuelve lo que tenga al alcance (cofre, santuario,
+   * atril, acertijo, trampilla, piedra del Amaru) y devuelve qué pasó para dibujarlo.
+   */
+  interact(by: PlayerId): RoomUse | null;
+  /** Aviso, eventos y HUD de un cofre normal ya abierto por la partida. */
+  showChestLoot(use: ChestUse): void;
   /** Aviso si falta una hoja clave; marca con ★ en el minimapa dónde está. null si ya la tiene. */
   missingPageHint(pageId: string): string | null;
   /** Quita la ★ del minimapa si marcaba esta sala. */

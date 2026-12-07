@@ -3,6 +3,7 @@ import type { PickupKind } from './pickups';
 import type { ClassFx } from './classes/types';
 import type { RoomFx } from './room/puzzle';
 import type { BossFx } from './boss/types';
+import type { RoomUse } from './room/roomUse';
 
 /**
  * v0.11.1: EVENTOS DE JUEGO que emite la simulación. Son datos planos (viajarán por la red en
@@ -37,7 +38,9 @@ export type SimEvent =
   /** v0.11.5: el jefe (tajo, embestida, zona de peligro, minijuego) golpea al jugador. */
   | { type: 'bossStrike'; damage: number; fromX: number; fromY: number }
   /** v0.11.5: el jefe cayó. */
-  | { type: 'bossDefeated' };
+  | { type: 'bossDefeated' }
+  /** v0.12.0: un jugador usó algo de la sala con [E] (cofre, santuario, atril, acertijo, trampilla). */
+  | { type: 'roomUsed'; playerId: string; use: RoomUse };
 
 export function emit(events: SimEvent[], ev: SimEvent): void {
   events.push(ev);

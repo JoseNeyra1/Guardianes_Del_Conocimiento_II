@@ -1,8 +1,7 @@
 import type Phaser from 'phaser';
-import { tileToWorld } from '../../game/roomGeometry';
 import { gameEvents } from '../../game/gameEvents';
 import type { DungeonRoom } from '../../rules/dungeonGenerator';
-import { rewardChestPos, roomInteractionAt, stepCombatRoom } from '../../sim/room/rooms';
+import { rewardChestPos, stepCombatRoom } from '../../sim/room/rooms';
 import { labelStyle } from './labelStyle';
 import { LOCAL_PLAYER, type RoomCtx, type RoomHandler } from './types';
 
@@ -19,15 +18,11 @@ export const CombatRoom: RoomHandler = {
     const tpl = room.combatTemplate;
     if (!tpl) return;
     ctx.spawnTerrain({ obstacles: tpl.obstacles, hazards: tpl.hazards });
-
-    const enemies = ctx.systems.enemies;
-    enemies.setupBushes(room.bushes, room.cleared);
+    // v0.12.0: la partida ya puso los arbustos y los enemigos (`enterMatchRoom`); sus vistas
+    // aparecen al dibujarlos
+    ctx.systems.enemies.setupBushes(room.bushes);
 
     if (!room.cleared) {
-      for (const sp of tpl.initialEnemies) {
-        const p = tileToWorld(sp.col, sp.row);
-        enemies.spawnEnemy(p.x, p.y, sp.kind);
-      }
       ctx.setDoorsLocked(true);
     } else {
       ctx.setDoorsLocked(false);
@@ -52,16 +47,15 @@ export const CombatRoom: RoomHandler = {
   },
 
   onInteract(room, ctx, by) {
-    const p = ctx.playerPos(by);
-    if (roomInteractionAt(room, p.x, p.y) !== 'rewardChest' || !room.rewardChest) return;
+    const use = ctx.interact(by);
+    if (use?.kind !== 'chest') return;
     const chest = rewardChestPos(room);
-    room.rewardChest.opened = true;
     ctx.spawnPixelSparks(chest.x, chest.y - 8, 0xfacc15, 10);
     const children = ctx.scene.children;
     (children.getByName(CHEST_IMG) as Phaser.GameObjects.Image | null)?.setTexture('chest_open').setScale(0.7);
     (children.getByName(CHEST_LBL) as Phaser.GameObjects.Text | null)?.setText('Cofre Abierto');
     (children.getByName(CHEST_GLOW) as Phaser.GameObjects.Image | null)?.setAlpha(0.1);
-    ctx.openNormalChest('combat', room);
+    ctx.showChestLoot(use);
   },
 
   header(room) {

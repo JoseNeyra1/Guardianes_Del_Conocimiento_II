@@ -3,15 +3,12 @@ import { ROOM_CENTER_X, ROOM_CENTER_Y } from '../../game/roomGeometry';
 import { gameEvents } from '../../game/gameEvents';
 import { sfx } from '../../game/soundFx';
 import { PAGE_BY_ID } from '../../data/codexPages';
-import { addPage } from '../../rules/codexBook';
-import { roomInteractionAt } from '../../sim/room/rooms';
+import { SHRINE_DAMAGE as BLESSING_DAMAGE, SHRINE_HEAL as HEAL } from '../../sim/room/roomUse';
 import { labelStyle } from './labelStyle';
 import type { RoomHandler } from './types';
 
 const FOUNTAIN_IMG = 'sanctuary_fountain_img';
 const FOUNTAIN_LBL = 'sanctuary_fountain_lbl';
-const HEAL = 45;
-const BLESSING_DAMAGE = 4;
 
 /** Santuario de Restauración: una bendición por piso (+vida, +daño y su hoja clave). */
 export const SanctuaryRoom: RoomHandler = {
@@ -53,16 +50,13 @@ export const SanctuaryRoom: RoomHandler = {
   },
 
   onInteract(room, ctx, by) {
-    const p = ctx.playerPos(by);
-    if (roomInteractionAt(room, p.x, p.y) !== 'shrine') return;
-    room.sanctuaryUsed = true;
-    // La bendición pasa por el pipeline como capa plana (+4 daño)
-    ctx.run.blessings.damage += BLESSING_DAMAGE;
+    // v0.12.0: la partida da la bendición (+daño como capa plana, cura y hoja clave)
+    const use = ctx.interact(by);
+    if (use?.kind !== 'shrine') return;
     ctx.refreshStats();
-    ctx.healPlayer(by, HEAL);
     let pageMsg = '';
-    const pid = room.keyPageId;
-    if (pid && addPage(ctx.run, pid)) {
+    const pid = use.pageId;
+    if (pid) {
       pageMsg = ` · 📜 Hoja «${PAGE_BY_ID[pid]?.title ?? pid}»`;
       gameEvents.emit('page-found', { by, pageId: pid, source: 'santuario' });
       ctx.clearHintFor(room.id);

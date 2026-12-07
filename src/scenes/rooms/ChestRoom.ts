@@ -1,7 +1,6 @@
 import type Phaser from 'phaser';
 import { ROOM_CENTER_X, ROOM_CENTER_Y } from '../../game/roomGeometry';
 import { sfx } from '../../game/soundFx';
-import { roomInteractionAt } from '../../sim/room/rooms';
 import { labelStyle } from './labelStyle';
 import type { RoomHandler } from './types';
 
@@ -48,14 +47,13 @@ function makeChestRoom(isSecret: boolean): RoomHandler {
     },
 
     onInteract(room, ctx, by) {
-      const p = ctx.playerPos(by);
-      if (roomInteractionAt(room, p.x, p.y) !== 'freeChest') return;
-      room.chestOpened = true;
+      const use = ctx.interact(by);
+      if (use?.kind !== 'chest') return;
       sfx.puzzleSolved();
       ctx.spawnPixelSparks(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 0xfacc15, 10);
       (ctx.scene.children.getByName(CHEST_IMG) as Phaser.GameObjects.Image | null)?.setTexture('chest_open');
       (ctx.scene.children.getByName(CHEST_LBL) as Phaser.GameObjects.Text | null)?.setText('Cofre Abierto');
-      ctx.openNormalChest(isSecret ? 'secret' : 'treasure', room);
+      ctx.showChestLoot(use);
     },
 
     header(room) {

@@ -16,8 +16,7 @@ import {
   debugForceNextLock,
   isFinalMinigameActive,
   meleeSlashRadius,
-  resetBossSwing,
-  spawnBoss
+  resetBossSwing
 } from '../sim/boss/bossSim';
 import { SAFE_ZONE_R, safeZoneProgress } from '../sim/boss/minigames';
 import type { BossFx, SimBoss } from '../sim/boss/types';
@@ -92,10 +91,11 @@ export class BossSystem {
     this.drawnMgVersion = -1;
   }
 
-  spawnBoss(alreadyDefeated: boolean, profile: FloorBossProfile): void {
-    this.clear();
-    if (alreadyDefeated) return;
-    const b = spawnBoss(this.world(), profile);
+  /** v0.12.0: el jefe ya lo puso la partida al entrar (`enterMatchRoom`); aquí su dibujo. */
+  attachBoss(profile: FloorBossProfile): void {
+    this.destroyVisuals();
+    const b = this.world().boss;
+    if (!b) return;
     this.arenaGfx = this.scene.add.graphics().setDepth(2);
     this.shieldGfx = this.scene.add.graphics().setDepth(11);
     this.hazardGfx = this.scene.add.graphics().setDepth(3);

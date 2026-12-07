@@ -4,9 +4,9 @@ import { ROOM_CENTER_X, ROOM_CENTER_Y } from '../../game/roomGeometry';
 import { gameEvents } from '../../game/gameEvents';
 import { globalCodexPct } from '../../rules/codexBook';
 import { FINAL_FLOOR, type DungeonRoom } from '../../rules/dungeonGenerator';
-import { xpForBoss } from '../../rules/progression';
 import { openVictoryPanel } from '../../ui/runScreens';
-import { TRAPDOOR, roomInteractionAt } from '../../sim/room/rooms';
+import { TRAPDOOR } from '../../sim/room/rooms';
+import { defeatRoomBoss } from '../../sim/room/roomUse';
 import { labelStyle } from './labelStyle';
 import { LOCAL_PLAYER, type RoomCtx, type RoomHandler } from './types';
 
@@ -23,8 +23,8 @@ export const BossRoom: RoomHandler = {
     if (hint && !room.cleared) ctx.later(1800, () => ctx.showToast(hint));
     if (room.bossArena) ctx.spawnTerrain(room.bossArena);
 
-    const boss = ctx.systems.boss;
-    boss.spawnBoss(room.cleared, ctx.dungeon.bossProfile);
+    // v0.12.0: la partida ya puso al jefe (`enterMatchRoom`); aquí su dibujo
+    if (!room.cleared) ctx.systems.boss.attachBoss(ctx.dungeon.bossProfile);
 
     if (!room.cleared) {
       ctx.setDoorsLocked(true);
@@ -43,12 +43,8 @@ export const BossRoom: RoomHandler = {
   },
 
   onInteract(room, ctx, by) {
-    const p = ctx.playerPos(by);
-    if (!room.cleared) {
-      ctx.systems.boss.handleInteract();
-      return;
-    }
-    if (roomInteractionAt(room, p.x, p.y) === 'trapdoor') ctx.descendToNextFloor();
+    // Con el jefe vivo, [E] agarra las piedras del Amaru; vencido, baja por la trampilla
+    if (ctx.interact(by)?.kind === 'trapdoor') ctx.descendToNextFloor();
   },
 
   header(room, ctx) {
@@ -65,22 +61,23 @@ export const BossRoom: RoomHandler = {
  * trampilla; si era el jefe final, termina la run.
  */
 export function defeatBoss(room: DungeonRoom, ctx: RoomCtx): void {
-  if (room.cleared) return;
-  room.cleared = true;
-  ctx.setDoorsLocked(false);
   const { run, floor, dungeon } = ctx;
   const isFinal = Boolean(dungeon.bossProfile.isFinal);
+  const level = run.level;
+  // v0.12.0: sala limpia, puertas, XP y fin de la run los decide la simulación
+  const res = defeatRoomBoss(ctx.world, run, room, floor, isFinal);
+  if (!res) return;
+  ctx.setDoorsLocked(false);
   gameEvents.emit('boss-defeated', {
     floor,
-    level: run.level,
+    level,
     codexPct: Math.round(globalCodexPct(run) * 100),
     final: isFinal
   });
   const p = ctx.playerPos(LOCAL_PLAYER);
-  ctx.giveXp(xpForBoss(floor), p.x, p.y - 30);
+  ctx.showXpGain(res.xp, res.grant, p.x, p.y - 30);
 
   if (isFinal) {
-    run.finalBossDefeated = true;
     ctx.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');
     ctx.later(1200, () => openVictoryPanel(ctx.run, () => ctx.restartRun()));
     ctx.syncHud();

@@ -3,17 +3,24 @@ import { ROOM_HANDLERS, LOCAL_PLAYER, roomHasPendingReward, type RoomCtx } from 
 import { generateDungeon, type DungeonRoom, type RoomKind } from '../rules/dungeonGenerator';
 import { createRunState } from '../rules/runState';
 import { ROOM_CENTER_X, ROOM_CENTER_Y } from '../game/roomGeometry';
+import { PuzzleSim, createPlayer, createWorld, useRoom, type RoomUse } from '../sim';
 
 vi.mock('../game/soundFx', () => ({ sfx: new Proxy({}, { get: () => () => {} }) }));
 vi.mock('../ui/codexModal', () => ({ toggleCodex: () => {} }));
 
 const ALL_KINDS: RoomKind[] = ['START', 'COMBAT', 'CHEST', 'PUZZLE', 'SANCTUARY', 'SECRET', 'BOSS'];
 
-/** ctx falso: sin Phaser, el jugador está donde diga `pos`. */
-function fakeCtx(pos: { x: number; y: number }) {
+/**
+ * ctx falso: sin Phaser, el jugador está donde diga `pos`, en la sala `room`.
+ * v0.12.0: [E] lo resuelve la simulación (`useRoom`), como en el juego.
+ */
+function fakeCtx(pos: { x: number; y: number }, room: DungeonRoom) {
   const dungeon = generateDungeon('ROOM-REGISTRY', { floor: 1 });
   const run = createRunState();
-  const calls = { chests: [] as string[], heals: [] as number[], toasts: [] as string[] };
+  const calls = { chests: [] as string[], uses: [] as RoomUse[], toasts: [] as string[] };
+  const world = createWorld({ seed: 'ROOM-REGISTRY' });
+  const player = createPlayer(world, LOCAL_PLAYER, pos.x, pos.y);
+  const puzzle = new PuzzleSim(() => world);
   const ctx = {
     scene: { children: { getByName: () => null } },
     dungeon,
@@ -29,8 +36,12 @@ function fakeCtx(pos: { x: number; y: number }) {
     spawnInteriorProps: () => {},
     refreshStats: () => {},
     syncHud: () => {},
-    healPlayer: (_id: string, amount: number) => calls.heals.push(amount),
-    openNormalChest: (kind: string) => calls.chests.push(kind),
+    interact: () => {
+      const use = useRoom({ world, run, dungeon, floor: 1, puzzle }, room, player);
+      if (use) calls.uses.push(use);
+      return use;
+    },
+    showChestLoot: (use: { chest: string }) => calls.chests.push(use.chest),
     clearHintFor: () => {},
     takeFloorOneGuide: () => false,
     later: () => {}
@@ -51,7 +62,7 @@ describe('registro de salas (v0.8.2–0.8.3)', () => {
   });
 
   it('cada sala real del generador tiene título', () => {
-    const { ctx, dungeon } = fakeCtx(CENTER);
+    const { ctx, dungeon } = fakeCtx(CENTER, roomOf('START'));
     for (const room of dungeon.roomList) {
       const h = ROOM_HANDLERS[room.kind].header(room, ctx);
       expect(h.title.length).toBeGreaterThan(0);
@@ -63,11 +74,11 @@ describe('registro de salas (v0.8.2–0.8.3)', () => {
     ['SECRET', 'secret']
   ] as const)('%s abre el cofre solo una vez y solo de cerca', (kind, chestKind) => {
     const room = roomOf(kind);
-    const far = fakeCtx(FAR);
+    const far = fakeCtx(FAR, room);
     ROOM_HANDLERS[kind].onInteract!(room, far.ctx, LOCAL_PLAYER);
     expect(room.chestOpened).toBeFalsy();
 
-    const near = fakeCtx(CENTER);
+    const near = fakeCtx(CENTER, room);
     ROOM_HANDLERS[kind].onInteract!(room, near.ctx, LOCAL_PLAYER);
     ROOM_HANDLERS[kind].onInteract!(room, near.ctx, LOCAL_PLAYER);
     expect(room.chestOpened).toBe(true);
@@ -104,12 +115,14 @@ describe('registro de salas (v0.8.2–0.8.3)', () => {
 
   it('el santuario bendice una sola vez', () => {
     const room = roomOf('SANCTUARY');
-    const { ctx, calls, run } = fakeCtx(CENTER);
+    const { ctx, calls, run } = fakeCtx(CENTER, room);
     const before = run.blessings.damage;
+    run.hp = 10;
     ROOM_HANDLERS.SANCTUARY.onInteract!(room, ctx, LOCAL_PLAYER);
     ROOM_HANDLERS.SANCTUARY.onInteract!(room, ctx, LOCAL_PLAYER);
     expect(room.sanctuaryUsed).toBe(true);
     expect(run.blessings.damage).toBe(before + 4);
-    expect(calls.heals).toEqual([45]);
+    expect(calls.uses.map((u) => u.kind)).toEqual(['shrine']);
+    expect(run.hp).toBe(55);
   });
 });

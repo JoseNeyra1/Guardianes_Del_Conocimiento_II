@@ -47,7 +47,7 @@ export class PlayerDamage {
 
   private receive(out: PlayerHitOutcome): void {
     const result = out.result;
-    const { host, state } = this;
+    const { host } = this;
     const scene = host.scene;
     const player = host.sprite;
     const stats = host.stats();

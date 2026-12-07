@@ -4,7 +4,7 @@ import { generateDungeon, type DungeonMap, type DungeonRoom, type MapSizePreset 
 import { createRunState, type RunState } from '../rules/runState';
 import { gainManaOnSwordHit } from '../rules/mana';
 import { computePlayerStats, type PlayerStats } from '../rules/stats';
-import { bossSwordArc, clearBoss, spawnBoss, stepBoss } from './boss/bossSim';
+import { bossInteract, bossSwordArc, clearBoss, spawnBoss, stepBoss } from './boss/bossSim';
 import { BTN, wasPressed, type PlayerCommand } from './commands';
 import { clearEnemies, spawnEnemy, stepEnemies, type EnemyTarget } from './enemySim';
 import type { SimEvent } from './events';
@@ -12,6 +12,8 @@ import { clearPickups, stepPickups } from './pickups';
 import { adoptPlayer, createPlayer, stepPlayer, teleportPlayer, type SimPlayer } from './player/playerSim';
 import { swordSwing, type SwordSwing } from './player/swordSwing';
 import { setBushes, stepBushes } from './room/bushes';
+import { PuzzleSim } from './room/puzzle';
+import { defeatRoomBoss, useRoom, type RoomUse } from './room/roomUse';
 import { ROOM_CENTER_X, ROOM_CENTER_Y, tileToWorld } from './room/layout';
 import { stepCombatRoom } from './room/rooms';
 import { addTerrainLayout, applyTerrain, buildRoomTerrain, setDoorsLocked, stepHazards } from './room/terrain';
@@ -33,6 +35,8 @@ export interface SimMatch {
   dungeon: DungeonMap;
   world: SimWorld;
   players: SimPlayer[];
+  /** v0.12.0: el acertijo de la sala activa (pedestales, pilar, cofre). */
+  puzzle: PuzzleSim;
   /** Sala activa (null en el campamento entre pisos). */
   roomId: string | null;
 }
@@ -56,8 +60,10 @@ export function createMatch(opts: CreateMatchOpts): SimMatch {
     dungeon: generateDungeon(opts.seed, { floor, sizePreset }),
     world: createWorld({ seed: `${opts.seed}:piso${floor}` }),
     players: [],
+    puzzle: null as unknown as PuzzleSim,
     roomId: null
   };
+  match.puzzle = new PuzzleSim(() => match.world);
   match.run.floor = floor;
   return match;
 }
@@ -77,6 +83,7 @@ export function startFloor(match: SimMatch, floor: number, sizePreset: MapSizePr
   for (const p of match.players) adoptPlayer(match.world, p);
   match.dungeon = generateDungeon(match.seed, { floor, sizePreset });
   match.roomId = null;
+  match.puzzle.clear();
 }
 
 /** Suma un jugador a la partida (en el mundo del piso actual). */
@@ -119,6 +126,8 @@ export function enterMatchRoom(match: SimMatch, roomId: string): DungeonRoom | n
   clearPickups(world);
   clearBoss(world);
   setBushes(world, [], true);
+  match.puzzle.clear();
+  world.room.playerSolids.length = 0;
 
   const terrain = buildRoomTerrain(room, (id) => {
     const r = match.dungeon.rooms[id];
@@ -141,9 +150,32 @@ export function enterMatchRoom(match: SimMatch, roomId: string): DungeonRoom | n
     if (!room.cleared) spawnBoss(world, match.dungeon.bossProfile);
     setDoorsLocked(world, !room.cleared);
   } else {
+    if (room.kind === 'PUZZLE' && room.puzzle) match.puzzle.build(room);
     setDoorsLocked(world, false);
   }
   return room;
+}
+
+/** Sólidos que solo frenan a los jugadores (el pilar del problema y los pedestales del acertijo). */
+export function refreshPlayerSolids(match: SimMatch): void {
+  const out = match.world.room.playerSolids;
+  out.length = 0;
+  const room = currentRoom(match);
+  if (room?.kind === 'PUZZLE' && room.puzzle) for (const r of match.puzzle.solids(room)) out.push(r);
+}
+
+/**
+ * v0.12.0: [E] de un jugador: la piedra del Amaru en la arena del jefe, o lo que tenga al
+ * alcance en la sala (cofre, santuario, atril, acertijo, trampilla).
+ */
+export function matchInteract(match: SimMatch, p: SimPlayer, facing = Math.PI / 2): RoomUse | null {
+  const room = currentRoom(match);
+  if (!room) return null;
+  if (room.kind === 'BOSS' && !room.cleared) {
+    bossInteract(match.world, p);
+    return null;
+  }
+  return useRoom({ world: match.world, run: match.run, dungeon: match.dungeon, floor: match.floor, puzzle: match.puzzle }, room, p, facing);
 }
 
 /** Estadísticas del jugador (de la run). */
@@ -191,6 +223,11 @@ export function applyMatchEvent(match: SimMatch, ev: SimEvent, stats: PlayerStat
     case 'pickupCollected':
       collectPickup(match.run, ev.kind, ev.amount);
       break;
+    case 'bossDefeated': {
+      const room = currentRoom(match);
+      if (room) defeatRoomBoss(match.world, match.run, room, match.floor, Boolean(match.dungeon.bossProfile.isFinal));
+      break;
+    }
   }
 }
 
@@ -207,13 +244,17 @@ export function stepMatch(match: SimMatch, cmds: readonly PlayerCommand[], dtMs 
   const stats = matchStats(match);
   const p = match.players[0];
   const cmd = cmds[0];
+  refreshPlayerSolids(match);
   if (p && cmd) {
-    if (cmd.seq !== p.lastSeq && wasPressed(cmd, BTN.attack)) matchSwordAttack(match, p, cmd.aim, stats);
+    const fresh = cmd.seq !== p.lastSeq;
+    if (fresh && wasPressed(cmd, BTN.attack)) matchSwordAttack(match, p, cmd.aim, stats);
+    if (fresh && wasPressed(cmd, BTN.interact)) matchInteract(match, p, cmd.aim);
     stepPlayer(world, p, cmd, dtMs, { moveSpeed: stats.moveSpeed, movement: { mode: 'libre', speedFactor: 1 } });
   }
   stepPickups(world, dtMs);
   if (p && room) {
     stepHazards(world, p);
+    if (room.kind === 'PUZZLE' && room.puzzle) match.puzzle.step(room, p, dtMs);
     if (room.kind === 'BOSS') stepBoss(world, p, dtMs);
   }
   advanceTime(world);

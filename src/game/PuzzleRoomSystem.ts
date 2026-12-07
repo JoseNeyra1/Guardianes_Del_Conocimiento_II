@@ -1,10 +1,9 @@
 import Phaser from 'phaser';
 import { ROMAN_SLOTS, type RomanSlot } from '../data/codexData';
 import type { DungeonRoom } from '../rules/dungeonGenerator';
-import type { ChestTier, MovablePedestalState, PuzzleRoomState } from '../rules/puzzleRules';
+import type { MovablePedestalState, PuzzleRoomState } from '../rules/puzzleRules';
 import type { SimPlayer } from '../sim/player/playerSim';
-import { PROBLEM_PILLAR, PuzzleSim } from '../sim/room/puzzle';
-import type { SimWorld } from '../sim/world';
+import { PROBLEM_PILLAR, type PuzzleSim } from '../sim/room/puzzle';
 import { ROOM_CENTER_X, ROOM_CENTER_Y, getRomanSlotWorldPos } from './roomGeometry';
 import { hideNoteBanner, openPuzzleNoteModal } from '../ui/codexModal';
 
@@ -25,7 +24,10 @@ interface PedestalVisual {
  */
 export class PuzzleRoomSystem {
   private scene: Phaser.Scene;
-  readonly sim: PuzzleSim;
+  /** v0.12.0: el acertijo vive en la partida (`match.puzzle`). */
+  get sim(): PuzzleSim {
+    return this.puzzle();
+  }
   /** v0.6: aviso extra del Pilar (p. ej. "Te falta la hoja X"). Lo asigna PlayScene. */
   public pillarExtraHint: ((room: DungeonRoom) => string | null) | null = null;
   private objects: Phaser.GameObjects.GameObject[] = [];
@@ -37,9 +39,12 @@ export class PuzzleRoomSystem {
   private pedestals: PedestalVisual[] = [];
   private drawnVersion = -1;
 
-  constructor(scene: Phaser.Scene, world: () => SimWorld, private readonly player: () => SimPlayer) {
+  constructor(
+    scene: Phaser.Scene,
+    private readonly puzzle: () => PuzzleSim,
+    private readonly player: () => SimPlayer
+  ) {
     this.scene = scene;
-    this.sim = new PuzzleSim(world);
   }
 
   clear(): void {
@@ -53,7 +58,6 @@ export class PuzzleRoomSystem {
     this.chestSprite = null;
     this.chestLabel = null;
     this.pedestals = [];
-    this.sim.clear();
     this.drawnVersion = -1;
     hideNoteBanner();
   }
@@ -67,7 +71,6 @@ export class PuzzleRoomSystem {
     this.clear();
     const puzzle = room.puzzle;
     if (!puzzle) return;
-    this.sim.build(room);
 
     // 1. PILAR INTERACTIVO DEL PROBLEMA arriba del cofre (dejando despejada la puerta norte)
     const pillarGlow = this.scene.add
@@ -298,17 +301,16 @@ export class PuzzleRoomSystem {
     }
   }
 
-  /** [E]: la simulación decide; aquí se abre el enunciado o se entrega el cofre. */
-  handleInteractKey(room: DungeonRoom, onOpenRewardChest: (tier: ChestTier) => void, facingAngle = Math.PI / 2): void {
+  /** v0.12.0: [E] ya lo resolvió la partida; si tocaba el pilar, aquí se abre el enunciado. */
+  showNote(room: DungeonRoom): void {
     const puzzle = room.puzzle;
     if (!puzzle) return;
-    const res = this.sim.interact(room, this.player(), facingAngle);
-    if (res?.kind === 'note') {
-      const extra = this.pillarExtraHint?.(room) ?? null;
-      openPuzzleNoteModal(puzzle.noteTitle, puzzle.noteText, extra ? `${extra}  ·  ${puzzle.codexHint}` : puzzle.codexHint);
-    } else if (res?.kind === 'chest') {
-      onOpenRewardChest(res.tier);
-    }
+    const extra = this.pillarExtraHint?.(room) ?? null;
+    openPuzzleNoteModal(puzzle.noteTitle, puzzle.noteText, extra ? `${extra}  ·  ${puzzle.codexHint}` : puzzle.codexHint);
+  }
+
+  /** Repinta tras un [E] (bases, pedestales y cofre). */
+  afterInteract(room: DungeonRoom): void {
     this.render(room);
   }
 

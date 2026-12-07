@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { EnemyKind } from '../data/roomTemplates';
 import type { BushRuntimeState } from '../rules/dungeonGenerator';
-import { bushAboutToSpawn, clearBushes, depleteBushes, hasPendingThreat, setBushes, stepBushes } from '../sim/room/bushes';
+import { bushAboutToSpawn, clearBushes, depleteBushes, hasPendingThreat, stepBushes } from '../sim/room/bushes';
 import { STATUS_TAG } from '../rules/status';
 import {
   clearEnemies,
@@ -126,9 +126,11 @@ export class EnemySystem {
     clearBushes(this.world);
   }
 
-  /** v0.11.4: los arbustos sueltan criaturillas en la simulación (`sim/room/bushes.ts`); aquí se dibujan. */
-  setupBushes(bushStates: BushRuntimeState[], roomAlreadyCleared: boolean): void {
-    setBushes(this.world, bushStates, roomAlreadyCleared);
+  /**
+   * v0.11.4: los arbustos sueltan criaturillas en la simulación (`sim/room/bushes.ts`); aquí se dibujan.
+   * v0.12.0: la partida los pone en el mundo al entrar a la sala.
+   */
+  setupBushes(bushStates: BushRuntimeState[]): void {
     for (const b of bushStates) {
       const pos = tileToWorld(b.col, b.row);
       const tex = b.depleted ? 'bush_dead' : 'bush_alive';

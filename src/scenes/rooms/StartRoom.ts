@@ -4,11 +4,9 @@ import { DEBUG_MODE } from '../../game/debugMode';
 import { gameEvents } from '../../game/gameEvents';
 import { sfx } from '../../game/soundFx';
 import { PAGE_BY_ID } from '../../data/codexPages';
-import { addPage } from '../../rules/codexBook';
 import { pathFromStart } from '../../rules/dungeonGenerator';
 import { toggleCodex } from '../../ui/codexModal';
 import { angleBetween, dist } from './geom';
-import { roomInteractionAt } from '../../sim/room/rooms';
 import { labelStyle } from './labelStyle';
 import type { RoomCtx, RoomHandler } from './types';
 
@@ -55,10 +53,10 @@ export const StartRoom: RoomHandler = {
   },
 
   onInteract(room, ctx, by) {
-    const p = ctx.playerPos(by);
-    if (roomInteractionAt(room, p.x, p.y) !== 'atril') return;
-    // Atril: entrega las hojas clave de respaldo (último recurso de la garantía) y abre el Códice
-    const fresh = ctx.dungeon.startPageIds.filter((id) => addPage(ctx.run, id));
+    // Atril: la partida entrega las hojas clave de respaldo (último recurso de la garantía); aquí se abre el Códice
+    const use = ctx.interact(by);
+    if (use?.kind !== 'atril') return;
+    const fresh = use.pages;
     if (fresh.length > 0) {
       sfx.pickup();
       for (const id of fresh) gameEvents.emit('page-found', { by, pageId: id, source: 'atril' });

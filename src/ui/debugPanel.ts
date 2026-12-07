@@ -28,8 +28,9 @@ export function initDebugPanel(actions: DebugActions): void {
   panel.id = 'debug-panel';
   panel.style.cssText = [
     'position:fixed',
-    'top:8px',
-    'right:8px',
+    // Arriba a la izquierda: arriba a la derecha está la etiqueta Invitado / alumno.
+    'top:6px',
+    'left:8px',
     'z-index:50',
     'display:flex',
     'flex-direction:column',

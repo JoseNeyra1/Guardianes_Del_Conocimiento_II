@@ -56,7 +56,7 @@ Abre el juego con `?debug=1` al final de la URL (por ejemplo `http://localhost:5
 - **`N`**: Nueva run con semilla aleatoria.
 - **`T`** *(en sala de acertijo)*: cambiar el tipo de acertijo (`SECUENCIAL`, `BOOLEANO`, `PARES`).
 - **`F7`**: +150 de XP. **`F8`**: en la sala del jefe, fuerza el siguiente sello o resuelve el minijuego activo.
-- **Panel `⚙ DEBUG`** (arriba a la derecha, clic para abrirlo): interruptores de **vida infinita** y **maná infinito**, y botones para **matar enemigos** (en el jefe fuerza el siguiente sello), **abrir puertas** y **siguiente piso**.
+- **Panel `⚙ DEBUG`** (arriba a la izquierda, clic para abrirlo): interruptores de **vida infinita** y **maná infinito**, y botones para **matar enemigos** (en el jefe fuerza el siguiente sello), **abrir puertas** y **siguiente piso**.
 
 ## Sprites del jugador (LPC)
 

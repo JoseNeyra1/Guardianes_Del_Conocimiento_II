@@ -20,7 +20,7 @@ Reglas para versionar:
 Correcciones de mejoras3 y mejoras4. La modularidad sigue en la 0.8.2 (las fases de `Plan_Modularidad_v0.8.md` corren un número).
 
 ### Añadido
-- **Panel `⚙ DEBUG`** (solo con `?debug=1`, arriba a la derecha, plegado al inicio): interruptores de **vida infinita** y **maná infinito**, y botones **matar enemigos** (dan XP como siempre; en el jefe fuerza el siguiente sello), **abrir puertas** y **siguiente piso** (en el campamento entra al piso). Archivo `src/ui/debugPanel.ts`; para agregar otro se suma un campo o una acción ahí.
+- **Panel `⚙ DEBUG`** (solo con `?debug=1`, arriba a la izquierda, plegado al inicio): interruptores de **vida infinita** y **maná infinito**, y botones **matar enemigos** (dan XP como siempre; en el jefe fuerza el siguiente sello), **abrir puertas** y **siguiente piso** (en el campamento entra al piso). Archivo `src/ui/debugPanel.ts`; para agregar otro se suma un campo o una acción ahí.
 
 ### Cambiado
 - **Rocas del tamaño de la casilla:** el dibujo pasó de ~40×22 px a 60×52 px y la colisión ahora mide lo mismo que el dibujo (antes era 48×44 y no coincidía). Ya no parece que se atraviesan, y las balas dejan de chocar contra una parte invisible de la roca.

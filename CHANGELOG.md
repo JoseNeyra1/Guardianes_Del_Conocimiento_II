@@ -15,6 +15,32 @@ Reglas para versionar:
 
 ---
 
+## [0.13.4] — alpha 0.13.4 — 2026-12-07
+
+Cooperativo, fase 4: **escalado, acertijos y jefe** (`mejoras/Plan_Coop_v0.13.md`).
+
+### Añadido
+- **Más jugadores, más enemigos** (`sim/room/coopSpawns.ts`).
+  - Los extra no tienen más vida: son los mismos tipos de la plantilla de la sala.
+  - La tabla está en `balanceConfig.ts` (`BALANCE.coop.extraEnemies`): con 1 jugador +0, con 2 +50%, con 3 +100% y con 4 +150% de los enemigos de la sala (redondeado, al menos 1).
+  - Aparecen en baldosas libres: sin rocas ni pinchos, a 200 px o más de las puertas y a 90 px o más de los otros enemigos.
+  - La elección usa una semilla propia de la sala, así que siempre salen en el mismo lugar.
+- **Acertijos con varios jugadores.**
+  - Cualquiera pisa, empuja o carga.
+  - En el acertijo de pares cada uno carga su propio pilar: el pilar sabe quién lo lleva (`carriedBy`) y nadie le quita el suyo a otro.
+  - El pilar de un compañero se ve azulado; el tuyo, dorado y con su ayuda.
+  - Si el que carga un pilar cae, lo suelta donde está.
+- **El jefe ataca a todos.** Sus zonas, tajos y embestidas golpean a cada jugador que esté dentro, no solo al que persigue. El evento `bossStrike` lleva a quién (`playerId`). Los castigos de los minijuegos siguen yendo al más cercano.
+- 6 tests nuevos (`coopScaling.test.ts`). Ahora son 342.
+
+### Corregido
+- La espera entre botones del acertijo secuencial corría una vez por jugador en cada paso. Ahora corre una vez por paso (`PuzzleSim.tick`).
+
+### Cambiado
+- `tools/coopBot.mjs` ya podía crear la sala desde la 0.13.3. Así se probó esta versión: el bot como anfitrión y el navegador como invitado.
+
+---
+
 ## [0.13.3] — alpha 0.13.3 — 2026-12-07
 
 Corrección del cooperativo: **el que se une a la partida veía la pantalla en negro**.

@@ -21,6 +21,7 @@ import { PuzzleSim } from './room/puzzle';
 import { defeatRoomBoss, useRoom, type RoomUse } from './room/roomUse';
 import { ROOM_CENTER_X, ROOM_CENTER_Y, tileToWorld } from './room/layout';
 import { stepCombatRoom } from './room/rooms';
+import { coopExtraSpawns } from './room/coopSpawns';
 import { addTerrainLayout, applyTerrain, buildRoomTerrain, secretWallNear, setDoorsLocked, stepHazards } from './room/terrain';
 import { applyPlayerHit, collectPickup, rewardEnemyKill } from './run/runRules';
 import { advanceTime, createWorld, type SimWorld } from './world';
@@ -270,6 +271,10 @@ export function enterMatchRoom(match: SimMatch, roomId: string): DungeonRoom | n
         const p = tileToWorld(sp.col, sp.row);
         spawnEnemy(world, p.x, p.y, sp.kind);
       }
+      // v0.13.4: más jugadores, más enemigos
+      for (const ex of coopExtraSpawns(world, room.id, room.combatTemplate.initialEnemies, match.players.length)) {
+        spawnEnemy(world, ex.x, ex.y, ex.kind);
+      }
     }
     setDoorsLocked(world, !room.cleared);
   } else if (room.kind === 'BOSS') {
@@ -417,6 +422,7 @@ function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: 
 /** v0.13.2: un héroe cae (cooperativo): 0 de vida, quieto y fuera del alcance de todo. */
 function knockDown(match: SimMatch, p: SimPlayer): void {
   p.downed = true;
+  match.puzzle.dropCarried(currentRoom(match), p.id);
   runOf(match, p).hp = 0;
   p.body.vx = 0;
   p.body.vy = 0;
@@ -472,7 +478,7 @@ export function applyMatchEvent(match: SimMatch, ev: SimEvent, out: SimEvent[] =
   switch (ev.type) {
     case 'enemyStrike':
     case 'bossStrike': {
-      const p = nearestPlayer(match, ev.fromX, ev.fromY);
+      const p = ev.type === 'bossStrike' && ev.playerId ? playerById(match, ev.playerId) : nearestPlayer(match, ev.fromX, ev.fromY);
       if (p) hitMatchPlayer(match, p, out, ev.damage, ev.fromX, ev.fromY);
       break;
     }
@@ -570,6 +576,7 @@ export function stepMatch(match: SimMatch, cmds: readonly (PlayerCommand | undef
   });
   stepPickups(world, dtMs);
   if (room) {
+    match.puzzle.tick(dtMs);
     for (const p of match.players) {
       if (p.downed) continue;
       stepHazards(world, p);

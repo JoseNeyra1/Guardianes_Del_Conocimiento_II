@@ -38,8 +38,12 @@ export type SimEvent =
   | { type: 'roomFx'; fx: RoomFx }
   /** v0.11.5: efecto cosmético del jefe (sonido, aviso, sacudida, número de daño, tajo...). */
   | { type: 'bossFx'; fx: BossFx }
-  /** v0.11.5: el jefe (tajo, embestida, zona de peligro, minijuego) golpea al jugador. */
-  | { type: 'bossStrike'; damage: number; fromX: number; fromY: number }
+  /**
+   * v0.11.5: el jefe (tajo, embestida, zona de peligro, minijuego) golpea al jugador.
+   * v0.13.4: `playerId` dice a quién (tajos, embestidas y zonas alcanzan a todos los que están
+   * dentro); sin él, al más cercano al jefe (castigos del minijuego).
+   */
+  | { type: 'bossStrike'; damage: number; fromX: number; fromY: number; playerId?: string }
   /** v0.11.5: el jefe cayó. */
   | { type: 'bossDefeated' }
   /** v0.12.0: un jugador usó algo de la sala con [E] (cofre, santuario, atril, acertijo, trampilla). */

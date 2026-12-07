@@ -33,6 +33,6 @@ export function roomHasPendingReward(room: Parameters<RoomHandler['setup']>[0]):
   return h.hasPendingReward ? h.hasPendingReward(room) : !room.chestOpened;
 }
 
-export { defeatBoss } from './BossRoom';
+export { showBossCleared } from './BossRoom';
 export type { PlayerId, RoomCtx, RoomHandler, RoomHeader, RoomSystems, TerrainLayout } from './types';
 export { LOCAL_PLAYER } from './types';

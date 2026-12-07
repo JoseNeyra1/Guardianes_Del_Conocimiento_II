@@ -117,6 +117,19 @@ async function classPool(classRow) {
   };
 }
 
+/**
+ * v0.12.6: temas de la Crónica de un alumno (los de su clase) y cuántas veces vio cada uno: el
+ * servidor de partidas reparte las hojas con esto. null si el alumno ya no existe.
+ */
+export async function studentCronica(studentId) {
+  const [r, seen] = await Promise.all([
+    query('SELECT c.topics FROM students s JOIN classes c ON c.id = s.class_id WHERE s.id = $1', [studentId]),
+    query('SELECT topic, count FROM cronica_seen WHERE student_id = $1', [studentId])
+  ]);
+  if (r.rowCount === 0) return null;
+  return { topics: r.rows[0].topics, seen: Object.fromEntries(seen.rows.map((s) => [s.topic, s.count])) };
+}
+
 /** Valida una pregunta del profesor. Devuelve { topic, kind, data }. */
 function parseQuestion(body) {
   const topic = Number(body.topic);

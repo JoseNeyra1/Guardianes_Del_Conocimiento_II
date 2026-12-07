@@ -6,19 +6,23 @@ import { maxManaOf } from '../rules/mana';
 import { CODEX_SECTIONS } from '../data/codexPages';
 import type { RunState } from '../rules/runState';
 import { globalCodexPct } from '../rules/codexBook';
-import { buyConsumable, forgeCost, forgeMasterPiece, type ConsumableKind } from '../rules/economy';
+import { forgeCost, type ConsumableKind } from '../rules/economy';
 import {
-  discardItem,
-  equipItem,
   getEquipped,
   getItemAttribute,
   getItemDef,
-  getItemEffectiveStats,
-  unequipSlot
+  getItemEffectiveStats
 } from '../rules/equipment';
-import { chooseSkill, skillChoiceOptions } from '../rules/progression';
+import { skillChoiceOptions } from '../rules/progression';
 import type { ItemInstance } from '../rules/runState';
-import { clampRunVitals, computePlayerStats } from '../rules/stats';
+import { computePlayerStats } from '../rules/stats';
+import type { ActionResult, RunAction } from '../sim/run/actions';
+
+/**
+ * v0.12.1: los paneles no cambian la run: piden una ACCIÓN a la partida (`act`), que la valida
+ * con las reglas. En la red, esa acción viaja al servidor.
+ */
+export type ActFn = (action: RunAction) => ActionResult;
 import { computeSkillStats } from '../rules/skills';
 import { summarizeTelemetry } from '../rules/telemetry';
 import { gameEvents } from '../game/gameEvents';
@@ -62,7 +66,7 @@ function itemCard(inst: ItemInstance, equipped: boolean): HTMLElement {
 }
 
 // ===================== ELECCIÓN DE HABILIDAD (niveles 3 / 5 / 8) =====================
-export function openSkillChoicePanel(run: RunState, onDone: () => void): void {
+export function openSkillChoicePanel(run: RunState, act: ActFn, onDone: () => void): void {
   openGamePanel({
     title: `⬆️ NIVEL ${run.level} — ELIGE UNA HABILIDAD`,
     closable: false,
@@ -98,7 +102,7 @@ export function openSkillChoicePanel(run: RunState, onDone: () => void): void {
         card.appendChild(h('div', 'gp-skill-t3', `Tier III: ${def.tier3Text}`));
         card.appendChild(
           button(`Elegir ${def.name}`, () => {
-            if (chooseSkill(run, id)) {
+            if (act({ type: 'chooseSkill', skill: id }).ok) {
               gameEvents.emit('skill-chosen', { by: LOCAL_PLAYER, id, level: run.level });
               if (run.pendingSkillChoices > 0) {
                 refreshGamePanel();
@@ -142,7 +146,7 @@ export function openUltimateUnlockedPanel(run: RunState, onDone: () => void): vo
 }
 
 // ===================== INVENTARIO [I] =====================
-export function openInventoryPanel(run: RunState, onChange: () => void, onClose: () => void): void {
+export function openInventoryPanel(run: RunState, act: ActFn, onChange: () => void, onClose: () => void): void {
   openGamePanel({
     title: '🎒 Inventario y Equipo [I]',
     closable: true,
@@ -168,8 +172,7 @@ export function openInventoryPanel(run: RunState, onChange: () => void, onClose:
           if (slot !== 'sword') {
             col.appendChild(
               button('Quitar', () => {
-                unequipSlot(run, slot);
-                clampRunVitals(run);
+                act({ type: 'unequip', slot });
                 onChange();
                 refreshGamePanel();
               }, 'gp-btn gp-btn-small')
@@ -192,16 +195,16 @@ export function openInventoryPanel(run: RunState, onChange: () => void, onClose:
         const actions = h('div', 'gp-actions');
         actions.appendChild(
           button('Equipar', () => {
-            equipItem(run, inst.uid);
-            clampRunVitals(run);
-            gameEvents.emit('item-equipped', { by: LOCAL_PLAYER, defId: inst.defId, rarity: inst.rarity });
+            if (act({ type: 'equip', uid: inst.uid }).ok) {
+              gameEvents.emit('item-equipped', { by: LOCAL_PLAYER, defId: inst.defId, rarity: inst.rarity });
+            }
             onChange();
             refreshGamePanel();
           }, 'gp-btn gp-btn-small gp-btn-primary')
         );
         actions.appendChild(
           button('Descartar', () => {
-            discardItem(run, inst.uid);
+            act({ type: 'discard', uid: inst.uid });
             refreshGamePanel();
           }, 'gp-btn gp-btn-small')
         );
@@ -230,7 +233,7 @@ export function openInventoryPanel(run: RunState, onChange: () => void, onClose:
 }
 
 // ===================== TIENDA (hub) =====================
-export function openShopPanel(run: RunState, onChange: () => void, onClose: () => void): void {
+export function openShopPanel(run: RunState, act: ActFn, onChange: () => void, onClose: () => void): void {
   let msg = '';
   openGamePanel({
     title: '🛒 Puesto del Mercader',
@@ -260,12 +263,17 @@ export function openShopPanel(run: RunState, onChange: () => void, onClose: () =
         card.appendChild(h('div', 'gp-item-stats', `Tienes ${run.consumables[it.kind]}/${it.max} · Precio ${BALANCE.economy.prices[it.kind]} oro`));
         card.appendChild(
           button('Comprar', () => {
-            const r = buyConsumable(run, it.kind);
+            const r = act({ type: 'buy', kind: it.kind });
             if (r.ok) {
               gameEvents.emit('purchase', { by: LOCAL_PLAYER, kind: it.kind, gold: run.gold });
               msg = '✔ Compra realizada.';
             } else {
-              msg = r.reason === 'FULL' ? '✖ Ya llevas el máximo.' : '✖ No tienes suficiente oro.';
+              msg =
+                r.reason === 'FULL'
+                  ? '✖ Ya llevas el máximo.'
+                  : r.reason === 'NOT_IN_CAMP'
+                    ? '✖ La tienda está en el campamento.'
+                    : '✖ No tienes suficiente oro.';
             }
             onChange();
             refreshGamePanel();
@@ -280,7 +288,7 @@ export function openShopPanel(run: RunState, onChange: () => void, onClose: () =
 }
 
 // ===================== FORJA (hub) =====================
-export function openForgePanel(run: RunState, onChange: () => void, onClose: () => void): void {
+export function openForgePanel(run: RunState, act: ActFn, onChange: () => void, onClose: () => void): void {
   let msg = '';
   openGamePanel({
     title: '⚒️ Forja Ancestral',
@@ -309,12 +317,12 @@ export function openForgePanel(run: RunState, onChange: () => void, onClose: () 
           const master = MASTER_ITEM_BY_SLOT[slot];
           actions.appendChild(
             button(`${master.icon} ${master.name}`, () => {
-              const r = forgeMasterPiece(run, slot, res.uid);
+              const r = act({ type: 'forge', slot, resourceUid: res.uid });
               if (r.ok && r.item) {
                 gameEvents.emit('forge', { by: LOCAL_PLAYER, slot, rarity: r.item.rarity });
                 msg = `✔ Forjaste ${master.name} (${RARITY_LABEL[r.item.rarity]}). Equípala desde el inventario [I].`;
               } else {
-                msg = r.reason === 'NO_GOLD' ? '✖ No tienes suficiente oro.' : '✖ Recurso no disponible.';
+                msg = !r.ok && r.reason === 'NO_GOLD' ? '✖ No tienes suficiente oro.' : '✖ Recurso no disponible.';
               }
               onChange();
               refreshGamePanel();

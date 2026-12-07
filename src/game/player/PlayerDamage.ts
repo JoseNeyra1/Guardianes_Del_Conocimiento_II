@@ -1,89 +1,35 @@
-import Phaser from 'phaser';
-import { BALANCE } from '../../data/balanceConfig';
-import type { Team } from '../../rules/damage';
-import { debugCheats } from '../../ui/debugPanel';
-import { applyPlayerHit, type PlayerHitOutcome } from '../../sim/run/runRules';
+import type { SimEvent } from '../../sim/events';
 import { gameEvents } from '../gameEvents';
-import type { PlayerShield } from './PlayerShield';
-import { isPlayerIntangible, type PlayerState } from './PlayerState';
 import type { PlayerHost } from './types';
 
 /**
- * Daño al jugador. Si se conoce el origen (srcX/srcY) el escudo puede bloquearlo dentro de su arco.
- * v0.8.8: pasa por el pipeline único (rules/damage.ts). Orden: inmune → escudo → defensa.
- * v0.11.2: la resolución y la invulnerabilidad son de la simulación (`sim/player/hit.ts`);
- * v0.11.6: lo que el golpe le hace a la run (vida, maná, caída) es la regla compartida
- * `applyPlayerHit`; aquí van los efectos.
+ * Daño al jugador. v0.12.5: lo resuelve la partida (`applyMatchEvent`: inmunidades, escudo,
+ * defensa, caída y el aturdimiento de la Guardia de Descarga) y llega como evento `playerHit`;
+ * aquí van sus efectos (chispas, sacudida, avisos y los eventos del juego).
  */
 export class PlayerDamage {
-  constructor(
-    private readonly host: PlayerHost,
-    private readonly state: PlayerState,
-    private readonly shield: PlayerShield
-  ) {}
+  constructor(private readonly host: PlayerHost) {}
 
-  /** ¿Ignora el daño ahora? (invulnerable tras un golpe, en pleno dash o durante una habilidad) */
-  isImmune(): boolean {
-    return isPlayerIntangible(this.state) || this.host.skills().isInvulnerable();
-  }
-
-  private readonly immuneIds: string[] = [];
-
-  take(amount: number, srcX?: number, srcY?: number, sourceTeam: Team = 'hostil'): void {
-    const ids = this.immuneIds;
-    ids.length = 0;
-    if (debugCheats.infiniteHp) ids.push('depuracion');
-    if (this.host.skills().isInvulnerable()) ids.push('habilidad');
-    const stats = this.host.stats();
-    const out = applyPlayerHit(
-      this.host.run(),
-      this.state,
-      { amount, sourceTeam, fromX: srcX, fromY: srcY },
-      { defense: stats.defense, block: this.shield.blockFor(srcX, srcY), immuneIds: ids },
-      stats
-    );
-    if (out.result.applied !== 'ignorado') this.receive(out);
-  }
-
-  private receive(out: PlayerHitOutcome): void {
-    const result = out.result;
-    const { host, state } = this;
-    const scene = host.scene;
+  onHit(ev: Extract<SimEvent, { type: 'playerHit' }>): void {
+    const { host } = this;
     const player = host.sprite;
-    const stats = host.stats();
-    const run = host.run();
-
-    if (result.blockedPct > 0) {
-      gameEvents.emit('shield-block', { by: host.playerId, perfect: result.perfect, pct: result.blockedPct });
-      if (result.perfect) {
+    if (ev.blockedPct > 0) {
+      gameEvents.emit('shield-block', { by: host.playerId, perfect: ev.perfect, pct: ev.blockedPct });
+      if (ev.perfect) {
         host.sparks(player.x, player.y, 0xfde047, 10);
         host.toast('🛡️ ¡BLOQUEO PERFECTO!');
-        // Guardia de Descarga (escudo maestro Épico): aturde a los enemigos cercanos
-        if (stats.attributes.includes('GUARDIA_DE_DESCARGA')) {
-          const r = BALANCE.shield.perfectStunRadius;
-          const ring = scene.add.circle(player.x, player.y, 20, 0x93c5fd, 0.6).setDepth(13);
-          scene.tweens.add({ targets: ring, scale: r / 20, alpha: 0, duration: 280, onComplete: () => ring.destroy() });
-          const enemies = host.enemies();
-          for (const e of enemies.activeEnemies) {
-            if (Phaser.Math.Distance.Between(player.x, player.y, e.body.x, e.body.y) <= r) {
-              enemies.stunEnemy(e, BALANCE.shield.perfectStunMs);
-            }
-          }
-        }
         return;
       }
     }
-
-    const taken = out.taken;
-    if (taken <= 0) return;
-    gameEvents.emit('player-damaged', { by: host.playerId, amount: taken });
-    scene.cameras.main.shake(150, 0.009);
+    if (ev.taken <= 0) return;
+    gameEvents.emit('player-damaged', { by: host.playerId, amount: ev.taken });
+    host.scene.cameras.main.shake(150, 0.009);
     player.setTint(0xf87171);
     host.sparks(player.x, player.y, 0xef4444, 7);
-    if (out.downed) {
-      gameEvents.emit('player-downed', { by: host.playerId, floor: host.floor(), room: host.currentRoom().kind, level: run.level });
+    if (ev.downed) {
+      // La sala es en la que cayó: la partida lo lleva a la de inicio en este mismo paso
+      gameEvents.emit('player-downed', { by: host.playerId, floor: host.floor(), room: host.currentRoom().kind, level: host.run().level });
       host.toast('💀 Caíste en combate — Renaciendo en la Cámara de Inicio con salud completa.');
-      host.onDowned();
     }
     host.syncHud();
   }

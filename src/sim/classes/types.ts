@@ -76,6 +76,8 @@ export type ClassFx =
   | { k: 'muzzle'; x: number; y: number; color: number }
   /** Animación de ataque del sprite hacia `angle`. */
   | { k: 'playerSlash'; angle: number }
+  /** v0.12.5: arco del tajo de espada alrededor del jugador (combo; el final es dorado). */
+  | { k: 'swordArc'; angle: number; radius: number; arcHalf: number; finisher: boolean }
   | { k: 'floatText'; x: number; y: number; text: string; color: string }
   | { k: 'skillCast'; id: SkillId; tier: number; level: number; charge?: number };
 

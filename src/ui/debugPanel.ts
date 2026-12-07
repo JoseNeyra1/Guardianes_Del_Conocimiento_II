@@ -1,4 +1,5 @@
 import { DEBUG_MODE } from '../game/debugMode';
+import { net } from '../game/netClient';
 
 /**
  * Panel de administrador para pruebas (solo con `?debug=1`).
@@ -88,6 +89,18 @@ export function initDebugPanel(actions: DebugActions): void {
   makeButton('☠ Matar enemigos', () => actions.killAll());
   makeButton('🚪 Abrir puertas', () => actions.openDoors());
   makeButton('⬇ Siguiente piso', () => actions.nextFloor());
+
+  // v0.12.2: estado de la conexión con el servidor de partidas
+  const netLine = document.createElement('div');
+  netLine.style.cssText = 'padding:2px 4px;color:#cbd5e1';
+  body.appendChild(netLine);
+  const NET_LABEL = { connecting: '… conectando', online: '● en línea', offline: '○ sin conexión', outdated: '⚠ versión vieja' };
+  net.onChange((s) => {
+    const ms = s.rttMs === null ? '' : ` ${s.rttMs} ms`;
+    const tick = s.serverTick === null ? '' : ` · tick ${s.serverTick}`;
+    netLine.textContent = `Red: ${NET_LABEL[s.status]}${ms}${tick}`;
+    netLine.title = [s.welcome ? `${s.welcome.kind} ${s.welcome.id}` : '', s.lastError ?? ''].filter(Boolean).join(' · ');
+  });
 
   document.body.appendChild(panel);
 }

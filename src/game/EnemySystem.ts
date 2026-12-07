@@ -1,30 +1,10 @@
 import Phaser from 'phaser';
-import type { EnemyKind } from '../data/roomTemplates';
 import type { BushRuntimeState } from '../rules/dungeonGenerator';
-import { bushAboutToSpawn, clearBushes, depleteBushes, hasPendingThreat, setBushes, stepBushes } from '../sim/room/bushes';
+import { bushAboutToSpawn, hasPendingThreat } from '../sim/room/bushes';
 import { STATUS_TAG } from '../rules/status';
-import {
-  clearEnemies,
-  enemiesInSwing,
-  damageEnemy as simDamageEnemy,
-  destroyEnemyBulletsInCircle,
-  killEnemy,
-  pullEnemyTowards as simPullEnemyTowards,
-  setEnemyVelocity,
-  setRoomGeometry,
-  spawnEnemy as simSpawnEnemy,
-  stepEnemies,
-  stunEnemy as simStunEnemy,
-  type Bounds,
-  type EnemyTarget,
-  type Rect,
-  type SimEnemyBullet,
-  type SimEvent,
-  type SimFrame,
-  type SimWorld
-} from '../sim';
+import type { SimEnemyBullet, SimEvent, SimWorld } from '../sim';
 import { ENEMY_DEFS } from './enemies';
-import type { ActiveEnemy, EnemyLook, EnemyStrikeFn } from './enemies/types';
+import type { ActiveEnemy, EnemyLook } from './enemies/types';
 import { tileToWorld } from './roomGeometry';
 import { sfx } from './soundFx';
 
@@ -50,16 +30,13 @@ interface EnemyView {
   tintKey: number;
 }
 
-/** Hitbox del jugador para las balas enemigas. */
-export type PlayerHitboxFn = () => { x: number; y: number; r: number; dodging: boolean };
-
 const HIT_FLASH_MS = 80;
 const STUN_TINT = 0x93c5fd;
 
 /**
  * v0.11.1: VISTA de los enemigos. El estado, la IA, la física, el daño y las balas enemigas
  * viven en la simulación (`src/sim/enemySim.ts`, dentro del `SimWorld`). Este sistema:
- * - da los pasos fijos del cuadro (`SimFrame`, el reloj es de la escena) e interpola el dibujo;
+ * - v0.12.5: ya no da pasos: los da la partida (`stepMatch`); aquí se interpola el dibujo;
  * - dibuja sprites, barras de vida, tintes, destellos y balas;
  * - convierte los eventos de la simulación en sonido, cámara y callbacks del juego;
  * - maneja los arbustos que generan enemigos (pasan a la simulación con las salas, v0.11.4).
@@ -67,28 +44,15 @@ const STUN_TINT = 0x93c5fd;
 export class EnemySystem {
   private scene: Phaser.Scene;
   private world: SimWorld;
-  /** Pasos de este cuadro (los decide la escena, v0.11.2). */
-  private readonly frame: SimFrame;
   private views = new Map<number, EnemyView>();
   private bulletViews = new Map<number, Phaser.GameObjects.Image>();
   private freeBulletImages: Phaser.GameObjects.Image[] = [];
   private bushes: BushVisual[] = [];
-  /** Callback al morir un enemigo (XP, oro, orbes de maná). Lo asigna PlayScene. */
-  public onEnemyKilled: ((enemy: ActiveEnemy) => void) | null = null;
-  /** Bala enemiga que alcanzó al jugador. Lo asigna PlayScene. */
-  public onBulletHitPlayer: EnemyStrikeFn | null = null;
-  /** Hitbox del jugador para las balas. Lo asigna PlayScene. */
-  public playerHitbox: PlayerHitboxFn | null = null;
-  /** Eventos que no son de enemigos (los maneja la escena). */
-  public onOtherEvent: ((ev: SimEvent) => void) | null = null;
-  private strikeFn: EnemyStrikeFn | null = null;
-  private readonly target: EnemyTarget = { x: 0, y: 0, hitR: 13, dodging: false };
   private readonly look: EnemyLook = { texture: '', tint: null };
 
-  constructor(scene: Phaser.Scene, world: SimWorld, frame: SimFrame) {
+  constructor(scene: Phaser.Scene, world: SimWorld) {
     this.scene = scene;
     this.world = world;
-    this.frame = frame;
   }
 
   /** Enemigos vivos (estado de la simulación). Se reemplaza al morir uno: es seguro recorrerlo. */
@@ -96,20 +60,14 @@ export class EnemySystem {
     return this.world.enemies;
   }
 
-  /** Cambia de partida (nuevo piso o nueva run). */
+  /** Cambia de mundo (nuevo piso o nueva run). */
   setWorld(world: SimWorld): void {
     this.clearAll();
     this.world = world;
   }
 
-  /** Geometría de la sala activa para la física de la simulación. */
-  setRoomGeometry(bounds: Bounds, solids: Rect[]): void {
-    setRoomGeometry(this.world, bounds, solids);
-  }
-
+  /** Borra el dibujo (la partida ya vació la sala al cambiar). */
   clearAll(): void {
-    clearEnemies(this.world);
-    this.world.events.length = 0;
     for (const v of this.views.values()) {
       v.hpBar.destroy();
       v.sprite.destroy();
@@ -123,12 +81,13 @@ export class EnemySystem {
       bv.label.destroy();
     }
     this.bushes = [];
-    clearBushes(this.world);
   }
 
-  /** v0.11.4: los arbustos sueltan criaturillas en la simulación (`sim/room/bushes.ts`); aquí se dibujan. */
-  setupBushes(bushStates: BushRuntimeState[], roomAlreadyCleared: boolean): void {
-    setBushes(this.world, bushStates, roomAlreadyCleared);
+  /**
+   * v0.11.4: los arbustos sueltan criaturillas en la simulación (`sim/room/bushes.ts`); aquí se dibujan.
+   * v0.12.0: la partida los pone en el mundo al entrar a la sala.
+   */
+  setupBushes(bushStates: BushRuntimeState[]): void {
     for (const b of bushStates) {
       const pos = tileToWorld(b.col, b.row);
       const tex = b.depleted ? 'bush_dead' : 'bush_alive';
@@ -155,13 +114,6 @@ export class EnemySystem {
     }
   }
 
-  spawnEnemy(x: number, y: number, kind: EnemyKind): ActiveEnemy {
-    const enemy = simSpawnEnemy(this.world, x, y, kind);
-    this.createView(enemy);
-    this.flushEvents();
-    return enemy;
-  }
-
   private createView(enemy: ActiveEnemy): EnemyView {
     const def = ENEMY_DEFS[enemy.kind];
     const sprite = this.scene.add.image(enemy.body.x, enemy.body.y, def.textures[0]).setDepth(8);
@@ -174,90 +126,17 @@ export class EnemySystem {
     return view;
   }
 
-  /** Debug: mata a todos los enemigos (dan XP como siempre) y seca los arbustos. */
-  debugKillAll(): void {
-    depleteBushes(this.world);
-    for (const e of [...this.world.enemies]) killEnemy(this.world, e);
-    this.flushEvents();
-  }
-
   hasPendingThreat(): boolean {
     return hasPendingThreat(this.world);
   }
 
-  resetSwingFlags(): void {
-    for (const e of this.world.enemies) {
-      e.hitThisSwing = false;
-    }
-  }
-
-  /** Golpe del jugador a un enemigo (espada, habilidades, bombas). Devuelve true si lo mató. */
-  damageEnemy(enemy: ActiveEnemy, damage: number, fromX: number, fromY: number, knockback: number = 290): boolean {
-    const killed = simDamageEnemy(this.world, enemy, damage, fromX, fromY, knockback);
-    this.flushEvents();
-    return killed;
-  }
-
-  /** Aturde (sin moverse ni atacar) durante `ms`. Interrumpe embestidas y telegrafías. */
-  stunEnemy(enemy: ActiveEnemy, ms: number): void {
-    simStunEnemy(enemy, ms);
-  }
-
-  /** Empuja/atrae al enemigo hacia un punto (velocidad instantánea). */
-  pullEnemyTowards(enemy: ActiveEnemy, x: number, y: number, speed: number): void {
-    simPullEnemyTowards(enemy, x, y, speed);
-  }
-
-  setEnemyVelocity(enemy: ActiveEnemy, vx: number, vy: number): void {
-    setEnemyVelocity(enemy, vx, vy);
-  }
-
-  /** Enemigos que alcanza un tajo de espada (y los marca para no repetirlos en el mismo tajo). */
-  enemiesInSwing(x: number, y: number, angle: number, radius: number, arcHalf: number): ActiveEnemy[] {
-    return enemiesInSwing(this.world, x, y, angle, radius, arcHalf);
-  }
-
-  /** Destruye proyectiles enemigos dentro de un círculo (Tajo Tier III, bombas). Devuelve cuántos. */
-  destroyBulletsInCircle(x: number, y: number, r: number): number {
-    return destroyEnemyBulletsInCircle(this.world, x, y, r);
-  }
-
-  update(deltaMs: number, playerX: number, playerY: number, onStrikePlayer: EnemyStrikeFn): void {
-    // 1. Arbustos spawners: solo generan "criaturillas" (melee/ranged)
-    // (v0.11.4: los arbustos dan su paso en la simulación; aquí solo tiemblan antes de soltar)
+  /** Dibuja enemigos, balas y arbustos tal como los dejó el último paso (interpolado con `alpha`). */
+  render(alpha: number): void {
+    // Los arbustos tiemblan antes de soltar una criaturilla
     for (const bv of this.bushes) {
       bv.sprite.setAngle(bushAboutToSpawn(bv.state) ? Math.sin(this.scene.time.now * 0.04) * 6 : 0);
     }
-
-    // 2. Simulación en pasos fijos
-    const t = this.target;
-    t.x = playerX;
-    t.y = playerY;
-    const hb = this.playerHitbox?.();
-    if (hb) {
-      t.hitR = hb.r;
-      t.dodging = hb.dodging;
-    }
-    this.strikeFn = onStrikePlayer;
-    for (let i = 0; i < this.frame.steps; i++) {
-      stepBushes(this.world, this.world.stepMs);
-      stepEnemies(this.world, t, this.world.stepMs);
-      this.flushEvents();
-    }
-
-    // 3. Dibujo (interpolado entre el paso anterior y el actual)
-    this.render(this.frame.alpha);
-  }
-
-  /** Convierte los eventos de la simulación en efectos y avisos del juego. */
-  /** Reparte los eventos pendientes del mundo (bajas, golpes) a la vista y a la escena. */
-  flushEvents(): void {
-    const events = this.world.events;
-    if (events.length === 0) return;
-    this.world.events = [];
-    for (const ev of events) {
-      if (!this.handleEvent(ev)) this.onOtherEvent?.(ev);
-    }
+    this.drawEnemies(alpha);
   }
 
   /** Efectos de un evento de enemigos. false si el evento no es de enemigos. */
@@ -276,18 +155,11 @@ export class EnemySystem {
           const v = this.views.get(ev.id);
           if (v) {
             this.views.delete(ev.id);
-            this.onEnemyKilled?.(v.enemy);
             v.hpBar.destroy();
             v.sprite.destroy();
           }
           break;
         }
-        case 'enemyStrike':
-          this.strikeFn?.(ev.damage, ev.fromX, ev.fromY);
-          break;
-        case 'bulletHitPlayer':
-          this.onBulletHitPlayer?.(ev.damage, ev.fromX, ev.fromY);
-          break;
         case 'enemyCue':
           if (ev.cue === 'howl') sfx.wolfHowl();
           else if (ev.cue === 'caw') sfx.crowCaw();
@@ -316,7 +188,7 @@ export class EnemySystem {
     return true;
   }
 
-  private render(alpha: number): void {
+  private drawEnemies(alpha: number): void {
     const now = this.scene.time.now;
     const animFrame = Math.floor(now / 180) % 2;
     const look = this.look;

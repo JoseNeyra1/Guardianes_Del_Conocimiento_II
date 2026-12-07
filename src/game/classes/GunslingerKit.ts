@@ -3,14 +3,16 @@ import { BALANCE } from '../../data/balanceConfig';
 import type { SkillId } from '../../data/skillCatalog';
 import { fullShotLevel, isCoinGlowing, isReloading, readyCoins, reloadRatio } from '../../rules/gunslinger';
 import { computeSkillStats } from '../../rules/skills';
-import { GunslingerSim } from '../../sim/classes/gunslinger';
-import type { ClassKit, ClassKitHost, ClassKitHud, KitMovement } from './types';
+import type { GunslingerSim } from '../../sim/classes/gunslinger';
+import type { GunslingerKitSim } from '../../sim/player/playerKit';
+import type { ClassKit, ClassKitHost, ClassKitHud } from './types';
 
 /**
  * v0.9.0: PISTOLERO MOROCHUCO (`mejoras/Responder_Preguntas.md` §3).
  * v0.11.3: la lógica (revólver, qorilazo, Full shot, Fanning, Coin shot y Dead Eye) está en
  * `sim/classes/gunslinger.ts`; este kit es la VISTA: dibuja el revólver, las balas, las monedas,
  * la cuerda, las cargas y las marcas leyendo el estado de la simulación.
+ * v0.12.5: la simulación es del kit de la partida (`GunslingerKitSim`): recibe los comandos allí.
  */
 
 const GS = BALANCE.gunslinger;
@@ -33,42 +35,13 @@ export class GunslingerKit implements ClassKit {
   constructor(private readonly host: ClassKitHost) {
     const scene = host.scene;
     ensureTextures(scene);
-    this.sim = new GunslingerSim(host.classCtx);
+    this.sim = (host.simKit as GunslingerKitSim).sim;
     this.gunGfx = scene.add.graphics();
     this.fxGfx = scene.add.graphics().setDepth(13);
   }
 
   private get run() {
     return this.host.run();
-  }
-
-  // ----------------------------- entrada -----------------------------
-  primary(angle: number): void {
-    this.sim.primary(angle);
-  }
-
-  secondaryDown(): void {
-    this.sim.secondaryDown();
-  }
-
-  secondaryUp(): void {
-    // El latigazo es instantáneo: no hay nada que soltar
-  }
-
-  skillDown(id: SkillId): void {
-    this.sim.skillDown(id);
-  }
-
-  skillUp(id: SkillId): void {
-    this.sim.skillUp(id);
-  }
-
-  update(held: { secondary: boolean; skills: ReadonlySet<SkillId> }): void {
-    this.sim.reconcileHeld(held.skills);
-  }
-
-  step(dtMs: number): void {
-    this.sim.step(dtMs);
   }
 
   // ----------------------------- dibujo -----------------------------
@@ -253,17 +226,7 @@ export class GunslingerKit implements ClassKit {
   }
 
   // ----------------------------- ClassKit -----------------------------
-  movement(): KitMovement {
-    return this.sim.movement();
-  }
-
-  cancelHeld(): void {
-    this.sim.cancelHeld();
-    for (const l of this.markLabels) l.setVisible(false);
-  }
-
   clear(): void {
-    this.sim.clear();
     for (const img of this.bulletImgs.values()) img.destroy();
     this.bulletImgs.clear();
     for (const v of this.coinViews.values()) {

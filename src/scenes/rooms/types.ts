@@ -3,11 +3,14 @@ import type { GridPos } from '../../data/roomTemplates';
 import type { BossSystem } from '../../game/BossSystem';
 import type { EnemySystem } from '../../game/EnemySystem';
 import type { PuzzleRoomSystem } from '../../game/PuzzleRoomSystem';
-import type { QuizRoomSystem } from '../../game/QuizRoomSystem';
 import type { DungeonMap, DungeonRoom } from '../../rules/dungeonGenerator';
 import type { RunState } from '../../rules/runState';
-import type { ChestKind } from '../../rules/economy';
+import type { XpGrantResult } from '../../rules/progression';
 import type { SimWorld } from '../../sim/world';
+import type { RoomUse } from '../../sim/room/roomUse';
+
+/** v0.12.0: lo que dejó un cofre normal al abrirse (oro, equipo, hoja). */
+export type ChestUse = Extract<RoomUse, { kind: 'chest' }>;
 
 /**
  * Id del jugador que causa una acción. Hoy siempre es LOCAL_PLAYER; en el cooperativo
@@ -33,7 +36,6 @@ export interface TerrainLayout {
 export interface RoomSystems {
   enemies: EnemySystem;
   puzzles: PuzzleRoomSystem;
-  quiz: QuizRoomSystem;
   boss: BossSystem;
 }
 
@@ -70,10 +72,10 @@ export interface RoomCtx {
   /** Recalcula los stats (equipo, bendiciones, hojas) y redibuja el HUD. */
   refreshStats(): void;
   syncHud(): void;
-  healPlayer(id: PlayerId, amount: number): void;
-  damagePlayer(id: PlayerId, amount: number, srcX?: number, srcY?: number): void;
-  giveXp(amount: number, x: number, y: number): void;
-  openNormalChest(kind: ChestKind, room: DungeonRoom): void;
+  /** v0.12.0: número flotante y subida de nivel de una XP que ya dio la partida. */
+  showXpGain(amount: number, grant: XpGrantResult, x: number, y: number): void;
+  /** Aviso, eventos y HUD de un cofre normal ya abierto por la partida. */
+  showChestLoot(use: ChestUse): void;
   /** Aviso si falta una hoja clave; marca con ★ en el minimapa dónde está. null si ya la tiene. */
   missingPageHint(pageId: string): string | null;
   /** Quita la ★ del minimapa si marcaba esta sala. */
@@ -84,19 +86,21 @@ export interface RoomCtx {
   later(ms: number, fn: () => void): void;
   /** v0.11.5: cuánto va del paso anterior al actual (para dibujar interpolado). */
   simAlpha(): number;
-  descendToNextFloor(): void;
-  /** Nueva run desde el piso 1 con otra semilla (tras derrotar al jefe final). */
-  restartRun(): void;
 }
 
 /** Contrato de un tipo de sala. Un tipo nuevo = un archivo con esto + una línea en `index.ts`. */
 export interface RoomHandler {
-  /** Arma la sala al entrar: objetos, colisiones y estado de las puertas. */
+  /** Dibuja la sala al entrar (la partida ya la armó: terreno, enemigos, jefe, puertas). */
   setup(room: DungeonRoom, ctx: RoomCtx): void;
-  /** Cada frame mientras el jugador está en la sala. */
+  /** Cada frame mientras el jugador está en la sala (solo dibujo). */
   update?(delta: number, room: DungeonRoom, ctx: RoomCtx): void;
-  /** Tecla [E] del jugador `by`. */
-  onInteract?(room: DungeonRoom, ctx: RoomCtx, by: PlayerId): void;
+  /**
+   * v0.12.5: la partida resolvió un [E] del jugador `by` en la sala (evento `roomUsed`: cofre,
+   * santuario, atril, acertijo, trampilla); aquí se dibuja y se avisa.
+   */
+  onUsed?(room: DungeonRoom, ctx: RoomCtx, use: RoomUse, by: PlayerId): void;
+  /** v0.12.5: la partida dio la sala por limpia (evento `roomCleared`). */
+  onCleared?(room: DungeonRoom, ctx: RoomCtx): void;
   /** Título y subtítulo del HUD. */
   header(room: DungeonRoom, ctx: RoomCtx): RoomHeader;
   /** true mientras haya enemigos (sin regeneración pasiva de maná). Por defecto false. */

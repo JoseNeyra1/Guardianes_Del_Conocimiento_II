@@ -43,7 +43,7 @@ export async function burnVerifyTime(plain) {
   return false;
 }
 
-const COOKIE = { t: 'gdc_t', s: 'gdc_s' };
+const COOKIE = { t: 'gdc_t', s: 'gdc_s', g: 'gdc_g' };
 const MAX_AGE_S = 60 * 60 * 24 * 30;
 
 function sign(payload) {
@@ -101,6 +101,23 @@ function appendCookie(res, value) {
 export function sessionId(req, role) {
   const payload = unsign(parseCookies(req)[COOKIE[role]]);
   return payload && payload.r === role && Number.isInteger(payload.id) ? payload.id : null;
+}
+
+/**
+ * v0.12.2: id anónimo y firmado del INVITADO para el servidor de partidas (no toca la base
+ * de datos). Sirve para reconocerlo al reconectar.
+ */
+export function guestId(req) {
+  const payload = unsign(parseCookies(req)[COOKIE.g]);
+  return payload && payload.r === 'g' && typeof payload.id === 'string' && /^[a-z0-9]{12}$/.test(payload.id) ? payload.id : null;
+}
+
+/** Crea un invitado nuevo: su id y la cabecera Set-Cookie que lo guarda en el navegador. */
+export function newGuestCookie(req) {
+  const id = crypto.randomBytes(9).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '0').slice(0, 12).padEnd(12, '0');
+  const token = sign({ r: 'g', id, exp: Date.now() + MAX_AGE_S * 1000 });
+  const flags = `Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE_S}${isHttps(req) ? '; Secure' : ''}`;
+  return { id, cookie: `${COOKIE.g}=${token}; ${flags}` };
 }
 
 /** Límite simple de intentos de inicio de sesión (en memoria). */

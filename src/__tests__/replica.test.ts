@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import { MatchRunner, SIM_STEPS_PER_TICK } from '../net/matchRunner';
+import { applySnapshot, fromWire, mergeWire, toWire, type MatchSnapshot } from '../net/replica';
+import { STATUS } from '../data/statusCatalog';
+import { StatusSet } from '../rules/status';
+import { BTN, addMatchPlayer, createMatch, emptyCommand, goToRoom, type PlayerCommand, type SimMatch } from '../sim';
+import type { ClassId } from '../data/classCatalog';
+
+/**
+ * v0.12.6: RÉPLICA. El servidor simula; el navegador aplica sus fotos sobre su copia de la
+ * partida y debe quedar con el mismo estado (lo que dibujan las vistas).
+ */
+
+const sansPrev = (list: unknown) => JSON.parse(JSON.stringify(list, (k, v) => (k === 'prevX' || k === 'prevY' ? undefined : v)));
+
+function view(m: SimMatch) {
+  const w = m.world;
+  return {
+    seed: m.seed,
+    floor: m.floor,
+    roomId: m.roomId,
+    run: toWire(m.run),
+    rooms: toWire(m.dungeon.rooms),
+    players: sansPrev(toWire(m.players)),
+    enemies: sansPrev(toWire(w.enemies)),
+    bullets: sansPrev(toWire(w.enemyBullets)),
+    boss: sansPrev(toWire(w.boss)),
+    pickups: toWire(w.pickups),
+    terrain: toWire(w.terrain),
+    puzzle: toWire(m.puzzle),
+    kits: Object.fromEntries(Object.entries(m.kits).map(([id, k]) => [id, toWire((k as unknown as { sim: unknown }).sim)]))
+  };
+}
+
+function clientFor(r: MatchRunner, classId: ClassId): SimMatch {
+  const m = createMatch({ seed: r.match.seed, classId });
+  addMatchPlayer(m, r.playerId);
+  return m;
+}
+
+/** Guion: caminar al portal, entrar, moverse atacando por la sala de inicio. */
+function script(): PlayerCommand[] {
+  const out: PlayerCommand[] = [];
+  let seq = 0;
+  const push = (n: number, fill: (c: PlayerCommand) => void) => {
+    for (let i = 0; i < n; i++) {
+      const c = emptyCommand(++seq);
+      fill(c);
+      out.push(c);
+    }
+  };
+  push(40, (c) => (c.moveY = -1));
+  push(1, (c) => (c.pressed = BTN.interact));
+  push(30, (c) => (c.moveX = 1));
+  push(1, (c) => (c.pressed = BTN.attack));
+  push(20, (c) => (c.held = BTN.secondary));
+  push(30, (c) => (c.moveY = 1));
+  while (out.length % SIM_STEPS_PER_TICK) push(1, () => {});
+  return out;
+}
+
+describe('réplica de la partida (v0.12.6)', () => {
+  it('ida y vuelta: StatusSet, Map, Set y números no finitos', () => {
+    const st = new StatusSet();
+    st.add(STATUS.aturdido, 300);
+    const v = { s: st, m: new Map([['tajo', 2]]), set: new Set([1, 2]), inf: Infinity, f: () => 1 };
+    const back = fromWire(JSON.parse(JSON.stringify(toWire(v)))) as typeof v;
+    expect(back.s).toBeInstanceOf(StatusSet);
+    expect(back.s.remainingMs('aturdido')).toBe(300);
+    expect(back.m.get('tajo')).toBe(2);
+    expect([...back.set]).toEqual([1, 2]);
+    expect(back.inf).toBe(Infinity);
+    expect('f' in back).toBe(false);
+  });
+
+  it('poner al día conserva los objetos (por id) y borra lo que ya no está', () => {
+    const a = { id: 1, hp: 5, brain: { x: 1 } };
+    const list: unknown[] = [a, { id: 2, hp: 3 }];
+    mergeWire(list, [{ id: 1, hp: 4 }]);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toBe(a);
+    expect(a).toEqual({ id: 1, hp: 4 });
+  });
+
+  for (const classId of ['caballero', 'pistolero'] as const) {
+    it(`${classId}: la copia del navegador queda igual que la partida del servidor`, () => {
+      const r = new MatchRunner({ seed: `replica-${classId}`, classId, playerId: 'g:a' });
+      const client = clientFor(r, classId);
+      const cmds = script();
+      let deltas = 0;
+      for (let i = 0; i < cmds.length; i += SIM_STEPS_PER_TICK) {
+        r.pushCommands('g:a', cmds.slice(i, i + SIM_STEPS_PER_TICK));
+        r.tick();
+        // Por la red: JSON de ida y vuelta
+        const snap = JSON.parse(JSON.stringify(r.snapshot())) as MatchSnapshot;
+        if (!snap.full) deltas++;
+        applySnapshot(client, snap);
+        expect(view(client)).toEqual(view(r.match));
+      }
+      expect(deltas).toBeGreaterThan(0);
+      expect(client.roomId).toBe(client.dungeon.startRoomId);
+    });
+  }
+
+  it('sala de combate, cambio de piso y run nueva por depuración', () => {
+    const r = new MatchRunner({ seed: 'replica-pisos', classId: 'caballero', playerId: 'g:a' });
+    const client = clientFor(r, 'caballero');
+    const tickAndApply = () => {
+      r.tick();
+      return applySnapshot(client, JSON.parse(JSON.stringify(r.snapshot())) as MatchSnapshot);
+    };
+    tickAndApply();
+    const combat = Object.keys(r.match.dungeon.rooms)
+      .sort()
+      .find((k) => r.match.dungeon.rooms[k].kind === 'COMBAT' && (r.match.dungeon.rooms[k].combatTemplate?.initialEnemies.length ?? 0) > 0)!;
+    goToRoom(r.match, r.flow, combat, null);
+    for (let i = 0; i < 30; i++) tickAndApply();
+    expect(client.world.enemies.length).toBeGreaterThan(0);
+    expect(view(client)).toEqual(view(r.match));
+
+    r.debug('g:a', { op: 'killAll' });
+    tickAndApply();
+    expect(client.world.enemies).toHaveLength(0);
+
+    r.debug('g:a', { op: 'nextFloor' });
+    const res = tickAndApply();
+    expect(res.floorChanged).toBe(true);
+    expect(client.floor).toBe(2);
+    expect(client.roomId).toBeNull();
+    expect(view(client)).toEqual(view(r.match));
+
+    r.debug('g:a', { op: 'newRun', seed: 'OTRA-SEMILLA', floor: 1, sizePreset: 'COMPACT' });
+    tickAndApply();
+    expect(client.seed).toBe('OTRA-SEMILLA');
+    expect(client.sizePreset).toBe('COMPACT');
+    expect(view(client)).toEqual(view(r.match));
+  });
+
+  it('la Crónica: la da el servidor al llegar a cada campamento (los temas menos vistos)', () => {
+    const r = new MatchRunner({ seed: 'cronica', classId: 'caballero', playerId: 'g:a', cronica: { topics: [3, 5, 7, 9], seen: { 3: 2, 5: 0, 7: 1 } } });
+    const evs = r.tick();
+    expect(evs).toContainEqual({ type: 'cronicaPages', topics: [5, 9] });
+    expect(r.match.run.cronica).toEqual([5, 9]);
+    r.debug('g:a', { op: 'nextFloor' });
+    r.debug('g:a', { op: 'nextFloor' });
+    expect(r.tick()).toContainEqual({ type: 'cronicaPages', topics: [7, 3] });
+  });
+
+  it('la foto en cada tick es pequeña; la completa trae el mapa', () => {
+    const r = new MatchRunner({ seed: 'tamano', classId: 'caballero', playerId: 'g:a' });
+    r.tick();
+    const full = JSON.stringify(r.snapshot());
+    r.tick();
+    const delta = JSON.stringify(r.snapshot());
+    expect(delta.length).toBeLessThan(full.length / 3);
+    expect(delta.length).toBeLessThan(6000);
+  });
+});
+
+describe('pausa con un menú abierto (v0.12.6)', () => {
+  it('con el botón de pausa mantenido el servidor no avanza la partida', () => {
+    const r = new MatchRunner({ seed: 'pausa', classId: 'caballero', playerId: 'g:a' });
+    r.tick();
+    const t = r.match.world.tick;
+    r.pushCommands('g:a', [1, 2, 3].map((seq) => ({ ...emptyCommand(seq), moveX: 1, held: BTN.pause })));
+    r.tick();
+    expect(r.match.world.tick).toBe(t);
+    // Sin comandos nuevos sigue en pausa (repite el último)
+    r.tick();
+    expect(r.match.world.tick).toBe(t);
+    r.pushCommands('g:a', [4, 5, 6].map((seq) => emptyCommand(seq)));
+    r.tick();
+    expect(r.match.world.tick).toBe(t + SIM_STEPS_PER_TICK);
+  });
+});
+
+describe('depuración en la sala del jefe (v0.12.6)', () => {
+  it('vencer al jefe con "matar a todos" limpia la sala, da la XP y deja la trampilla', () => {
+    const r = new MatchRunner({ seed: 'jefe-debug', classId: 'caballero', playerId: 'g:a' });
+    const m = r.match;
+    const bossId = Object.keys(m.dungeon.rooms).find((k) => m.dungeon.rooms[k].kind === 'BOSS')!;
+    goToRoom(m, r.flow, bossId, null);
+    r.tick();
+    const xp = m.run.xp;
+    const evs = [];
+    for (let i = 0; i < 40 && !m.dungeon.rooms[bossId].cleared; i++) {
+      r.debug('g:a', { op: 'killAll' });
+      evs.push(...r.tick());
+    }
+    expect(m.dungeon.rooms[bossId].cleared).toBe(true);
+    expect(evs.some((ev) => ev.type === 'bossCleared')).toBe(true);
+    expect(m.run.xp).toBeGreaterThan(xp);
+    expect(m.world.terrain.doorsLocked).toBe(false);
+  });
+});

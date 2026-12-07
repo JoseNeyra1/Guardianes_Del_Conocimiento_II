@@ -5,8 +5,10 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { handleApi } from './server/api.mjs';
-import { migrate, pool } from './server/db.mjs';
+import { handleApi, studentCronica } from './server/api.mjs';
+import { guestId, newGuestCookie, sessionId } from './server/auth.mjs';
+import { migrate, pool, query } from './server/db.mjs';
+import { attachGameServer } from './server/game/gameServer.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -201,6 +203,38 @@ async function migrateWithRetry(attempt = 1) {
   }
 }
 
+// v0.12.2: servidor de partidas por WebSocket (/ws) en el mismo puerto. Usa el protocolo y la
+// simulación compilados en dist-server/ (`npm run build:server`); sin ellos, el juego por red no arranca.
+let gameServer = null;
+try {
+  const game = await import('./dist-server/game.mjs');
+  gameServer = attachGameServer(server, {
+    game,
+    dev: process.env.NODE_ENV !== 'production',
+    // v0.12.6: el panel de depuración (?debug=1) actúa en el servidor: en desarrollo, o con GAME_DEBUG=1
+    debug: process.env.NODE_ENV !== 'production' || process.env.GAME_DEBUG === '1',
+    // v0.12.6: la Crónica del alumno (temas de su clase); el invitado usa todos los temas
+    async cronicaOf(id) {
+      return id.startsWith('a:') ? studentCronica(Number(id.slice(2))) : null;
+    },
+    // Alumno con sesión, o invitado (con su cookie, o una nueva en la respuesta del upgrade)
+    async identify(req) {
+      const student = sessionId(req, 's');
+      if (student) {
+        // v0.12.3: el nombre que ven los demás en el lobby (sin base, un nombre genérico)
+        const r = await query('SELECT name FROM students WHERE id = $1', [student]).catch(() => null);
+        return { id: `a:${student}`, kind: 'alumno', name: r?.rows[0]?.name ?? 'Alumno' };
+      }
+      const g = guestId(req) ?? null;
+      const fresh = g ? null : newGuestCookie(req);
+      const id = g ?? fresh.id;
+      return { id: `g:${id}`, kind: 'invitado', name: `Invitado ${id.slice(0, 4).toUpperCase()}`, setCookie: fresh?.cookie };
+    }
+  });
+} catch (err) {
+  console.warn('[juego] Sin servidor de partidas (¿falta `npm run build:server`?):', err.message);
+}
+
 // Como antes, se espera al primer intento para que las primeras peticiones encuentren
 // las tablas; si falla, los reintentos siguen en segundo plano y el juego (invitado) funciona.
 migrateWithRetry().finally(() => {
@@ -218,6 +252,7 @@ function shutdown(signal) {
   console.log(`[server] ${signal} recibido: cerrando…`);
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
+  gameServer?.close();
   server.close(async () => {
     await pool?.end().catch(() => {});
     process.exit(0);

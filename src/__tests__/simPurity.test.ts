@@ -6,7 +6,11 @@ import { describe, expect, it } from 'vitest';
  * depender de Phaser, del DOM ni de módulos de Node, y su azar y su tiempo tienen que ser
  * deterministas (SeededRng y el reloj del mundo).
  */
-const SOURCES = import.meta.glob('../sim/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const SOURCES = {
+  ...import.meta.glob('../sim/**/*.ts', { query: '?raw', import: 'default', eager: true }),
+  // v0.12.2: el protocolo de red también corre en los dos lados
+  ...import.meta.glob('../net/**/*.ts', { query: '?raw', import: 'default', eager: true })
+} as Record<string, string>;
 
 const FORBIDDEN: [RegExp, string][] = [
   [/from\s+['"]phaser['"]/, 'importa Phaser'],
@@ -18,7 +22,7 @@ const FORBIDDEN: [RegExp, string][] = [
   [/\b(window|document|localStorage)\./, 'usa el DOM']
 ];
 
-describe('pureza de src/sim/', () => {
+describe('pureza de src/sim/ y src/net/', () => {
   const list = Object.entries(SOURCES);
   it('hay archivos que revisar', () => {
     expect(list.length).toBeGreaterThan(0);

@@ -15,6 +15,305 @@ Reglas para versionar:
 
 ---
 
+## [0.12.8] — alpha 0.12.8 — 2026-12-07
+
+Red y lobby, fase 8: **predicción y reconexión** (`mejoras/Plan_Red_v0.12.md`). El jugador local se mueve al instante aunque la partida corra en el servidor, se ve el ping, y al recargar la página se vuelve a la partida. Falta la prueba en Railway: hay que desplegar esta rama.
+
+### Añadido
+- `src/net/prediction.ts`: **predicción del movimiento local**.
+  - El navegador mueve a su jugador con el mismo paso que el servidor (`stepPlayer`: caminar, dash, muros).
+  - Con cada foto, reconcilia: parte de la posición del servidor y repite los comandos que el servidor aún no aplicó.
+  - Si la predicción se equivocó (un empujón, una habilidad), el error se corrige de a poco (unos 50 ms). Un salto, como una puerta o renacer, se corrige de golpe.
+  - Solo se predice el movimiento: golpes, daño, enemigos y salas siguen llegando del servidor.
+- **Volver a la partida al recargar**:
+  - Si el jugador se desconecta en plena partida, el servidor lo espera 30 s con la partida en pausa.
+  - Al volver, la pantalla de la sala lo lleva directo a la partida, que se retoma con su run (no se registra otra en la API).
+  - Si la red se corta sin recargar, el cliente reconecta solo y recibe una foto completa.
+- **Ping y carga del servidor**:
+  - Indicador bajo la insignia del jugador: 📶 ping (verde, ámbar o rojo).
+  - En depuración también muestra los ms por tick del servidor y de su partida, que llegan con el `pong`.
+- Protocolo v5: carga en el `pong`.
+- Tests:
+  - `prediction.test.ts` (3): con 150 ms de red lo predicho coincide con el servidor; el error se corrige de a poco; con la pausa no se predice movimiento.
+  - Servidor: recargar en plena partida (pausa, foto completa y carga en el pong).
+  - Cola: los clics de comandos descartados no se pierden.
+
+### Cambiado
+- La cola de comandos del servidor guarda como mucho 6 (~100 ms; antes 12).
+  - Al descartar los más viejos, sus clics y teclas apretadas pasan al siguiente comando.
+  - El servidor responde en 70–100 ms en local (antes ~300 ms).
+
+## [0.12.7] — alpha 0.12.7 — 2026-12-07
+
+Corrección de la 0.12.6. La predicción del movimiento y la prueba en Railway pasan a la **0.12.8**.
+
+### Corregido
+- Al vencer al jefe con **"matar a todos"** del panel de depuración no aparecía la trampilla.
+  - El jefe desaparecía, pero la sala no quedaba limpia: sin XP, con las puertas cerradas y sin trampilla para bajar.
+  - Causa: los eventos de las órdenes de depuración (`jefe vencido`, bajas) llegaban al navegador sin pasar por la partida.
+  - Ahora `applyDebugOp` los aplica como en un paso normal. "Matar a todos" en una sala de combate también da la XP de cada baja.
+- Test: vencer al jefe solo con la depuración limpia la sala, da la XP y abre las puertas.
+
+## [0.12.6] — alpha 0.12.6 — 2026-12-07
+
+Red y lobby, fase 7: **el navegador deja de simular** (`mejoras/Plan_Red_v0.12.md`). La partida corre solo en el servidor, también la de un jugador. `PlayScene` manda los comandos y dibuja lo que le llega: las fotos del estado (snapshots, 20 por segundo) y los eventos de cada tick. En la 0.12.7 llegan la predicción del movimiento y la prueba en Railway.
+
+### Añadido
+- `src/net/replica.ts`: la **réplica de la partida**.
+  - El servidor manda la partida por secciones:
+    - en cada tick: jugadores, enemigos, balas, jefe, recolectables, bombas y el estado de los kits;
+    - solo si cambian: la run, las salas del piso, la geometría de la sala, el acertijo y los trucos;
+    - una foto completa cada 2 s, al cambiar de piso, tras una acción de menú y al reconectarse.
+  - El navegador las aplica sobre su copia de la `SimMatch` sin cambiar la identidad de los objetos, así las vistas de siempre siguen funcionando.
+  - Al cambiar de piso, el navegador genera el mapa con la misma semilla y luego lo pone al día con la foto.
+  - El JSON lleva marcas para lo que JSON no tiene: estados alterados (`StatusSet`), `Map`, `Set` y números no finitos.
+- Interpolación con un **reloj de dibujo**: avanza parejo un tick detrás del servidor aunque las fotos lleguen a destiempo. Cada foto parte de donde se estaba dibujando, así no hay saltos.
+- `src/sim/run/debug.ts`: el **panel de depuración** como órdenes a la partida (matar a todos, abrir puertas, piso siguiente, +150 XP, trucos, run nueva).
+  - El servidor las acepta en desarrollo o con `GAME_DEBUG=1`.
+  - Sin servidor (debug), la partida local usa las mismas órdenes.
+- **Pausa con un menú abierto** (tienda, inventario, Códice, mapa, nota del acertijo): el botón `pause` del comando hace que el servidor no avance la partida, como cuando corría en el navegador.
+- **Las hojas de la Crónica las da la partida**: al llegar a cada campamento, el evento `cronicaPages` trae los temas.
+  - El servidor lee los temas de la clase del alumno y cuántas veces vio cada uno (`studentCronica` en `server/api.mjs`).
+  - El invitado recibe todos los temas.
+- Protocolo v4:
+  - mensaje `debug`;
+  - fotos por secciones;
+  - `welcome.debug`.
+- El WebSocket comprime los mensajes (`perMessageDeflate`).
+- Tests:
+  - `replica.test.ts` (8): la copia queda igual que el servidor paso a paso (caballero y pistolero, sala de combate, cambio de piso, run nueva), la Crónica, el tamaño de las fotos y la pausa.
+  - Servidor: la Crónica del alumno y la depuración por la red.
+
+### Cambiado
+- `PlayScene` en red:
+  - manda un comando por paso de 60 Hz (en mensajes de ~3);
+  - aplica cada foto y después los eventos de su tick;
+  - si llega a mitad de la partida (al recargar), arma la vista desde la foto.
+- Telemetría y reportes salen de los eventos del servidor.
+- El jugador de la copia lleva el id que tiene en el servidor.
+- Los menús responden al instante con la copia local; el servidor aplica la acción de verdad, y si no coincidiera, su foto completa corrige la copia.
+- Quien se une a la sala de otro **mira** la partida del anfitrión (con la clase del anfitrión) hasta el cooperativo de la 0.13.
+- `xpGained.kind` puede ser `null` (XP de depuración: no cuenta como baja).
+- Al ganar la run en red, el panel de victoria vuelve al lobby (recarga la página).
+
+### Eliminado
+- `EnemySystem.debugKillAll`, `BossSystem.debugForceNextLock`, `PlayScene.giveXp` y el reparto de hojas en el navegador: ahora lo hace la partida.
+- La foto vieja del servidor (`Snapshot` con posiciones redondeadas): la reemplaza la réplica.
+
+## [0.12.5] — alpha 0.12.5 — 2026-12-07
+
+Red y lobby, fase 6: **un solo paso de partida** (`mejoras/Plan_Red_v0.12.md`). El navegador sigue jugando en local, pero ahora con **exactamente el mismo paso que el servidor** (`stepMatchFlow`): `PlayScene` manda un comando por paso y solo dibuja lo que pasó. Lo último que todavía decidía el navegador pasó a `src/sim/`. **No cambia cómo se juega.** En la 0.12.6 el navegador dejará de simular y dibujará las fotos del servidor.
+
+### Añadido
+- `src/sim/player/playerKit.ts`: el **kit de clase en la simulación**, uno por jugador (`match.kits`).
+  - Caballero (`KnightKitSim`): combo de espada (y la onda del atributo ONDA_FINAL), escudo con su bloqueo perfecto, y Embiste · Sierra · Tajo · Juicio.
+  - Pistolero (`GunslingerKitSim`): revólver, qorilazo, y Full shot · Fanning · Coin shot · Dead Eye.
+  - El jefe y los acertijos se ven desde la partida (antes pasaban por los sistemas de Phaser).
+- Eventos nuevos para que el navegador dibuje sin decidir:
+  - `playerHit`: golpe recibido, ya resuelto con escudo, defensa e inmunidades.
+  - `xpGained`: XP de una baja.
+  - `bossCleared`: la sala del jefe quedó limpia.
+  - `consumableUsed`: poción o bomba, y si no se pudo, por qué.
+  - `campUsed`: [E] en la tienda, la forja o el portal.
+  - Efecto `swordArc`: el arco del tajo.
+- `match.cheats`: los trucos del panel de depuración (vida y maná infinitos) los aplica la partida.
+- Tests (`matchStep.test.ts`):
+  - escudo que bloquea por delante;
+  - sin tajo con el escudo arriba;
+  - habilidades y revólver con los botones del comando;
+  - inmunidad por depuración;
+  - poción con la vida llena;
+  - tienda del campamento;
+  - XP de una baja;
+  - **los mismos comandos dan el mismo estado en el navegador y en el `MatchRunner` del servidor**.
+
+### Cambiado
+- `stepMatch` es el paso completo, en el orden de siempre:
+  1. Botones nuevos del comando (ataque, secundaria, [E] con el aviso del muro agrietado, poción, bomba, habilidades) y lo que sigue apretado.
+  2. Kit, jugador, recolectables, pinchos, acertijo, jefe, bombas, maná y tiempo.
+  3. Arbustos, enemigos y sala limpia.
+  4. Golpes al jugador con escudo e inmunidades, incluido el aturdimiento de la Guardia de Descarga.
+- `PlayScene` ya no simula:
+  - Junta los botones de cada cuadro y los manda en el primer comando que llegue a un paso.
+  - Llama a `stepMatchFlow` en cada paso fijo y reacciona a los eventos: dibuja la sala o el campamento al entrar, los golpes, la XP, los cofres, la sala limpia, el jefe vencido y la victoria.
+  - Las puertas se dibujan según `terrain.doorsLocked`.
+- Las salas del navegador (`scenes/rooms/`) solo dibujan: `onInteract` pasó a `onUsed` (con lo que resolvió la partida), y se suman `onCleared` y `showBossCleared`.
+- `EnemySystem`, `BossSystem`, `Pickups`, `PlayerConsumables`, `PlayerShield`, `PlayerDamage`, `SkillSystem`, `KnightKit` y `GunslingerKit` son **solo vistas**: ya no dan pasos ni cambian la partida. `PlayerCombat` quedó con los efectos del dash.
+
+### Corregido
+- La misma [E] que usa el portal del campamento ya no usa además el atril de la sala de inicio (abría el Códice al llegar). Pasaba también en el servidor.
+
+---
+
+## [0.12.4] — alpha 0.12.4 — 2026-12-07
+
+Red y lobby, fase 5: bucle del servidor (`mejoras/Plan_Red_v0.12.md`). Al empezar una partida del lobby, **el servidor la corre**:
+- recibe los comandos del jugador;
+- manda los eventos de juego y una foto del estado 20 veces por segundo;
+- al terminar la run pasa la sala a resultados.
+
+El navegador todavía juega su propia copia: dibujar la partida del servidor llega en la 0.12.5. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/run/matchFlow.ts`: el **flujo de la run** en la simulación, lo que antes solo hacía `PlayScene`:
+  - el campamento con tienda, forja y portal ([E] en el portal entra al piso);
+  - las puertas entre salas (apareces junto a la puerta por la que llegaste);
+  - la trampilla al piso siguiente (+25 de vida);
+  - caer en combate: renaces en la sala de inicio con la vida llena;
+  - la victoria sobre el jefe final, que termina la run.
+  - Eventos nuevos: `roomEntered`, `campEntered`, `playerDowned` y `runOver`.
+- `src/net/matchRunner.ts`: **una partida en el servidor**.
+  - Cada tick de 20 Hz da 3 pasos de 60 Hz, el mismo paso del navegador, para que la predicción de la 0.12.6 coincida.
+  - Pone en cola los comandos del jugador, con tope para que no se acumule retraso. Sin comandos nuevos repite el último sin volver a apretar botones.
+  - Arma la **foto del estado**: run, jugador, enemigos, jefe, balas, recolectables y bombas. Incluye el último comando ya simulado (`ack`).
+  - Valida lo que manda el cliente: los comandos se acotan y las acciones se revisan campo por campo.
+- Protocolo v3:
+  - el cliente manda comandos (`input`), acciones de menú con respuesta (`action` / `actionResult`) y vuelta a la sala (`backToLobby`, solo el anfitrión);
+  - el servidor manda `snapshot` y `events`.
+- Servidor de partidas:
+  - un bucle para todas las partidas, que cuenta los ticks por tiempo real (el temporizador de Windows se atrasa) con tope para ponerse al día;
+  - mide cuánto tarda cada tick;
+  - si el jugador se va, la partida termina y la sala pasa a resultados;
+  - si una partida falla, se cierra sin tumbar el servidor.
+- **Juega el anfitrión de la sala**; los demás reciben las mismas fotos y miran. El cooperativo llega en la 0.13.
+- Panel de debug: muestra el tick de la partida en el servidor.
+- Tests:
+  - el flujo de la run en Node: portal, puertas, caída, trampilla y victoria;
+  - el runner: cola, `ack`, foto y acciones;
+  - un bot que limpia una sala de combate con la partida del servidor;
+  - dos clientes por la red: juega el anfitrión y el otro mira; comprar, caminar al portal con comandos y entrar al piso; fin de la run → resultados → sala; la partida termina si el que juega se va.
+
+### Cambiado
+- Los lugares del campamento (tienda, forja, portal) los define la simulación; `PlayScene` usa los mismos.
+
+## [0.12.3] — alpha 0.12.3 — 2026-12-07
+
+Red y lobby, fase 4: lobby con código de sala (`mejoras/Plan_Red_v0.12.md`). Después de la pantalla de entrada viene el **lobby en el servidor**: crear una partida o unirse con un código, elegir clase, marcar listo y empezar. El servidor elige la semilla. La run todavía corre en el navegador con esa semilla (pasa al servidor en la 0.12.4–0.12.5).
+
+### Añadido
+- `src/net/lobby.ts`: las **salas** del lobby (lógica pura, la usa el servidor).
+  - Código corto de 5 letras, sin las que se confunden (0/O, 1/I/L). Al unirse da igual escribirlo en minúsculas o con espacios.
+  - Máximo 4 jugadores y **una clase por sala**: no puede haber dos iguales. Al entrar te toca la primera clase libre.
+  - Solo el anfitrión empieza, cuando todos tienen clase y los demás están listos. Un jugador solo empieza sin esperar.
+  - Si el anfitrión se va, pasa al siguiente; una sala vacía desaparece.
+  - Estados: sala → jugando → resultados → sala. El paso a resultados lo dará el servidor cuando corra la run (0.12.4).
+- Mensajes del lobby en el protocolo: crear, unirse, salir, elegir clase, listo, empezar; la sala y los avisos del lobby. `PROTOCOL_VERSION` sube a 2.
+- `src/ui/lobbyScreen.ts`: la **pantalla del lobby**. Muestra:
+  - el código grande con botón para copiarlo;
+  - los jugadores con su clase, quién es el anfitrión (★) y quién está listo;
+  - las tarjetas de las clases, con las ocupadas marcadas con el nombre de quien la tiene;
+  - los botones Empezar o Estoy listo, y Salir.
+  - Sin conexión dice que está reintentando. Con `?debug=1` se puede jugar sin servidor.
+- El servidor muestra el nombre del alumno en el lobby (de su sesión) y «Invitado XXXX» para los invitados.
+- Tests: la lógica del lobby y el servidor real con dos clientes (crear, unirse con el código, clase ocupada, listo, empezar con la misma semilla para los dos, salida al desconectarse).
+
+### Cambiado
+- La pantalla de **elegir personaje** pasa a estar dentro del lobby (las mismas tarjetas, con las clases ocupadas).
+- La primera run usa la **semilla del servidor** en vez de la fija `ISAAC-0001`.
+- La conexión con el servidor empieza al terminar la pantalla de entrada (ya con la sesión del alumno).
+
+## [0.12.2] — alpha 0.12.2 — 2026-12-07
+
+Red y lobby, fase 3: protocolo y servidor de partidas (`mejoras/Plan_Red_v0.12.md`). El navegador ya se conecta por WebSocket al mismo servidor y puerto del juego. Se presenta y mide la latencia. **La partida todavía corre en el navegador** (pasa al servidor en la 0.12.4), así que no cambia cómo se juega.
+
+### Añadido
+- `src/net/protocol.ts`: el **protocolo** que comparten navegador y servidor. Incluye:
+  - versión del protocolo y ruta `/ws`;
+  - tipos de mensaje: `hello`, `welcome`, `error`, `ping` y `pong`;
+  - codificación JSON y lectura validada (un mensaje mal formado se descarta).
+  - Sigue las reglas de pureza de `src/sim/`, que ahora también vigila el test de pureza.
+- `server/game/gameServer.mjs`: el **servidor de partidas** con `ws`, montado sobre el mismo `http.Server` (sin microservicios).
+  - Solo acepta conexiones de la propia página (en desarrollo, también localhost).
+  - Identifica al jugador: el alumno por su sesión y el invitado por una cookie firmada nueva (`gdc_g`, sin base de datos). Así se le reconoce al recargar o reconectar.
+  - Pide el `hello` en 5 s. Con otra versión del protocolo responde `VERSION` (recargar la página).
+  - Corta a quien manda demasiados mensajes o mensajes inválidos.
+  - Una conexión por jugador: otra pestaña reemplaza a la anterior.
+  - Latido cada 15 s y aviso `SHUTDOWN` al apagarse (redespliegue).
+- `src/game/netClient.ts`: el **cliente de red** del navegador. Se conecta al empezar el juego, mide la latencia y reconecta solo con espera creciente.
+  - Con `?debug=1`, el panel de debug muestra el estado de la red, la latencia y el id del jugador.
+- Compilación de la simulación y el protocolo para Node: `vite.server.config.ts` → `dist-server/game.mjs`. Lo hace `npm run build` (y `npm run build:server`; `npm run api` lo compila antes de arrancar).
+- Tests del servidor real (http + ws en un puerto libre): saludo, versión distinta, mensajes inválidos, exceso de mensajes, 401/403 y reemplazo de conexión.
+
+### Cambiado
+- `server.mjs` carga `dist-server/game.mjs` y monta el servidor de partidas. Si falta, avisa y el resto (juego y API) funciona igual.
+- Dependencia nueva de producción: `ws`.
+- Vite (desarrollo) reenvía `/ws` al servidor en el puerto 3001.
+- Dockerfile: compila y copia `dist-server/` a la imagen final.
+
+## [0.12.1] — alpha 0.12.1 — 2026-12-07
+
+Red y lobby, fase 2: acciones de menú (`mejoras/Plan_Red_v0.12.md`). Los paneles y las teclas [1] y [2] ya no cambian la run. Piden una **acción** y la partida la valida con las reglas de siempre. En la red, esa acción es lo que el cliente manda al servidor. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/run/actions.ts`: las acciones (`RunAction`) y su validación (`applyRunAction`). Cubre:
+  - elegir habilidad;
+  - equipar, quitar y descartar;
+  - comprar y forjar, solo en el campamento;
+  - poción y bomba (la bomba no se usa en el campamento).
+  - Si la acción no se puede, devuelve el motivo: falta oro, ya llevas el máximo, la vida está llena, no quedan, no está en el campamento, la espada no se quita…
+- `src/sim/bombs.ts`: las **bombas** en la simulación. Tienen mecha y explotan dañando a enemigos y jefe; también borran balas enemigas y derriban muros agrietados.
+  - Nuevos eventos: `bombDropped`, `bombExploded` y `secretRevealed`.
+  - Antes las bombas eran objetos de Phaser con su temporizador.
+- `sim/match.ts`:
+  - `applyMatchAction`: la acción de un jugador; la bomba queda en el suelo, a sus pies.
+  - `matchInCombat` e `inCamp`.
+  - `stepMatch` procesa los botones de poción y bomba, da los pasos de las bombas y regenera el maná.
+- Tests (256 en total) en `simActions.test.ts`:
+  - tienda (solo en el campamento, con oro y hasta el máximo);
+  - forja;
+  - equipo;
+  - elección de habilidad;
+  - poción con el botón;
+  - bomba contra enemigos;
+  - bomba que derriba el muro de una sala secreta;
+  - maná fuera de combate.
+
+### Cambiado
+- La tienda, la forja, el inventario y la elección de habilidad reciben `act` y piden acciones. Los mensajes son los mismos.
+- `PlayerConsumables` solo dibuja: las bombas (aparecen al verlas en el mundo), la explosión y los avisos. Al explotar, los muros agrietados se abren con el evento `secretRevealed`.
+- La regeneración de maná fuera de combate pasa a los pasos de la simulación (antes iba por cuadro, en la escena).
+- `PlayerHost` cambia `blastSecretWalls` por `act`.
+
+### Pendiente para el servidor
+- Las hojas de la Crónica al entrar a cada piso siguen en el navegador. Dependen del banco de preguntas del alumno, y se moverán cuando exista la conexión con el servidor.
+
+---
+
+## [0.12.0] — alpha 0.12.0 — 2026-12-07
+
+Red y lobby, fase 1: lo que faltaba de las salas pasa a la simulación (`mejoras/Plan_Red_v0.12.md`). Abrir cofres, el santuario, el atril, el cofre del acertijo, la trampilla y la caída del jefe ya los decide la partida. El navegador solo dibuja y avisa. Así, en la 0.12.4 el servidor podrá decidirlo todo. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/room/roomUse.ts`: lo que pasa al usar [E] en una sala, resuelto en la simulación y emitido como evento `roomUsed`.
+  - Cofre de tesoro, secreto y de combate: oro, equipo y hoja, con la misma semilla de siempre.
+  - Cofre del acertijo: recurso de forja según la calidad, y oro.
+  - Santuario: +4 de espada, cura de 45 y su hoja clave.
+  - Atril: entrega las hojas de respaldo.
+  - Enunciado del acertijo y trampilla.
+  - `defeatRoomBoss`: al caer el jefe, la sala queda limpia, se abren las puertas, da XP y, si era el final, termina la run.
+- La partida (`sim/match.ts`) también:
+  - guarda el acertijo de la sala (`match.puzzle`);
+  - arma las salas de acertijo al entrar;
+  - calcula qué frena al jugador (`refreshPlayerSolids`);
+  - resuelve el [E] (`matchInteract`, que incluye las piedras del Amaru).
+- `stepMatch` también usa [E], da los pasos del acertijo y aplica la caída del jefe.
+- Tests (246 en total):
+  - Nuevo `simRoomUse.test.ts`: cofre (una sola vez y con el mismo botín para la misma semilla), santuario, atril y acertijo.
+  - **Un piso entero en Node:** el bot limpia cada sala de combate, abre los cofres, vence al jefe y baja por la trampilla.
+  - El bot de prueba pasa a `__tests__/helpers/matchBot.ts` y ahora también ataca al jefe.
+
+### Cambiado
+- **El navegador entra a las salas con la partida** (`enterMatchRoom`). La partida arma el terreno, los arbustos, los enemigos, el jefe, el acertijo y las puertas, y la escena dibuja lo que quedó. Ya no hay dos caminos para armar una sala.
+- `CombatRoom`, `BossRoom`, `EnemySystem.setupBushes` y `PuzzleRoomSystem` solo dibujan. El jefe se engancha con `BossSystem.attachBoss`.
+- Los `RoomHandler` piden el [E] a la partida (`ctx.interact`) y dibujan el resultado. Los avisos y los eventos de juego son los mismos de antes.
+- El test del registro de salas usa la regla real de la simulación.
+
+### Eliminado
+- Las **salas de preguntas** (`QuizRoomSystem` y `ui/quizPanel.ts`). No se generaban desde la 0.8.1, y se decidió sacar las preguntas. Las reglas `rules/quizRules.ts` se quedan con sus tests.
+- `openNormalChest` y el armado del terreno de las salas dentro de `PlayScene`.
+
+---
+
 ## [0.11.6] — alpha 0.11.6 — 2026-12-07
 
 Simulación sin Phaser, fase 7 y última de la etapa: partida completa en Node (`mejoras/Plan_Simulacion_v0.11.md`). El estado de la run deja de ser global: es parte de la **partida**. Un test juega una sala de combate entera en Node, sin Phaser ni navegador. **No cambia cómo se juega.**

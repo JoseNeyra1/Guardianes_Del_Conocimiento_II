@@ -1,0 +1,334 @@
+import http from 'node:http';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import * as protocol from '../../src/net/protocol.ts';
+import * as lobbyMod from '../../src/net/lobby.ts';
+import * as runnerMod from '../../src/net/matchRunner.ts';
+import { CAMP } from '../../src/sim/run/matchFlow.ts';
+import { BTN } from '../../src/sim/commands.ts';
+import { attachGameServer, originAllowed } from '../game/gameServer.mjs';
+
+/** v0.12.2: servidor de partidas real (http + ws en un puerto libre) con un cliente ws. */
+
+const game = { ...protocol, ...lobbyMod, ...runnerMod };
+const { MSG, PROTOCOL_VERSION, WS_PATH, encode, decodeServer } = game;
+let server;
+let gs;
+let base;
+
+beforeAll(async () => {
+  server = http.createServer((_req, res) => res.end('ok'));
+  gs = attachGameServer(server, {
+    game,
+    debug: true,
+    reconnectGraceMs: 300,
+    async cronicaOf(id) {
+      return id === 'g:cronica0001' ? { topics: [3, 5, 7], seen: { 3: 4 } } : null;
+    },
+    log: { error() {}, warn() {} },
+    async identify(req) {
+      if (req.headers['x-test-anon']) return null;
+      const id = req.headers['x-test-id'] || 'prueba000001';
+      return { id: `g:${id}`, kind: 'invitado', name: `J-${id}`, setCookie: 'gdc_g=x; Path=/' };
+    }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `ws://127.0.0.1:${server.address().port}${WS_PATH}`;
+});
+
+afterAll(async () => {
+  gs.close();
+  await new Promise((r) => server.close(r));
+});
+
+/** Abre un cliente y guarda lo que llega (mensajes, cierre, cabeceras del upgrade). */
+function connect(opts = {}) {
+  const ws = new WebSocket(base, opts);
+  const msgs = [];
+  const waiters = [];
+  const c = { ws, msgs, headers: null, closed: null };
+  ws.on('upgrade', (res) => (c.headers = res.headers));
+  ws.on('message', (d) => {
+    msgs.push(decodeServer(d.toString()));
+    waiters.splice(0).forEach((w) => w());
+  });
+  c.opened = new Promise((res, rej) => {
+    ws.on('open', res);
+    ws.on('error', rej);
+  });
+  c.closedP = new Promise((res) => ws.on('close', (code) => res((c.closed = code))));
+  c.next = async (n = 1) => {
+    while (msgs.length < n) await new Promise((r) => waiters.push(r));
+    return msgs[n - 1];
+  };
+  c.send = (m) => ws.send(typeof m === 'string' ? m : encode(m));
+  return c;
+}
+
+describe('servidor de partidas (v0.12.2)', () => {
+  it('hello → welcome con el id del jugador; ping → pong; la cookie del invitado llega en el upgrade', async () => {
+    const c = connect();
+    await c.opened;
+    expect(c.headers['set-cookie']?.[0]).toContain('gdc_g=');
+    c.send({ t: MSG.hello, v: PROTOCOL_VERSION });
+    const w = await c.next(1);
+    expect(w).toMatchObject({ t: MSG.welcome, id: 'g:prueba000001', kind: 'invitado', v: PROTOCOL_VERSION });
+    expect(gs.stats().players).toBe(1);
+    c.send({ t: MSG.ping, at: 123 });
+    expect(await c.next(2)).toMatchObject({ t: MSG.room, room: null });
+    expect(await c.next(3)).toMatchObject({ t: MSG.pong, at: 123 });
+    c.ws.close();
+    await c.closedP;
+  });
+
+  it('otra versión del protocolo → error VERSION y cierre', async () => {
+    const c = connect();
+    await c.opened;
+    c.send({ t: MSG.hello, v: PROTOCOL_VERSION + 1 });
+    expect(await c.next(1)).toMatchObject({ t: MSG.error, code: 'VERSION' });
+    expect(await c.closedP).toBe(1008);
+  });
+
+  it('mensajes mal formados o antes del hello → BAD_MESSAGE y cierre', async () => {
+    const c = connect();
+    await c.opened;
+    c.send('{no es json');
+    expect(await c.next(1)).toMatchObject({ t: MSG.error, code: 'BAD_MESSAGE' });
+    await c.closedP;
+
+    const d = connect();
+    await d.opened;
+    d.send({ t: MSG.ping, at: 1 });
+    expect(await d.next(1)).toMatchObject({ t: MSG.error, code: 'BAD_MESSAGE' });
+    await d.closedP;
+  });
+
+  it('demasiados mensajes por segundo → FLOOD', async () => {
+    const c = connect();
+    await c.opened;
+    c.send({ t: MSG.hello, v: PROTOCOL_VERSION });
+    await c.next(1);
+    for (let i = 0; i < 200; i++) c.send({ t: MSG.ping, at: i });
+    await c.closedP;
+    expect(c.msgs.some((m) => m?.t === MSG.error && m.code === 'FLOOD')).toBe(true);
+  });
+
+  it('sin identidad → 401; otro origen → 403', async () => {
+    const anon = connect({ headers: { 'x-test-anon': '1' } });
+    await expect(anon.opened).rejects.toThrow(/401/);
+    const evil = connect({ headers: { origin: 'https://malo.example' } });
+    await expect(evil.opened).rejects.toThrow(/403/);
+  });
+
+  it('originAllowed: mismo host sí; localhost solo en desarrollo', () => {
+    const req = (origin, host = 'juego.app') => ({ headers: { origin, host } });
+    expect(originAllowed(req('https://juego.app'))).toBe(true);
+    expect(originAllowed(req('https://otro.app'))).toBe(false);
+    expect(originAllowed(req('http://localhost:5176', 'localhost:3001'))).toBe(false);
+    expect(originAllowed(req('http://localhost:5176', 'localhost:3001'), { dev: true })).toBe(true);
+    expect(originAllowed(req('nada'))).toBe(false);
+  });
+
+  /** Conecta y se presenta; devuelve el cliente con su bienvenida y su sala (null) ya leídas. */
+  async function player(id) {
+    const c = connect({ headers: { 'x-test-id': id } });
+    await c.opened;
+    c.send({ t: MSG.hello, v: PROTOCOL_VERSION });
+    await c.next(2);
+    /** Espera hasta que llegue un mensaje que cumpla la condición. */
+    c.until = async (pred) => {
+      for (let i = c.seen ?? 2; ; i++) {
+        const m = await c.next(i + 1);
+        if (pred(m)) {
+          c.seen = i + 1;
+          return m;
+        }
+      }
+    };
+    return c;
+  }
+
+  it('lobby por la red: crear, unirse con el código, listo y empezar; los dos reciben la semilla', async () => {
+    const a = await player('anfitrion01');
+    const b = await player('invitado002');
+    a.send({ t: MSG.createRoom });
+    const { room } = await a.until((m) => m.t === MSG.room && m.room);
+    expect(room.hostId).toBe('g:anfitrion01');
+    b.send({ t: MSG.joinRoom, code: room.code.toLowerCase() });
+    const joined = await b.until((m) => m.t === MSG.room && m.room);
+    expect(joined.room.players.map((p) => p.name)).toEqual(['J-anfitrion01', 'J-invitado002']);
+    await a.until((m) => m.t === MSG.room && m.room?.players.length === 2);
+
+    // Clase ocupada y empezar sin listos: error solo a quien lo pidió
+    b.send({ t: MSG.pickClass, classId: 'caballero' });
+    expect(await b.until((m) => m.t === MSG.lobbyError)).toMatchObject({ code: 'CLASS_TAKEN' });
+    a.send({ t: MSG.startMatch });
+    expect(await a.until((m) => m.t === MSG.lobbyError)).toMatchObject({ code: 'NOT_READY' });
+
+    b.send({ t: MSG.setReady, ready: true });
+    await a.until((m) => m.t === MSG.room && m.room?.players[1].ready);
+    a.send({ t: MSG.startMatch });
+    const sa = await a.until((m) => m.t === MSG.room && m.room?.state === 'playing');
+    const sb = await b.until((m) => m.t === MSG.room && m.room?.state === 'playing');
+    expect(sa.room.seed).toBeTruthy();
+    expect(sb.room.seed).toBe(sa.room.seed);
+
+    // Si uno se desconecta en plena partida, se le espera un rato (v0.12.8); luego sale y el otro se entera
+    b.ws.close();
+    await b.closedP;
+    expect((await a.until((m) => m.t === MSG.room && m.room?.players.length === 1)).room.hostId).toBe('g:anfitrion01');
+    a.ws.close();
+    await a.closedP;
+    await new Promise((r) => setTimeout(r, 400));
+    expect(gs.stats().rooms).toBe(0);
+  });
+
+  it('partida en el servidor: el anfitrión juega y el otro mira; acción, portal, fin → resultados → sala', async () => {
+    const a = await player('jugador0001');
+    const b = await player('mirador0002');
+    a.send({ t: MSG.createRoom });
+    const { room } = await a.until((m) => m.t === MSG.room && m.room);
+    b.send({ t: MSG.joinRoom, code: room.code });
+    await b.until((m) => m.t === MSG.room && m.room);
+    b.send({ t: MSG.setReady, ready: true });
+    await a.until((m) => m.t === MSG.room && m.room?.players[1]?.ready);
+    a.send({ t: MSG.startMatch });
+    await a.until((m) => m.t === MSG.room && m.room?.state === 'playing');
+    expect(gs.stats().matches).toBeGreaterThan(0);
+
+    // Los dos reciben las fotos de la partida del anfitrión (en el campamento)
+    const first = await a.until((m) => m.t === MSG.snapshot);
+    const seen = await b.until((m) => m.t === MSG.snapshot);
+    expect(first.s.roomId).toBeNull();
+    expect(seen.s.ent.players.map((p) => p.id)).toEqual(['g:jugador0001']);
+    // La primera foto es completa (trae el mapa del piso)
+    expect(first.s.full).toBe(true);
+    expect(first.s.dun).toBeTruthy();
+
+    // Acción de menú: comprar en el campamento (responde con el mismo id)
+    a.send({ t: MSG.action, id: 7, action: { type: 'buy', kind: 'bomb' } });
+    expect(await a.until((m) => m.t === MSG.actionResult)).toMatchObject({ id: 7 });
+
+    // Camina al portal con comandos y entra al piso con [E]
+    let seq = 0;
+    let snap = first.s;
+    for (let i = 0; i < 200 && snap.roomId === null; i++) {
+      const p = snap.ent.players[0];
+      const dy = CAMP.portal.y + 40 - p.body.y;
+      const near = Math.abs(dy) < 30;
+      const cmds = [1, 2, 3].map(() => ({ seq: ++seq, moveX: 0, moveY: near ? 0 : Math.sign(dy), aim: 0, held: 0, pressed: near ? BTN.interact : 0, released: 0 }));
+      a.send({ t: MSG.input, cmds });
+      snap = (await a.until((m) => m.t === MSG.snapshot)).s;
+    }
+    expect(snap.roomId).toBeTruthy();
+    expect(snap.ack).toBeGreaterThan(0);
+    // El que mira ve lo mismo
+    const watched = await b.until((m) => m.t === MSG.snapshot && m.s.roomId);
+    expect(watched.s.roomId).toBe(snap.roomId);
+
+    // La run termina (jefe final): resultados para los dos; solo el anfitrión vuelve a la sala
+    gs.runners.get(room.code).match.run.finalBossDefeated = true;
+    expect(await a.until((m) => m.t === MSG.events && m.events.some((ev) => ev.type === 'runOver'))).toBeTruthy();
+    await a.until((m) => m.t === MSG.room && m.room?.state === 'results');
+    await b.until((m) => m.t === MSG.room && m.room?.state === 'results');
+    expect(gs.runners.has(room.code)).toBe(false);
+    b.send({ t: MSG.backToLobby });
+    expect(await b.until((m) => m.t === MSG.lobbyError)).toMatchObject({ code: 'NOT_HOST' });
+    a.send({ t: MSG.backToLobby });
+    await b.until((m) => m.t === MSG.room && m.room?.state === 'lobby');
+
+    a.ws.close();
+    b.ws.close();
+    await Promise.all([a.closedP, b.closedP]);
+  });
+
+  it('v0.12.6: la Crónica la reparte el servidor y la depuración actúa en la partida', async () => {
+    const a = await player('cronica0001');
+    a.send({ t: MSG.createRoom });
+    await a.until((m) => m.t === MSG.room && m.room);
+    a.send({ t: MSG.startMatch });
+    const pages = await a.until((m) => m.t === MSG.events && m.events.some((ev) => ev.type === 'cronicaPages'));
+    expect(pages.events.find((ev) => ev.type === 'cronicaPages').topics).toEqual([5, 7]);
+    a.send({ t: MSG.debug, op: { op: 'nextFloor' } });
+    const inFloor = await a.until((m) => m.t === MSG.snapshot && m.s.roomId);
+    expect(inFloor.s.full).toBe(true);
+    a.ws.close();
+    await a.closedP;
+  });
+
+  it('v0.12.8: si recarga en plena partida, la partida espera en pausa y sigue al volver', async () => {
+    const a = await player('vuelve00001');
+    a.send({ t: MSG.createRoom });
+    const { room } = await a.until((m) => m.t === MSG.room && m.room);
+    a.send({ t: MSG.startMatch });
+    await a.until((m) => m.t === MSG.snapshot);
+    const runner = gs.runners.get(room.code);
+    a.ws.close();
+    await a.closedP;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(runner.paused).toBe(true);
+    const tick = runner.match.world.tick;
+    await new Promise((r) => setTimeout(r, 120));
+    expect(runner.match.world.tick).toBe(tick);
+    // Vuelve (otra conexión del mismo jugador): sigue en su sala jugando, con una foto completa
+    const again = await player('vuelve00001');
+    // Tras el welcome llega su sala
+    expect(again.msgs[1]).toMatchObject({ t: MSG.room, room: { code: room.code, state: 'playing' } });
+    expect((await again.until((m) => m.t === MSG.snapshot && m.s.full)).s.ent.tick).toBeGreaterThanOrEqual(tick);
+    expect(runner.paused).toBe(false);
+    expect(gs.runners.get(room.code)).toBe(runner);
+    // Con pong llega la carga de su partida
+    again.send({ t: MSG.ping, at: 1 });
+    const pong = await again.until((m) => m.t === MSG.pong);
+    expect(pong.matchTickMs).not.toBeNull();
+    again.ws.close();
+    await again.closedP;
+  });
+
+  it('si el que juega se va, la partida termina y la sala pasa a resultados', async () => {
+    const a = await player('sevaa000001');
+    const b = await player('sequeda0002');
+    a.send({ t: MSG.createRoom });
+    const { room } = await a.until((m) => m.t === MSG.room && m.room);
+    b.send({ t: MSG.joinRoom, code: room.code });
+    await b.until((m) => m.t === MSG.room && m.room);
+    b.send({ t: MSG.setReady, ready: true });
+    await a.until((m) => m.t === MSG.room && m.room?.players[1]?.ready);
+    a.send({ t: MSG.startMatch });
+    await b.until((m) => m.t === MSG.snapshot);
+    a.ws.close();
+    const res = await b.until((m) => m.t === MSG.room && m.room?.state === 'results');
+    expect(res.room.hostId).toBe('g:sequeda0002');
+    b.ws.close();
+    await b.closedP;
+  });
+
+  it('al recargar (conexión nueva del mismo jugador) sigue en su sala', async () => {
+    const a = await player('recarga0001');
+    a.send({ t: MSG.createRoom });
+    const { room } = await a.until((m) => m.t === MSG.room && m.room);
+    const again = connect({ headers: { 'x-test-id': 'recarga0001' } });
+    await again.opened;
+    again.send({ t: MSG.hello, v: PROTOCOL_VERSION });
+    expect((await again.next(2)).room?.code).toBe(room.code);
+    await a.closedP;
+    again.ws.close();
+    await again.closedP;
+  });
+
+  it('una nueva conexión del mismo jugador reemplaza a la anterior', async () => {
+    const a = connect();
+    await a.opened;
+    a.send({ t: MSG.hello, v: PROTOCOL_VERSION });
+    await a.next(1);
+    const b = connect();
+    await b.opened;
+    b.send({ t: MSG.hello, v: PROTOCOL_VERSION });
+    await b.next(1);
+    expect(await a.closedP).toBe(4000);
+    expect(b.msgs.filter(Boolean).length).toBeGreaterThan(0);
+    expect(gs.stats().players).toBe(1);
+    b.ws.close();
+    await b.closedP;
+  });
+});

@@ -15,7 +15,12 @@ export const BTN = {
   skill3: 1 << 6,
   skill4: 1 << 7,
   potion: 1 << 8,
-  bomb: 1 << 9
+  bomb: 1 << 9,
+  /**
+   * v0.12.6: hay un menú abierto (tienda, inventario, Códice, mapa…): el servidor no avanza la
+   * partida, como cuando corría en el navegador. Se manda mantenido (`held`).
+   */
+  pause: 1 << 10
 } as const;
 
 /** Botones de habilidad en el orden de las ranuras Q R F X. */

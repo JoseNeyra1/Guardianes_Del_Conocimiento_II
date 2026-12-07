@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import type { SkillId } from '../data/skillCatalog';
-import { KnightSim, type WaveOpts } from '../sim/classes/knight';
-import type { ClassCtx } from '../sim/classes/types';
+import type { KnightSim } from '../sim/classes/knight';
 
 export type { WaveOpts } from '../sim/classes/knight';
 
@@ -9,8 +8,8 @@ export type { WaveOpts } from '../sim/classes/knight';
 export interface SkillHost {
   scene: Phaser.Scene;
   player: Phaser.Physics.Arcade.Sprite;
-  /** v0.11.3: la lógica vive en la simulación y recibe este contexto. */
-  ctx: ClassCtx;
+  /** v0.12.5: la lógica del caballero (en el kit de la partida). */
+  sim: KnightSim;
   aimAngle(): number;
 }
 
@@ -20,6 +19,7 @@ export interface SkillHost {
  * v0.11.3: la lógica está en `sim/classes/knight.ts` (`KnightSim`); esto es la VISTA: dibuja la
  * sierra, las ondas, la carga del Tajo y el área del Juicio leyendo el estado de la simulación.
  * Los efectos de un instante (chispas, sonidos, anillos) llegan como eventos `classFx`.
+ * v0.12.5: la simulación es del kit de la partida (`KnightKitSim`); esto ya no la mueve.
  */
 export class SkillSystem {
   readonly sim: KnightSim;
@@ -29,7 +29,7 @@ export class SkillSystem {
   private juicioGfx: Phaser.GameObjects.Graphics | null = null;
 
   constructor(private readonly host: SkillHost) {
-    this.sim = new KnightSim(host.ctx);
+    this.sim = host.sim;
   }
 
   // ----------------------------- consultas (delegan en la simulación) -----------------------------
@@ -41,14 +41,6 @@ export class SkillSystem {
     return this.sim.isSwordAway();
   }
 
-  isLockingMovement(): boolean {
-    return this.sim.isLockingMovement();
-  }
-
-  isInvulnerable(): boolean {
-    return this.sim.isInvulnerable();
-  }
-
   isChargingTajo(): boolean {
     return this.sim.tajoCharging;
   }
@@ -57,26 +49,8 @@ export class SkillSystem {
     return this.sim.tajoChargeRatio();
   }
 
-  tryCast(id: SkillId): void {
-    this.sim.tryCast(id);
-  }
-
-  releaseTajo(): void {
-    this.sim.releaseTajo();
-  }
-
-  /** Onda a ras del suelo (Tajo y atributo ONDA_FINAL de la espada maestra). */
-  spawnWave(x: number, y: number, angle: number, opts: WaveOpts): void {
-    this.sim.spawnWave(x, y, angle, opts);
-  }
-
-  step(dtMs: number): void {
-    this.sim.step(dtMs);
-  }
-
-  /** Limpia todo al cambiar de sala. */
+  /** Borra el dibujo al cambiar de sala (la partida ya limpió la simulación). */
   clear(): void {
-    this.sim.clear();
     this.saw?.destroy();
     this.saw = null;
     for (const img of this.waves.values()) img.destroy();

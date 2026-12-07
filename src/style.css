@@ -1301,3 +1301,54 @@ body {
 .net-badge[data-level='off'] {
   color: #fca5a5;
 }
+
+/* v0.13.1: panel del grupo (cooperativo) bajo el ping */
+.party-panel {
+  position: fixed;
+  top: 60px;
+  right: 8px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: #130d18e6;
+  border: 1px solid #5b4370;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-family: Consolas, monospace;
+  color: #e0f2fe;
+  pointer-events: none;
+}
+.party-member {
+  display: grid;
+  grid-template-columns: 120px 70px 52px;
+  align-items: center;
+  gap: 6px;
+}
+.party-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.party-bar {
+  height: 6px;
+  background: #0b0f19;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.party-fill {
+  display: block;
+  height: 100%;
+  background: #22c55e;
+}
+.party-fill[data-level='mid'] {
+  background: #f59e0b;
+}
+.party-fill[data-level='low'] {
+  background: #ef4444;
+}
+.party-hp {
+  text-align: right;
+  color: #cbd5e1;
+}

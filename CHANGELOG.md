@@ -15,6 +15,47 @@ Reglas para versionar:
 
 ---
 
+## [0.13.1] — alpha 0.13.1 — 2026-12-07
+
+Cooperativo, fase 2: **todos juegan** (`mejoras/Plan_Coop_v0.13.md`). Desde 2 hasta 4 jugadores juegan la misma partida en el servidor, cada uno con su clase. Ya no hay modo "mirar".
+
+### Añadido
+- **Cada jugador de la sala juega** (`MatchRunner`).
+  - Cada uno tiene su cola de comandos y su último comando.
+  - La foto de la red trae el `ack` de cada jugador (`acks`) para su predicción.
+  - El anfitrión va primero, en el mismo orden en el servidor y en el navegador.
+- **Los compañeros en pantalla** (`game/allyView.ts`):
+  - El sprite de su clase con su equipo.
+  - Lo que hace su kit: tajos, escudo, habilidades, revólver y qorilazo.
+  - Su nombre y una barra de vida sobre la cabeza.
+  - Van interpolados entre fotos. Sus efectos no sacuden tu cámara ni muestran sus avisos.
+- **Panel del grupo** bajo el ping (`ui/partyPanel.ts`): cada compañero con su clase, su nombre y su vida.
+- **Mochila común en el inventario:**
+  - Se llama "Mochila (del grupo)".
+  - Lo que lleva puesto un compañero aparece como "Lo lleva …", sin botones.
+- `tools/coopBot.mjs`: un segundo jugador de prueba para el cooperativo en local. Se une con el código, elige pistolero, camina en círculos y dispara.
+- Tests:
+  - Colas, clases y acks por jugador.
+  - El menú no pausa en grupo.
+  - Si se corta un jugador, su héroe se queda quieto y la partida sigue.
+  - En el servidor, 2 clientes juegan a la vez.
+
+### Cambiado
+- **Los menús solo pausan jugando solo.** En grupo la partida sigue: tu héroe se queda quieto y el resto se sigue viendo.
+- **Desconexión en grupo:** la partida no se pausa y el héroe del que se fue se queda quieto. Si vuelve dentro de 30 s, sigue jugando. Si el que se va es el anfitrión, el anfitrión pasa a otro y la partida continúa. Antes terminaba.
+- **Cada navegador reacciona solo a lo suyo:**
+  - La tienda y la forja se abren a quien las usó.
+  - El panel del cofre, la nota del acertijo y el Códice del atril se abren a quien usó [E]. Los demás ven un aviso.
+  - Los golpes, las pociones y los recolectables muestran sus efectos a cada uno.
+- La depuración la puede usar cualquier jugador de la partida.
+- Las hojas de los personajes se cargan para todas las clases de la partida (`BootScene`), y las animaciones se arman por clase.
+- **Protocolo v6:** la foto trae `acks` por jugador y la bolsa del grupo. Un navegador viejo debe recargar.
+
+### Eliminado
+- El modo espectador (`NetPlay.spectator`) y sus avisos.
+
+---
+
 ## [0.13.0] — alpha 0.13.0 — 2026-12-07
 
 Cooperativo, fase 1: **varios héroes en la simulación** (`mejoras/Plan_Coop_v0.13.md`). La partida ya sabe jugar con 2 a 4 jugadores, cada uno con su clase. El navegador y el servidor todavía juegan con uno: todos juegan en la 0.13.1.

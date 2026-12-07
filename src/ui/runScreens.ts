@@ -146,7 +146,11 @@ export function openUltimateUnlockedPanel(run: RunState, onDone: () => void): vo
 }
 
 // ===================== INVENTARIO [I] =====================
-export function openInventoryPanel(run: RunState, act: ActFn, onChange: () => void, onClose: () => void): void {
+/**
+ * v0.13.1: `wornBy(uid)` dice qué compañero lleva puesto un objeto de la mochila común (null si
+ * nadie): se muestra con su nombre y sin botones.
+ */
+export function openInventoryPanel(run: RunState, act: ActFn, onChange: () => void, onClose: () => void, wornBy: (uid: string) => string | null = () => null): void {
   openGamePanel({
     title: '🎒 Inventario y Equipo [I]',
     closable: true,
@@ -185,13 +189,19 @@ export function openInventoryPanel(run: RunState, act: ActFn, onChange: () => vo
       }
       body.appendChild(eqRow);
 
-      body.appendChild(h('div', 'gp-section-title', 'Mochila'));
+      body.appendChild(h('div', 'gp-section-title', 'Mochila (del grupo)'));
       const equippedUids = Object.values(run.equipped);
       const bag = run.inventory.filter((i) => !equippedUids.includes(i.uid));
       const grid = h('div', 'gp-grid');
       if (bag.length === 0) grid.appendChild(h('div', 'gp-empty', 'Sin piezas de repuesto. Abre cofres o forja piezas maestras.'));
       for (const inst of bag) {
         const card = itemCard(inst, false);
+        const ally = wornBy(inst.uid);
+        if (ally) {
+          card.appendChild(h('div', 'gp-desc', `Lo lleva ${ally}`));
+          grid.appendChild(card);
+          continue;
+        }
         const actions = h('div', 'gp-actions');
         actions.appendChild(
           button('Equipar', () => {

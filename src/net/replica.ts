@@ -153,8 +153,8 @@ export type LazySection = (typeof LAZY_SECTIONS)[number];
 export interface MatchSnapshot {
   /** Foto completa (si no, faltan las secciones que no cambiaron). */
   full: boolean;
-  /** Último comando del jugador ya simulado (para la predicción de la 0.12.7). */
-  ack: number;
+  /** Último comando ya simulado de cada jugador (para la predicción; v0.13.1: por jugador). */
+  acks: Record<string, number>;
   seed: string;
   floor: number;
   sizePreset: MapSizePreset;
@@ -209,7 +209,7 @@ export class SnapshotWriter {
     this.forceFull = true;
   }
 
-  write(match: SimMatch, flow: MatchFlow, ack: number): MatchSnapshot {
+  write(match: SimMatch, flow: MatchFlow, acks: Record<string, number>): MatchSnapshot {
     const w = match.world;
     const key = `${match.seed}|${match.floor}|${match.sizePreset}`;
     const full = this.forceFull || key !== this.floorKey || ++this.sinceFull >= SnapshotWriter.FULL_EVERY;
@@ -224,7 +224,7 @@ export class SnapshotWriter {
     }
     const snap: MatchSnapshot = {
       full,
-      ack,
+      acks,
       seed: match.seed,
       floor: match.floor,
       sizePreset: match.sizePreset,

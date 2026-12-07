@@ -46,13 +46,18 @@ function makeChestRoom(isSecret: boolean): RoomHandler {
       ctx.setDoorsLocked(false);
     },
 
-    onUsed(room, ctx, use) {
+    onUsed(room, ctx, use, by) {
       if (use.kind !== 'chest') return;
       sfx.puzzleSolved();
       ctx.spawnPixelSparks(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 0xfacc15, 10);
       (ctx.scene.children.getByName(CHEST_IMG) as Phaser.GameObjects.Image | null)?.setTexture('chest_open');
       (ctx.scene.children.getByName(CHEST_LBL) as Phaser.GameObjects.Text | null)?.setText('Cofre Abierto');
-      ctx.showChestLoot(use);
+      // v0.13.1: el botín es del grupo; el panel lo ve quien abrió el cofre
+      if (ctx.isMe(by)) ctx.showChestLoot(use);
+      else {
+        ctx.showToast('🎁 Un compañero abrió el cofre: el botín está en la mochila del grupo [I].');
+        ctx.syncHud();
+      }
     },
 
     header(room) {

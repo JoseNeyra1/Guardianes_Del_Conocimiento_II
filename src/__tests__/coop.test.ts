@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { DungeonRoom } from '../rules/dungeonGenerator';
+import { MatchRunner } from '../net/matchRunner';
 import { applySnapshot, SnapshotWriter } from '../net/replica';
 import { makeBot } from './helpers/matchBot';
 import {
+  BTN,
   addMatchPlayer,
   applyMatchAction,
   applyMatchEvent,
@@ -167,7 +169,7 @@ describe('cooperativo: varios héroes en la simulación (v0.13.0)', () => {
     const { m, b } = duo('foto');
     m.party.gold = 321;
     runOf(m, b).hp = 17;
-    const snap = JSON.parse(JSON.stringify(new SnapshotWriter().write(m, createFlow(), 0)));
+    const snap = JSON.parse(JSON.stringify(new SnapshotWriter().write(m, createFlow(), {})));
     expect(snap.run.party.gold).toBe(321);
     expect(snap.run.runs['g:b'].hp).toBe(17);
     expect('gold' in snap.run.runs['g:b']).toBe(false);
@@ -179,5 +181,69 @@ describe('cooperativo: varios héroes en la simulación (v0.13.0)', () => {
     expect(runOf(c, cb).gold).toBe(321);
     expect(runOf(c, cb).hp).toBe(17);
     expect(c.run.gold).toBe(321);
+  });
+});
+
+describe('cooperativo: todos juegan en el servidor (v0.13.1)', () => {
+  const mk = () =>
+    new MatchRunner({
+      seed: 'servidor-coop',
+      classId: 'caballero',
+      playerId: 'g:a',
+      players: [
+        { id: 'g:a', classId: 'caballero' },
+        { id: 'g:b', classId: 'pistolero' }
+      ]
+    });
+  const walk = (seq0: number, n: number, moveX: number, held = 0) =>
+    Array.from({ length: n }, (_, i) => ({ ...emptyCommand(seq0 + i + 1), moveX, held }));
+
+  it('cada uno con su cola de comandos, su clase y su ack', () => {
+    const r = mk();
+    expect(r.match.players.map((p) => classOf(r.match, p))).toEqual(['caballero', 'pistolero']);
+    const [a, b] = r.match.players;
+    const ax = a.body.x;
+    const bx = b.body.x;
+    r.pushCommands('g:a', walk(0, 3, 1));
+    r.pushCommands('g:b', walk(0, 3, -1));
+    r.pushCommands('g:nadie', walk(0, 3, 1));
+    r.tick();
+    expect(a.body.x).toBeGreaterThan(ax);
+    expect(b.body.x).toBeLessThan(bx);
+    expect(r.snapshot().acks).toEqual({ 'g:a': 3, 'g:b': 3 });
+  });
+
+  it('un menú abierto no pausa la partida en grupo (sí jugando solo)', () => {
+    const r = mk();
+    const b = r.match.players[1];
+    const bx = b.body.x;
+    const tick = r.match.world.tick;
+    r.pushCommands('g:a', walk(0, 3, 0, BTN.pause));
+    r.pushCommands('g:b', walk(0, 3, -1));
+    r.tick();
+    expect(r.match.world.tick).toBeGreaterThan(tick);
+    expect(b.body.x).toBeLessThan(bx);
+
+    const solo = new MatchRunner({ seed: 'servidor-coop', classId: 'caballero', playerId: 'g:a' });
+    const t0 = solo.match.world.tick;
+    solo.pushCommands('g:a', walk(0, 3, 1, BTN.pause));
+    solo.tick();
+    expect(solo.match.world.tick).toBe(t0);
+  });
+
+  it('si se corta uno, la partida sigue y su héroe se queda quieto', () => {
+    const r = mk();
+    const a = r.match.players[0];
+    r.pushCommands('g:a', walk(0, 3, 1));
+    r.tick();
+    r.disconnected('g:a');
+    expect(r.paused).toBe(false);
+    const ax = a.body.x;
+    for (let i = 0; i < 5; i++) r.tick();
+    expect(a.body.x).toBeCloseTo(ax, 0);
+    r.reconnected('g:a');
+    r.pushCommands('g:a', walk(3, 3, 1));
+    r.tick();
+    expect(a.body.x).toBeGreaterThan(ax);
   });
 });

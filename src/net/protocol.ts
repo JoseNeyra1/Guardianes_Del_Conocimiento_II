@@ -17,8 +17,8 @@ import type { DebugOp } from '../sim/run/debug';
 import { readAction, readCommand, readDebug } from './matchRunner';
 import type { MatchSnapshot } from './replica';
 
-/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). v3: partida en el servidor (0.12.4). v4: réplica completa y depuración (0.12.6). v5: carga en el pong (0.12.8). */
-export const PROTOCOL_VERSION = 5;
+/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). v3: partida en el servidor (0.12.4). v4: réplica completa y depuración (0.12.6). v5: carga en el pong (0.12.8). v6: cooperativo, la foto trae `acks` por jugador y la bolsa del grupo (0.13.1). */
+export const PROTOCOL_VERSION = 6;
 
 /** Ruta del WebSocket en el mismo servidor y puerto que el juego y la API. */
 export const WS_PATH = '/ws';

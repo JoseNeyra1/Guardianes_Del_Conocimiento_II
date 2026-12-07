@@ -12,8 +12,8 @@ import type { NetPlay } from '../game/runContext';
  * un código; elegir clase (una por sala), marcar "listo" y el anfitrión empieza. El servidor
  * elige la semilla. Resuelve con la clase y la semilla cuando la sala pasa a "jugando".
  *
- * v0.12.6: la run corre en el servidor; el navegador la dibuja. Juega el anfitrión y los demás
- * miran (con la clase del anfitrión) hasta el cooperativo de la 0.13.
+ * v0.12.6: la run corre en el servidor; el navegador la dibuja.
+ * v0.13.1: juegan todos, cada uno con su clase.
  */
 export interface LobbyStart {
   classId: ClassId;
@@ -71,8 +71,13 @@ export function runLobby(): Promise<LobbyStart> {
       if (room && room.state !== 'playing') sawLobby = true;
       if (room && room.state === 'playing' && room.seed) {
         const host = room.players.find((p) => p.id === room.hostId);
-        if (host?.classId && room.players.some((p) => p.id === myId)) {
-          return finish({ classId: host.classId, seed: room.seed, net: { playerId: host.id, spectator: host.id !== myId, resumed: !sawLobby } });
+        const me = room.players.find((p) => p.id === myId);
+        if (host?.classId && me?.classId) {
+          // El mismo orden que el servidor: el anfitrión primero
+          const heroes = [host, ...room.players.filter((p) => p !== host)]
+            .filter((p) => p.classId)
+            .map((p) => ({ id: p.id, classId: p.classId as ClassId, name: p.name }));
+          return finish({ classId: me.classId, seed: room.seed, net: { playerId: myId, heroes, resumed: !sawLobby } });
         }
       }
       // Solo se redibuja si cambió algo visible (el ping cambia cada 2 s)

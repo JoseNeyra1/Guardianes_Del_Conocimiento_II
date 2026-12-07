@@ -183,7 +183,7 @@ describe('servidor de partidas (v0.12.2)', () => {
     expect(gs.stats().rooms).toBe(0);
   });
 
-  it('partida en el servidor: el anfitrión juega y el otro mira; acción, portal, fin → resultados → sala', async () => {
+  it('partida en el servidor: juegan los dos (v0.13.1); acción, portal, fin → resultados → sala', async () => {
     const a = await player('jugador0001');
     const b = await player('mirador0002');
     a.send({ t: MSG.createRoom });
@@ -196,11 +196,26 @@ describe('servidor de partidas (v0.12.2)', () => {
     await a.until((m) => m.t === MSG.room && m.room?.state === 'playing');
     expect(gs.stats().matches).toBeGreaterThan(0);
 
-    // Los dos reciben las fotos de la partida del anfitrión (en el campamento)
+    // Los dos reciben las fotos de la partida (en el campamento): v0.13.1, con los dos héroes
     const first = await a.until((m) => m.t === MSG.snapshot);
     const seen = await b.until((m) => m.t === MSG.snapshot);
     expect(first.s.roomId).toBeNull();
-    expect(seen.s.ent.players.map((p) => p.id)).toEqual(['g:jugador0001']);
+    expect(seen.s.ent.players.map((p) => p.id)).toEqual(['g:jugador0001', 'g:mirador0002']);
+    // Cada uno con su clase y su run; la bolsa es una
+    const classes = Object.values(first.s.run.runs).map((r) => r.classId);
+    expect(new Set(classes).size).toBe(2);
+    expect(first.s.run.party.gold).toBeGreaterThan(0);
+
+    // El segundo también juega: camina hacia abajo y su ack avanza
+    const bx0 = seen.s.ent.players[1].body.y;
+    let bseq = 0;
+    let bsnap = seen.s;
+    for (let i = 0; i < 20; i++) {
+      b.send({ t: MSG.input, cmds: [1, 2, 3].map(() => ({ seq: ++bseq, moveX: 0, moveY: -1, aim: 0, held: 0, pressed: 0, released: 0 })) });
+      bsnap = (await b.until((m) => m.t === MSG.snapshot)).s;
+    }
+    expect(bsnap.ent.players[1].body.y).toBeLessThan(bx0);
+    expect(bsnap.acks['g:mirador0002']).toBeGreaterThan(0);
     // La primera foto es completa (trae el mapa del piso)
     expect(first.s.full).toBe(true);
     expect(first.s.dun).toBeTruthy();
@@ -221,8 +236,8 @@ describe('servidor de partidas (v0.12.2)', () => {
       snap = (await a.until((m) => m.t === MSG.snapshot)).s;
     }
     expect(snap.roomId).toBeTruthy();
-    expect(snap.ack).toBeGreaterThan(0);
-    // El que mira ve lo mismo
+    expect(snap.acks['g:jugador0001']).toBeGreaterThan(0);
+    // El portal lleva a los dos
     const watched = await b.until((m) => m.t === MSG.snapshot && m.s.roomId);
     expect(watched.s.roomId).toBe(snap.roomId);
 
@@ -285,7 +300,7 @@ describe('servidor de partidas (v0.12.2)', () => {
     await again.closedP;
   });
 
-  it('si el que juega se va, la partida termina y la sala pasa a resultados', async () => {
+  it('v0.13.1: si uno se va, la partida sigue con el otro (que pasa a ser el anfitrión)', async () => {
     const a = await player('sevaa000001');
     const b = await player('sequeda0002');
     a.send({ t: MSG.createRoom });
@@ -296,9 +311,16 @@ describe('servidor de partidas (v0.12.2)', () => {
     await a.until((m) => m.t === MSG.room && m.room?.players[1]?.ready);
     a.send({ t: MSG.startMatch });
     await b.until((m) => m.t === MSG.snapshot);
+    const runner = gs.runners.get(room.code);
     a.ws.close();
-    const res = await b.until((m) => m.t === MSG.room && m.room?.state === 'results');
+    // Tras la espera (300 ms en los tests) se va de la sala; la partida no se pausa ni termina
+    const res = await b.until((m) => m.t === MSG.room && m.room?.players.length === 1);
+    expect(res.room.state).toBe('playing');
     expect(res.room.hostId).toBe('g:sequeda0002');
+    expect(runner.paused).toBe(false);
+    const tick = runner.match.world.tick;
+    await b.until((m) => m.t === MSG.snapshot && m.s.ent.tick > tick);
+    expect(gs.runners.get(room.code)).toBe(runner);
     b.ws.close();
     await b.closedP;
   });

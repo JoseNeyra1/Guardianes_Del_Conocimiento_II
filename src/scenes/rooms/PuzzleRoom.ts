@@ -25,7 +25,9 @@ export const PuzzleRoom: RoomHandler = {
 
   onUsed(room, ctx, use, by) {
     const puzzles = ctx.systems.puzzles;
-    if (use.kind === 'puzzleNote') puzzles.showNote(room);
+    if (use.kind === 'puzzleNote') {
+      if (ctx.isMe(by)) puzzles.showNote(room);
+    }
     else if (use.kind === 'puzzleChest') {
       gameEvents.emit('puzzle-solved', { by, kind: use.puzzleKind, mistakes: use.mistakes, quality: use.quality });
       ctx.showToast(`⚒️ Recurso de forja ${RARITY_LABEL[use.quality]} + 💰 ${use.gold} oro. Fórjalo en el campamento entre pisos.`);

@@ -28,6 +28,7 @@ function fakeCtx(pos: { x: number; y: number }, room: DungeonRoom) {
     floor: 1,
     run,
     playerPos: () => pos,
+    isMe: () => true,
     addDecor: () => {},
     doorTo: () => undefined,
     showToast: (m: string) => calls.toasts.push(m),

@@ -53,7 +53,7 @@ describe('predicción del movimiento local (v0.12.8)', () => {
         const s = snaps.shift()!;
         const first = compared === 0 && pred.pendingCount === 0;
         applySnapshot(client, s);
-        pred.reconcile(client, me, s.ack, 1, first);
+        pred.reconcile(client, me, s.acks['g:a'], 1, first);
         if (first) continue;
         const tp = truth.match.players[0].body;
         expect(pred.player.body.x).toBeCloseTo(tp.x, 6);

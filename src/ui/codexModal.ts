@@ -10,7 +10,8 @@ import {
 import { SKILL_CATALOG } from '../data/skillCatalog';
 import { HIST_BLOCKS, TOPIC_BY_ID, formatYear } from '../data/history';
 import { session } from '../game/session';
-import { runCtx } from '../game/runContext';
+import { chosenClass } from '../game/runContext';
+import { createRunState, type RunState } from '../rules/runState';
 import { sfx } from '../game/soundFx';
 import { affinityTierFromPages, globalCodexPct, markPageRead, sectionProgress } from '../rules/codexBook';
 import { gameEvents } from '../game/gameEvents';
@@ -24,6 +25,20 @@ import {
   getRelicArt
 } from './codexArt';
 import { isGamePanelOpen } from './gamePanel';
+
+/**
+ * v0.11.6: de qué run lee el Códice (la de la partida en curso; la escena de juego la enlaza).
+ * Sin partida todavía, una run vacía de la clase elegida.
+ */
+let runSource: (() => RunState) | null = null;
+let emptyRun: RunState | null = null;
+export function bindCodexRun(source: () => RunState): void {
+  runSource = source;
+}
+function codexRun(): RunState {
+  if (runSource) return runSource();
+  return (emptyRun ??= createRunState(chosenClass()));
+}
 
 /**
  * EL CÓDICE v0.6 — libro de hojas COLECCIONABLES (estilo Patchouli).
@@ -61,7 +76,7 @@ function pageHtml(page: CodexPage | undefined): string {
   if (!page) {
     return `<p class="codex-p" style="opacity:.5;text-align:center;margin-top:40%">— fin de la sección —</p>`;
   }
-  const run = runCtx.run;
+  const run = codexRun();
   const owned = run.pagesOwned.includes(page.id);
   if (!owned) {
     return `
@@ -124,7 +139,7 @@ function progressBar(owned: number, total: number, color: string): string {
 }
 
 function indexLeft(): string {
-  const run = runCtx.run;
+  const run = codexRun();
   const pct = Math.round(globalCodexPct(run) * 100);
   const owned = CODEX_PAGES.filter((p) => run.pagesOwned.includes(p.id)).length;
   return `
@@ -139,7 +154,7 @@ function indexLeft(): string {
 }
 
 function indexRight(spreads: CodexSpread[]): string {
-  const run = runCtx.run;
+  const run = codexRun();
   const rows = CODEX_SECTIONS.map((s) => {
     const prog = sectionProgress(run, s.id);
     const target = spreads.findIndex((sp) => sp.section === s.id);
@@ -188,7 +203,7 @@ function buildSpreads(): CodexSpread[] {
     }
   }
   // v0.5.0: Crónica del Perú, en orden del temario
-  const topics = [...runCtx.run.cronica].sort((a, b) => a - b);
+  const topics = [...codexRun().cronica].sort((a, b) => a - b);
   if (topics.length === 0) {
     spreads.push({ id: 'cronica_0', section: 'cronica', left: cronicaEmptyHtml, right: () => cronicaPageHtml(undefined), pageIds: [] });
   }
@@ -207,7 +222,7 @@ function scheduleReadTracking(spread: CodexSpread): void {
   readTimer = window.setTimeout(() => {
     readTimer = null;
     if (!isCodexOpen()) return;
-    const run = runCtx.run;
+    const run = codexRun();
     let changed = false;
     for (const id of spread.pageIds) {
       if (run.pagesOwned.includes(id) && markPageRead(run, id)) {

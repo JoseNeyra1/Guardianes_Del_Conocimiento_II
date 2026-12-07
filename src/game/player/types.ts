@@ -7,6 +7,7 @@ import type { EnemySystem } from '../EnemySystem';
 import type { PuzzleRoomSystem } from '../PuzzleRoomSystem';
 import type { SkillSystem } from '../SkillSystem';
 import type { PlayerId } from '../../scenes/rooms/types';
+import type { SimPlayer, SimWorld } from '../../sim';
 
 /**
  * v0.8.6: lo que PlayScene le presta a los módulos de `game/player/`. Las funciones se leen
@@ -19,6 +20,9 @@ export interface PlayerHost {
   sprite: Phaser.Physics.Arcade.Sprite;
   /** v0.11.2: el cuerpo del jugador vive en la simulación: su velocidad se fija aquí. */
   setPlayerVelocity(vx: number, vy: number): void;
+  /** v0.11.6: el mundo del piso y el jugador en la simulación (para las reglas compartidas). */
+  simWorld(): SimWorld;
+  simPlayer(): SimPlayer;
   run(): RunState;
   stats(): PlayerStats;
   enemies(): EnemySystem;

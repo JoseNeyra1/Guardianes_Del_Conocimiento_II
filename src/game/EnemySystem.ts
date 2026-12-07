@@ -250,7 +250,8 @@ export class EnemySystem {
   }
 
   /** Convierte los eventos de la simulación en efectos y avisos del juego. */
-  private flushEvents(): void {
+  /** Reparte los eventos pendientes del mundo (bajas, golpes) a la vista y a la escena. */
+  flushEvents(): void {
     const events = this.world.events;
     if (events.length === 0) return;
     this.world.events = [];

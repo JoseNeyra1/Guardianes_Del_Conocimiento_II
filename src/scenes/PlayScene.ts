@@ -23,10 +23,12 @@ import {
   FixedStepClock,
   SIM_STEP_MS_CLIENT,
   SKILL_BUTTONS,
-  adoptPlayer,
+  addMatchPlayer,
   advanceTime,
-  createPlayer,
-  createWorld,
+  createMatch,
+  newRun,
+  rewardEnemyKill,
+  startFloor,
   isHeld,
   setPlayerVelocity,
   stepPickups,
@@ -49,11 +51,11 @@ import {
   type PlayerCommand,
   type SimEvent,
   type SimFrame,
+  type SimMatch,
   type SimPlayer,
   type SimWorld
 } from '../sim';
 import {
-  generateDungeon,
   revealEntireMap,
   revealNeighbors,
   type Direction,
@@ -65,6 +67,7 @@ import {
 import { SeededRng } from '../rules/prng';
 import { createPuzzleInstance, type PuzzleKind } from '../rules/puzzleRules';
 import {
+  bindCodexRun,
   closePuzzleNoteModal,
   hideNoteBanner,
   isCodexOpen,
@@ -91,7 +94,7 @@ import {
   type ChestKind
 } from '../rules/economy';
 import { regenMana } from '../rules/mana';
-import { grantXp, xpForEnemyKind, xpProgress } from '../rules/progression';
+import { grantXp, xpProgress, type XpGrantResult } from '../rules/progression';
 import { computeSkillStats } from '../rules/skills';
 import { clampRunVitals, computePlayerStats, type PlayerStats } from '../rules/stats';
 import { gameEvents } from '../game/gameEvents';
@@ -115,7 +118,7 @@ import { QuizRoomSystem } from '../game/QuizRoomSystem';
 import { session } from '../game/session';
 import { TOPIC_BY_ID } from '../data/history';
 import { pickCronicaTopics } from '../rules/questionGen';
-import { resetRun, runCtx } from '../game/runContext';
+import { announceNewRun, chosenClass } from '../game/runContext';
 import { debugCheats } from '../ui/debugPanel';
 import {
   PlayerCombat,
@@ -161,14 +164,18 @@ interface AnimatedTorch {
 }
 
 export class PlayScene extends Phaser.Scene {
-  public dungeon!: DungeonMap;
+  /** v0.11.6: el mapa del piso es parte de la partida (`sim/match.ts`). */
+  public get dungeon(): DungeonMap {
+    return this.match.dungeon;
+  }
   public currentRoom!: DungeonRoom;
   public player!: Phaser.Physics.Arcade.Sprite;
 
-  // Estadísticas RPG v0.6: TODO sale de runCtx.run + pipeline computePlayerStats (sin campos sueltos)
+  // Estadísticas RPG v0.6: TODO sale de la run + pipeline computePlayerStats (sin campos sueltos)
   private stats!: PlayerStats;
+  /** v0.11.6: la run vive en la partida (antes en el `runCtx` global). */
   private get run() {
-    return runCtx.run;
+    return this.match.run;
   }
   private skillSystem!: SkillSystem;
   /** v0.9.0: kit de la clase (caballero o pistolero): ataque, acción secundaria y habilidades. */
@@ -182,7 +189,10 @@ export class PlayScene extends Phaser.Scene {
    * v0.11.2: la partida en la simulación (un mundo por piso) y el jugador dentro de ella.
    * `pState` es el estado de combate de `pSim` (el mismo objeto).
    */
-  private simWorld!: SimWorld;
+  private match!: SimMatch;
+  private get simWorld(): SimWorld {
+    return this.match.world;
+  }
   private pSim!: SimPlayer;
   private pState!: PlayerState;
   /** Reloj de pasos fijos: la escena lo avanza una vez por cuadro y todos dan esos pasos. */
@@ -278,8 +288,8 @@ export class PlayScene extends Phaser.Scene {
     this.floorOneGuideShown = false;
     this.currentFloor = 1;
     this.inHub = false;
-    this.simWorld = createWorld({ seed: this.currentSeed });
-    this.pSim = createPlayer(this.simWorld, LOCAL_PLAYER, ROOM_CENTER_X, ROOM_CENTER_Y);
+    this.match = createMatch({ seed: this.currentSeed, classId: chosenClass(), sizePreset: this.mapSizePreset });
+    this.pSim = addMatchPlayer(this.match, LOCAL_PLAYER, ROOM_CENTER_X, ROOM_CENTER_Y);
     this.pState = this.pSim.state;
     this.simClock.reset();
     this.doorsLocked = false;
@@ -449,6 +459,8 @@ export class PlayScene extends Phaser.Scene {
     }
     this.scene.bringToTop('hud');
 
+    // v0.11.6: el Códice lee la run de esta partida
+    bindCodexRun(() => this.run);
     this.startNewDungeon(this.currentSeed, 1, 'STANDARD', true);
   }
 
@@ -502,22 +514,22 @@ export class PlayScene extends Phaser.Scene {
   ): void {
     this.currentSeed = seed;
     this.currentFloor = floor;
-    this.simWorld = createWorld({ seed: `${seed}:piso${floor}` });
-    adoptPlayer(this.simWorld, this.pSim);
+    // v0.11.6: la partida arma el piso (mundo nuevo, mapa) y, en run nueva, la run desde cero
+    if (resetPlayerStats) {
+      announceNewRun(seed);
+      newRun(this.match, seed);
+      this.ultimateAnnounced = false;
+      this.pendingLevelPanels = false;
+    } else {
+      this.match.seed = seed;
+    }
+    startFloor(this.match, floor, sizePreset);
     this.enemySystem.setWorld(this.simWorld);
     this.mapSizePreset = sizePreset;
     this.fullMapOpen = false;
-
-    if (resetPlayerStats) {
-      resetRun(seed);
-      this.ultimateAnnounced = false;
-      this.pendingLevelPanels = false;
-    }
-    this.run.floor = floor;
     this.refreshStats();
     this.hintRoomId = null;
 
-    this.dungeon = generateDungeon(seed, { floor, sizePreset });
     if (this.revealAllMap) {
       revealEntireMap(this.dungeon);
     }
@@ -619,6 +631,7 @@ export class PlayScene extends Phaser.Scene {
   private enterHub(): void {
     this.clearRoomObjects();
     this.inHub = true;
+    this.match.roomId = null;
     const hubRoom = {
       id: 'hub',
       gx: -1,
@@ -716,9 +729,9 @@ export class PlayScene extends Phaser.Scene {
       this.syncHud();
     };
     if (near(H.HUB_SHOP, 100)) {
-      openShopPanel(after, after);
+      openShopPanel(this.run, after, after);
     } else if (near(H.HUB_FORGE, 100)) {
-      openForgePanel(after, after);
+      openForgePanel(this.run, after, after);
     } else if (near(H.HUB_PORTAL, 90)) {
       this.inHub = false;
       sfx.bossVulnerable();
@@ -736,6 +749,7 @@ export class PlayScene extends Phaser.Scene {
     this.clearRoomObjects();
 
     this.currentRoom = room;
+    this.match.roomId = room.id;
     if (this.hintRoomId === room.id) this.hintRoomId = null;
     if (room.kind === 'SECRET') {
       room.secretHidden = false;
@@ -779,6 +793,8 @@ export class PlayScene extends Phaser.Scene {
       scene: this,
       sprite: this.player,
       setPlayerVelocity: (vx, vy) => setPlayerVelocity(this.pSim, vx, vy),
+      simWorld: () => this.simWorld,
+      simPlayer: () => this.pSim,
       run: () => this.run,
       stats: () => this.stats,
       enemies: () => this.enemySystem,
@@ -1433,32 +1449,27 @@ export class PlayScene extends Phaser.Scene {
 
   // ============================== BOTÍN DE ENEMIGOS ==============================
   private onEnemyKilled(e: ActiveEnemy): void {
-    this.run.counters.kills += 1;
-    const xp = xpForEnemyKind(e.kind);
+    const level = this.run.level;
+    // v0.11.6: baja, XP y botín con la misma regla que la partida en Node (`sim/run/runRules.ts`)
+    const reward = rewardEnemyKill(this.simWorld, this.run, e.kind, e.body.x, e.body.y);
     gameEvents.emit('enemy-killed', {
       by: LOCAL_PLAYER,
       kind: e.kind,
       x: e.body.x,
       y: e.body.y,
       floor: this.currentFloor,
-      level: this.run.level
+      level
     });
-    this.giveXp(xp, e.body.x, e.body.y);
-
-    // v0.11.2: el botín sale del flujo de azar "botín" de la partida (con semilla)
-    const drops = this.simWorld.rng.drops;
-    if (drops.next() < BALANCE.economy.enemyGoldChance) {
-      const [gMin, gMax] = BALANCE.economy.enemyGold;
-      this.pickups.spawn('gold', drops.int(gMin, gMax), e.body.x - 8, e.body.y);
-    }
-    if (drops.next() < BALANCE.mana.orbDropChance) {
-      this.pickups.spawn('mana', BALANCE.mana.orbAmount, e.body.x + 8, e.body.y);
-    }
+    this.showXpGain(reward.xp, reward.grant, e.body.x, e.body.y);
   }
 
-  /** Suma XP con número flotante, sube de nivel y abre la elección de habilidad si toca. */
+  /** Suma XP (cofres, quiz, debug) con su número flotante y la subida de nivel. */
   private giveXp(amount: number, x: number, y: number): void {
-    const res = grantXp(this.run, amount);
+    this.showXpGain(amount, grantXp(this.run, amount), x, y);
+  }
+
+  /** Número flotante de XP; si subió de nivel: stats, chispas, aviso y la elección de habilidad. */
+  private showXpGain(amount: number, res: XpGrantResult, x: number, y: number): void {
     const pop = this.add
       .text(x, y - 20, `+${amount} XP`, {
         fontFamily: 'Consolas, monospace',
@@ -1490,12 +1501,12 @@ export class PlayScene extends Phaser.Scene {
       this.refreshStats();
       if (this.run.skillsUnlocked.includes(CLASS_BY_ID[this.run.classId].ultimate) && !this.ultimateAnnounced) {
         this.ultimateAnnounced = true;
-        openUltimateUnlockedPanel(() => this.syncHud());
+        openUltimateUnlockedPanel(this.run, () => this.syncHud());
       }
       this.syncHud();
     };
     if (this.run.pendingSkillChoices > 0) {
-      openSkillChoicePanel(afterChoice);
+      openSkillChoicePanel(this.run, afterChoice);
     } else {
       afterChoice();
     }
@@ -1632,6 +1643,7 @@ export class PlayScene extends Phaser.Scene {
     // v0.6: inventario, consumibles, habilidades y depuración
     if (Phaser.Input.Keyboard.JustDown(this.keys.I)) {
       openInventoryPanel(
+        this.run,
         () => {
           this.refreshStats();
           this.syncHud();

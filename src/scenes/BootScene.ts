@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { createPlayerAnims, preloadPlayerSprite, setPlayerClass } from '../game/playerSprite';
-import { runCtx } from '../game/runContext';
+import { chosenClass } from '../game/runContext';
 import { generateGameTextures } from '../game/textures';
 
 export class BootScene extends Phaser.Scene {
@@ -10,7 +10,7 @@ export class BootScene extends Phaser.Scene {
 
   preload(): void {
     // v0.9.0: solo la hoja de la clase elegida
-    setPlayerClass(runCtx.classId);
+    setPlayerClass(chosenClass());
     preloadPlayerSprite(this);
   }
 

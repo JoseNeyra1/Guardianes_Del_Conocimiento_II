@@ -4,7 +4,7 @@ import { SKILL_BY_ID, type SkillId } from '../data/skillCatalog';
 import { CLASS_BY_ID, CLASS_CATALOG } from '../data/classCatalog';
 import { maxManaOf } from '../rules/mana';
 import { CODEX_SECTIONS } from '../data/codexPages';
-import { runCtx } from '../game/runContext';
+import type { RunState } from '../rules/runState';
 import { globalCodexPct } from '../rules/codexBook';
 import { buyConsumable, forgeCost, forgeMasterPiece, type ConsumableKind } from '../rules/economy';
 import {
@@ -62,8 +62,7 @@ function itemCard(inst: ItemInstance, equipped: boolean): HTMLElement {
 }
 
 // ===================== ELECCIÓN DE HABILIDAD (niveles 3 / 5 / 8) =====================
-export function openSkillChoicePanel(onDone: () => void): void {
-  const run = runCtx.run;
+export function openSkillChoicePanel(run: RunState, onDone: () => void): void {
   openGamePanel({
     title: `⬆️ NIVEL ${run.level} — ELIGE UNA HABILIDAD`,
     closable: false,
@@ -117,8 +116,7 @@ export function openSkillChoicePanel(onDone: () => void): void {
   });
 }
 
-export function openUltimateUnlockedPanel(onDone: () => void): void {
-  const run = runCtx.run;
+export function openUltimateUnlockedPanel(run: RunState, onDone: () => void): void {
   const def = SKILL_BY_ID[CLASS_BY_ID[run.classId].ultimate];
   openGamePanel({
     title: '⚡ NIVEL 10 — HABILIDAD DEFINITIVA',
@@ -144,14 +142,13 @@ export function openUltimateUnlockedPanel(onDone: () => void): void {
 }
 
 // ===================== INVENTARIO [I] =====================
-export function openInventoryPanel(onChange: () => void, onClose: () => void): void {
+export function openInventoryPanel(run: RunState, onChange: () => void, onClose: () => void): void {
   openGamePanel({
     title: '🎒 Inventario y Equipo [I]',
     closable: true,
     wide: true,
     onClose,
     render: (body) => {
-      const run = runCtx.run;
       const stats = computePlayerStats(run);
       body.appendChild(
         h(
@@ -233,14 +230,13 @@ export function openInventoryPanel(onChange: () => void, onClose: () => void): v
 }
 
 // ===================== TIENDA (hub) =====================
-export function openShopPanel(onChange: () => void, onClose: () => void): void {
+export function openShopPanel(run: RunState, onChange: () => void, onClose: () => void): void {
   let msg = '';
   openGamePanel({
     title: '🛒 Puesto del Mercader',
     closable: true,
     onClose,
     render: (body) => {
-      const run = runCtx.run;
       body.appendChild(h('div', 'gp-statline', `💰 Oro: ${run.gold}`));
       const items: { kind: ConsumableKind; label: string; desc: string; max: number }[] = [
         {
@@ -284,7 +280,7 @@ export function openShopPanel(onChange: () => void, onClose: () => void): void {
 }
 
 // ===================== FORJA (hub) =====================
-export function openForgePanel(onChange: () => void, onClose: () => void): void {
+export function openForgePanel(run: RunState, onChange: () => void, onClose: () => void): void {
   let msg = '';
   openGamePanel({
     title: '⚒️ Forja Ancestral',
@@ -292,7 +288,6 @@ export function openForgePanel(onChange: () => void, onClose: () => void): void 
     wide: true,
     onClose,
     render: (body) => {
-      const run = runCtx.run;
       body.appendChild(
         h(
           'p',
@@ -338,13 +333,12 @@ export function openForgePanel(onChange: () => void, onClose: () => void): void 
 }
 
 // ===================== FIN DE RUN =====================
-export function openVictoryPanel(onNewRun: () => void): void {
+export function openVictoryPanel(run: RunState, onNewRun: () => void): void {
   openGamePanel({
     title: '🏆 ¡EL AMARU HA SIDO SELLADO!',
     closable: false,
     wide: true,
     render: (body) => {
-      const run = runCtx.run;
       body.appendChild(
         h('p', 'gp-desc', 'Has superado los cuatro pisos y demostrado lo aprendido en el Códice. ¡Fin de la run!')
       );
@@ -367,7 +361,7 @@ export function openVictoryPanel(onNewRun: () => void): void {
           onNewRun();
         }, 'gp-btn gp-btn-primary')
       );
-      body.appendChild(button('📜 Créditos', () => openCreditsPanel(() => openVictoryPanel(onNewRun))));
+      body.appendChild(button('📜 Créditos', () => openCreditsPanel(() => openVictoryPanel(run, onNewRun))));
     }
   });
 }

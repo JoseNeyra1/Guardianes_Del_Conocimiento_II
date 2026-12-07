@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { gainManaOnSwordHit } from '../../rules/mana';
+import { swordSwing } from '../../sim/player/swordSwing';
 import { playPlayerSlash, playerGhost } from '../playerSprite';
 import { sfx } from '../soundFx';
-import { startComboSwing, type PlayerState } from './PlayerState';
+import type { PlayerState } from './PlayerState';
 import type { PlayerHost } from './types';
 
 /**
@@ -36,19 +37,18 @@ export class PlayerCombat {
     // Sin arma (Sierra lanzada), con escudo levantado o durante una habilidad no hay ataque básico
     if (skills.isSwordAway() || this.shieldHeld() || skills.isLockingMovement()) return;
 
-    const swing = startComboSwing(state, angle);
+    // v0.11.6: el tajo (combo, impulso, alcance, daño y maná) es la regla de la simulación
+    const stats = host.stats();
+    const swing = swordSwing(host.simWorld(), host.simPlayer(), host.run(), angle, stats.swordDamage);
     if (!swing) return;
     playPlayerSlash(player, angle);
 
     sfx.swordSlash();
-    enemies.resetSwingFlags();
     boss.resetSwingFlags();
 
-    host.setPlayerVelocity(Math.cos(angle) * 240, Math.sin(angle) * 240);
-
     const isFinisher = swing.isFinisher;
-    const slashRadius = isFinisher ? 82 : 70;
-    const arcHalf = isFinisher ? 1.15 : 0.92;
+    const slashRadius = swing.radius;
+    const arcHalf = swing.arcHalf;
     const slashColor = isFinisher ? 0xfacc15 : 0xf97316;
 
     // Estela de espada escalonada estilo Pixel Art + chispas cuadradas
@@ -75,10 +75,9 @@ export class PlayerCombat {
       onComplete: () => slashGfx.destroy()
     });
 
-    const stats = host.stats();
-    const hitCenterX = player.x + Math.cos(angle) * (slashRadius * 0.55);
-    const hitCenterY = player.y + Math.sin(angle) * (slashRadius * 0.55);
-    const dmg = isFinisher ? Math.round(stats.swordDamage * 1.25) : stats.swordDamage;
+    const hitCenterX = swing.hitX;
+    const hitCenterY = swing.hitY;
+    const dmg = swing.damage;
 
     // Atributo Tier III de la espada maestra: el golpe final lanza una onda corta
     if (isFinisher && stats.attributes.includes('ONDA_FINAL')) {
@@ -93,15 +92,9 @@ export class PlayerCombat {
       });
     }
 
-    // 1. Impactar enemigos comunes
-    let landedHit = false;
-    for (const enemy of enemies.enemiesInSwing(player.x, player.y, angle, slashRadius, arcHalf)) {
-      landedHit = true;
-      host.sparks(enemy.body.x, enemy.body.y, 0xfef08a, 6);
-      enemies.damageEnemy(enemy, dmg, player.x, player.y);
-    }
-    // Maná por golpe acertado (potenciado por el % del Códice); un golpe por tajo
-    if (landedHit) gainManaOnSwordHit(host.run());
+    // 1. Enemigos comunes: ya recibieron el golpe en la simulación; aquí las chispas y sus bajas
+    for (const enemy of swing.hits) host.sparks(enemy.body.x, enemy.body.y, 0xfef08a, 6);
+    enemies.flushEvents();
 
     // 2. Impactar mecanismos de sala de acertijo
     if (room.kind === 'PUZZLE') {

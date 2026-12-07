@@ -15,6 +15,40 @@ Reglas para versionar:
 
 ---
 
+## [0.11.6] — alpha 0.11.6 — 2026-12-07
+
+Simulación sin Phaser, fase 7 y última de la etapa: partida completa en Node (`mejoras/Plan_Simulacion_v0.11.md`). El estado de la run deja de ser global: es parte de la **partida**. Un test juega una sala de combate entera en Node, sin Phaser ni navegador. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/match.ts`: la **partida** (`SimMatch`). Junta la run, el mapa del piso, el mundo de la simulación y los jugadores.
+  - `createMatch` y `newRun` crean la partida y la run.
+  - `startFloor` arma un piso nuevo: su mundo y su mapa.
+  - `enterMatchRoom` arma una sala: terreno, arbustos, enemigos, jefe y puertas cerradas.
+  - `stepMatch` da un paso de juego completo con el comando del jugador.
+- `src/sim/run/runRules.ts`: lo que le hacen a la run un golpe recibido, una baja y un recolectable.
+  - Golpe recibido: vida y maná de la armadura épica; si el jugador cae, se cuenta la muerte y vuelve con la vida llena.
+  - Baja: se cuenta, da XP y suelta botín del azar "botín".
+  - Recolectable: oro o maná.
+  - El navegador y la partida en Node usan las mismas funciones.
+- `src/sim/player/swordSwing.ts`: el tajo básico de espada. Combo, impulso, alcance, daño (+25% en el golpe final) y maná por acierto.
+- Tests (240 en total) en `simMatch.test.ts`:
+  - Un bot limpia una sala de combate en Node: bajas, XP, botín recogido y puertas que se abren.
+  - Determinismo: la misma semilla da la misma partida.
+  - El daño baja la vida de la run, y al caer el jugador vuelve con la vida llena.
+  - Cada piso trae un mundo y un mapa nuevos, y la run sigue.
+
+### Cambiado
+- `PlayScene` es dueña de la partida. `run`, el mundo y `dungeon` se leen de ella, y la partida arma la run y cada piso.
+- La run llega por parámetro a la tienda, la forja, el inventario, la elección de habilidad, la definitiva y la victoria (antes la leían del global). El Códice lee la run de la partida en curso (`bindCodexRun`).
+- `PlayerDamage`, `Pickups`, `PlayerCombat` y la baja de enemigos usan las reglas compartidas (`runRules`, `swordSwing`).
+- Los recolectables los crea la simulación, y su dibujo aparece al verlos.
+- `runContext.ts` solo guarda la clase elegida (`chooseClass` / `chosenClass`) y anuncia la run nueva.
+
+### Eliminado
+- El global `runCtx` (y `window.runCtx`).
+
+---
+
 ## [0.11.5] — alpha 0.11.5 — 2026-12-07
 
 Simulación sin Phaser, fase 6: jefes (`mejoras/Plan_Simulacion_v0.11.md`). Los jefes, sus minijuegos y la arena del Amaru corren en `src/sim/boss/`; Phaser dibuja el sprite del jefe, el anillo del escudo, lo telegrafiado, las zonas, los orbes, los tótems y la barra de vida. **No cambia cómo se juega.**

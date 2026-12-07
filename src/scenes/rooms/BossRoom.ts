@@ -82,7 +82,7 @@ export function defeatBoss(room: DungeonRoom, ctx: RoomCtx): void {
   if (isFinal) {
     run.finalBossDefeated = true;
     ctx.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');
-    ctx.later(1200, () => openVictoryPanel(() => ctx.restartRun()));
+    ctx.later(1200, () => openVictoryPanel(ctx.run, () => ctx.restartRun()));
     ctx.syncHud();
     return;
   }

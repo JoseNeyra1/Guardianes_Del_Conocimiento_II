@@ -15,6 +15,42 @@ Reglas para versionar:
 
 ---
 
+## [0.14.3] — alpha 0.14.3 — 2026-12-07
+
+Escalabilidad, fase 4: **medir la red antes de cambiarla** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo.
+
+### Añadido
+- `tools/netBench.mjs` (`npm run bench:net`): juega partidas en Node con el mismo `MatchRunner` del servidor, sin navegador ni sockets. Prueba combate normal, combate XL y jefe, con 1, 2 y 4 jugadores (caballeros y pistoleros con bots que caminan y atacan, con vida infinita). Mide por tick:
+  - bytes de la foto y de los eventos;
+  - bytes con deflate (nivel 3, sin memoria entre mensajes: el peor caso de `permessage-deflate`);
+  - ms de simulación y ms para armar la foto;
+  - peso de cada sección (jugadores, enemigos, balas, jefe, kits, run, salas, geometría, acertijo).
+- El conteo por sección vive en la herramienta, no en `SnapshotWriter`: así el juego no cambia nada.
+
+### Línea base (60 ticks = 3 s de combate activo, por jugador que recibe)
+
+| Caso | Jugadores | Foto parcial | Con deflate | Foto completa | KB/s | KB/s con deflate |
+|---|---|---|---|---|---|---|
+| Combate | 1 | 25,1 KB | 5,5 KB | 32,8 KB | 494 | 109 |
+| Combate | 4 | 30,3 KB | 6,7 KB | 38,5 KB | 598 | 133 |
+| Combate XL | 4 | 32,0 KB | 7,0 KB | 46,5 KB | 634 | 139 |
+| Jefe | 1 | 3,6 KB | 1,6 KB | 34,1 KB | 81 | 33 |
+| Jefe | 4 | 6,5 KB | 2,2 KB | 37,5 KB | 142 | 46 |
+
+Simular un tick tarda 0,1–0,2 ms y armar la foto 0,4–0,7 ms: el servidor va sobrado; lo que pesa es la red.
+
+### Hallazgos
+- **El mapa del piso se reenvía en cada foto mientras haya arbustos activos**: unos 22 KB de los ~30 KB (73%). El tiempo de cada arbusto (`elapsedMs`) vive dentro de `dungeon.rooms`, así que la sección `dun` "cambia" en cada tick.
+- Jugadores y kits pesan unos 470 B cada uno por jugador y foto, aunque casi todo es igual entre fotos.
+- La foto completa (cada 40 fotos o al entrar a una sala) pesa 33–46 KB.
+
+### Meta de la fase 5 (0.14.4, réplica declarada)
+- **Combate activo con 4 jugadores: de 30 KB a 6 KB o menos por foto parcial (−80%).** La mayor parte sale de no mandar el mapa por los tiempos de los arbustos.
+- **Jefe con 4 jugadores: de 6,5 KB a 4 KB o menos (−40%)**, mandando solo lo que cambió de cada jugador, kit y bala.
+- Sin subir el tiempo de armar la foto por encima de 1 ms.
+
+---
+
 ## [0.14.2] — alpha 0.14.2 — 2026-12-07
 
 Escalabilidad, fase 3: **registro de salas en la simulación** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo.

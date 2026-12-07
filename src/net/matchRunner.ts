@@ -1,11 +1,13 @@
 import type { ClassId } from '../data/classCatalog';
 import type { EquipSlot } from '../data/balanceConfig';
-import { computePlayerStats } from '../rules/stats';
-import { emptyCommand, type PlayerCommand } from '../sim/commands';
+import type { MapSizePreset } from '../rules/dungeonGenerator';
+import { BTN, emptyCommand, type PlayerCommand } from '../sim/commands';
 import type { SimEvent } from '../sim/events';
-import { addMatchPlayer, applyMatchAction, createMatch, type SimMatch } from '../sim/match';
+import { addMatchPlayer, applyMatchAction, createMatch, type MatchCronica, type SimMatch } from '../sim/match';
+import { SIZE_PRESETS, applyDebugOp, type DebugOp } from '../sim/run/debug';
 import type { ActionResult, RunAction } from '../sim/run/actions';
 import { createFlow, enterCamp, stepMatchFlow, type MatchFlow } from '../sim/run/matchFlow';
+import { SnapshotWriter, type MatchSnapshot } from './replica';
 
 /**
  * v0.12.4: UNA PARTIDA EN EL SERVIDOR. Corre la `SimMatch` con su flujo (campamento, salas,
@@ -23,41 +25,13 @@ export const MAX_QUEUED_COMMANDS = 12;
 
 const EQUIP_SLOTS: readonly EquipSlot[] = ['sword', 'armor', 'shield'];
 
-export interface SnapshotRun {
-  hp: number;
-  maxHp: number;
-  mana: number;
-  gold: number;
-  level: number;
-  xp: number;
-  potion: number;
-  bomb: number;
-}
-
-/** Foto del estado que se dibuja (posiciones redondeadas a 0,1 px). */
-export interface Snapshot {
-  tick: number;
-  timeMs: number;
-  /** Último comando del jugador ya simulado (para reconciliar la predicción). */
-  ack: number;
-  floor: number;
-  roomId: string | null;
-  run: SnapshotRun;
-  players: { id: string; x: number; y: number; vx: number; vy: number; moving: boolean }[];
-  enemies: { id: number; kind: string; x: number; y: number; hp: number; maxHp: number }[];
-  boss: { x: number; y: number; hp: number; maxHp: number } | null;
-  bullets: { id: number; x: number; y: number; look: string }[];
-  pickups: { id: number; kind: string; x: number; y: number }[];
-  bombs: { id: number; x: number; y: number }[];
-}
-
-const r1 = (v: number) => Math.round(v * 10) / 10;
-
 export interface MatchRunnerOpts {
   seed: string;
   classId: ClassId;
   /** El jugador que juega (el anfitrión de la sala). */
   playerId: string;
+  /** v0.12.6: temas de la Crónica del alumno (sin ellos: los del invitado). */
+  cronica?: MatchCronica;
 }
 
 export class MatchRunner {
@@ -69,10 +43,11 @@ export class MatchRunner {
   private lastQueuedSeq = 0;
   /** Eventos que quedaron del arranque (llegada al campamento): salen en el primer tick. */
   private pending: SimEvent[] = [];
+  private readonly writer = new SnapshotWriter();
 
   constructor(opts: MatchRunnerOpts) {
     this.playerId = opts.playerId;
-    this.match = createMatch({ seed: opts.seed, classId: opts.classId });
+    this.match = createMatch({ seed: opts.seed, classId: opts.classId, cronica: opts.cronica });
     addMatchPlayer(this.match, opts.playerId);
     enterCamp(this.match);
     this.pending = this.match.world.events;
@@ -98,7 +73,20 @@ export class MatchRunner {
   action(playerId: string, action: RunAction): ActionResult {
     const p = this.match.players.find((x) => x.id === playerId);
     if (!p || this.flow.over) return { ok: false, reason: 'UNKNOWN' };
-    return applyMatchAction(this.match, p, action);
+    const res = applyMatchAction(this.match, p, action);
+    // El navegador ya aplicó la acción en su copia: la foto completa corrige si no coincidió
+    this.writer.requestFull();
+    return res;
+  }
+
+  /** v0.12.6: orden del panel de depuración (el servidor decide si las permite). */
+  debug(playerId: string, op: DebugOp): void {
+    if (playerId !== this.playerId || this.flow.over) return;
+    applyDebugOp(this.match, this.flow, op);
+    // Sus eventos (entrar a una sala, bajar de piso…) salen en el próximo tick
+    this.pending.push(...this.match.world.events);
+    this.match.world.events = [];
+    this.writer.requestFull();
   }
 
   /** Un tick del servidor: 3 pasos de 60 Hz. Devuelve sus eventos. */
@@ -109,39 +97,21 @@ export class MatchRunner {
       // Sin comando nuevo se repite el último sin botones apretados (mismo seq: no se reaplica)
       const cmd = this.queue.shift() ?? { ...this.last, pressed: 0, released: 0 };
       this.last = cmd;
+      // Menú abierto: la partida espera (v0.12.6)
+      if (cmd.held & BTN.pause) continue;
       for (const ev of stepMatchFlow(this.match, this.flow, [cmd])) events.push(ev);
     }
     return events;
   }
 
-  snapshot(): Snapshot {
-    const { match } = this;
-    const world = match.world;
-    const run = match.run;
-    const b = world.boss;
-    return {
-      tick: world.tick,
-      timeMs: world.timeMs,
-      ack: this.last.seq,
-      floor: match.floor,
-      roomId: match.roomId,
-      run: {
-        hp: run.hp,
-        maxHp: computePlayerStats(run).maxHp,
-        mana: Math.floor(run.mana),
-        gold: run.gold,
-        level: run.level,
-        xp: run.xp,
-        potion: run.consumables.potion,
-        bomb: run.consumables.bomb
-      },
-      players: match.players.map((p) => ({ id: p.id, x: r1(p.body.x), y: r1(p.body.y), vx: r1(p.body.vx), vy: r1(p.body.vy), moving: p.moving })),
-      enemies: world.enemies.map((e) => ({ id: e.id, kind: e.kind, x: r1(e.body.x), y: r1(e.body.y), hp: e.hp, maxHp: e.maxHp })),
-      boss: b && b.state.hp > 0 ? { x: r1(b.body.x), y: r1(b.body.y), hp: b.state.hp, maxHp: b.state.maxHp } : null,
-      bullets: world.enemyBullets.map((x) => ({ id: x.id, x: r1(x.body.x), y: r1(x.body.y), look: x.look })),
-      pickups: world.pickups.map((x) => ({ id: x.id, kind: x.kind, x: r1(x.x), y: r1(x.y) })),
-      bombs: world.bombs.map((x) => ({ id: x.id, x: r1(x.x), y: r1(x.y) }))
-    };
+  /** La foto del estado para mandar (v0.12.6: completa o solo con lo que cambió). */
+  snapshot(): MatchSnapshot {
+    return this.writer.write(this.match, this.flow, this.last.seq);
+  }
+
+  /** La próxima foto va completa (alguien llegó a la sala o recargó la página). */
+  requestFull(): void {
+    this.writer.requestFull();
   }
 }
 
@@ -151,7 +121,7 @@ const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFin
 const isStr = (x: unknown, max = 64): x is string => typeof x === 'string' && x.length <= max;
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const axis = (v: number) => (v > 0 ? 1 : v < 0 ? -1 : 0);
-const BITS = 0x3ff;
+const BITS = 0x7ff;
 
 /** Un comando del cliente, validado y acotado (nunca confiar en el cliente). */
 export function readCommand(x: unknown): PlayerCommand | null {
@@ -180,6 +150,27 @@ export function readAction(x: unknown): RunAction | null {
       return x.kind === 'potion' || x.kind === 'bomb' ? { type: 'buy', kind: x.kind } : null;
     case 'forge':
       return EQUIP_SLOTS.includes(x.slot as EquipSlot) && isStr(x.resourceUid) ? { type: 'forge', slot: x.slot as EquipSlot, resourceUid: x.resourceUid } : null;
+    default:
+      return null;
+  }
+}
+
+/** Una orden de depuración del cliente, revisada. */
+export function readDebug(x: unknown): DebugOp | null {
+  if (!isObj(x) || !isStr(x.op, 16)) return null;
+  switch (x.op) {
+    case 'killAll':
+    case 'openDoors':
+    case 'nextFloor':
+      return { op: x.op };
+    case 'xp':
+      return isNum(x.amount) ? { op: 'xp', amount: x.amount } : null;
+    case 'cheats':
+      return typeof x.infiniteHp === 'boolean' && typeof x.infiniteMana === 'boolean' ? { op: 'cheats', infiniteHp: x.infiniteHp, infiniteMana: x.infiniteMana } : null;
+    case 'newRun':
+      return isStr(x.seed, 40) && x.seed.length > 0 && isNum(x.floor) && SIZE_PRESETS.includes(x.sizePreset as never)
+        ? { op: 'newRun', seed: x.seed, floor: x.floor, sizePreset: x.sizePreset as MapSizePreset }
+        : null;
     default:
       return null;
   }

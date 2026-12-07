@@ -9,6 +9,8 @@ import { WebSocketServer } from 'ws';
  *
  * `game` es el protocolo y la simulación compilados (`dist-server/game.mjs`, o `src/` en los
  * tests). `identify(req)` (puede ser async) dice quién se conecta: `{ id, kind, name, setCookie? }`.
+ * v0.12.6: `cronicaOf(id)` (async, opcional) da los temas de la Crónica del alumno y cuántas
+ * veces vio cada uno (`{ topics, seen }`); `debug` permite las órdenes del panel de depuración.
  */
 
 /** Más mensajes por segundo que esto cierra la conexión (un cliente normal manda ~30). */
@@ -35,7 +37,7 @@ export function originAllowed(req, { dev = false } = {}) {
   return dev && (o.hostname === 'localhost' || o.hostname === '127.0.0.1');
 }
 
-export function attachGameServer(httpServer, { game, identify, dev = false, log = console }) {
+export function attachGameServer(httpServer, { game, identify, cronicaOf = null, dev = false, debug = dev, log = console }) {
   const { MSG, PROTOCOL_VERSION, WS_PATH, SERVER_TICK_HZ, MAX_CLIENT_MESSAGE_BYTES, HELLO_TIMEOUT_MS, encode, decodeClient } = game;
   const { Lobby, LOBBY_FAIL_TEXT, isLobbyFail } = game;
   /** Azar del servidor para los códigos de sala y las semillas. */
@@ -45,7 +47,12 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
   const runners = new Map();
   /** Duración del último tick de todas las partidas (ms), para medir la carga. */
   let lastTickMs = 0;
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
+  // v0.12.6: las fotos de la partida se comprimen (el JSON se repite mucho: ~5–10 veces menos)
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_CLIENT_MESSAGE_BYTES,
+    perMessageDeflate: { threshold: 512, zlibDeflateOptions: { level: 3 } }
+  });
   /** Conexiones presentadas (con `hello` válido). */
   const players = new Map();
   let closing = false;
@@ -121,9 +128,11 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
         const prev = players.get(conn.id);
         if (prev && prev !== conn) prev.ws.close(4000, 'REEMPLAZADA');
         players.set(conn.id, conn);
-        send(ws, { t: MSG.welcome, id: conn.id, kind: conn.kind, v: PROTOCOL_VERSION, tickHz: SERVER_TICK_HZ, serverTime: Date.now() });
-        // Si recargó la página sigue en su sala: se la manda de nuevo
-        send(ws, { t: MSG.room, room: lobby.roomOfPlayer(conn.id) });
+        send(ws, { t: MSG.welcome, id: conn.id, kind: conn.kind, v: PROTOCOL_VERSION, tickHz: SERVER_TICK_HZ, serverTime: Date.now(), debug });
+        // Si recargó la página sigue en su sala: se la manda de nuevo (y la partida, completa)
+        const room = lobby.roomOfPlayer(conn.id);
+        send(ws, { t: MSG.room, room });
+        if (room) runners.get(room.code)?.requestFull();
         return;
       }
 
@@ -137,6 +146,12 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
         case MSG.joinRoom:
           answer(conn, lobby.join(msg.code, me(conn)));
           break;
+        case MSG.debug: {
+          if (!debug) break;
+          const room = lobby.roomOfPlayer(conn.id);
+          if (room) runners.get(room.code)?.debug(conn.id, msg.op);
+          break;
+        }
         case MSG.leaveRoom: {
           const room = lobby.leave(conn.id);
           send(ws, { t: MSG.room, room: null });
@@ -151,7 +166,7 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
           break;
         case MSG.startMatch: {
           const res = lobby.start(conn.id);
-          if (!isLobbyFail(res)) startRunner(lobby.roomOfPlayer(conn.id));
+          if (!isLobbyFail(res)) void startRunner(lobby.roomOfPlayer(conn.id));
           answer(conn, res);
           break;
         }
@@ -225,11 +240,22 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
   heartbeat.unref?.();
 
   /** La sala empezó: el servidor corre su partida (juega el anfitrión; el resto mira hasta la 0.13). */
-  function startRunner(room) {
+  async function startRunner(room) {
     if (!room || !room.seed) return;
     const host = room.players.find((p) => p.id === room.hostId);
     if (!host?.classId) return;
-    runners.set(room.code, new MatchRunner({ seed: room.seed, classId: host.classId, playerId: host.id }));
+    const { code, seed } = room;
+    // v0.12.6: las hojas de la Crónica las reparte el servidor con los temas de la clase del alumno
+    let cronica;
+    try {
+      cronica = (await cronicaOf?.(host.id)) ?? undefined;
+    } catch (err) {
+      log.warn('[juego] crónica', host.id, err?.message ?? err);
+    }
+    // Mientras se leía la base la sala pudo terminar o empezar otra run
+    const now = lobby.rooms.get(code);
+    if (!now || now.state !== 'playing' || now.seed !== seed || runners.has(code)) return;
+    runners.set(code, new MatchRunner({ seed, classId: host.classId, playerId: host.id, cronica }));
   }
 
   /** Termina la partida de una sala: resultados para todos. */

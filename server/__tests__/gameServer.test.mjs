@@ -20,6 +20,10 @@ beforeAll(async () => {
   server = http.createServer((_req, res) => res.end('ok'));
   gs = attachGameServer(server, {
     game,
+    debug: true,
+    async cronicaOf(id) {
+      return id === 'g:cronica0001' ? { topics: [3, 5, 7], seen: { 3: 4 } } : null;
+    },
     log: { error() {}, warn() {} },
     async identify(req) {
       if (req.headers['x-test-anon']) return null;
@@ -195,7 +199,10 @@ describe('servidor de partidas (v0.12.2)', () => {
     const first = await a.until((m) => m.t === MSG.snapshot);
     const seen = await b.until((m) => m.t === MSG.snapshot);
     expect(first.s.roomId).toBeNull();
-    expect(seen.s.players.map((p) => p.id)).toEqual(['g:jugador0001']);
+    expect(seen.s.ent.players.map((p) => p.id)).toEqual(['g:jugador0001']);
+    // La primera foto es completa (trae el mapa del piso)
+    expect(first.s.full).toBe(true);
+    expect(first.s.dun).toBeTruthy();
 
     // Acción de menú: comprar en el campamento (responde con el mismo id)
     a.send({ t: MSG.action, id: 7, action: { type: 'buy', kind: 'bomb' } });
@@ -205,8 +212,8 @@ describe('servidor de partidas (v0.12.2)', () => {
     let seq = 0;
     let snap = first.s;
     for (let i = 0; i < 200 && snap.roomId === null; i++) {
-      const p = snap.players[0];
-      const dy = CAMP.portal.y + 40 - p.y;
+      const p = snap.ent.players[0];
+      const dy = CAMP.portal.y + 40 - p.body.y;
       const near = Math.abs(dy) < 30;
       const cmds = [1, 2, 3].map(() => ({ seq: ++seq, moveX: 0, moveY: near ? 0 : Math.sign(dy), aim: 0, held: 0, pressed: near ? BTN.interact : 0, released: 0 }));
       a.send({ t: MSG.input, cmds });
@@ -232,6 +239,20 @@ describe('servidor de partidas (v0.12.2)', () => {
     a.ws.close();
     b.ws.close();
     await Promise.all([a.closedP, b.closedP]);
+  });
+
+  it('v0.12.6: la Crónica la reparte el servidor y la depuración actúa en la partida', async () => {
+    const a = await player('cronica0001');
+    a.send({ t: MSG.createRoom });
+    await a.until((m) => m.t === MSG.room && m.room);
+    a.send({ t: MSG.startMatch });
+    const pages = await a.until((m) => m.t === MSG.events && m.events.some((ev) => ev.type === 'cronicaPages'));
+    expect(pages.events.find((ev) => ev.type === 'cronicaPages').topics).toEqual([5, 7]);
+    a.send({ t: MSG.debug, op: { op: 'nextFloor' } });
+    const inFloor = await a.until((m) => m.t === MSG.snapshot && m.s.roomId);
+    expect(inFloor.s.full).toBe(true);
+    a.ws.close();
+    await a.closedP;
   });
 
   it('si el que juega se va, la partida termina y la sala pasa a resultados', async () => {

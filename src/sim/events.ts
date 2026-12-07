@@ -53,6 +53,8 @@ export type SimEvent =
   | { type: 'roomEntered'; roomId: string; from: Direction | null }
   /** Llegó al campamento de un piso (inicio de la run o tras la trampilla). */
   | { type: 'campEntered'; floor: number }
+  /** v0.12.6: hojas de la Crónica que se ganan al llegar al campamento de un piso (temas). */
+  | { type: 'cronicaPages'; topics: number[] }
   /** Cayó en combate: renace en la sala de inicio con la vida llena. */
   | { type: 'playerDowned'; playerId: string }
   /** La run terminó (por ahora solo con la victoria sobre el jefe final). */
@@ -62,8 +64,8 @@ export type SimEvent =
    * defensa, inmunidades). `taken` 0 con `blockedPct` > 0 = lo bloqueó.
    */
   | { type: 'playerHit'; playerId: string; taken: number; blockedPct: number; perfect: boolean; downed: boolean }
-  /** XP de una baja (ya sumada a la run), para el número flotante y la subida de nivel. */
-  | { type: 'xpGained'; kind: EnemyKind; amount: number; grant: XpGrantResult; x: number; y: number }
+  /** XP de una baja (ya sumada a la run), para el número flotante y la subida de nivel. `kind` null: XP de depuración. */
+  | { type: 'xpGained'; kind: EnemyKind | null; amount: number; grant: XpGrantResult; x: number; y: number }
   /** La sala del jefe quedó limpia: su XP y si era el jefe final. */
   | { type: 'bossCleared'; roomId: string; xp: number; grant: XpGrantResult; final: boolean }
   /** Poción [1] o bomba [2]: si se pudo y, si no, por qué. */

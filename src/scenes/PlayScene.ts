@@ -27,17 +27,17 @@ import {
   CAMP,
   createFlow,
   createMatch,
-  descend,
+  applyDebugOp,
+  emptyCommand,
   enterCamp,
-  goToRoom,
   kitOf,
   newRun,
   startFloor,
   setPlayerVelocity,
-  setDoorsLocked as simSetDoorsLocked,
   stepMatchFlow,
   applyMatchAction,
   type ActionResult,
+  type DebugOp,
   type MatchFlow,
   type RunAction,
   type PlayerCommand,
@@ -77,9 +77,9 @@ import { doorTextureKey } from '../data/roomKindStyle';
 import { cellTileOrigin, hasCell, roomCells, roomFootprint, type CellOffset } from '../rules/roomShape';
 import { ITEM_BY_ID } from '../data/itemCatalog';
 import { SKILL_BY_ID } from '../data/skillCatalog';
-import { DIR_DELTAS, FINAL_FLOOR } from '../rules/dungeonGenerator';
+import { DIR_DELTAS } from '../rules/dungeonGenerator';
 import { globalCodexPct, hasPage } from '../rules/codexBook';
-import { grantXp, xpProgress, type XpGrantResult } from '../rules/progression';
+import { xpProgress, type XpGrantResult } from '../rules/progression';
 import { computeSkillStats } from '../rules/skills';
 import { clampRunVitals, computePlayerStats, type PlayerStats } from '../rules/stats';
 import { gameEvents } from '../game/gameEvents';
@@ -99,8 +99,10 @@ import { getEquipped } from '../rules/equipment';
 import { DEBUG_MODE } from '../game/debugMode';
 import { session } from '../game/session';
 import { TOPIC_BY_ID } from '../data/history';
-import { pickCronicaTopics } from '../rules/questionGen';
-import { announceNewRun, chosenClass, chosenSeed } from '../game/runContext';
+import { announceNewRun, chosenClass, chosenNet, chosenSeed } from '../game/runContext';
+import { net, type MatchMsg } from '../game/netClient';
+import { MAX_INPUT_COMMANDS, MSG, SERVER_TICK_HZ } from '../net/protocol';
+import { applySnapshot, type MatchSnapshot } from '../net/replica';
 import { debugCheats } from '../ui/debugPanel';
 import {
   PlayerCombat,
@@ -125,6 +127,10 @@ import {
 
 /** Colisión de las rocas (textura 64×64): igual al dibujo, casi la casilla entera (v0.8.1). */
 const ROCK_BODY = { w: 60, h: 52, offX: 2, offY: 4 };
+/** v0.12.6: cada cuánto llega una foto del servidor (ms). */
+const NET_TICK_MS = 1000 / SERVER_TICK_HZ;
+/** Pasos que el dibujo va detrás de la última foto (un tick del servidor: 3 pasos). */
+const NET_RENDER_DELAY_STEPS = 3;
 
 interface DoorVisual {
   dir: Direction;
@@ -199,6 +205,30 @@ export class PlayScene extends Phaser.Scene {
    */
   private carryPressed = 0;
   private carryReleased = 0;
+  /**
+   * v0.12.6: JUEGO POR EL SERVIDOR. La escena ya no simula: manda los comandos y dibuja las fotos
+   * (y los eventos) del servidor sobre su copia de la partida. null: partida local sin servidor
+   * (solo en depuración).
+   */
+  private readonly netPlay = chosenNet();
+  private netQueue: MatchMsg[] = [];
+  /** Eventos del tick cuya foto aún no llegó (se aplican después de la foto). */
+  private netEvents: SimEvent[] = [];
+  /** Ya llegó la primera foto completa: antes no hay nada que dibujar. */
+  private netSynced = false;
+  private netOut: PlayerCommand[] = [];
+  private netLastSendAt = 0;
+  /**
+   * Reloj de dibujo en pasos de la simulación: avanza parejo (60 por segundo, un poco más rápido
+   * o más lento para ir un tick detrás del servidor) aunque las fotos lleguen a destiempo.
+   */
+  private netShowTick = 0;
+  /** Paso desde el que se interpola (donde se dibujaba al llegar la foto) y el de la foto. */
+  private netFromTick = 0;
+  private netToTick = 0;
+  private netCheats = '';
+  /** Hojas de la Crónica que llegaron con el campamento (para su aviso). */
+  private lastCronicaPages: string[] = [];
   /** Pilares y pedestales que frenan al jugador (acertijos). */
   private wasImmune = false;
   private combat!: PlayerCombat;
@@ -281,8 +311,14 @@ export class PlayScene extends Phaser.Scene {
     this.floorOneGuideShown = false;
     this.currentFloor = 1;
     this.inHub = false;
-    this.match = createMatch({ seed: this.currentSeed, classId: chosenClass(), sizePreset: this.mapSizePreset });
-    this.pSim = addMatchPlayer(this.match, LOCAL_PLAYER, ROOM_CENTER_X, ROOM_CENTER_Y);
+    this.match = createMatch({
+      seed: this.currentSeed,
+      classId: chosenClass(),
+      sizePreset: this.mapSizePreset,
+      cronica: { topics: session.pool.topics, seen: session.seen }
+    });
+    // v0.12.6: en red, el jugador de la copia lleva el id que tiene en el servidor
+    this.pSim = addMatchPlayer(this.match, this.netPlay?.playerId ?? LOCAL_PLAYER, ROOM_CENTER_X, ROOM_CENTER_Y);
     this.pState = this.pSim.state;
     this.simClock.reset();
     this.flow = createFlow();
@@ -432,7 +468,16 @@ export class PlayScene extends Phaser.Scene {
 
     // v0.11.6: el Códice lee la run de esta partida
     bindCodexRun(() => this.run);
-    this.startNewDungeon(this.currentSeed, 1, 'STANDARD', true);
+    if (this.netPlay) this.startNetMatch();
+    else this.startNewDungeon(this.currentSeed, 1, 'STANDARD', true);
+  }
+
+  /** v0.12.6: la run ya empezó en el servidor: se escuchan sus fotos y eventos. */
+  private startNetMatch(): void {
+    announceNewRun(this.currentSeed);
+    this.pendingNewRun = true;
+    const off = net.onMatch((m) => this.netQueue.push(m));
+    this.events.once('shutdown', off);
   }
 
   private isAnyModalOpen(): boolean {
@@ -473,6 +518,18 @@ export class PlayScene extends Phaser.Scene {
     resetPlayerStats: boolean = false
   ): void {
     this.currentSeed = seed;
+    if (this.netPlay) {
+      // v0.12.6: la run nueva la arma el servidor (orden de depuración)
+      if (resetPlayerStats) {
+        announceNewRun(seed);
+        this.ultimateAnnounced = false;
+        this.pendingLevelPanels = false;
+      }
+      this.pendingNewRun = resetPlayerStats;
+      this.mapSizePreset = sizePreset;
+      this.debugOp({ op: 'newRun', seed, floor, sizePreset });
+      return;
+    }
     // v0.11.6: la partida arma el piso (mundo nuevo, mapa) y, en run nueva, la run desde cero
     if (resetPlayerStats) {
       announceNewRun(seed);
@@ -520,44 +577,35 @@ export class PlayScene extends Phaser.Scene {
     for (const ev of events) this.onSimEvent(ev);
   }
 
-  /** v0.5.0: al entrar a cada piso se ganan 2 hojas de la Crónica (temas activos de la clase). */
-  private grantCronicaPages(): string[] {
-    const fresh = pickCronicaTopics(session.pool, this.run.cronica, session.seen, 2);
-    this.run.cronica.push(...fresh);
-    gameEvents.emit('cronica-pages', { topics: fresh, floor: this.currentFloor });
-    return fresh.map((id) => TOPIC_BY_ID[id]?.title ?? `Tema ${id}`);
-  }
 
   // ============================== PANEL DE DEBUG (?debug=1) ==============================
+  // v0.12.6: las órdenes actúan en la partida (en red, en la del servidor: `applyDebugOp`)
   public debugKillAll(): void {
-    if (this.inHub) return;
-    if (this.currentRoom.kind === 'BOSS' && !this.currentRoom.cleared) {
-      this.bossSystem.debugForceNextLock();
-      return;
-    }
-    this.enemySystem.debugKillAll();
+    this.debugOp({ op: 'killAll' });
   }
 
   public debugOpenDoors(): void {
-    if (this.inHub) return;
-    simSetDoorsLocked(this.simWorld, false);
-    this.showToast('[DEBUG] Puertas abiertas.');
+    this.debugOp({ op: 'openDoors' });
   }
 
   /** En el campamento entra al piso; en un piso baja al siguiente (pasa por el campamento). */
   public debugNextFloor(): void {
-    if (this.inHub) {
-      goToRoom(this.match, this.flow, this.dungeon.startRoomId, null);
+    this.debugOp({ op: 'nextFloor' });
+  }
+
+  private debugOp(op: DebugOp): void {
+    if (!this.netPlay) {
+      applyDebugOp(this.match, this.flow, op);
       this.drainWorldEvents();
       return;
     }
-    if (this.currentFloor >= FINAL_FLOOR) {
-      this.showToast('[DEBUG] Ya estás en el último piso.');
-      return;
+    if (this.netPlay.spectator) {
+      this.showToast('[DEBUG] Solo el anfitrión de la partida puede usar la depuración.');
+    } else if (!net.state.welcome?.debug) {
+      this.showToast('[DEBUG] El servidor no permite la depuración (actívala con GAME_DEBUG=1).');
+    } else {
+      net.sendDebug(op);
     }
-    sfx.puzzleSolved();
-    descend(this.match);
-    this.drainWorldEvents();
   }
 
   // ============================== HUB ENTRE PISOS ==============================
@@ -1127,7 +1175,15 @@ export class PlayScene extends Phaser.Scene {
   /** Eventos de la simulación que no son de enemigos (jugador y recolectables). */
   /** v0.12.1: acción de menú o consumible del jugador local: la valida y aplica la partida. */
   private act(action: RunAction): ActionResult {
-    return applyMatchAction(this.match, this.pSim, action);
+    if (this.netPlay?.spectator) {
+      this.showToast('👀 Estás mirando la partida: solo el anfitrión juega (el cooperativo llega en la 0.13).');
+      return { ok: false, reason: 'UNKNOWN' };
+    }
+    // v0.12.6: en red la copia responde ya al menú y el servidor la aplica de verdad (si no
+    // coincide, su foto completa la corrige)
+    const res = applyMatchAction(this.match, this.pSim, action);
+    if (this.netPlay && res.ok) net.sendAction(action);
+    return res;
   }
 
   /**
@@ -1144,7 +1200,7 @@ export class PlayScene extends Phaser.Scene {
         this.playerDamage.onHit(ev);
         break;
       case 'xpGained':
-        gameEvents.emit('enemy-killed', {
+        if (ev.kind) gameEvents.emit('enemy-killed', {
           by: LOCAL_PLAYER,
           kind: ev.kind,
           x: ev.x,
@@ -1215,7 +1271,8 @@ export class PlayScene extends Phaser.Scene {
         if (fresh) this.onFloorStarted();
         this.showHub();
         if (!fresh) break;
-        const pages = this.grantCronicaPages();
+        const pages = this.lastCronicaPages;
+        this.lastCronicaPages = [];
         this.showToast(
           pages.length > 0
             ? `📜 Nuevas hojas de la Crónica del Perú: ${pages.join(' · ')}. Léelas en el Códice [TAB].`
@@ -1223,11 +1280,21 @@ export class PlayScene extends Phaser.Scene {
         );
         break;
       }
+      case 'cronicaPages':
+        // v0.12.6: las hojas las da la partida (el servidor) al llegar al campamento
+        gameEvents.emit('cronica-pages', { topics: ev.topics, floor: this.match.floor });
+        this.lastCronicaPages = ev.topics.map((id) => TOPIC_BY_ID[id]?.title ?? `Tema ${id}`);
+        break;
       case 'roomEntered':
         this.showRoom(ev.roomId);
         break;
       case 'runOver':
-        this.time.delayedCall(1200, () => openVictoryPanel(this.run, () => this.startNewDungeon(makeIsaacStyleSeed(), 1, this.mapSizePreset, true)));
+        // En red la sala pasa a resultados: se vuelve al lobby recargando
+        this.time.delayedCall(1200, () =>
+          openVictoryPanel(this.run, () =>
+            this.netPlay ? window.location.reload() : this.startNewDungeon(makeIsaacStyleSeed(), 1, this.mapSizePreset, true)
+          )
+        );
         break;
     }
   }
@@ -1347,11 +1414,6 @@ export class PlayScene extends Phaser.Scene {
   }
 
   // ============================== XP ==============================
-  /** Suma XP (cofres, quiz, debug) con su número flotante y la subida de nivel. */
-  private giveXp(amount: number, x: number, y: number): void {
-    this.showXpGain(amount, grantXp(this.run, amount), x, y);
-  }
-
   /** Número flotante de XP; si subió de nivel: stats, chispas, aviso y la elección de habilidad. */
   private showXpGain(amount: number, res: XpGrantResult, x: number, y: number): void {
     const pop = this.add
@@ -1413,7 +1475,10 @@ export class PlayScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
+    // v0.12.6: primero lo que llegó del servidor (fotos y eventos)
+    if (this.netPlay) this.pumpNet();
     if (isGamePanelOpen()) {
+      this.netIdle(delta);
       this.stopPlayer();
       const closeInv = Phaser.Input.Keyboard.JustDown(this.keys.I) && currentGamePanelTitle()?.includes('Inventario');
       this.drainKeys();
@@ -1422,6 +1487,7 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     if (isCodexOpen() || isGeneratorModalOpen()) {
+      this.netIdle(delta);
       this.stopPlayer();
       this.drainKeys();
       kitOf(this.match, this.pSim).cancelHeld();
@@ -1429,6 +1495,7 @@ export class PlayScene extends Phaser.Scene {
     }
 
     if (isPuzzleNoteModalOpen()) {
+      this.netIdle(delta);
       this.stopPlayer();
       if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
         sfx.puzzleStepOk();
@@ -1471,6 +1538,7 @@ export class PlayScene extends Phaser.Scene {
     }
 
     if (this.fullMapOpen) {
+      this.netIdle(delta);
       this.stopPlayer();
       return;
     }
@@ -1489,6 +1557,7 @@ export class PlayScene extends Phaser.Scene {
     }
     if (
       DEBUG_MODE &&
+      !this.netPlay &&
       Phaser.Input.Keyboard.JustDown(this.keys.T) &&
       this.currentRoom.kind === 'PUZZLE' &&
       this.currentRoom.puzzle
@@ -1523,13 +1592,13 @@ export class PlayScene extends Phaser.Scene {
     }
     if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F7)) {
       // Depuración: +150 XP para probar niveles y habilidades
-      this.giveXp(150, this.player.x, this.player.y);
+      this.debugOp({ op: 'xp', amount: 150 });
     }
     if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F8) && this.currentRoom.kind === 'BOSS' && !this.inHub) {
-      this.bossSystem.debugForceNextLock();
+      // En la sala del jefe, "matar a todos" fuerza su siguiente bloqueo
+      this.debugOp({ op: 'killAll' });
     }
-    this.match.cheats.infiniteHp = debugCheats.infiniteHp;
-    this.match.cheats.infiniteMana = debugCheats.infiniteMana;
+    this.syncCheats();
 
     // v0.12.5: UN SOLO PASO DE PARTIDA, el mismo del servidor (`stepMatchFlow`): cada paso fijo
     // recibe un comando (los botones apretados van en el primero) y lo que pasó vuelve como
@@ -1537,12 +1606,19 @@ export class PlayScene extends Phaser.Scene {
     this.carryPressed |= cmd.pressed;
     this.carryReleased |= cmd.released;
     this.simFrame.steps = this.simClock.advance(delta);
-    this.simFrame.alpha = this.simClock.alpha;
-    for (let i = 0; i < this.simFrame.steps && !this.flow.over; i++) {
-      const c: PlayerCommand = { ...cmd, seq: ++this.cmdSeq, pressed: this.carryPressed, released: this.carryReleased };
-      this.carryPressed = 0;
-      this.carryReleased = 0;
-      for (const ev of stepMatchFlow(this.match, this.flow, [c])) this.onSimEvent(ev);
+    if (this.netPlay) {
+      // v0.12.6: los comandos van al servidor; se dibuja entre sus dos últimas fotos
+      this.advanceNetClock(delta);
+      this.queueNetCommands(cmd, this.simFrame.steps);
+      if (!this.netSynced) return;
+    } else {
+      this.simFrame.alpha = this.simClock.alpha;
+      for (let i = 0; i < this.simFrame.steps && !this.flow.over; i++) {
+        const c: PlayerCommand = { ...cmd, seq: ++this.cmdSeq, pressed: this.carryPressed, released: this.carryReleased };
+        this.carryPressed = 0;
+        this.carryReleased = 0;
+        for (const ev of stepMatchFlow(this.match, this.flow, [c])) this.onSimEvent(ev);
+      }
     }
     this.renderPlayer();
     this.kit.render(delta);
@@ -1576,6 +1652,100 @@ export class PlayScene extends Phaser.Scene {
     this.flushLevelPanels();
 
     if (time - this.lastHudSyncAt >= 50) this.syncHud();
+  }
+
+  // ============================== JUEGO POR EL SERVIDOR (v0.12.6) ==============================
+  /** Aplica lo que llegó del servidor, en orden: cada foto y luego los eventos de su tick. */
+  private pumpNet(): void {
+    if (this.netQueue.length === 0) return;
+    const queue = this.netQueue;
+    this.netQueue = [];
+    for (const m of queue) {
+      if (m.t === MSG.events) this.netEvents.push(...m.events);
+      else if (m.t === MSG.snapshot) this.onNetSnapshot(m.s);
+      else if (!m.ok) this.syncHud(); // la foto completa que sigue corrige la copia
+    }
+  }
+
+  private onNetSnapshot(s: MatchSnapshot): void {
+    // Hasta la primera foto completa no hay copia que poner al día (llegó a mitad de partida)
+    if (!this.netSynced && !s.full) {
+      this.netEvents = [];
+      return;
+    }
+    const first = !this.netSynced;
+    this.netSynced = true;
+    const res = applySnapshot(this.match, s, first ? 1 : this.simFrame.alpha);
+    this.match.world.events = [];
+    if (this.revealAllMap && res.dungeonChanged) revealEntireMap(this.dungeon);
+    if (first || res.roomChanged || s.ent.tick < this.netShowTick) this.netShowTick = s.ent.tick;
+    this.netFromTick = this.netShowTick;
+    this.netToTick = s.ent.tick;
+    this.simFrame.alpha = this.netAlpha();
+    if (res.runChanged) this.refreshStats();
+    const events = this.netEvents;
+    this.netEvents = [];
+    // Sin el evento de llegada (recargó la página, mira desde otra pestaña): la vista sale de la foto
+    const arrives = events.some((ev) => ev.type === 'campEntered' || ev.type === 'roomEntered');
+    if (!arrives && (first || res.floorChanged || res.roomChanged)) {
+      if (first || res.floorChanged) this.onFloorStarted();
+      if (this.match.roomId === null) this.showHub();
+      else this.showRoom(this.match.roomId);
+    }
+    for (const ev of events) this.onSimEvent(ev);
+  }
+
+  /** Cuánto se avanzó de la foto anterior a la actual según el reloj de dibujo. */
+  private netAlpha(): number {
+    const span = this.netToTick - this.netFromTick;
+    return span > 0 ? Math.min(1, Math.max(0, (this.netShowTick - this.netFromTick) / span)) : 1;
+  }
+
+  /** El reloj de dibujo va ~1 tick del servidor detrás de la última foto, a ritmo parejo. */
+  private advanceNetClock(delta: number): void {
+    const steps = delta / SIM_STEP_MS_CLIENT;
+    const behind = this.netToTick - this.netShowTick;
+    const rate = Math.min(1.6, Math.max(0.6, 1 + (behind - NET_RENDER_DELAY_STEPS) * 0.12));
+    this.netShowTick = Math.min(this.netToTick, this.netShowTick + steps * rate);
+    this.simFrame.alpha = this.netAlpha();
+  }
+
+  /** Un comando por paso de 60 Hz (el servidor da 3 por tick), en mensajes de unos 3. */
+  private queueNetCommands(cmd: PlayerCommand, steps: number): void {
+    if (!this.netPlay || this.netPlay.spectator) return;
+    for (let i = 0; i < steps; i++) {
+      this.netOut.push({ ...cmd, seq: ++this.cmdSeq, pressed: this.carryPressed, released: this.carryReleased });
+      this.carryPressed = 0;
+      this.carryReleased = 0;
+    }
+    const now = this.time.now;
+    if (this.netOut.length >= 3 || (this.netOut.length > 0 && now - this.netLastSendAt >= NET_TICK_MS)) {
+      for (let i = 0; i < this.netOut.length; i += MAX_INPUT_COMMANDS) net.sendInput(this.netOut.slice(i, i + MAX_INPUT_COMMANDS));
+      this.netOut = [];
+      this.netLastSendAt = now;
+    }
+  }
+
+  /** Con un menú abierto: comandos de pausa (el servidor no avanza la partida, como antes). */
+  private netIdle(delta: number): void {
+    if (!this.netPlay) return;
+    const steps = this.simClock.advance(delta);
+    this.carryPressed = 0;
+    this.carryReleased = 0;
+    this.queueNetCommands({ ...emptyCommand(0), aim: this.getAimAngle(), held: BTN.pause }, steps);
+  }
+
+  /** Trucos del panel de depuración: en la partida local o, si cambian, en la del servidor. */
+  private syncCheats(): void {
+    if (!this.netPlay) {
+      this.match.cheats.infiniteHp = debugCheats.infiniteHp;
+      this.match.cheats.infiniteMana = debugCheats.infiniteMana;
+      return;
+    }
+    const key = `${debugCheats.infiniteHp}|${debugCheats.infiniteMana}`;
+    if (key === this.netCheats || this.netPlay.spectator || !net.state.welcome?.debug) return;
+    this.netCheats = key;
+    net.sendDebug({ op: 'cheats', infiniteHp: debugCheats.infiniteHp, infiniteMana: debugCheats.infiniteMana });
   }
 
   /** Orienta al caballero hacia el cursor (o hacia donde camina) y sincroniza espada y escudo. */

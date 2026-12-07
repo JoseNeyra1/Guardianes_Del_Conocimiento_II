@@ -1,0 +1,77 @@
+import { FINAL_FLOOR, type MapSizePreset } from '../../rules/dungeonGenerator';
+import { grantXp } from '../../rules/progression';
+import { bossAlive, debugForceNextLock } from '../boss/bossSim';
+import { killEnemy } from '../enemySim';
+import { currentRoom, newRun, startFloor, type SimMatch } from '../match';
+import { depleteBushes } from '../room/bushes';
+import { setDoorsLocked } from '../room/terrain';
+import { createFlow, descend, enterCamp, goToRoom, type MatchFlow } from './matchFlow';
+
+/**
+ * v0.12.6: el PANEL DE DEPURACIÓN (?debug=1) actúa sobre la partida, en el servidor como todo lo
+ * demás. El servidor solo las acepta si se lo permiten (en desarrollo, o con `GAME_DEBUG=1`).
+ */
+export type DebugOp =
+  | { op: 'killAll' }
+  | { op: 'openDoors' }
+  | { op: 'nextFloor' }
+  | { op: 'xp'; amount: number }
+  | { op: 'cheats'; infiniteHp: boolean; infiniteMana: boolean }
+  | { op: 'newRun'; seed: string; floor: number; sizePreset: MapSizePreset };
+
+export const SIZE_PRESETS: readonly MapSizePreset[] = ['COMPACT', 'STANDARD', 'LARGE'];
+
+const toast = (match: SimMatch, msg: string) => match.world.events.push({ type: 'roomFx', fx: { k: 'toast', msg } });
+
+/** Aplica una orden de depuración. Sus eventos quedan en `match.world.events`. */
+export function applyDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp): void {
+  const world = match.world;
+  switch (op.op) {
+    case 'killAll': {
+      if (match.roomId === null) return;
+      // En la sala del jefe: fuerza su siguiente bloqueo (o resuelve el minijuego)
+      if (currentRoom(match)?.kind === 'BOSS' && bossAlive(world)) {
+        debugForceNextLock(world);
+        return;
+      }
+      depleteBushes(world);
+      for (const e of [...world.enemies]) killEnemy(world, e);
+      return;
+    }
+    case 'openDoors':
+      if (match.roomId === null) return;
+      setDoorsLocked(world, false);
+      toast(match, '[DEBUG] Puertas abiertas.');
+      return;
+    case 'nextFloor':
+      // En el campamento entra al piso; en un piso baja al siguiente (pasa por el campamento)
+      if (match.roomId === null) {
+        goToRoom(match, flow, match.dungeon.startRoomId, null);
+        return;
+      }
+      if (match.floor >= FINAL_FLOOR) {
+        toast(match, '[DEBUG] Ya estás en el último piso.');
+        return;
+      }
+      world.events.push({ type: 'roomFx', fx: { k: 'sfx', name: 'puzzleSolved' } });
+      descend(match);
+      return;
+    case 'xp': {
+      const p = match.players[0];
+      const amount = Math.max(0, Math.min(5000, Math.round(op.amount)));
+      const grant = grantXp(match.run, amount);
+      world.events.push({ type: 'xpGained', kind: null, amount, grant, x: p?.body.x ?? 0, y: p?.body.y ?? 0 });
+      return;
+    }
+    case 'cheats':
+      match.cheats.infiniteHp = op.infiniteHp;
+      match.cheats.infiniteMana = op.infiniteMana;
+      return;
+    case 'newRun':
+      newRun(match, op.seed);
+      Object.assign(flow, createFlow());
+      startFloor(match, Math.max(1, Math.min(FINAL_FLOOR, Math.round(op.floor))), op.sizePreset);
+      enterCamp(match);
+      return;
+  }
+}

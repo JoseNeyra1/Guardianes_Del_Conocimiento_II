@@ -1,5 +1,6 @@
 import { DIR_DELTAS, FINAL_FLOOR, revealNeighbors, type Direction, type DungeonRoom } from '../../rules/dungeonGenerator';
 import { cellTileOrigin } from '../../rules/roomShape';
+import { pickCronicaTopics } from '../../rules/questionGen';
 import { computePlayerStats } from '../../rules/stats';
 import { clearBombs } from '../bombs';
 import { clearBoss } from '../boss/bossSim';
@@ -83,6 +84,10 @@ export function enterCamp(match: SimMatch): void {
   world.room.playerSolids.length = 0;
   applyTerrain(world, buildRoomTerrain(campRoom(), () => undefined));
   for (const p of match.players) teleportPlayer(p, CAMP.spawn.x, CAMP.spawn.y);
+  // v0.12.6: cada piso empieza aquí y da 2 hojas de la Crónica (las que menos vio el alumno)
+  const pages = pickCronicaTopics(match.cronica, match.run.cronica, match.cronica.seen, 2);
+  match.run.cronica.push(...pages);
+  emit(match, { type: 'cronicaPages', topics: pages });
   emit(match, { type: 'campEntered', floor: match.floor });
 }
 

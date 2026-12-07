@@ -15,6 +15,52 @@ Reglas para versionar:
 
 ---
 
+## [0.12.6] — alpha 0.12.6 — 2026-12-07
+
+Red y lobby, fase 7: **el navegador deja de simular** (`mejoras/Plan_Red_v0.12.md`). La partida corre solo en el servidor, también la de un jugador. `PlayScene` manda los comandos y dibuja lo que le llega: las fotos del estado (snapshots, 20 por segundo) y los eventos de cada tick. En la 0.12.7 llegan la predicción del movimiento y la prueba en Railway.
+
+### Añadido
+- `src/net/replica.ts`: la **réplica de la partida**.
+  - El servidor manda la partida por secciones:
+    - en cada tick: jugadores, enemigos, balas, jefe, recolectables, bombas y el estado de los kits;
+    - solo si cambian: la run, las salas del piso, la geometría de la sala, el acertijo y los trucos;
+    - una foto completa cada 2 s, al cambiar de piso, tras una acción de menú y al reconectarse.
+  - El navegador las aplica sobre su copia de la `SimMatch` sin cambiar la identidad de los objetos, así las vistas de siempre siguen funcionando.
+  - Al cambiar de piso, el navegador genera el mapa con la misma semilla y luego lo pone al día con la foto.
+  - El JSON lleva marcas para lo que JSON no tiene: estados alterados (`StatusSet`), `Map`, `Set` y números no finitos.
+- Interpolación con un **reloj de dibujo**: avanza parejo un tick detrás del servidor aunque las fotos lleguen a destiempo. Cada foto parte de donde se estaba dibujando, así no hay saltos.
+- `src/sim/run/debug.ts`: el **panel de depuración** como órdenes a la partida (matar a todos, abrir puertas, piso siguiente, +150 XP, trucos, run nueva).
+  - El servidor las acepta en desarrollo o con `GAME_DEBUG=1`.
+  - Sin servidor (debug), la partida local usa las mismas órdenes.
+- **Pausa con un menú abierto** (tienda, inventario, Códice, mapa, nota del acertijo): el botón `pause` del comando hace que el servidor no avance la partida, como cuando corría en el navegador.
+- **Las hojas de la Crónica las da la partida**: al llegar a cada campamento, el evento `cronicaPages` trae los temas.
+  - El servidor lee los temas de la clase del alumno y cuántas veces vio cada uno (`studentCronica` en `server/api.mjs`).
+  - El invitado recibe todos los temas.
+- Protocolo v4:
+  - mensaje `debug`;
+  - fotos por secciones;
+  - `welcome.debug`.
+- El WebSocket comprime los mensajes (`perMessageDeflate`).
+- Tests:
+  - `replica.test.ts` (8): la copia queda igual que el servidor paso a paso (caballero y pistolero, sala de combate, cambio de piso, run nueva), la Crónica, el tamaño de las fotos y la pausa.
+  - Servidor: la Crónica del alumno y la depuración por la red.
+
+### Cambiado
+- `PlayScene` en red:
+  - manda un comando por paso de 60 Hz (en mensajes de ~3);
+  - aplica cada foto y después los eventos de su tick;
+  - si llega a mitad de la partida (al recargar), arma la vista desde la foto.
+- Telemetría y reportes salen de los eventos del servidor.
+- El jugador de la copia lleva el id que tiene en el servidor.
+- Los menús responden al instante con la copia local; el servidor aplica la acción de verdad, y si no coincidiera, su foto completa corrige la copia.
+- Quien se une a la sala de otro **mira** la partida del anfitrión (con la clase del anfitrión) hasta el cooperativo de la 0.13.
+- `xpGained.kind` puede ser `null` (XP de depuración: no cuenta como baja).
+- Al ganar la run en red, el panel de victoria vuelve al lobby (recarga la página).
+
+### Eliminado
+- `EnemySystem.debugKillAll`, `BossSystem.debugForceNextLock`, `PlayScene.giveXp` y el reparto de hojas en el navegador: ahora lo hace la partida.
+- La foto vieja del servidor (`Snapshot` con posiciones redondeadas): la reemplaza la réplica.
+
 ## [0.12.5] — alpha 0.12.5 — 2026-12-07
 
 Red y lobby, fase 6: **un solo paso de partida** (`mejoras/Plan_Red_v0.12.md`). El navegador sigue jugando en local, pero ahora con **exactamente el mismo paso que el servidor** (`stepMatchFlow`): `PlayScene` manda un comando por paso y solo dibuja lo que pasó. Lo último que todavía decidía el navegador pasó a `src/sim/`. **No cambia cómo se juega.** En la 0.12.6 el navegador dejará de simular y dibujará las fotos del servidor.

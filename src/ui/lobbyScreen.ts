@@ -4,6 +4,7 @@ import { net, type NetState } from '../game/netClient';
 import { MAX_ROOM_PLAYERS, ROOM_CODE_LENGTH, type LobbyRoom } from '../net/lobby';
 import { MSG } from '../net/protocol';
 import { buildClassList } from './classSelect';
+import type { NetPlay } from '../game/runContext';
 
 /**
  * v0.12.3: PANTALLA DEL LOBBY (reemplaza a la de elegir personaje). Toda partida, también la de
@@ -11,11 +12,14 @@ import { buildClassList } from './classSelect';
  * un código; elegir clase (una por sala), marcar "listo" y el anfitrión empieza. El servidor
  * elige la semilla. Resuelve con la clase y la semilla cuando la sala pasa a "jugando".
  *
- * Hasta la 0.12.5 la run sigue corriendo en el navegador con esa semilla.
+ * v0.12.6: la run corre en el servidor; el navegador la dibuja. Juega el anfitrión y los demás
+ * miran (con la clase del anfitrión) hasta el cooperativo de la 0.13.
  */
 export interface LobbyStart {
   classId: ClassId;
   seed: string;
+  /** null: partida local sin servidor (solo en depuración). */
+  net: NetPlay | null;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -63,8 +67,10 @@ export function runLobby(): Promise<LobbyStart> {
       const room = s.room;
       const myId = s.welcome?.id ?? '';
       if (room && room.state === 'playing' && room.seed) {
-        const mine = room.players.find((p) => p.id === myId);
-        if (mine?.classId) return finish({ classId: mine.classId, seed: room.seed });
+        const host = room.players.find((p) => p.id === room.hostId);
+        if (host?.classId && room.players.some((p) => p.id === myId)) {
+          return finish({ classId: host.classId, seed: room.seed, net: { playerId: host.id, spectator: host.id !== myId } });
+        }
       }
       // Solo se redibuja si cambió algo visible (el ping cambia cada 2 s)
       const key = JSON.stringify([s.status, room, s.lobbyError, myId]);
@@ -75,10 +81,10 @@ export function runLobby(): Promise<LobbyStart> {
       card.appendChild(el('div', 'login-title', room ? `Partida ${room.code}` : 'Partida'));
       if (s.status !== 'online') {
         card.appendChild(el('p', 'login-hint', NET_TEXT[s.status]));
-        // Hasta la 0.12.5 la run corre en el navegador: en debug se puede jugar sin servidor
+        // En depuración se puede jugar sin servidor (la partida corre en el navegador)
         if (DEBUG_MODE && s.status !== 'outdated') {
           const skip = button('⚙ Jugar sin servidor (debug)');
-          skip.addEventListener('click', () => finish({ classId: CLASS_CATALOG[0].id, seed: 'ISAAC-0001' }));
+          skip.addEventListener('click', () => finish({ classId: CLASS_CATALOG[0].id, seed: 'ISAAC-0001', net: null }));
           card.appendChild(skip);
         }
         return;

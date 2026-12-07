@@ -155,7 +155,7 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     for (let t = 0; t < 20 * 60 && !cleared; t++) {
       r.pushCommands('g:a', Array.from({ length: SIM_STEPS_PER_TICK }, () => bot()));
       const evs = r.tick();
-      enemiesSeen = Math.max(enemiesSeen, r.snapshot().enemies.length);
+      enemiesSeen = Math.max(enemiesSeen, (r.snapshot().ent.enemies as unknown[]).length);
       cleared = evs.some((ev) => ev.type === 'roomCleared');
     }
     expect(enemiesSeen).toBeGreaterThan(0);
@@ -175,8 +175,9 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     r.tick();
     const s = r.snapshot();
     expect(s.roomId).toBeNull();
-    expect(s.players[0]).toMatchObject({ id: 'g:a' });
-    expect(s.run.hp).toBe(s.run.maxHp);
+    expect((s.ent.players as { id: string }[])[0]).toMatchObject({ id: 'g:a' });
+    expect(s.full).toBe(true);
+    expect((s.run as { hp: number }).hp).toBe(r.match.stats.maxHp);
     expect(r.action('g:a', { type: 'bomb' })).toEqual({ ok: false, reason: 'IN_CAMP' });
     r.match.run.gold = 999;
     expect(r.action('g:a', { type: 'buy', kind: 'potion' }).ok).toBe(true);
@@ -185,7 +186,7 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
 
   it('lectura de lo que manda el cliente: comandos acotados y acciones revisadas', () => {
     expect(readCommand({ seq: 5, moveX: 9, moveY: -0.2, aim: 1, held: 0xffff, pressed: 1, released: 0 })).toEqual({
-      seq: 5, moveX: 1, moveY: -1, aim: 1, held: 0x3ff, pressed: 1, released: 0
+      seq: 5, moveX: 1, moveY: -1, aim: 1, held: 0x7ff, pressed: 1, released: 0
     });
     expect(readCommand({ seq: 0, moveX: 0, moveY: 0, aim: 0, held: 0, pressed: 0, released: 0 })).toBeNull();
     expect(readCommand({ seq: 1, moveX: 'x' })).toBeNull();

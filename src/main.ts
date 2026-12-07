@@ -2,7 +2,7 @@ import { initCodexModal } from './ui/codexModal';
 import { initGamePanel } from './ui/gamePanel';
 import { runLoginFlow } from './ui/loginScreen';
 import { runLobby } from './ui/lobbyScreen';
-import { chooseClass, chooseSeed } from './game/runContext';
+import { chooseClass, chooseNet, chooseSeed } from './game/runContext';
 import { net } from './game/netClient';
 import './rules/telemetry';
 import { installGameListeners } from './game/listeners';
@@ -25,9 +25,10 @@ void runLoginFlow()
     net.start();
     return runLobby();
   })
-  .then(({ classId, seed }) => {
+  .then(({ classId, seed, net: play }) => {
     chooseClass(classId);
     chooseSeed(seed);
+    chooseNet(play);
   })
   .then(() => gameModule)
   .then(({ startGame }) => startGame());

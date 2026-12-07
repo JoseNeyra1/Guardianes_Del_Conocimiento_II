@@ -4,6 +4,7 @@ import { BALANCE } from '../data/balanceConfig';
 import type { GridPos } from '../data/roomTemplates';
 import { generateDungeon, type DungeonMap, type DungeonRoom, type MapSizePreset } from '../rules/dungeonGenerator';
 import { createRunState, type RunState } from '../rules/runState';
+import { GUEST_POOL } from '../rules/questionGen';
 import { regenMana } from '../rules/mana';
 import { computePlayerStats, type PlayerStats } from '../rules/stats';
 import { bossInteract, clearBoss, spawnBoss, stepBoss } from './boss/bossSim';
@@ -49,6 +50,13 @@ export interface SimMatch {
   stats: PlayerStats;
   /** Trucos del panel de depuración (solo en la partida local). */
   cheats: { infiniteHp: boolean; infiniteMana: boolean };
+  /** v0.12.6: temas de la Crónica del jugador (los de su clase) y cuántas veces vio cada uno. */
+  cronica: MatchCronica;
+}
+
+export interface MatchCronica {
+  topics: readonly number[];
+  seen: Readonly<Record<number, number>>;
 }
 
 export interface CreateMatchOpts {
@@ -56,6 +64,8 @@ export interface CreateMatchOpts {
   classId: ClassId;
   floor?: number;
   sizePreset?: MapSizePreset;
+  /** Temas de la Crónica (invitado: todos). */
+  cronica?: MatchCronica;
 }
 
 export function createMatch(opts: CreateMatchOpts): SimMatch {
@@ -74,7 +84,8 @@ export function createMatch(opts: CreateMatchOpts): SimMatch {
     roomId: null,
     kits: {},
     stats: null as unknown as PlayerStats,
-    cheats: { infiniteHp: false, infiniteMana: false }
+    cheats: { infiniteHp: false, infiniteMana: false },
+    cronica: opts.cronica ?? { topics: GUEST_POOL.topics, seen: {} }
   };
   match.puzzle = new PuzzleSim(() => match.world);
   match.run.floor = floor;

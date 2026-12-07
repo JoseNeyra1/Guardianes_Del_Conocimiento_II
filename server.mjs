@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { handleApi } from './server/api.mjs';
+import { handleApi, studentCronica } from './server/api.mjs';
 import { guestId, newGuestCookie, sessionId } from './server/auth.mjs';
 import { migrate, pool, query } from './server/db.mjs';
 import { attachGameServer } from './server/game/gameServer.mjs';
@@ -211,6 +211,12 @@ try {
   gameServer = attachGameServer(server, {
     game,
     dev: process.env.NODE_ENV !== 'production',
+    // v0.12.6: el panel de depuración (?debug=1) actúa en el servidor: en desarrollo, o con GAME_DEBUG=1
+    debug: process.env.NODE_ENV !== 'production' || process.env.GAME_DEBUG === '1',
+    // v0.12.6: la Crónica del alumno (temas de su clase); el invitado usa todos los temas
+    async cronicaOf(id) {
+      return id.startsWith('a:') ? studentCronica(Number(id.slice(2))) : null;
+    },
     // Alumno con sesión, o invitado (con su cookie, o una nueva en la respuesta del upgrade)
     async identify(req) {
       const student = sessionId(req, 's');

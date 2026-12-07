@@ -13,10 +13,12 @@ import type { PlayerCommand } from '../sim/commands';
 import type { SimEvent } from '../sim/events';
 import type { ActionFail, RunAction } from '../sim/run/actions';
 import { LOBBY_FAIL_TEXT, type LobbyFail, type LobbyPlayer, type LobbyRoom, type RoomState } from './lobby';
-import { readAction, readCommand, type Snapshot } from './matchRunner';
+import type { DebugOp } from '../sim/run/debug';
+import { readAction, readCommand, readDebug } from './matchRunner';
+import type { MatchSnapshot } from './replica';
 
-/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). v3: partida en el servidor (0.12.4). */
-export const PROTOCOL_VERSION = 3;
+/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). v3: partida en el servidor (0.12.4). v4: réplica completa y depuración (0.12.6). */
+export const PROTOCOL_VERSION = 4;
 
 /** Ruta del WebSocket en el mismo servidor y puerto que el juego y la API. */
 export const WS_PATH = '/ws';
@@ -64,6 +66,8 @@ export const MSG = {
   input: 30,
   /** Cliente → servidor: acción de menú o consumible, con un id para la respuesta. */
   action: 31,
+  /** Cliente → servidor (v0.12.6): orden del panel de depuración (si el servidor las permite). */
+  debug: 32,
   /** Servidor → cliente: foto del estado de la partida (20 por segundo). */
   snapshot: 40,
   /** Servidor → cliente: eventos de juego de un tick (golpes, cofres, salas, pisos…). */
@@ -101,7 +105,8 @@ export type ClientMsg =
   | { t: typeof MSG.startMatch }
   | { t: typeof MSG.backToLobby }
   | { t: typeof MSG.input; cmds: PlayerCommand[] }
-  | { t: typeof MSG.action; id: number; action: RunAction };
+  | { t: typeof MSG.action; id: number; action: RunAction }
+  | { t: typeof MSG.debug; op: DebugOp };
 
 export interface WelcomeMsg {
   t: typeof MSG.welcome;
@@ -111,6 +116,8 @@ export interface WelcomeMsg {
   v: number;
   tickHz: number;
   serverTime: number;
+  /** v0.12.6: el servidor acepta las órdenes de depuración (en desarrollo o con `GAME_DEBUG=1`). */
+  debug: boolean;
 }
 
 export type ServerMsg =
@@ -119,7 +126,7 @@ export type ServerMsg =
   | { t: typeof MSG.pong; at: number; serverTime: number }
   | { t: typeof MSG.room; room: LobbyRoomView | null }
   | { t: typeof MSG.lobbyError; code: LobbyFail; msg: string }
-  | { t: typeof MSG.snapshot; s: Snapshot }
+  | { t: typeof MSG.snapshot; s: MatchSnapshot }
   | { t: typeof MSG.events; tick: number; events: SimEvent[] }
   | { t: typeof MSG.actionResult; id: number; ok: boolean; reason?: ActionFail };
 
@@ -173,6 +180,10 @@ export function decodeClient(raw: string): ClientMsg | null {
       const action = readAction(m.action);
       return isNum(m.id) && action ? { t: MSG.action, id: m.id, action } : null;
     }
+    case MSG.debug: {
+      const op = readDebug(m.op);
+      return op ? { t: MSG.debug, op } : null;
+    }
     case MSG.joinRoom:
       return isStr(m.code, 16) ? { t: MSG.joinRoom, code: m.code } : null;
     case MSG.pickClass:
@@ -206,7 +217,7 @@ export function decodeServer(raw: string): ServerMsg | null {
     case MSG.welcome:
       if (typeof m.id !== 'string' || (m.kind !== 'alumno' && m.kind !== 'invitado')) return null;
       if (!isNum(m.v) || !isNum(m.tickHz) || !isNum(m.serverTime)) return null;
-      return { t: MSG.welcome, id: m.id, kind: m.kind, v: m.v, tickHz: m.tickHz, serverTime: m.serverTime };
+      return { t: MSG.welcome, id: m.id, kind: m.kind, v: m.v, tickHz: m.tickHz, serverTime: m.serverTime, debug: m.debug === true };
     case MSG.error:
       if (typeof m.msg !== 'string' || !ERROR_CODES.includes(m.code as NetErrorCode)) return null;
       return { t: MSG.error, code: m.code as NetErrorCode, msg: m.msg };
@@ -219,7 +230,7 @@ export function decodeServer(raw: string): ServerMsg | null {
     }
     case MSG.snapshot:
       // Del servidor (de confianza): solo se revisa la forma general
-      return isObj(m.s) && isNum(m.s.tick) && Array.isArray(m.s.players) ? { t: MSG.snapshot, s: m.s as unknown as Snapshot } : null;
+      return isObj(m.s) && isObj(m.s.ent) && isObj(m.s.kits) && isNum(m.s.floor) ? { t: MSG.snapshot, s: m.s as unknown as MatchSnapshot } : null;
     case MSG.events:
       return isNum(m.tick) && Array.isArray(m.events) ? { t: MSG.events, tick: m.tick, events: m.events as SimEvent[] } : null;
     case MSG.actionResult:

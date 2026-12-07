@@ -1,4 +1,7 @@
 import { MSG, PROTOCOL_VERSION, WS_PATH, decodeServer, encode, type ClientMsg, type LobbyRoomView, type ServerMsg, type WelcomeMsg } from '../net/protocol';
+import type { PlayerCommand } from '../sim/commands';
+import type { DebugOp } from '../sim/run/debug';
+import type { RunAction } from '../sim/run/actions';
 
 /**
  * v0.12.2: CLIENTE DE RED del navegador. Abre el WebSocket con el servidor de partidas (mismo
@@ -6,7 +9,12 @@ import { MSG, PROTOCOL_VERSION, WS_PATH, decodeServer, encode, type ClientMsg, t
  * versión del protocolo y mide la latencia con pings. Reconecta solo, con espera creciente.
  * Todavía no manda comandos: la partida sigue en el navegador hasta la 0.12.5.
  * v0.12.3: también lleva la sala del lobby (`room`) y manda las órdenes del lobby.
+ * v0.12.6: lleva la partida: manda los comandos, acciones de menú y órdenes de depuración, y
+ * pasa a la escena de juego las fotos y los eventos del servidor (`onMatch`).
  */
+
+/** Lo de la partida que llega del servidor. */
+export type MatchMsg = Extract<ServerMsg, { t: typeof MSG.snapshot | typeof MSG.events | typeof MSG.actionResult }>;
 export type NetStatus = 'connecting' | 'online' | 'offline' | 'outdated';
 
 export interface NetState {
@@ -30,6 +38,7 @@ const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 15_000;
 
 type Listener = (state: Readonly<NetState>) => void;
+type MatchListener = (msg: MatchMsg) => void;
 
 export class NetClient {
   readonly state: NetState = { status: 'offline', welcome: null, rttMs: null, lastError: null, room: null, lobbyError: null, serverTick: null };
@@ -39,6 +48,10 @@ export class NetClient {
   private retryMs = RETRY_MIN_MS;
   private stopped = true;
   private readonly listeners = new Set<Listener>();
+  private readonly matchListeners = new Set<MatchListener>();
+  private actionSeq = 0;
+  /** Lo de la partida que llegó antes de que la escena escuche (mientras carga el juego). */
+  private backlog: MatchMsg[] = [];
 
   constructor(private readonly url?: string) {}
 
@@ -46,6 +59,32 @@ export class NetClient {
     this.listeners.add(fn);
     fn(this.state);
     return () => this.listeners.delete(fn);
+  }
+
+  /** v0.12.6: fotos, eventos y respuestas de la partida (la escena de juego). */
+  onMatch(fn: MatchListener): () => void {
+    this.matchListeners.add(fn);
+    const pending = this.backlog;
+    this.backlog = [];
+    for (const m of pending) fn(m);
+    return () => this.matchListeners.delete(fn);
+  }
+
+  /** Comandos de entrada (como mucho `MAX_INPUT_COMMANDS` por mensaje). */
+  sendInput(cmds: PlayerCommand[]): void {
+    if (cmds.length > 0) this.send({ t: MSG.input, cmds });
+  }
+
+  /** Acción de menú o consumible; devuelve su id (llega en `actionResult`). */
+  sendAction(action: RunAction): number {
+    const id = ++this.actionSeq;
+    this.send({ t: MSG.action, id, action });
+    return id;
+  }
+
+  /** Orden del panel de depuración (el servidor la ignora si no las permite). */
+  sendDebug(op: DebugOp): void {
+    this.send({ t: MSG.debug, op });
   }
 
   start(): void {
@@ -101,8 +140,13 @@ export class NetClient {
         this.set({ rttMs: Math.max(0, Math.round(performance.now() - msg.at)) });
         break;
       case MSG.snapshot:
-        // Hasta la 0.12.5 el navegador no dibuja la partida del servidor: solo se muestra que corre
-        this.set({ serverTick: msg.s.tick });
+        if (this.state.serverTick === null) this.set({ serverTick: msg.s.ent.tick });
+        else this.state.serverTick = msg.s.ent.tick; // 20 por segundo: sin avisar a los oyentes
+        this.toMatch(msg);
+        break;
+      case MSG.events:
+      case MSG.actionResult:
+        this.toMatch(msg);
         break;
       case MSG.room:
         this.set({ room: msg.room, lobbyError: null, ...(msg.room?.state === 'playing' ? {} : { serverTick: null }) });
@@ -114,6 +158,16 @@ export class NetClient {
         this.set({ lastError: `${msg.code}: ${msg.msg}`, ...(msg.code === 'VERSION' ? { status: 'outdated' as const } : {}) });
         break;
     }
+  }
+
+  private toMatch(msg: MatchMsg): void {
+    if (this.matchListeners.size > 0) {
+      for (const fn of this.matchListeners) fn(msg);
+      return;
+    }
+    // Sin escena todavía: se guarda (con tope; la escena espera una foto completa igual)
+    this.backlog.push(msg);
+    if (this.backlog.length > 400) this.backlog.splice(0, 100);
   }
 
   /** Manda una orden del lobby (si no hay conexión se pierde: el lobby lo indica). */

@@ -27,6 +27,25 @@ export function chosenSeed(): string {
   return seed;
 }
 
+/** v0.12.6: cómo se juega la partida del servidor. */
+export interface NetPlay {
+  /** El jugador que juega en el servidor (el anfitrión): su id en la partida. */
+  playerId: string;
+  /** Este navegador solo mira (no es el anfitrión) hasta el cooperativo de la 0.13. */
+  spectator: boolean;
+}
+
+let netPlay: NetPlay | null = null;
+
+/** Juega por el servidor (null: partida local de depuración, sin servidor). */
+export function chooseNet(play: NetPlay | null): void {
+  netPlay = play;
+}
+
+export function chosenNet(): NetPlay | null {
+  return netPlay;
+}
+
 /** Empieza una run: limpia la telemetría y lo anuncia (la run nueva la crea la partida). */
 export function announceNewRun(seed: string): void {
   clearTelemetry();

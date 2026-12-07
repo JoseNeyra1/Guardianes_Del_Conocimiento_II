@@ -211,7 +211,7 @@ export function describeQuestion(id: string, pool: QuestionPool): string {
  * primero los que el alumno ha visto menos veces y, a igualdad, en orden del temario.
  */
 export function pickCronicaTopics(
-  pool: QuestionPool,
+  pool: { readonly topics: readonly number[] },
   owned: readonly number[],
   seenCounts: Record<number, number>,
   n: number

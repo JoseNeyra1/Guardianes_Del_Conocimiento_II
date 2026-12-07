@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import type { BushRuntimeState } from '../rules/dungeonGenerator';
-import { bushAboutToSpawn, depleteBushes, hasPendingThreat } from '../sim/room/bushes';
+import { bushAboutToSpawn, hasPendingThreat } from '../sim/room/bushes';
 import { STATUS_TAG } from '../rules/status';
-import { killEnemy, type SimEnemyBullet, type SimEvent, type SimWorld } from '../sim';
+import type { SimEnemyBullet, SimEvent, SimWorld } from '../sim';
 import { ENEMY_DEFS } from './enemies';
 import type { ActiveEnemy, EnemyLook } from './enemies/types';
 import { tileToWorld } from './roomGeometry';
@@ -124,12 +124,6 @@ export class EnemySystem {
     const view: EnemyView = { enemy, sprite, hpBar, flashUntil: 0, tintKey: -1 };
     this.views.set(enemy.id, view);
     return view;
-  }
-
-  /** Debug: mata a todos los enemigos y seca los arbustos (la XP la da el próximo paso). */
-  debugKillAll(): void {
-    depleteBushes(this.world);
-    for (const e of [...this.world.enemies]) killEnemy(this.world, e);
   }
 
   hasPendingThreat(): boolean {

@@ -12,7 +12,6 @@ import {
   bossSwordArc,
   bossThrowStone,
   damageBoss,
-  debugForceNextLock,
   isFinalMinigameActive,
   meleeSlashRadius,
   resetBossSwing
@@ -127,10 +126,6 @@ export class BossSystem {
   }
 
   /** Depuración [F8]: fuerza el siguiente bloqueo (o resuelve el minijuego activo). */
-  debugForceNextLock(): void {
-    debugForceNextLock(this.world());
-  }
-
   handlePlayerSwordArc(x: number, y: number, radius: number, damage: number): boolean {
     return bossSwordArc(this.world(), x, y, radius, damage);
   }

@@ -11,6 +11,8 @@ export interface PartyMember {
   maxHp: number;
   /** Se cortó su conexión (su héroe se queda quieto). */
   away?: boolean;
+  /** v0.13.2: cayó (revive al pasar el grupo a otra sala). */
+  downed?: boolean;
 }
 
 let panel: HTMLDivElement | null = null;
@@ -33,7 +35,7 @@ export function renderPartyPanel(members: readonly PartyMember[]): void {
   panel.replaceChildren(
     ...members.map((m) => {
       const row = document.createElement('div');
-      row.className = 'party-member';
+      row.className = m.downed ? 'party-member party-downed' : 'party-member';
       const ratio = Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp)));
       const name = document.createElement('span');
       name.className = 'party-name';
@@ -47,7 +49,7 @@ export function renderPartyPanel(members: readonly PartyMember[]): void {
       bar.appendChild(fill);
       const hp = document.createElement('span');
       hp.className = 'party-hp';
-      hp.textContent = `${Math.ceil(m.hp)}/${m.maxHp}`;
+      hp.textContent = m.downed ? '💀 caído' : `${Math.ceil(m.hp)}/${m.maxHp}`;
       row.append(name, bar, hp);
       return row;
     })

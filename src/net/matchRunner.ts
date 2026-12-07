@@ -139,7 +139,7 @@ export class MatchRunner {
   /** v0.12.6: orden del panel de depuración (el servidor decide si las permite). */
   debug(playerId: string, op: DebugOp): void {
     if (!this.queues.has(playerId) || this.flow.over) return;
-    applyDebugOp(this.match, this.flow, op);
+    applyDebugOp(this.match, this.flow, op, playerId);
     // Sus eventos (entrar a una sala, bajar de piso…) salen en el próximo tick
     this.pending.push(...this.match.world.events);
     this.match.world.events = [];
@@ -229,6 +229,8 @@ export function readDebug(x: unknown): DebugOp | null {
     case 'openDoors':
     case 'nextFloor':
       return { op: x.op };
+    case 'lowHp':
+      return typeof x.all === 'boolean' ? { op: 'lowHp', all: x.all } : null;
     case 'xp':
       return isNum(x.amount) ? { op: 'xp', amount: x.amount } : null;
     case 'cheats':

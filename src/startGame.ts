@@ -51,6 +51,7 @@ export function startGame(): void {
   initDebugPanel({
     killAll: withPlay((p) => p.debugKillAll()),
     openDoors: withPlay((p) => p.debugOpenDoors()),
-    nextFloor: withPlay((p) => p.debugNextFloor())
+    nextFloor: withPlay((p) => p.debugNextFloor()),
+    lowHp: (all) => withPlay((p) => p.debugLowHp(all))()
   });
 }

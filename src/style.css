@@ -1352,3 +1352,9 @@ body {
   text-align: right;
   color: #cbd5e1;
 }
+.party-downed {
+  opacity: 0.55;
+}
+.party-downed .party-hp {
+  color: #f87171;
+}

@@ -27,9 +27,8 @@ export class PlayerDamage {
     player.setTint(0xf87171);
     host.sparks(player.x, player.y, 0xef4444, 7);
     if (ev.downed) {
-      // La sala es en la que cayó: la partida lo lleva a la de inicio en este mismo paso
+      // La sala es en la que cayó (el aviso lo da la escena con `playerDowned`: solo o en grupo)
       gameEvents.emit('player-downed', { by: host.playerId, floor: host.floor(), room: host.currentRoom().kind, level: host.run().level });
-      host.toast('💀 Caíste en combate — Renaciendo en la Cámara de Inicio con salud completa.');
     }
     host.syncHud();
   }

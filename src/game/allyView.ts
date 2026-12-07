@@ -36,6 +36,7 @@ export class AllyView {
   private readonly kit: ClassKit;
   private readonly tag: Phaser.GameObjects.Text;
   private readonly bar: Phaser.GameObjects.Graphics;
+  private wasDowned = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -101,8 +102,14 @@ export class AllyView {
     const run = runOf(m, p);
     const sword = getEquipped(run, 'sword');
     const shield = CLASS_BY_ID[this.hero.classId].usesShield ? getEquipped(run, 'shield') : null;
-    // Parpadeo mientras es invulnerable (tras un golpe)
-    this.sprite.setAlpha(p.state.status.has(STATUS_TAG.immune) && Math.sin(this.scene.time.now * 0.035) <= 0 ? 0.45 : 1);
+    // v0.13.2: caído es un fantasma gris; si no, parpadea mientras es invulnerable (tras un golpe)
+    if (p.downed !== this.wasDowned) {
+      this.wasDowned = p.downed;
+      if (p.downed) this.sprite.setTint(0x64748b);
+      else this.sprite.clearTint();
+      this.tag.setText(`${p.downed ? '💀' : CLASS_BY_ID[this.hero.classId].icon} ${this.hero.name}`);
+    }
+    this.sprite.setAlpha(p.downed ? 0.35 : p.state.status.has(STATUS_TAG.immune) && Math.sin(this.scene.time.now * 0.035) <= 0 ? 0.45 : 1);
     this.gear.update({ sword: sword && this.kit.showsEquippedSword() ? sword.rarity : null, shield: shield ? shield.rarity : null });
     this.kit.render(delta);
 
@@ -129,7 +136,14 @@ export class AllyView {
   /** Recibió un golpe: un destello rojo. */
   hit(): void {
     this.sprite.setTint(0xff6b6b);
-    this.scene.time.delayedCall(120, () => this.sprite.clearTint());
+    this.scene.time.delayedCall(120, () => {
+      if (!this.wasDowned) this.sprite.clearTint();
+    });
+  }
+
+  /** v0.13.2: revivió: chispas doradas. */
+  revived(): void {
+    this.deps.sparks(this.sprite.x, this.sprite.y, 0xfde047, 14);
   }
 
   /** Cambio de sala: se borra lo que dibujaba su kit. */

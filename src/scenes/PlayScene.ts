@@ -198,6 +198,10 @@ export class PlayScene extends Phaser.Scene {
   private viewWorld: SimWorld | null = null;
   /** La próxima llegada al campamento es de una run nueva (telemetría). */
   private pendingNewRun = false;
+  /** v0.13.2: ¿el jugador local está caído? (para cambiar su dibujo una sola vez) */
+  private wasDowned = false;
+  /** v0.13.2: cayó todo el grupo: el campamento de la run nueva lo avisa. */
+  private wipedNotice = false;
   /** Al entrar por el portal se avisa el bioma y el jefe del piso. */
   private portalToast = false;
   /** Comando de entrada: número y botones apretados con el mouse entre cuadros. */
@@ -622,6 +626,11 @@ export class PlayScene extends Phaser.Scene {
     this.debugOp({ op: 'killAll' });
   }
 
+  /** v0.13.2: deja con 1 de vida a este jugador (o a todos) para probar caer y revivir. */
+  public debugLowHp(all: boolean): void {
+    this.debugOp({ op: 'lowHp', all });
+  }
+
   public debugOpenDoors(): void {
     this.debugOp({ op: 'openDoors' });
   }
@@ -633,7 +642,7 @@ export class PlayScene extends Phaser.Scene {
 
   private debugOp(op: DebugOp): void {
     if (!this.netPlay) {
-      applyDebugOp(this.match, this.flow, op);
+      applyDebugOp(this.match, this.flow, op, this.pSim.id);
       this.drainWorldEvents();
       return;
     }
@@ -1236,6 +1245,35 @@ export class PlayScene extends Phaser.Scene {
         if (ev.playerId === this.pSim.id) this.playerDamage.onHit(ev);
         else if (ev.taken > 0) this.allies.get(ev.playerId)?.hit();
         break;
+      case 'playerDowned':
+        // v0.13.2: solo renaces en la sala de inicio; en grupo miras hasta la sala siguiente
+        if (ev.playerId === this.pSim.id) {
+          this.showToast(
+            this.allies.size === 0
+              ? '💀 Caíste en combate — Renaciendo en la Cámara de Inicio con salud completa.'
+              : '💀 Caíste — Mira a tu grupo: revives con media vida cuando pasen a la siguiente sala.'
+          );
+        } else {
+          const ally = this.allies.get(ev.playerId);
+          if (ally) this.showToast(`💀 ${ally.hero.name} cayó — Revive al pasar a la siguiente sala.`);
+        }
+        break;
+      case 'playerRevived':
+        if (ev.playerId === this.pSim.id) {
+          this.spawnPixelSparks(this.player.x, this.player.y, 0xfde047, 14);
+          this.showToast(`✨ ¡Reviviste! (${ev.hp} de vida)`);
+          this.syncHud();
+        } else this.allies.get(ev.playerId)?.revived();
+        break;
+      case 'partyWiped':
+        // v0.13.2: run nueva desde 0 (la arma el servidor; llega su campamento en este paso)
+        this.currentSeed = ev.seed;
+        announceNewRun(ev.seed);
+        this.pendingNewRun = true;
+        this.ultimateAnnounced = false;
+        this.pendingLevelPanels = false;
+        this.wipedNotice = true;
+        break;
       case 'xpGained':
         // v0.13.0: cada héroe recibe su XP; aquí solo la del jugador de este navegador
         if (ev.playerId !== this.pSim.id) break;
@@ -1317,6 +1355,11 @@ export class PlayScene extends Phaser.Scene {
         if (!fresh) break;
         const pages = this.lastCronicaPages;
         this.lastCronicaPages = [];
+        if (this.wipedNotice) {
+          this.wipedNotice = false;
+          this.showToast('☠️ Cayó todo el grupo — La run empieza de nuevo desde el piso 1.');
+          break;
+        }
         this.showToast(
           pages.length > 0
             ? `📜 Nuevas hojas de la Crónica del Perú: ${pages.join(' · ')}. Léelas en el Códice [TAB].`
@@ -1674,8 +1717,15 @@ export class PlayScene extends Phaser.Scene {
     }
     this.drawWorld(delta);
 
+    // v0.13.2: caído (cooperativo) eres un fantasma gris que mira hasta la sala siguiente
+    const downed = this.pSim.downed;
+    if (downed !== this.wasDowned) {
+      this.wasDowned = downed;
+      if (downed) this.player.setTint(0x64748b).setAlpha(0.35);
+      else this.player.clearTint().setAlpha(1);
+    }
     // Parpadeo mientras es invulnerable (tras un golpe o un bloqueo perfecto)
-    const immune = this.pState.status.has(STATUS_TAG.immune);
+    const immune = !downed && this.pState.status.has(STATUS_TAG.immune);
     if (immune) {
       this.player.setAlpha(Math.sin(time * 0.035) > 0 ? 1 : 0.45);
     } else if (this.wasImmune) {
@@ -1851,7 +1901,8 @@ export class PlayScene extends Phaser.Scene {
         name: a.hero.name,
         classId: a.hero.classId,
         hp: runOf(this.match, a.sim).hp,
-        maxHp: statsOf(this.match, a.sim).maxHp
+        maxHp: statsOf(this.match, a.sim).maxHp,
+        downed: a.sim.downed
       }))
     );
 

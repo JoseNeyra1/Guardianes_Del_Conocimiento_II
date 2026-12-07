@@ -55,8 +55,15 @@ export type SimEvent =
   | { type: 'campEntered'; floor: number }
   /** v0.12.6: hojas de la Crónica que se ganan al llegar al campamento de un piso (temas). */
   | { type: 'cronicaPages'; topics: number[] }
-  /** Cayó en combate: renace en la sala de inicio con la vida llena. */
+  /**
+   * Cayó en combate. Solo: renace en la sala de inicio con la vida llena. v0.13.2 en
+   * cooperativo: queda caído (mira) hasta que el grupo pasa a otra sala.
+   */
   | { type: 'playerDowned'; playerId: string }
+  /** v0.13.2: un caído revivió al pasar el grupo a otra sala (con `hp` de vida). */
+  | { type: 'playerRevived'; playerId: string; hp: number }
+  /** v0.13.2: cayeron todos: run nueva desde 0 (otra semilla, piso 1). */
+  | { type: 'partyWiped'; seed: string }
   /** La run terminó (por ahora solo con la victoria sobre el jefe final). */
   | { type: 'runOver'; victory: boolean }
   /**

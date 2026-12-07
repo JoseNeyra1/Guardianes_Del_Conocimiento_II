@@ -7,7 +7,7 @@ import { clearBoss } from '../boss/bossSim';
 import { BTN, wasPressed, type PlayerCommand } from '../commands';
 import { clearEnemies } from '../enemySim';
 import type { SimEvent } from '../events';
-import { clearKits, enterMatchRoom, runOf, startFloor, statsOf, stepMatch, type SimMatch } from '../match';
+import { allDowned, clearKits, enterMatchRoom, newRun, reviveDowned, runOf, startFloor, statsOf, stepMatch, type SimMatch } from '../match';
 import { clearPickups } from '../pickups';
 import { teleportPlayer, type SimPlayer } from '../player/playerSim';
 import { setBushes } from '../room/bushes';
@@ -41,10 +41,17 @@ export interface MatchFlow {
   graceMs: number;
   /** La run terminó (venciste al jefe final): el servidor pasa la sala a resultados. */
   over: boolean;
+  /** v0.13.2: cuántas veces cayó todo el grupo (cada vez, run nueva con otra semilla). */
+  wipes: number;
 }
 
 export function createFlow(): MatchFlow {
-  return { graceMs: 0, over: false };
+  return { graceMs: 0, over: false, wipes: 0 };
+}
+
+/** v0.13.2: la semilla de la run que sigue a la caída de todo el grupo (`base·n`). */
+export function wipeSeed(seed: string, wipes: number): string {
+  return `${seed.replace(/·d+$/, '')}·${wipes}`;
 }
 
 /** Sala ficticia del campamento: solo sus muros (sin puertas). */
@@ -74,6 +81,7 @@ const emit = (match: SimMatch, ev: SimEvent) => match.world.events.push(ev);
 export function enterCamp(match: SimMatch): void {
   const world = match.world;
   match.roomId = null;
+  reviveDowned(match);
   clearEnemies(world);
   clearPickups(world);
   clearBoss(world);
@@ -126,6 +134,8 @@ export function goToRoom(match: SimMatch, flow: MatchFlow, roomId: string, from:
   const room = enterMatchRoom(match, roomId);
   if (!room) return null;
   revealNeighbors(match.dungeon.rooms, room);
+  // v0.13.2: los caídos reviven al pasar el grupo a otra sala
+  reviveDowned(match);
   const at = roomEntryPoint(room, from);
   for (const p of match.players) {
     teleportPlayer(p, at.x, at.y);
@@ -141,12 +151,25 @@ export function goToRoom(match: SimMatch, flow: MatchFlow, roomId: string, from:
 export function descend(match: SimMatch): boolean {
   if (match.floor >= FINAL_FLOOR) return false;
   for (const p of match.players) {
+    if (p.downed) continue; // revive en el campamento
     const run = runOf(match, p);
     run.hp = Math.min(statsOf(match, p).maxHp, run.hp + DESCEND_HEAL);
   }
   startFloor(match, match.floor + 1);
   enterCamp(match);
   return true;
+}
+
+/** v0.13.2: cayó todo el grupo: run nueva desde 0 (otra semilla), piso 1, en su campamento. */
+export function wipeParty(match: SimMatch, flow: MatchFlow): void {
+  const wipes = flow.wipes + 1;
+  const seed = wipeSeed(match.seed, wipes);
+  for (const p of match.players) p.downed = false;
+  newRun(match, seed);
+  Object.assign(flow, createFlow(), { wipes });
+  startFloor(match, 1);
+  match.world.events.push({ type: 'partyWiped', seed });
+  enterCamp(match);
 }
 
 /**
@@ -188,12 +211,18 @@ export function stepMatchFlow(match: SimMatch, flow: MatchFlow, cmds: readonly (
     events.push({ type: 'runOver', victory: true });
     return events;
   }
-  // Caíste: renaces en la sala de inicio con la vida llena (ya la repuso la regla del golpe).
-  // Por ahora el grupo vuelve contigo (caer y revivir del cooperativo: 0.13.2)
-  const downed = events.find((ev) => ev.type === 'playerHit' && ev.downed);
-  if (downed && downed.type === 'playerHit') {
-    events.push({ type: 'playerDowned', playerId: downed.playerId });
+  // Caíste. Solo: renaces en la sala de inicio con la vida llena (ya la repuso la regla del
+  // golpe). v0.13.2 en cooperativo: quedas caído hasta que el grupo pase a otra sala; si caen
+  // todos, run nueva desde 0
+  const downs = events.filter((ev): ev is Extract<SimEvent, { type: 'playerHit' }> => ev.type === 'playerHit' && ev.downed);
+  for (const ev of downs) events.push({ type: 'playerDowned', playerId: ev.playerId });
+  if (downs.length > 0 && match.players.length === 1) {
     goToRoom(match, flow, match.dungeon.startRoomId, null);
+    drain();
+    return events;
+  }
+  if (allDowned(match)) {
+    wipeParty(match, flow);
     drain();
     return events;
   }
@@ -205,6 +234,7 @@ export function stepMatchFlow(match: SimMatch, flow: MatchFlow, cmds: readonly (
   // Puerta abierta: a la sala de al lado (cualquiera que llegue a una puerta lleva al grupo)
   if (match.roomId !== null && flow.graceMs <= 0) {
     for (const p of match.players) {
+      if (p.downed) continue;
       const d = doorReached(match.world, p.body.x, p.body.y);
       if (!d) continue;
       goToRoom(match, flow, d.targetRoomId, DIR_DELTAS[d.dir].opp);

@@ -321,6 +321,7 @@ export function inCamp(match: SimMatch): boolean {
  */
 export function applyMatchAction(match: SimMatch, p: SimPlayer, action: RunAction): ActionResult {
   const run = runOf(match, p);
+  if (p.downed && (action.type === 'potion' || action.type === 'bomb')) return { ok: false, reason: 'DOWNED' };
   // v0.13.0: la mochila es del grupo, pero lo que lleva puesto un compañero es suyo
   if ((action.type === 'equip' || action.type === 'discard') && equippedByOther(heroRuns(match), run, action.uid)) {
     return { ok: false, reason: 'ALLY_ITEM' };
@@ -390,6 +391,7 @@ const hitIds: string[] = [];
 
 /** Un golpe al jugador: inmunidades (habilidad, depuración), escudo y defensa. */
 function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: number, fromX?: number, fromY?: number): void {
+  if (p.downed) return;
   const stats = statsOf(match, p);
   const kit = kitOf(match, p);
   hitIds.length = 0;
@@ -407,7 +409,38 @@ function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: 
       if (Math.hypot(e.body.x - p.body.x, e.body.y - p.body.y) <= rad) stunEnemy(e, BALANCE.shield.perfectStunMs);
     }
   }
+  // v0.13.2: en cooperativo queda caído con 0 de vida (la regla del golpe ya la había repuesto)
+  if (res.downed && match.players.length > 1) knockDown(match, p);
   out.push({ type: 'playerHit', playerId: p.id, taken: res.taken, blockedPct: r.blockedPct, perfect: r.perfect, downed: res.downed });
+}
+
+/** v0.13.2: un héroe cae (cooperativo): 0 de vida, quieto y fuera del alcance de todo. */
+function knockDown(match: SimMatch, p: SimPlayer): void {
+  p.downed = true;
+  runOf(match, p).hp = 0;
+  p.body.vx = 0;
+  p.body.vy = 0;
+  p.moving = false;
+}
+
+/** v0.13.2: la parte de la vida máxima con la que revive un caído. */
+export const REVIVE_HP_FRACTION = 0.5;
+
+/** v0.13.2: los caídos reviven (el grupo pasó a otra sala) con la mitad de la vida. */
+export function reviveDowned(match: SimMatch): void {
+  for (const p of match.players) {
+    if (!p.downed) continue;
+    p.downed = false;
+    const run = runOf(match, p);
+    const maxHp = computePlayerStats(run).maxHp;
+    run.hp = Math.max(run.hp, Math.ceil(maxHp * REVIVE_HP_FRACTION));
+    match.world.events.push({ type: 'playerRevived', playerId: p.id, hp: run.hp });
+  }
+}
+
+/** v0.13.2: ¿cayeron todos? (solo cuenta con 2 o más jugadores). */
+export function allDowned(match: SimMatch): boolean {
+  return match.players.length > 1 && match.players.every((p) => p.downed);
 }
 
 /** El jugador más cercano a un punto (a quién le llega el golpe de un enemigo o del jefe). */
@@ -415,6 +448,7 @@ function nearestPlayer(match: SimMatch, x: number, y: number): SimPlayer | null 
   let best: SimPlayer | null = null;
   let bestD = Infinity;
   for (const p of match.players) {
+    if (p.downed) continue;
     const d = (p.body.x - x) * (p.body.x - x) + (p.body.y - y) * (p.body.y - y);
     if (d < bestD) {
       bestD = d;
@@ -489,15 +523,17 @@ export function applyMatchEvent(match: SimMatch, ev: SimEvent, out: SimEvent[] =
 const targets: EnemyTarget[] = [];
 
 function enemyTargets(match: SimMatch): EnemyTarget[] {
-  targets.length = match.players.length;
-  match.players.forEach((p, i) => {
-    const t = (targets[i] ??= { id: '', x: 0, y: 0, hitR: 0, dodging: false });
+  let i = 0;
+  for (const p of match.players) {
+    if (p.downed) continue;
+    const t = (targets[i++] ??= { id: '', x: 0, y: 0, hitR: 0, dodging: false });
     t.id = p.id;
     t.x = p.body.x;
     t.y = p.body.y;
     t.hitR = p.body.r;
     t.dodging = p.state.dashActiveMs > 0;
-  });
+  }
+  targets.length = i;
   return targets;
 }
 
@@ -516,6 +552,14 @@ export function stepMatch(match: SimMatch, cmds: readonly (PlayerCommand | undef
   match.players.forEach((p, i) => {
     const cmd = cmds[i];
     const kit = kitOf(match, p);
+    // v0.13.2: el caído solo mira (sus comandos no hacen nada)
+    if (p.downed) {
+      p.prevX = p.body.x;
+      p.prevY = p.body.y;
+      p.moving = false;
+      if (cmd) p.lastSeq = cmd.seq;
+      return;
+    }
     if (!cmd || !kit) return;
     const fresh = cmd.seq !== p.lastSeq;
     kit.aim = cmd.aim;
@@ -527,6 +571,7 @@ export function stepMatch(match: SimMatch, cmds: readonly (PlayerCommand | undef
   stepPickups(world, dtMs);
   if (room) {
     for (const p of match.players) {
+      if (p.downed) continue;
       stepHazards(world, p);
       if (room.kind === 'PUZZLE' && room.puzzle) match.puzzle.step(room, p, dtMs);
     }

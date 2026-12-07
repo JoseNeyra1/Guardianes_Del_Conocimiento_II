@@ -15,6 +15,31 @@ Reglas para versionar:
 
 ---
 
+## [0.13.2] — alpha 0.13.2 — 2026-12-07
+
+Cooperativo, fase 3: **caer y revivir** (`mejoras/Plan_Coop_v0.13.md`).
+
+### Añadido
+- **Caído en cooperativo.** Con 0 de vida el jugador queda caído: un fantasma gris que mira a su grupo.
+  - No se mueve, no lo persiguen ni lo golpean los enemigos, el jefe ni las balas.
+  - No pisa pinchos ni acertijos, no recoge oro ni maná y no usa pociones ni bombas (motivo `DOWNED`).
+  - Su nombre muestra 💀 y el panel del grupo dice "caído".
+- **Revivir.** Cuando el grupo pasa a otra sala (puerta, trampilla o campamento), el caído revive con la mitad de la vida (`REVIVE_HP_FRACTION`). Sale el evento `playerRevived` con chispas doradas.
+- **Si caen todos, run nueva desde 0.**
+  - Otra semilla (`semilla·1`, `semilla·2`...), piso 1 y su campamento.
+  - Vida, nivel, oro y equipo vuelven al inicio; cada uno sigue con su clase.
+  - Sale el evento `partyWiped` y el navegador lo anuncia como run nueva.
+- **Depuración:** botones "💔 1 de vida" y "💔 Todos a 1" (orden `lowHp`) para probar caer y revivir.
+- 5 tests nuevos (`coopDowned.test.ts`). Ahora son 335.
+
+### Cambiado
+- **En solitario, caer sigue igual:** renaces en la sala de inicio con la vida llena.
+- Los avisos de caída los da la escena con `playerDowned`. Solo: "Renaciendo en la Cámara de Inicio". En grupo: "revives al pasar a la siguiente sala", y el nombre del compañero que cayó.
+- La predicción no mueve al jugador local mientras está caído.
+- Protocolo v7: `downed` en cada jugador y los eventos `playerRevived` y `partyWiped`. Un navegador viejo debe recargar.
+
+---
+
 ## [0.13.1] — alpha 0.13.1 — 2026-12-07
 
 Cooperativo, fase 2: **todos juegan** (`mejoras/Plan_Coop_v0.13.md`). Desde 2 hasta 4 jugadores juegan la misma partida en el servidor, cada uno con su clase. Ya no hay modo "mirar".

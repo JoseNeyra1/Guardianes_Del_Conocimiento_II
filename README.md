@@ -93,6 +93,10 @@ node tools/lpc/compose-knight.mjs ../lpc
    - **4 Arenas Procedurales de Jefe** (pilares que bloquean balas, brasas y antorchas sin obstruir las zonas `I..IV` de los minijuegos) + **Trampilla** para descender al siguiente piso conservando tus mejoras.
 4. **10 Moldes de Combate con Simetría Procedural y Escalado**:
    - Reflexiones horizontales/verticales por semilla, despeje garantizado frente a las 4 puertas, arbustos spawners (límite 3 enemigos) y refuerzos según piso y distancia al Inicio.
+5. **Salas XL (v0.8.5)**:
+   - Cerca de 1 de cada 20 salas es grande: **2×1** (horizontal o vertical), **L de 3** o **2×2**. Solo salas de combate que no sean callejón.
+   - Cada celda trae su propio molde; la cámara sigue al jugador y el minimapa dibuja la sala completa. Las puertas están en la celda original de la sala.
+   - Semilla de ejemplo con las 3 formas cerca del inicio: `ISAAC1861` (Piso 1).
 
 ## Novedades v0.6 — ARPG con progresión
 

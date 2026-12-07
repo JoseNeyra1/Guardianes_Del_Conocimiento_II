@@ -1,15 +1,13 @@
 import Phaser from 'phaser';
-import { ROMAN_SLOTS, type RomanSlot } from '../data/codexData';
 import { BALANCE } from '../data/balanceConfig';
 import { FINAL_MINIGAME_PLAN, type FinalResolution } from '../rules/finalBossRules';
 import { FinalBossArena, type FinalArenaCallbacks } from './FinalBossArena';
 import {
-  applyDamageToBoss,
+  applyBossHpLoss,
   brokenLockCount,
   enterBossVulnerable,
   createBossState,
   resolveOrbStrike,
-  resolveSafeZoneDetonation,
   stepBossTimers,
   strikeThirdWaveRuptureOrb,
   type BossState
@@ -21,16 +19,14 @@ import {
   ROOM_INNER_H,
   ROOM_INNER_W,
   ROOM_INNER_X,
-  ROOM_INNER_Y,
-  getRomanSlotWorldPos
+  ROOM_INNER_Y
 } from './roomGeometry';
 import { sfx } from './soundFx';
+import { applyHit, type Damageable } from './combat/applyHit';
+import { minigameDef, type MinigameFrame, type MinigameHost, type MinigameOrbVisual } from './bossMinigames';
 
-interface MinigameOrbVisual {
-  slot: RomanSlot | 'RUPTURE';
-  sprite: Phaser.GameObjects.Image;
-  label: Phaser.GameObjects.Text;
-}
+const SWORD_TAGS: readonly string[] = ['espada'];
+
 
 type BossAttackPattern =
   | 'IDLE'
@@ -211,9 +207,8 @@ export class BossSystem {
 
   // ----------------------------- jefe final: API para PlayScene -----------------------------
   private isFinalMinigameActive(): boolean {
-    return Boolean(
-      this.state?.phase === 'SHIELDED_MINIGAME' && this.state.activeMinigame?.kind.startsWith('FINAL_')
-    );
+    const mg = this.state?.activeMinigame;
+    return Boolean(this.state?.phase === 'SHIELDED_MINIGAME' && mg && minigameDef(mg).final);
   }
 
   private arenaCallbacks(onToast: (m: string) => void): FinalArenaCallbacks {
@@ -283,21 +278,23 @@ export class BossSystem {
     playerDamage: number,
     onToast: (msg: string) => void,
     onBossDefeated: () => void
-  ): void {
-    if (!this.state || !this.sprite || this.state.phase === 'DEFEATED') return;
+  ): boolean {
+    if (!this.state || !this.sprite || this.state.phase === 'DEFEATED') return false;
 
     // 0. Minijuegos del jefe final (tótems y sello central)
     if (this.isFinalMinigameActive()) {
       const used = this.finalArena.handleSwordHit(this.state, slashCenterX, slashCenterY, radius, this.arenaCallbacks(onToast));
-      if (!used && !this.hitThisPlayerSwing) {
+      if (used) return true;
+      if (!this.hitThisPlayerSwing) {
         const distBoss = Phaser.Math.Distance.Between(slashCenterX, slashCenterY, this.sprite.x, this.sprite.y);
         if (distBoss <= radius + 34) {
           this.hitThisPlayerSwing = true;
           sfx.puzzleStepOk();
           onToast('🛡️ El Amaru está sellado: resuelve el minijuego para dañarlo.');
+          return true;
         }
       }
-      return;
+      return false;
     }
 
     // 1. Verificar golpe sobre Orbes de minijuego (4 Orbes o el Orbe de la 3ra ronda de suelo)
@@ -327,7 +324,7 @@ export class BossSystem {
               onToast(`❌ Orbe incorrecto: ${this.profile.name} absorbió energía (+${res.healedAmount} HP).`);
             }
           }
-          return;
+          return true;
         }
       }
     }
@@ -338,8 +335,38 @@ export class BossSystem {
       if (distBoss <= radius + 34) {
         this.hitThisPlayerSwing = true;
         this.damageBossDirect(playerDamage, onToast, onBossDefeated, true);
+        return true;
       }
     }
+    return false;
+  }
+
+  /**
+   * v0.9.0: una bala del jugador en (x, y). Golpea tótems, sellos, orbes o al jefe igual que un
+   * tajo de espada pequeño. Devuelve true si chocó con algo (la bala se detiene).
+   */
+  handlePlayerProjectile(
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    onToast: (msg: string) => void,
+    onBossDefeated: () => void
+  ): boolean {
+    this.resetSwingFlags();
+    return this.handlePlayerSwordArc(x, y, radius, damage, onToast, onBossDefeated);
+  }
+
+  /** v0.9.0: destruye balas del jefe dentro de un círculo (qorilazo). Devuelve cuántas. */
+  destroyBulletsInCircle(x: number, y: number, r: number): number {
+    let n = 0;
+    for (const b of this.bulletsGroup.getChildren() as Phaser.Physics.Arcade.Sprite[]) {
+      if (b.active && Phaser.Math.Distance.Between(x, y, b.x, b.y) <= r) {
+        b.disableBody(true, true);
+        n++;
+      }
+    }
+    return n;
   }
 
   /** ¿El punto (x,y) con radio r toca el cuerpo del jefe? (para habilidades y bombas) */
@@ -359,15 +386,46 @@ export class BossSystem {
     announceShield = false
   ): boolean {
     if (!this.state || !this.sprite || this.state.phase === 'DEFEATED') return false;
-    const dmgRes = applyDamageToBoss(this.state, amount);
+    this.hitToast = onToast;
+    this.hitDefeated = onBossDefeated;
+    this.hitLanded = false;
+    applyHit(this.damageable, this.state, {
+      amount,
+      sourceTeam: 'jugador',
+      tags: announceShield ? SWORD_TAGS : undefined
+    });
+    return this.hitLanded;
+  }
 
-    if (dmgRes.blockedByShield) {
+  // v0.8.8: el jefe como objetivo del pipeline de daño. El escudo de bloqueo y la fase
+  // vulnerable son modificadores; los umbrales los resuelve applyBossHpLoss.
+  private hitToast: (msg: string) => void = () => {};
+  private hitDefeated: () => void = () => {};
+  private hitLanded = false;
+  private readonly damageable: Damageable<BossState> = {
+    team: 'hostil',
+    modifiers: (st, _intent, out) => {
+      if (st.phase === 'DEFEATED') out.push({ kind: 'inmune', id: 'derrotado' });
+      else if (st.phase === 'SHIELDED_MINIGAME') out.push({ kind: 'escudado', id: 'escudo-de-bloqueo' });
+      else if (st.phase === 'VULNERABLE') {
+        out.push({ kind: 'multiplicador', id: 'vulnerable', value: st.vulnerableDamageMultiplier });
+      }
+    },
+    receive: (st, result, intent) => this.receiveHit(st, result.finalAmount, intent.tags?.includes('espada') ?? false)
+  };
+
+  private receiveHit(st: BossState, amount: number, announceShield: boolean): void {
+    const onToast = this.hitToast;
+    const onBossDefeated = this.hitDefeated;
+    if (st.phase === 'SHIELDED_MINIGAME' || !this.sprite) {
       if (announceShield) {
         sfx.puzzleStepOk();
         onToast('🛡️ ¡El Jefe tiene Escudo de Bloqueo! Completa el minijuego para dañarlo.');
       }
-      return false;
+      return;
     }
+    const dmgRes = applyBossHpLoss(st, amount);
+    this.hitLanded = true;
 
     sfx.enemyHit();
     this.sprite.setTintFill(0xffffff);
@@ -375,7 +433,7 @@ export class BossSystem {
       if (this.sprite?.active) this.sprite.clearTint();
     });
 
-    const isVuln = this.state.phase === 'VULNERABLE';
+    const isVuln = st.phase === 'VULNERABLE';
     const pop = this.scene.add
       .text(this.sprite.x + Phaser.Math.Between(-20, 20), this.sprite.y - 42, `-${dmgRes.dealtDamage}`, {
         fontFamily: 'Segoe UI, sans-serif',
@@ -400,7 +458,6 @@ export class BossSystem {
       this.clear();
       onBossDefeated();
     }
-    return true;
   }
 
   private enterMinigamePresentation(onToast: (msg: string) => void): void {
@@ -436,97 +493,43 @@ export class BossSystem {
 
   private rebuildMinigameObjects(): void {
     this.clearMinigameVisuals();
-    if (!this.state || !this.state.activeMinigame) return;
-
-    const mg = this.state.activeMinigame;
-    if (mg.kind === 'ORBS_4') {
-      const orbCoords: Record<RomanSlot, { x: number; y: number }> = {
-        I: { x: ROOM_CENTER_X - 180, y: ROOM_CENTER_Y - 10 },
-        II: { x: ROOM_CENTER_X + 180, y: ROOM_CENTER_Y - 10 },
-        III: { x: ROOM_CENTER_X - 140, y: ROOM_CENTER_Y + 135 },
-        IV: { x: ROOM_CENTER_X + 140, y: ROOM_CENTER_Y + 135 }
-      };
-
-      for (const opt of mg.options) {
-        const p = orbCoords[opt.slot];
-        const spr = this.scene.add.image(p.x, p.y, 'orb_magic').setDepth(9);
-        spr.setTint(opt.seal.colorHex);
-        this.scene.tweens.add({
-          targets: spr,
-          y: p.y - 7,
-          yoyo: true,
-          repeat: -1,
-          duration: 620,
-          ease: 'Sine.InOut'
-        });
-
-        const lbl = this.scene.add
-          .text(p.x, p.y, `${opt.seal.symbol}\n[${opt.slot}]`, {
-            fontFamily: 'Segoe UI Symbol, sans-serif',
-            fontSize: '16px',
-            fontStyle: 'bold',
-            align: 'center',
-            color: '#ffffff',
-            stroke: '#0f172a',
-            strokeThickness: 4
-          })
-          .setOrigin(0.5)
-          .setDepth(10);
-
-        this.orbVisuals.push({ slot: opt.slot, sprite: spr, label: lbl });
-      }
-    } else if (mg.kind === 'SAFE_ZONES_3_STEPS') {
-      if (mg.step === 1 || mg.step === 2) {
-        for (const z of mg.zones) {
-          const pos = getRomanSlotWorldPos(z.slot);
-          const lbl = this.scene.add
-            .text(pos.x, pos.y, `${z.seal.symbol}\nZona ${z.slot}`, {
-              fontFamily: 'Segoe UI Symbol, sans-serif',
-              fontSize: '19px',
-              fontStyle: 'bold',
-              align: 'center',
-              color: z.seal.color,
-              backgroundColor: '#0f172add',
-              padding: { x: 6, y: 3 }
-            })
-            .setOrigin(0.5)
-            .setDepth(4);
-          this.zoneLabels.push(lbl);
-        }
-      } else if (mg.step === 3 && mg.ruptureOrbActive) {
-        // Colocar el Orbe de Ruptura en una posición accesible fuera de pilares
-        const candidateSpots = [
-          { x: ROOM_CENTER_X - 180, y: ROOM_CENTER_Y },
-          { x: ROOM_CENTER_X + 180, y: ROOM_CENTER_Y },
-          { x: ROOM_CENTER_X, y: ROOM_CENTER_Y + 95 }
-        ];
-        const spot = candidateSpots[Phaser.Math.Between(0, candidateSpots.length - 1)];
-        const spr = this.scene.add.image(spot.x, spot.y, 'orb_magic').setScale(1.22).setDepth(10);
-        spr.setTint(0xfde047);
-        this.scene.tweens.add({
-          targets: spr,
-          scale: 1.38,
-          yoyo: true,
-          repeat: -1,
-          duration: 340
-        });
-
-        const lbl = this.scene.add
-          .text(spot.x, spot.y - 38, '⚡ ¡GOLPÉAME CON ESPADA!', {
-            fontFamily: 'Segoe UI, sans-serif',
-            fontSize: '12.5px',
-            fontStyle: 'bold',
-            color: '#fef08a',
-            backgroundColor: '#7c2d12ee',
-            padding: { x: 6, y: 2 }
-          })
-          .setOrigin(0.5)
-          .setDepth(11);
-
-        this.orbVisuals.push({ slot: 'RUPTURE', sprite: spr, label: lbl });
-      }
-    }
+    const mg = this.state?.activeMinigame;
+    if (!mg) return;
+    // v0.8.10: cada minijuego crea sus objetos (game/bossMinigames/)
+    minigameDef(mg).build?.(mg, this.mgHost);
   }
+
+  /** v0.8.10: lo que los minijuegos pueden usar del jefe (game/bossMinigames/types.ts). */
+  private readonly mgHost: MinigameHost = ((self: BossSystem): MinigameHost => ({
+    get scene() {
+      return self.scene;
+    },
+    get state() {
+      return self.state!;
+    },
+    get bossSprite() {
+      return self.sprite!;
+    },
+    get arenaGfx() {
+      return self.arenaGfx;
+    },
+    addOrb: (orb) => self.orbVisuals.push(orb),
+    addZoneLabel: (label) => self.zoneLabels.push(label),
+    clearVisuals: () => self.clearMinigameVisuals(),
+    rebuild: () => self.rebuildMinigameObjects(),
+    fireBullet: (x, y, a, speed) => self.fireBullet(x, y, a, speed),
+    spawnImpactMarks: (px, py, count, delayMs) => self.spawnImpactMarks(px, py, count, delayMs),
+    advanceSpiral: (step) => (self.spiralOffsetRad += step)
+  }))(this);
+
+  /** Un solo objeto de frame para los minijuegos (sin reservar memoria por frame). */
+  private readonly mgFrame: MinigameFrame = {
+    deltaMs: 0,
+    playerX: 0,
+    playerY: 0,
+    onDamagePlayer: () => {},
+    onToast: () => {}
+  };
 
   private fireBullet(x: number, y: number, angleRad: number, speed: number): void {
     const b = this.bulletsGroup.get(x, y, 'bullet_boss') as Phaser.Physics.Arcade.Sprite | null;
@@ -675,27 +678,7 @@ export class BossSystem {
     const mg = this.state.activeMinigame;
     this.pressureMs -= deltaMs;
     if (this.pressureMs > 0) return;
-    if (mg.kind === 'FINAL_STONE' && mg.stage === 'SURVIVE') {
-      // Frenesí: marcas sobre el jugador y ráfagas radiales
-      this.pressureMs = 1100;
-      this.spawnImpactMarks(px, py, 2, 800);
-      this.spiralOffsetRad += 0.4;
-      for (let i = 0; i < 10; i++) {
-        this.fireBullet(this.sprite.x, this.sprite.y, this.spiralOffsetRad + (i * Math.PI * 2) / 10, 190);
-      }
-      sfx.bossShot();
-    } else if (mg.kind === 'FINAL_TOTEMS' || mg.kind === 'FINAL_POLARITY') {
-      this.pressureMs = 2600;
-      this.spawnImpactMarks(px, py, 1, 1100);
-    } else if (mg.kind === 'FINAL_QUADRANTS' || mg.kind === 'FINAL_ORBS_PILLARS') {
-      this.pressureMs = 2200;
-      for (let i = 0; i < 6; i++) {
-        this.fireBullet(this.sprite.x, this.sprite.y, (i * Math.PI * 2) / 6 + Math.random(), 150);
-      }
-      sfx.bossShot();
-    } else {
-      this.pressureMs = 2000;
-    }
+    this.pressureMs = minigameDef(mg).pressure?.(mg, this.mgHost, px, py) ?? 2000;
   }
 
   /** Patrones propios del Amaru. Devuelve true si gestionó el patrón actual. */
@@ -831,57 +814,16 @@ export class BossSystem {
     onToast: (msg: string) => void
   ): void {
     const mg = this.state?.activeMinigame;
-    if (!this.state || !mg || mg.kind !== 'SAFE_ZONES_3_STEPS' || !this.arenaGfx) return;
-
-    mg.stepTimerMs -= deltaMs;
-    const progress = Phaser.Math.Clamp(1 - mg.stepTimerMs / (mg.step === 3 ? 6000 : 5200), 0, 1);
-
-    this.arenaGfx.fillStyle(0xdc2626, 0.14 + progress * 0.34);
-    this.arenaGfx.fillRect(ROOM_INNER_X, ROOM_INNER_Y, ROOM_INNER_W, ROOM_INNER_H);
-    this.arenaGfx.lineStyle(3, 0xf87171, 0.85);
-    this.arenaGfx.strokeRect(ROOM_INNER_X + 2, ROOM_INNER_Y + 2, ROOM_INNER_W - 4, ROOM_INNER_H - 4);
-
-    if (mg.step === 1 || mg.step === 2) {
-      for (const z of mg.zones) {
-        const pos = getRomanSlotWorldPos(z.slot);
-        this.arenaGfx.fillStyle(0x1e293b, 0.92);
-        this.arenaGfx.fillCircle(pos.x, pos.y, 60);
-        this.arenaGfx.lineStyle(3, z.seal.colorHex, 0.95);
-        this.arenaGfx.strokeCircle(pos.x, pos.y, 60);
-      }
-    }
-
-    if (mg.stepTimerMs <= 0) {
-      let currentZone: RomanSlot | null = null;
-      if (mg.step === 1 || mg.step === 2) {
-        for (const s of ROMAN_SLOTS) {
-          const pos = getRomanSlotWorldPos(s);
-          if (Phaser.Math.Distance.Between(playerX, playerY, pos.x, pos.y) <= 62) {
-            currentZone = s;
-            break;
-          }
-        }
-      }
-
-      const det = resolveSafeZoneDetonation(this.state, currentZone);
-      this.scene.cameras.main.shake(240, 0.014);
-
-      if (det.playerTookHeavyDamage) {
-        sfx.playerHurt();
-        onDamagePlayer(28);
-        onToast('💥 ¡Impacto cataclísmico! No estabas en la zona segura (-28 Vida).');
-      } else {
-        sfx.puzzleStepOk();
-        onToast('✨ ¡Zona correcta! Esquivaste todo el daño.');
-      }
-
-      if (det.nextStep === 'ENDED') {
-        this.clearMinigameVisuals();
-        this.arenaGfx.clear();
-      } else {
-        this.rebuildMinigameObjects();
-      }
-    }
+    if (!this.state || !this.sprite || !mg) return;
+    const def = minigameDef(mg);
+    if (!def.update) return;
+    const f = this.mgFrame;
+    f.deltaMs = deltaMs;
+    f.playerX = playerX;
+    f.playerY = playerY;
+    f.onDamagePlayer = onDamagePlayer;
+    f.onToast = onToast;
+    def.update(mg, this.mgHost, f);
   }
 
   private updateCombatPatterns(

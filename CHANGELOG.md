@@ -15,6 +15,251 @@ Reglas para versionar:
 
 ---
 
+## [0.9.0] — alpha 0.9.0 — 2026-12-06
+
+Sistema de clases por datos y nueva clase jugable: el **pistolero morochuco** (`mejoras/Responder_Preguntas.md` §3). El caballero se juega igual que antes.
+
+### Añadido
+- **Elección de personaje** después de la pantalla de entrada. Muestra retrato, estadísticas y habilidades de cada clase. La clase vale para toda la partida, también al empezar una run nueva con [N].
+- **`data/classCatalog.ts`**: cada clase define sus estadísticas base, su hoja LPC, sus 4 habilidades (Q R F X), su definitiva, si usa escudo y su línea de ayuda.
+  - Caballero: 100 de vida, 24 de daño base, velocidad 245, 100 de maná.
+  - Pistolero: 85 de vida, 20 de daño base (24 con el arma inicial), velocidad 260, 120 de maná.
+- **`game/classes/`**: kit de clase (`ClassKit`). PlayScene solo reenvía la entrada (clic, clic derecho, Q R F X) al kit de la clase.
+  - `KnightKit` envuelve la espada, el escudo y las habilidades de siempre.
+  - `GunslingerKit` es el pistolero.
+- **Pistolero morochuco:**
+  - **Revólver** (clic/J): 6 balas. Cadencia 25% más lenta que la espada (269 ms). Al vaciarse recarga solo en 1,11 s (50% más que el combo del caballero), sin frenar al jugador. Las balas chocan con rocas y muros, golpean enemigos, al jefe, sus orbes, tótems y sellos, y los mecanismos de los acertijos. Cada acierto da maná.
+  - **Qorilazo** (clic derecho): latigazo sin daño. Empuja según la vida máxima del enemigo: los pequeños salen volando, los grandes apenas se mueven y el jefe no se mueve. La punta además aturde 0,4 s. Deshace las balas enemigas que toca.
+  - **Full shot** (Q, mantener): bala cargada que explota. Con la carga 1 hace 1 explosión y con la carga 2, dos. Gasta 1 bala y el maná completo; si se suelta antes de la carga 1, no dispara ni gasta nada.
+  - **Fanning** (R, mantener para ver el cono): vacía el tambor en abanico. Cada bala cuesta 1/6 del maná máximo. Después recarga.
+  - **Coin shot** (F): lanza un real español; hay hasta 4, cada uno con su propia recarga. Si una bala le da, se parte y las 2 mitades buscan a los enemigos más cercanos. El daño se multiplica según el tiempo en el aire: sube hasta ×1,5, brilla 0,5 s con ×2,25 y luego baja.
+  - **Dead Eye** (X, definitiva al nivel 10):
+    - Al canalizar marca hasta 3 objetivos (los de más vida) y el daño asegurado sube hasta la vida del más fuerte.
+    - Pulsar [X] otra vez (o esperar 2 s) dispara de 1 a 3 tiros de 2 balas; cada tiro va al objetivo con más vida y cuesta 1/3 del maná máximo. Los tiros que sobran no se gastan.
+    - El tope por tiro es 150. Contra un jefe, el tope es el 20% de su vida máxima, menos que una fase.
+- **Sprite LPC del pistolero** (`tools/lpc/compose-gunslinger.mjs` → `public/lpc/gunslinger.png` y `gunslinger.json`): vaquero con sombrero de ala ancha, bigote, chaleco de cuero y pañuelo rojo. El revólver y el qorilazo se dibujan en el juego. Solo se carga la hoja de la clase elegida.
+- **Créditos:** se agregan los del pistolero (`CREDITS.txt` y panel de créditos).
+- **HUD:**
+  - Balas del revólver y barra de recarga.
+  - Barra de carga bajo la ranura que se carga (Tajo, Full shot, Dead Eye).
+  - Monedas listas en la ranura del Coin shot.
+  - Línea de ayuda de la clase.
+- **`rules/gunslinger.ts`**: reglas puras del revólver, el empuje del qorilazo, las cargas del Full shot, el multiplicador de las monedas, los ángulos del Fanning y el reparto del Dead Eye.
+- `BALANCE.gunslinger` con todas las cifras del pistolero.
+- Pruebas `gunslinger.test.ts` y `classes.test.ts`. En total, 123 pruebas.
+
+### Cambiado
+- **`RunState.classId`:** las estadísticas base, la vida inicial y el maná máximo salen de la clase.
+  - `maxManaOf(run)` reemplaza a `BALANCE.mana.max`.
+  - Una clase sin escudo empieza sin escudo, y uno equipado no le da bloqueo.
+- **Progresión:** en los niveles 3, 5 y 8 solo se eligen habilidades de la propia clase, y al nivel 10 llega la definitiva de la clase. El panel de la definitiva y el índice del Códice muestran las habilidades de la clase.
+- `handlePlayerSwordArc` (jefe) y `handleSwordHit` (acertijos) devuelven si golpearon algo, para que la bala se detenga. Nuevo `BossSystem.handlePlayerProjectile` y `destroyBulletsInCircle`.
+- `playerSprite`: las animaciones se crean según la hoja de la clase (`setPlayerClass`, `playerSheetKey`).
+
+## [0.8.10] — alpha 0.8.10 — 2026-12-06
+
+Modularidad, fase 9: los minijuegos del jefe pasan a un registro. No cambia cómo se juega.
+
+### Añadido
+- **`game/bossMinigames/`**: un archivo por minijuego, con `build` (crea orbes y etiquetas), `update` (lógica de cada frame) y `pressure` (el "bajo fuego" del Amaru).
+  - `orbs4.ts`: los 4 Orbes.
+  - `safeZones.ts`: las zonas seguras en 3 pasos y el Orbe de Ruptura.
+  - `finalMinigames.ts`: la presión de los 5 sellos del Amaru (Tótems, Cuadrantes, Orbes-pilares, Polaridad y Piedra). Su lógica sigue en `FinalBossArena`.
+  - `index.ts`: el registro `BOSS_MINIGAMES`. Si falta un minijuego, TypeScript avisa.
+  - `types.ts`: `MinigameHost`, lo que el jefe les presta (escena, estado, orbes, balas, marcas de impacto).
+- Prueba `bossMinigames.test.ts`: la presión de cada sello del Amaru (balas, marcas y tiempos de siempre). En total, 106 pruebas.
+
+### Cambiado
+- `BossSystem` ya no tiene ramas `mg.kind === …`: crear objetos, el paso de cada frame, la presión y "¿es del jefe final?" se le preguntan al registro.
+  - El cuadro de cada frame se reutiliza, así que no reserva memoria nueva.
+  - Bajó de 1123 a 1003 líneas.
+- Un minijuego nuevo = un archivo en `game/bossMinigames/`, su `kind` en las reglas y una línea en el registro.
+
+---
+
+## [0.8.9] — alpha 0.8.9 — 2026-12-06
+
+Modularidad, fase 8: estados con etiquetas. No cambia cómo se juega: duraciones y efectos son los mismos.
+
+### Añadido
+- **`rules/status.ts`** (puro, sin Phaser): `StatusSet`, un contenedor de estados con duración.
+  - `add`, `tick`, `has(etiqueta)`, `remove(etiqueta o id)`.
+  - Cada estado elige qué pasa si se aplica de nuevo:
+    - **refrescar:** queda la duración mayor.
+    - **acumular:** se suman.
+    - **ignorar:** no cambia.
+  - Reutiliza sus arreglos, así que no reserva memoria por frame.
+  - Etiquetas que entiende el juego (`STATUS_TAG`): `control.aturdido`, `control.empuje` e `inmune.dano`.
+  - `statusDamageModifiers`: los estados con `inmune.dano` llegan al pipeline de daño como modificador "inmune".
+- **`data/statusCatalog.ts`**: `aturdido`, `empujado` e `invulnerable`, con las duraciones de siempre. Un estado nuevo que use etiquetas existentes (por ejemplo, "congelado" con `control.aturdido`) se agrega solo aquí.
+- Prueba `status.test.ts`: duración, refrescar, acumular, ignorar, etiquetas, varios estados que terminan juntos e inmunidad en el pipeline. En total, 102 pruebas.
+
+### Cambiado
+- **Enemigos:** `stunMs` y `knockbackMs` pasan a `status`. `EnemySystem` pregunta por etiqueta (`has(control.aturdido)`), y el tinte azul de aturdido sale del estado. `EnemyDef.onStunned` se mantiene.
+- **Jugador:** `invulnMs` pasa a `PlayerState.status` (estado `invulnerable`); el parpadeo sale de la etiqueta `inmune.dano`.
+  - En el pipeline de daño, la invulnerabilidad del jugador ahora llega como modificador.
+  - El dash, las habilidades y el truco de vida infinita también son modificadores "inmune".
+- El Escudo de Bloqueo del jefe sigue siendo una fase de su máquina de estados (`SHIELDED_MINIGAME`), porque va unido a los minijuegos. Para el daño ya es un modificador desde la 0.8.8.
+
+---
+
+## [0.8.8] — alpha 0.8.8 — 2026-12-06
+
+Modularidad, fase 7: un solo camino para el daño. No cambia el balance: todos los números son los mismos.
+
+### Añadido
+- **`rules/damage.ts`** (puro, sin Phaser): el pipeline único de daño.
+  - Un golpe es un `HitIntent` (cantidad, equipo que ataca, etiquetas como `espada`, origen, empuje).
+  - Primero se mira la relación entre equipos (`TEAM_RELATION`): jugador, hostil y neutral. Nadie daña a su propio equipo, y las trampas (neutral) dañan a todos.
+  - Después se aplican los modificadores del objetivo, siempre en el mismo orden sin importar cómo vengan: inmune → escudado → bloqueo → multiplicador → defensa.
+  - `resolveHit` devuelve si el golpe hizo daño, fue bloqueado o se ignoró, cuánto daño quedó y si fue bloqueo perfecto.
+  - Dentro no hay "si es el jefe" ni "si es el jugador": las diferencias son modificadores.
+- **`game/combat/applyHit.ts`**: `Damageable` (enemigos, jefe y jugador) y `applyHit`, que junta los modificadores, resuelve el golpe y lo aplica. Reutiliza una sola lista, así no reserva memoria nueva por golpe.
+- Prueba `damage.test.ts` con los números de siempre:
+  - espada contra enemigos y cuervo en descanso (×1.5);
+  - defensa con mínimo, escudo normal y perfecto;
+  - invulnerabilidad;
+  - jefe escudado y vulnerable (×2.25), comparado contra el cálculo anterior;
+  - equipos y orden de los modificadores.
+  En total, 95 pruebas.
+
+### Cambiado
+- `EnemySystem.damageEnemy`, `BossSystem.damageBossDirect` y `PlayerDamage.take` ahora solo arman el objetivo y llaman al pipeline. Conservan sus parámetros, así que la espada, las habilidades, las bombas, las balas y los peligros del jefe no cambiaron.
+- Cuervo en descanso: en vez de `EnemyDef.damageTakenMultiplier` usa `EnemyDef.damageModifiers` (un modificador ×1.5).
+- Jefe: el Escudo de Bloqueo y la fase vulnerable son modificadores. La nueva `applyBossHpLoss` resta la vida respetando los umbrales, y `applyDamageToBoss` la sigue usando.
+- `computeDamageTaken` usa el pipeline con los modificadores del jugador (`playerDamageModifiers`): escudo y defensa.
+- Los eventos `enemy-killed`, `player-damaged` y `boss-defeated` se siguen emitiendo desde el mismo lugar que en la 0.8.7.
+
+---
+
+## [0.8.7] — alpha 0.8.7 — 2026-12-06
+
+Modularidad, fase 6: eventos del juego. No cambia cómo se juega.
+
+### Añadido
+- **`game/gameEvents.ts`**: emisor de eventos tipado (`gameEvents.emit` / `gameEvents.on`).
+  - Entrega en orden de suscripción; `on` devuelve la función para desuscribirse.
+  - Si un oyente falla, los demás siguen y el juego no se rompe.
+  - Corta las cadenas de eventos que se llaman entre sí a partir de 8 niveles.
+  - 22 eventos (enemigo derrotado, subida de nivel, cofre abierto, jefe derrotado, etc.). Los que causa un jugador llevan `by` (su id), pensando en el cooperativo.
+  - Cada evento está marcado como **de juego** o **cosmético** (leer el Códice y su %); en el cooperativo, el servidor replicará solo los de juego.
+  - Regla: quien es dueño del estado lo cambia y luego avisa; los oyentes solo producen efectos (sonido, telemetría, reportes).
+- **`game/listeners/`**, oyentes que se instalan una vez al arrancar (`main.ts`):
+  - Telemetría: guarda los mismos nombres y datos que antes, así los análisis de balance no cambian.
+  - Sonidos: subir de nivel, lanzar habilidad, recibir daño, bloqueos del escudo, poción, cofre, acertijo resuelto y cuarto despejado.
+  - Servidor: inicio de la partida, progreso de piso, hojas de la Crónica, respuestas y victoria final.
+- Prueba `gameEvents.test.ts`: orden de entrega, desuscripción (también durante un emit), corte por profundidad, errores aislados y que la telemetría queda igual. En total, 88 pruebas.
+
+### Cambiado
+- PlayScene, las salas (jefe, acertijo, santuario, inicio, combate), los módulos del jugador, las habilidades y las pantallas del Códice, tienda, forja e inventario ya no llaman directamente a la telemetría, al servidor ni a esos sonidos: emiten un evento.
+- `PlayerHost` lleva el `playerId` del jugador.
+
+---
+
+## [0.8.6] — alpha 0.8.6 — 2026-12-06
+
+Modularidad, fase 5: el jugador sale de PlayScene. No cambia cómo se juega.
+
+### Añadido
+- **`game/player/`**, con todo lo del jugador que antes vivía en PlayScene:
+  - `PlayerState.ts`: el estado de combate de **un** jugador (combo, esperas, dash, invulnerabilidad, escudo) en un solo objeto y sin Phaser. En el cooperativo habrá uno por jugador. También tiene los temporizadores, el inicio del golpe del combo y el del dash, con los mismos números de siempre (`PLAYER_TIMING`).
+  - `PlayerCombat.ts`: combo de espada de 3 golpes y dash.
+  - `PlayerShield.ts`: levantar, bajar y dibujar el escudo, y cuánto bloquea según de dónde viene el golpe.
+  - `PlayerConsumables.ts`: poción, bomba y explosión (también derriba muros agrietados).
+  - `Pickups.ts`: oro y orbes de maná que sueltan los enemigos.
+  - `PlayerDamage.ts`: daño al jugador (inmunidades → escudo → defensa) y caída.
+  - `types.ts`: `PlayerHost`, lo que PlayScene les presta (sala actual, sistemas, avisos).
+- **Pruebas** (`playerState.test.ts`): combo de 3 con remate, reinicio del combo, dash con y sin dirección, fin de la invulnerabilidad y estado separado por jugador.
+
+### Cambiado
+- **PlayScene** solo crea los módulos del jugador y les pasa las teclas: baja de 1953 a 1600 líneas. La meta del plan (menos de 800) depende de las fases siguientes, porque lo que queda es sobre todo dibujo de salas, campamento y HUD.
+
+---
+
+## [0.8.5] — alpha 0.8.5 — 2026-12-06
+
+Salas XL, como las de Isaac (pedido de mejoras3). Las fases de modularidad que seguían se corren una versión (jugador fuera de PlayScene pasa a la 0.8.6).
+
+### Añadido
+- **Salas XL** de 3 formas: **2×1** (horizontal o vertical), **L de 3 celdas** y **2×2**. Salen en cerca de 1 de cada 20 salas (`BALANCE.dungeon.xlRoomChance = 0.15` por sala candidata).
+  - Solo salas de combate que no son callejón; jefe, tesoro, acertijo y santuario no cambian.
+  - Las celdas extra ocupan huecos vacíos del mapa. Pueden tocar otras salas, pero ahí solo hay pared. Todas las puertas siguen en la celda original, así que el recorrido del mapa es el mismo que sin XL.
+  - Usan su propio generador aleatorio: cada semilla conserva sus salas, sus tipos y sus puertas.
+  - Cada celda trae su propio molde de combate. Las celdas extra traen la mitad de criaturillas y no tienen arbustos, para que la experiencia total del piso casi no cambie (la curva de niveles sigue igual).
+  - El cofre de recompensa aparece en la celda de las puertas.
+- **Cámara** que sigue al jugador en las salas XL. En las salas normales sigue quieta.
+- **Minimapa y mapa completo [M]:** las salas XL se dibujan como una sola pieza con su forma.
+- **`rules/roomShape.ts`:** formas, celdas y medidas de las salas XL.
+- **`ROOM_BOUNDS`** (`game/roomGeometry.ts`): medidas de la sala actual. Enemigos y habilidades (sierra, onda del tajo) las usan para chocar con las paredes.
+- **Pruebas** (`xlRooms.test.ts`): solo salas de combate con 2+ puertas, las celdas no se pisan, las XL no cambian las puertas del mapa, el interior cae dentro de la sala, misma semilla = mismas XL, frecuencia ~1/20 y salen las 3 formas.
+- **README:** sección de salas XL con la semilla de ejemplo `ISAAC1861` (las 3 formas al lado del inicio).
+
+### Cambiado
+- **Muros, sombras y antorchas** (`drawRoomFloorAndWalls`) se dibujan celda por celda. Entre celdas de la misma sala no hay muro. El hueco de las salas en L se ve oscuro.
+- La **viñeta** de los bordes queda fija a la pantalla.
+- El **apuntado** con el mouse se calcula con la posición actual de la cámara.
+
+---
+
+## [0.8.4] — alpha 0.8.4 — 2026-12-06
+
+Modularidad, fase 4: el aspecto de cada tipo de sala vive en una sola tabla. No cambia cómo se ve ni cómo se juega.
+
+### Añadido
+- **`data/roomKindStyle.ts`:** `ROOM_KIND_STYLE` guarda, por cada tipo de sala, su ícono del minimapa, el color de su borde en el minimapa y su puerta especial (colores, adorno, si tiene versión cerrada y prioridad). TypeScript avisa si un tipo de sala nuevo no tiene su fila.
+- **`doorTextureKey`:** elige la puerta entre dos salas vecinas. Gana la de mayor prioridad (jefe > secreta > tesoro > acertijo > santuario).
+- **Pruebas** (`roomKindStyle.test.ts`): todos los tipos tienen estilo; la puerta elegida es igual a la de antes en las 98 combinaciones posibles; íconos y colores del minimapa sin cambios.
+
+### Cambiado
+- **Puertas** (`game/textures.ts`): se generan recorriendo la tabla. Los adornos (cráneo del jefe, corona del tesoro, gemas del acertijo, hoja del santuario, boquete secreto) quedan como funciones aparte.
+- **`PlayScene.resolveDoorTexture`**, **`iconForRoomKind`** y el **color del minimapa** en `HudScene` leen la tabla en vez de cadenas de `if`/`switch`.
+- Agregar un tipo de sala nuevo (por ejemplo las salas XL) ahora es añadir una fila a la tabla y un handler en `scenes/rooms/`.
+
+---
+
+## [0.8.3] — alpha 0.8.3 — 2026-12-06
+
+Modularidad, fase 3: salas complejas. No cambia cómo se juega (salvo un detalle del oro, abajo).
+
+### Añadido
+- **`rooms/CombatRoom.ts`:** terreno, arbustos y enemigos; "cuarto despejado"; cofre de recompensa (dónde aparece y cómo se abre).
+- **`rooms/PuzzleRoom.ts`:** acertijos de pilares/placas/antorchas, la recompensa del cofre y el aviso de hoja que falta en el Pilar. El código de las salas de preguntas (sin uso desde la 0.8.1) también vive aquí.
+- **`rooms/BossRoom.ts`:** arena, jefe, trampilla al siguiente piso y `defeatBoss` (fin de la run con el jefe final).
+- **`RoomHandler`** suma `update` (cada frame), `isCombat` (sin regeneración de maná) y `hasPendingReward` (si la sala aún guarda su hoja clave).
+- **`RoomCtx`** suma lo que necesitan estas salas: sus sistemas (enemigos, acertijos, preguntas, jefe), dañar al jugador, dar XP, crear terreno, colisión con paredes, aviso de hoja que falta, esperar un tiempo, bajar de piso y reiniciar la run.
+- **Tests:** qué salas cuentan como combate y cuáles guardan recompensa (68 tests).
+
+### Cambiado
+- **`PlayScene.ts`** pasa de 2196 a 1861 líneas. `update` ya no pregunta el tipo de sala: llama a `handler.update` y `handler.isCombat`. El aviso de hoja que falta usa `hasPendingReward` de cada sala en vez de una cadena de `kind === ...`.
+- `onBossDefeated` de PlayScene solo llama a `defeatBoss` (lo siguen usando la espada, las bombas y las habilidades).
+- **Oro del cofre de acertijo:** sale de una semilla por sala (como el de los demás cofres) en vez de al azar. El rango no cambia.
+
+### Eliminado
+- `rooms/LegacyRoom.ts` (el manejador temporal de la fase 2).
+
+---
+
+## [0.8.2] — alpha 0.8.2 — 2026-12-06
+
+Modularidad, fase 2: interfaz de salas y salas simples. No cambia cómo se juega.
+
+### Añadido
+- **Carpeta `src/scenes/rooms/`:** cada tipo de sala es un `RoomHandler` con `setup` (armar la sala), `onInteract` (tecla E) y `header` (título del HUD).
+  - `StartRoom.ts`: alfombra, atril del Códice y flechas del piso 1.
+  - `ChestRoom.ts`: Cámara del Tesoro y Sala Secreta (el mismo código, con `isSecret`).
+  - `SanctuaryRoom.ts`: bendición del santuario.
+  - `LegacyRoom.ts` (temporal): COMBAT, PUZZLE y BOSS siguen armándose en PlayScene hasta la fase 3.
+- **Registro `ROOM_HANDLERS`** (`rooms/index.ts`), con los pasos para agregar un tipo de sala. Si falta registrar uno, TypeScript da error.
+- **`RoomCtx`:** lo único que las salas pueden pedirle a PlayScene (mostrar avisos, abrir puertas, curar, abrir cofres…). Las salas ya no tocan los campos privados de la escena.
+- **`PlayerId`:** `onInteract` recibe qué jugador pulsó E (hoy siempre `local`), preparado para el cooperativo.
+- **Test `roomRegistry.test.ts`:** todos los tipos registrados, títulos de las salas reales, cofres que se abren una sola vez y solo de cerca, y santuario que bendice una sola vez. Corre sin Phaser.
+
+### Cambiado
+- **`PlayScene.ts`** pasa de 2456 a 2196 líneas: `enterRoom`, la tecla E y el título del HUD llaman al registro en vez de preguntar `room.kind === '...'`.
+- Las salas nuevas calculan distancias sin Phaser (`rooms/geom.ts`), para poder moverlas a la simulación de la v0.9.
+
+---
+
 ## [0.8.1] — alpha 0.8.1 — 2026-12-06
 
 Correcciones de mejoras3 y mejoras4. La modularidad sigue en la 0.8.2 (las fases de `Plan_Modularidad_v0.8.md` corren un número).

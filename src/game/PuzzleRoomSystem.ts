@@ -617,12 +617,12 @@ export class PuzzleRoomSystem {
     hitY: number,
     radius: number,
     onToast: (msg: string) => void
-  ): void {
+  ): boolean {
     const puzzle = room.puzzle;
-    if (!puzzle || puzzle.solved) return;
+    if (!puzzle || puzzle.solved) return false;
 
     const nearSlot = this.findNearestSlot(hitX, hitY, radius + 20);
-    if (!nearSlot) return;
+    if (!nearSlot) return false;
 
     if (puzzle.kind === 'SECUENCIAL') {
       this.triggerSequentialSlot(room, puzzle, nearSlot, onToast);
@@ -631,6 +631,7 @@ export class PuzzleRoomSystem {
       sfx.puzzleStepOk();
       this.refreshVisuals(room, puzzle);
     }
+    return true;
   }
 
   private triggerSequentialSlot(

@@ -152,7 +152,7 @@ export function reportFloor(floor: number, victory = false): void {
   quiet(ready.then((runId) => withRetry(() => api('/api/run/progress', { runId, floor, victory }))));
 }
 
-type AnswerReport = { questionId: string; topic: number; correct: boolean };
+export type AnswerReport = { questionId: string; topic: number; correct: boolean };
 
 /** v0.7.1: las respuestas se juntan y se envían en lote (antes, un POST por pregunta). */
 const pendingAnswers: AnswerReport[] = [];

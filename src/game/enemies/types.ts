@@ -1,5 +1,7 @@
 import type Phaser from 'phaser';
 import type { EnemyKind } from '../../data/roomTemplates';
+import type { DamageModifier } from '../../rules/damage';
+import type { StatusSet } from '../../rules/status';
 
 /**
  * v0.8.0: contrato de un tipo de enemigo.
@@ -18,9 +20,11 @@ export interface ActiveEnemy {
   lungeDirX: number;
   lungeDirY: number;
   lungeActiveMs: number;
-  knockbackMs: number;
-  /** Aturdido (escudo perfecto, Embiste, Tajo…): no se mueve ni ataca. */
-  stunMs: number;
+  /**
+   * v0.8.9: estados activos (aturdido, empujado…). Se pregunta por etiqueta:
+   * `status.has(STATUS_TAG.stunned)`. Antes eran los campos `stunMs` y `knockbackMs`.
+   */
+  status: StatusSet;
   hitThisSwing: boolean;
   /** Ya golpeó al jugador en esta embestida (lobo). */
   chargeHitDone: boolean;
@@ -77,8 +81,8 @@ export interface EnemyDef {
   /** IA del frame (no se llama si está aturdido o empujado). */
   update(e: ActiveEnemy, f: EnemyFrame): void;
 
-  /** Multiplicador del daño que recibe (por defecto 1). */
-  damageTakenMultiplier?(e: ActiveEnemy): number;
+  /** v0.8.8: modificadores del daño que recibe (p. ej. el cuervo en descanso recibe ×1.5). */
+  damageModifiers?(e: ActiveEnemy, out: DamageModifier[]): void;
   /** true = un golpe normal no lo empuja (p. ej. lobo embistiendo). */
   ignoresKnockback?(e: ActiveEnemy): boolean;
   /** true = no girar el sprite hacia el jugador este frame. */

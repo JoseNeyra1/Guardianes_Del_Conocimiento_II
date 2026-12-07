@@ -1,0 +1,15 @@
+import { STATUS_TAG, type StatusDef } from '../rules/status';
+
+/**
+ * v0.8.9: catálogo de estados. Un estado nuevo que use etiquetas existentes
+ * (p. ej. "congelado" con `control.aturdido`) se agrega solo aquí.
+ * Las duraciones son las de siempre; la del aturdido la da quien lo aplica.
+ */
+export const STATUS = {
+  /** Escudo perfecto con Guardia de Descarga, Embiste, Tajo… */
+  aturdido: { id: 'aturdido', tags: [STATUS_TAG.stunned], durationMs: 650, stacking: 'refrescar' },
+  /** Empuje de un golpe (150 ms) o atracción de una habilidad (120 ms). */
+  empujado: { id: 'empujado', tags: [STATUS_TAG.knockback], durationMs: 150, stacking: 'refrescar' },
+  /** Tras recibir un golpe (680 ms) o un bloqueo perfecto (250 ms). */
+  invulnerable: { id: 'invulnerable', tags: [STATUS_TAG.immune], durationMs: 680, stacking: 'refrescar' }
+} as const satisfies Record<string, StatusDef>;

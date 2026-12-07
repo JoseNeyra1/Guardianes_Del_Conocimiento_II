@@ -13,7 +13,7 @@ import { session } from '../game/session';
 import { runCtx } from '../game/runContext';
 import { sfx } from '../game/soundFx';
 import { affinityTierFromPages, globalCodexPct, markPageRead, sectionProgress } from '../rules/codexBook';
-import { track } from '../rules/telemetry';
+import { gameEvents } from '../game/gameEvents';
 import {
   getBossGuardianArt,
   getBossSealsArt,
@@ -143,7 +143,7 @@ function indexRight(spreads: CodexSpread[]): string {
   const rows = CODEX_SECTIONS.map((s) => {
     const prog = sectionProgress(run, s.id);
     const target = spreads.findIndex((sp) => sp.section === s.id);
-    const skill = SKILL_CATALOG.find((k) => k.affinity === s.id);
+    const skill = SKILL_CATALOG.find((k) => k.affinity === s.id && k.classId === run.classId);
     const tier = skill ? affinityTierFromPages(prog.owned) : null;
     const affinity = skill
       ? `<div style="font-size:11px;color:#3d2c1d">${skill.icon} ${skill.name} [${skill.key}] · Tier ${tier} · +${Math.round(
@@ -211,12 +211,12 @@ function scheduleReadTracking(spread: CodexSpread): void {
     let changed = false;
     for (const id of spread.pageIds) {
       if (run.pagesOwned.includes(id) && markPageRead(run, id)) {
-        track('page_read', { pageId: id, level: run.level, floor: run.floor });
+        gameEvents.emit('page-read', { pageId: id, level: run.level, floor: run.floor });
         changed = true;
       }
     }
     if (changed) {
-      track('codex_pct', { pct: Math.round(globalCodexPct(run) * 100), read: run.pagesRead.length });
+      gameEvents.emit('codex-progress', { pct: Math.round(globalCodexPct(run) * 100), read: run.pagesRead.length });
       renderCodexContent();
     }
   }, BALANCE.codex.minReadSeconds * 1000);

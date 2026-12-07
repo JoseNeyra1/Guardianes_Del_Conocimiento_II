@@ -86,6 +86,59 @@ export const BALANCE = {
     } as Record<string, number>
   },
 
+  /**
+   * v0.9.0: PISTOLERO MOROCHUCO (`mejoras/Responder_Preguntas.md` §3). Tiempos en ms.
+   * La cadencia es 25% más lenta que la espada (215 ms) y la recarga dura 50% más que el
+   * combo completo del caballero (215 + 215 + 310 = 740 ms).
+   */
+  gunslinger: {
+    magazine: 6,
+    fireCooldownMs: 269,
+    reloadMs: 1110,
+    bulletSpeed: 920,
+    bulletRange: 640,
+    bulletRadius: 7,
+    lasso: {
+      length: 150,
+      width: 26,
+      cooldownMs: 650,
+      /** Velocidad del empuje sobre un enemigo de `refHp` de vida máxima o menos. */
+      push: 430,
+      refHp: 60,
+      minPushFactor: 0.3,
+      /** El último tramo del látigo (la punta) además aturde. */
+      tipFraction: 0.3,
+      tipStunMs: 400,
+      /** Cuánto dura el latigazo visible. */
+      activeMs: 160
+    },
+    fullShot: {
+      /** La carga 1 llega a esta fracción del tiempo total de la habilidad (durationMs). */
+      charge1Fraction: 0.5,
+      radius: 72,
+      secondBlastDelayMs: 230
+    },
+    coin: {
+      max: 4,
+      hitRadius: 20,
+      seekRadius: 380,
+      /** Multiplicador: sube de 1 a `riseMult` hasta `glowStartMs`, brilla con `glowMult` y luego baja a 1. */
+      riseMult: 1.5,
+      glowMult: 2.25,
+      glowStartMs: 650,
+      glowMs: 500
+    },
+    fanning: {
+      halfAngleDeg: 22
+    },
+    deadEye: {
+      maxTargets: 3,
+      maxShots: 3,
+      bulletsPerShot: 2,
+      /** Un tiro nunca quita más de esta fracción de la vida máxima de un jefe (menos que una fase). */
+      bossCapPct: 0.2
+    }
+  },
   shield: {
     /** Multiplicador de velocidad mientras se bloquea (más lento a cambio de bloquear). */
     moveSpeedFactor: 0.55,
@@ -118,6 +171,12 @@ export const BALANCE = {
     forgeGoldCost: { COMUN: 30, RARO: 50, EPICO: 80 } as Record<Rarity, number>,
     /** Probabilidad (por semilla) de que una sala de combate tenga cofre de recompensa al limpiarla. */
     combatRewardChestChance: 0.4
+  },
+
+  /** v0.8.5: generación del mapa. */
+  dungeon: {
+    /** Probabilidad de que una sala de combate (no callejón) sea XL. 0.15 da ~1 de cada 20 salas del mapa. */
+    xlRoomChance: 0.15
   },
 
   enemies: {

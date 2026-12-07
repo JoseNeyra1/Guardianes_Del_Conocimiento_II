@@ -1,6 +1,8 @@
 import { BALANCE, RARITY_COLOR, RARITY_LABEL, rarityToTier, type EquipSlot } from '../data/balanceConfig';
 import { MASTER_ITEM_BY_SLOT, SLOT_LABEL, TIER3_ATTRIBUTE_TEXT, type ItemStats } from '../data/itemCatalog';
 import { SKILL_BY_ID, type SkillId } from '../data/skillCatalog';
+import { CLASS_BY_ID, CLASS_CATALOG } from '../data/classCatalog';
+import { maxManaOf } from '../rules/mana';
 import { CODEX_SECTIONS } from '../data/codexPages';
 import { runCtx } from '../game/runContext';
 import { globalCodexPct } from '../rules/codexBook';
@@ -18,7 +20,9 @@ import { chooseSkill, skillChoiceOptions } from '../rules/progression';
 import type { ItemInstance } from '../rules/runState';
 import { clampRunVitals, computePlayerStats } from '../rules/stats';
 import { computeSkillStats } from '../rules/skills';
-import { summarizeTelemetry, track } from '../rules/telemetry';
+import { summarizeTelemetry } from '../rules/telemetry';
+import { gameEvents } from '../game/gameEvents';
+import { LOCAL_PLAYER } from '../scenes/rooms/types';
 import { button, closeGamePanel, h, openGamePanel, refreshGamePanel } from './gamePanel';
 
 const STAT_LABEL: Record<keyof ItemStats, string> = {
@@ -96,7 +100,7 @@ export function openSkillChoicePanel(onDone: () => void): void {
         card.appendChild(
           button(`Elegir ${def.name}`, () => {
             if (chooseSkill(run, id)) {
-              track('skill_chosen', { id, level: run.level });
+              gameEvents.emit('skill-chosen', { by: LOCAL_PLAYER, id, level: run.level });
               if (run.pendingSkillChoices > 0) {
                 refreshGamePanel();
               } else {
@@ -114,7 +118,8 @@ export function openSkillChoicePanel(onDone: () => void): void {
 }
 
 export function openUltimateUnlockedPanel(onDone: () => void): void {
-  const def = SKILL_BY_ID.juicio;
+  const run = runCtx.run;
+  const def = SKILL_BY_ID[CLASS_BY_ID[run.classId].ultimate];
   openGamePanel({
     title: '⚡ NIVEL 10 — HABILIDAD DEFINITIVA',
     closable: true,
@@ -124,7 +129,13 @@ export function openUltimateUnlockedPanel(onDone: () => void): void {
       body.appendChild(h('div', 'gp-skill-name', def.name));
       body.appendChild(h('p', 'gp-desc', def.description));
       body.appendChild(
-        h('p', 'gp-desc', `Tecla [${def.key}] · Requiere la barra de maná LLENA (100) y la consume entera.`)
+        h(
+          'p',
+          'gp-desc',
+          def.requiresFullMana
+            ? `Tecla [${def.key}] · Requiere la barra de maná LLENA (${maxManaOf(run)}) y la consume entera.`
+            : `Tecla [${def.key}] · Cuesta ${Math.round(maxManaOf(run) / 3)} de maná por tiro.`
+        )
       );
       body.appendChild(h('p', 'gp-skill-t3', `Tier III: ${def.tier3Text}`));
       body.appendChild(button('¡A practicarla antes del jefe final!', () => closeGamePanel(), 'gp-btn gp-btn-primary'));
@@ -186,7 +197,7 @@ export function openInventoryPanel(onChange: () => void, onClose: () => void): v
           button('Equipar', () => {
             equipItem(run, inst.uid);
             clampRunVitals(run);
-            track('item_equipped', { defId: inst.defId, rarity: inst.rarity });
+            gameEvents.emit('item-equipped', { by: LOCAL_PLAYER, defId: inst.defId, rarity: inst.rarity });
             onChange();
             refreshGamePanel();
           }, 'gp-btn gp-btn-small gp-btn-primary')
@@ -255,7 +266,7 @@ export function openShopPanel(onChange: () => void, onClose: () => void): void {
           button('Comprar', () => {
             const r = buyConsumable(run, it.kind);
             if (r.ok) {
-              track('purchase', { kind: it.kind, gold: run.gold });
+              gameEvents.emit('purchase', { by: LOCAL_PLAYER, kind: it.kind, gold: run.gold });
               msg = '✔ Compra realizada.';
             } else {
               msg = r.reason === 'FULL' ? '✖ Ya llevas el máximo.' : '✖ No tienes suficiente oro.';
@@ -305,7 +316,7 @@ export function openForgePanel(onChange: () => void, onClose: () => void): void 
             button(`${master.icon} ${master.name}`, () => {
               const r = forgeMasterPiece(run, slot, res.uid);
               if (r.ok && r.item) {
-                track('forge', { slot, rarity: r.item.rarity });
+                gameEvents.emit('forge', { by: LOCAL_PLAYER, slot, rarity: r.item.rarity });
                 msg = `✔ Forjaste ${master.name} (${RARITY_LABEL[r.item.rarity]}). Equípala desde el inventario [I].`;
               } else {
                 msg = r.reason === 'NO_GOLD' ? '✖ No tienes suficiente oro.' : '✖ Recurso no disponible.';
@@ -371,7 +382,7 @@ interface LpcCredit {
 
 let lpcCredits: LpcCredit[] | null = null;
 
-/** Créditos del arte de terceros. Los del sprite LPC salen de public/lpc/knight.json. */
+/** Créditos del arte de terceros. Los del sprite LPC salen de public/lpc/knight.json y gunslinger.json. */
 export function openCreditsPanel(onClose?: () => void): void {
   openGamePanel({
     title: '📜 CRÉDITOS',
@@ -383,15 +394,20 @@ export function openCreditsPanel(onClose?: () => void): void {
         h(
           'p',
           'gp-desc',
-          'Caballero, espada y escudo del jugador: arte del Liberated Pixel Cup, compuesto con el Universal LPC Spritesheet Character Generator. Usado bajo OGA-BY 3.0 (algunas piezas también admiten CC-BY-SA 3.0 y GPL 3.0). La capa y el escudo están recoloreados.'
+          'Caballero (con espada y escudo) y pistolero morochuco: arte del Liberated Pixel Cup, compuesto con el Universal LPC Spritesheet Character Generator. Usado bajo OGA-BY 3.0 (algunas piezas también admiten CC-BY-SA 3.0 y GPL 3.0). La capa y el escudo del caballero, y el pantalón, las botas, el cabello y el bigote del pistolero están recoloreados.'
         )
       );
       if (!lpcCredits) {
         body.appendChild(h('p', 'gp-desc', 'Cargando créditos…'));
-        fetch('lpc/knight.json')
-          .then((r) => r.json())
-          .then((meta: { credits: LpcCredit[] }) => {
-            lpcCredits = meta.credits;
+        const load = (url: string) =>
+          fetch(url)
+            .then((r) => r.json())
+            .then((meta: { credits: LpcCredit[] }) => meta.credits);
+        Promise.all(CLASS_CATALOG.map((c) => load(c.sheet.json)))
+          .then((lists) => {
+            // Sin repetir las capas que comparten (cuerpo, cabeza…)
+            const seen = new Set<string>();
+            lpcCredits = lists.flat().filter((c) => !seen.has(c.file) && Boolean(seen.add(c.file)));
             refreshGamePanel();
           })
           .catch(() => {

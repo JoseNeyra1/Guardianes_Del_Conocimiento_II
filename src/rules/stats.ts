@@ -1,4 +1,6 @@
 import { BALANCE } from '../data/balanceConfig';
+import { CLASS_BY_ID } from '../data/classCatalog';
+import { resolveHit, type DamageModifier } from './damage';
 import type { Tier3AttributeId } from '../data/itemCatalog';
 import { getEquipped, getItemAttribute, getItemEffectiveStats } from './equipment';
 import type { RunState } from './runState';
@@ -21,7 +23,7 @@ export function levelGrowthMultiplier(level: number): number {
 
 /**
  * PIPELINE ÚNICO DE ESTADÍSTICAS (función pura, orden fijo):
- *   1. Base del personaje
+ *   1. Base de la clase (v0.9.0: `classCatalog.ts`)
  *   2. Crecimiento por nivel (solo sobre la base)
  *   3. Equipo (espada, armadura, escudo) con su tier/rareza
  *   4. Bendiciones planas (Santuario)
@@ -31,14 +33,15 @@ export function levelGrowthMultiplier(level: number): number {
  */
 export function computePlayerStats(run: RunState): PlayerStats {
   const p = BALANCE.player;
+  const cls = CLASS_BY_ID[run.classId];
   const growth = levelGrowthMultiplier(run.level);
 
-  // 1 + 2. Base escalada por nivel
-  let maxHp = p.baseMaxHp * growth;
-  let swordDamage = p.baseSwordDamage * growth;
+  // 1 + 2. Base de la clase escalada por nivel
+  let maxHp = cls.base.maxHp * growth;
+  let swordDamage = cls.base.damage * growth;
   let defense = p.baseDefense;
-  let moveSpeed = p.baseMoveSpeed;
-  const maxMana = BALANCE.mana.max;
+  let moveSpeed = cls.base.moveSpeed;
+  const maxMana = cls.base.maxMana;
 
   // 3. Equipo
   const attributes: Tier3AttributeId[] = [];
@@ -51,7 +54,7 @@ export function computePlayerStats(run: RunState): PlayerStats {
     swordDamage += s.damage ?? 0;
     defense += s.defense ?? 0;
     moveSpeed += s.moveSpeed ?? 0;
-    if (slot === 'shield') {
+    if (slot === 'shield' && cls.usesShield) {
       shield = { blockPct: s.blockPct ?? 0, arcDeg: s.arcDeg ?? 90 };
     }
     const attr = getItemAttribute(inst);
@@ -84,9 +87,19 @@ export function computePlayerStats(run: RunState): PlayerStats {
 
 /** Daño final que recibe el jugador tras defensa y (si aplica) bloqueo del escudo. */
 export function computeDamageTaken(rawDamage: number, defense: number, blockedPct: number = 0): number {
-  const afterBlock = rawDamage * (1 - Math.min(100, Math.max(0, blockedPct)) / 100);
-  if (afterBlock <= 0) return 0;
-  return Math.max(BALANCE.player.minDamageTaken, Math.round(afterBlock - defense));
+  // v0.8.8: usa el pipeline único con los mismos modificadores que el jugador
+  return resolveHit(
+    { amount: rawDamage, sourceTeam: 'hostil' },
+    { team: 'jugador', modifiers: playerDamageModifiers(defense, blockedPct, false) }
+  ).finalAmount;
+}
+
+/** Modificadores del jugador: escudo (si bloquea) y defensa con su mínimo. */
+export function playerDamageModifiers(defense: number, blockedPct: number, perfect: boolean): DamageModifier[] {
+  const mods: DamageModifier[] = [];
+  if (blockedPct > 0 || perfect) mods.push({ kind: 'bloqueo', id: 'escudo', pct: blockedPct, perfect });
+  mods.push({ kind: 'defensa', id: 'defensa', value: defense, min: BALANCE.player.minDamageTaken });
+  return mods;
 }
 
 /** Mantiene la vida dentro de [0, maxHp] tras cambios de equipo o nivel. */

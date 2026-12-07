@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { PixelCanvas } from './pixelArtEngine';
 import { generateV06Textures } from './texturesV06';
+import { DEFAULT_DOOR, ROOM_KIND_STYLE, type DoorOrnament } from '../data/roomKindStyle';
 
 const OUT = '#0d0911';
 const SHAD = '#09060d';
@@ -374,6 +375,64 @@ function buildDirectionalWallSet(
 /* ============================================================================
  * 3. PUERTAS ESPECIALES ESTILO ISAAC EN PIXEL ART 3/4
  * ============================================================================ */
+/** Adornos sobre el marco de cada puerta especial (el tipo sale de ROOM_KIND_STYLE). */
+const DOOR_ORNAMENTS: Record<Exclude<DoorOrnament, 'SECRET'>, (c: PixelCanvas) => void> = {
+  BOSS: (c) => {
+    c.disc(16, 6, 4, '#f43f5e');
+    c.px(11, 3, '#fecdd3');
+    c.px(12, 4, '#fecdd3');
+    c.px(21, 3, '#fecdd3');
+    c.px(20, 4, '#fecdd3');
+    c.px(14, 6, OUT);
+    c.px(18, 6, OUT);
+    c.px(15, 9, OUT);
+    c.px(17, 9, OUT);
+  },
+  PUZZLE: (c) => {
+    c.rect(2, 9, 2, 3, '#38bdf8');
+    c.rect(2, 16, 2, 3, '#38bdf8');
+    c.rect(28, 9, 2, 3, '#38bdf8');
+    c.rect(28, 16, 2, 3, '#38bdf8');
+    c.rect(14, 2, 4, 3, '#7dd3fc');
+  },
+  SANCTUARY: (c) => {
+    c.rect(14, 2, 4, 4, '#4ade80');
+    c.px(15, 3, '#fef08a');
+    c.px(16, 3, '#fef08a');
+  },
+  TREASURE: (c) => {
+    c.rect(13, 2, 6, 3, '#fef08a');
+  }
+};
+
+/** Corona dentro de la puerta abierta del tesoro. */
+function drawTreasureCrown(c: PixelCanvas): void {
+  const crownRows = [
+    'K....K....K',
+    'KY..KYK..YK',
+    'KYYYYYYYYYK',
+    '.KYYBYYRYY.',
+    '.KKKKKKKKK.'
+  ];
+  c.drawArt(10, 11, crownRows, {
+    K: '#b45309',
+    Y: '#facc15',
+    B: '#2dd4bf',
+    R: '#ef4444'
+  });
+}
+
+/** La Sala Secreta no tiene marco: es un boquete oscuro en el muro. */
+function drawSecretHole(c: PixelCanvas): void {
+  c.rect(0, 0, 32, 32, '#1b1424');
+  c.frame(1, 1, 30, 30, '#eab308');
+  c.disc(16, 17, 11, OUT);
+  c.disc(16, 18, 9, '#07050a');
+  c.px(10, 10, '#fbbf24');
+  c.px(22, 11, '#fbbf24');
+  c.px(8, 20, '#fbbf24');
+}
+
 function generateDoorsPixelArt(scene: Phaser.Scene): void {
   const buildDoor = (
     key: string,
@@ -381,17 +440,11 @@ function generateDoorsPixelArt(scene: Phaser.Scene): void {
     stoneHi: string,
     trimHex: string,
     locked: boolean,
-    kind?: 'BOSS' | 'TREASURE' | 'PUZZLE' | 'SANCTUARY' | 'SECRET'
+    ornament?: DoorOrnament
   ) => {
     const c = new PixelCanvas(32, 32, 2);
-    if (kind === 'SECRET') {
-      c.rect(0, 0, 32, 32, '#1b1424');
-      c.frame(1, 1, 30, 30, '#eab308');
-      c.disc(16, 17, 11, OUT);
-      c.disc(16, 18, 9, '#07050a');
-      c.px(10, 10, '#fbbf24');
-      c.px(22, 11, '#fbbf24');
-      c.px(8, 20, '#fbbf24');
+    if (ornament === 'SECRET') {
+      drawSecretHole(c);
       c.commit(scene, key);
       return;
     }
@@ -408,60 +461,26 @@ function generateDoorsPixelArt(scene: Phaser.Scene): void {
         c.vline(x, 6, 29, '#cbd5e1');
       }
       c.rect(7, 15, 18, 3, '#64748b');
-    } else if (kind === 'TREASURE') {
-      const crownRows = [
-        'K....K....K',
-        'KY..KYK..YK',
-        'KYYYYYYYYYK',
-        '.KYYBYYRYY.',
-        '.KKKKKKKKK.'
-      ];
-      c.drawArt(10, 11, crownRows, {
-        K: '#b45309',
-        Y: '#facc15',
-        B: '#2dd4bf',
-        R: '#ef4444'
-      });
+    } else if (ornament === 'TREASURE') {
+      drawTreasureCrown(c);
     }
 
-    if (kind === 'BOSS') {
-      c.disc(16, 6, 4, '#f43f5e');
-      c.px(11, 3, '#fecdd3');
-      c.px(12, 4, '#fecdd3');
-      c.px(21, 3, '#fecdd3');
-      c.px(20, 4, '#fecdd3');
-      c.px(14, 6, OUT);
-      c.px(18, 6, OUT);
-      c.px(15, 9, OUT);
-      c.px(17, 9, OUT);
-    } else if (kind === 'PUZZLE') {
-      c.rect(2, 9, 2, 3, '#38bdf8');
-      c.rect(2, 16, 2, 3, '#38bdf8');
-      c.rect(28, 9, 2, 3, '#38bdf8');
-      c.rect(28, 16, 2, 3, '#38bdf8');
-      c.rect(14, 2, 4, 3, '#7dd3fc');
-    } else if (kind === 'SANCTUARY') {
-      c.rect(14, 2, 4, 4, '#4ade80');
-      c.px(15, 3, '#fef08a');
-      c.px(16, 3, '#fef08a');
-    } else if (kind === 'TREASURE') {
-      c.rect(13, 2, 6, 3, '#fef08a');
-    }
-
+    if (ornament) DOOR_ORNAMENTS[ornament](c);
     c.commit(scene, key);
   };
 
-  buildDoor('door_open', '#574437', '#a88b73', '#b4824c', false);
-  buildDoor('door_closed', '#574437', '#a88b73', '#b45309', true);
-  buildDoor('door_boss_open', '#3d1c26', '#fda4af', '#e11d48', false, 'BOSS');
-  buildDoor('door_boss_closed', '#3d1c26', '#fda4af', '#f43f5e', true, 'BOSS');
-  buildDoor('door_treasure_open', '#6b4f2c', '#fde047', '#f59e0b', false, 'TREASURE');
-  buildDoor('door_treasure_closed', '#6b4f2c', '#fde047', '#d97706', true, 'TREASURE');
-  buildDoor('door_puzzle_open', '#24384d', '#7dd3fc', '#0ea5e9', false, 'PUZZLE');
-  buildDoor('door_puzzle_closed', '#24384d', '#7dd3fc', '#0284c7', true, 'PUZZLE');
-  buildDoor('door_sanctuary_open', '#1f4033', '#86efac', '#10b981', false, 'SANCTUARY');
-  buildDoor('door_sanctuary_closed', '#1f4033', '#86efac', '#059669', true, 'SANCTUARY');
-  buildDoor('door_secret_open', '#241b29', '#eab308', '#785964', false, 'SECRET');
+  const d = DEFAULT_DOOR;
+  buildDoor('door_open', d.stoneMid, d.stoneHi, d.trimOpen, false);
+  buildDoor('door_closed', d.stoneMid, d.stoneHi, d.trimClosed, true);
+  // v0.8.4: una puerta especial por cada tipo de sala que la declare en ROOM_KIND_STYLE
+  for (const style of Object.values(ROOM_KIND_STYLE)) {
+    const door = style.door;
+    if (!door) continue;
+    buildDoor(`door_${door.id}_open`, door.stoneMid, door.stoneHi, door.trimOpen, false, door.ornament);
+    if (door.hasClosed) {
+      buildDoor(`door_${door.id}_closed`, door.stoneMid, door.stoneHi, door.trimClosed, true, door.ornament);
+    }
+  }
 }
 
 /* ============================================================================

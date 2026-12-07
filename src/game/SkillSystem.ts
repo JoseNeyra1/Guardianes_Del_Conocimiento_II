@@ -10,10 +10,11 @@ import {
 } from '../data/skillCatalog';
 import { addMana, hasMana, isManaFull, trySpendMana } from '../rules/mana';
 import { computeSkillStats } from '../rules/skills';
-import { track } from '../rules/telemetry';
+import { LOCAL_PLAYER } from '../scenes/rooms/types';
+import { gameEvents } from './gameEvents';
 import type { BossSystem } from './BossSystem';
 import type { ActiveEnemy, EnemySystem } from './EnemySystem';
-import { ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X, ROOM_INNER_Y } from './roomGeometry';
+import { ROOM_BOUNDS } from './roomGeometry';
 import { playerGhost } from './playerSprite';
 import { runCtx } from './runContext';
 import { sfx } from './soundFx';
@@ -46,10 +47,11 @@ interface Wave {
   hitBoss: boolean;
 }
 
-const MIN_X = ROOM_INNER_X + 16;
-const MAX_X = ROOM_INNER_X + ROOM_INNER_W - 16;
-const MIN_Y = ROOM_INNER_Y + 16;
-const MAX_Y = ROOM_INNER_Y + ROOM_INNER_H - 16;
+/** Bordes de la sala actual (v0.8.5: las salas XL son más grandes). */
+const minX = () => ROOM_BOUNDS.x + 16;
+const maxX = () => ROOM_BOUNDS.x + ROOM_BOUNDS.w - 16;
+const minY = () => ROOM_BOUNDS.y + 16;
+const maxY = () => ROOM_BOUNDS.y + ROOM_BOUNDS.h - 16;
 
 /**
  * Las 4 habilidades de `habilidades.md` en el motor:
@@ -58,7 +60,7 @@ const MAX_Y = ROOM_INNER_Y + ROOM_INNER_H - 16;
  */
 export class SkillSystem {
   private host: SkillHost;
-  private cooldowns: Record<SkillId, number> = { embiste: 0, sierra: 0, tajo: 0, juicio: 0 };
+  private cooldowns: Partial<Record<SkillId, number>> = { embiste: 0, sierra: 0, tajo: 0, juicio: 0 };
 
   // Embiste
   private embisteMs = 0;
@@ -106,7 +108,7 @@ export class SkillSystem {
 
   // ----------------------------- consultas para PlayScene -----------------------------
   cooldownRemaining(id: SkillId): number {
-    return Math.max(0, this.cooldowns[id]);
+    return Math.max(0, this.cooldowns[id] ?? 0);
   }
 
   /** El arma está lanzada (Sierra): no hay ataque básico. */
@@ -177,7 +179,7 @@ export class SkillSystem {
       this.failCast('locked', id);
       return false;
     }
-    if (this.cooldowns[id] > 0) return false;
+    if ((this.cooldowns[id] ?? 0) > 0) return false;
     if (this.isLockingMovement()) return false;
     return true;
   }
@@ -207,8 +209,7 @@ export class SkillSystem {
       this.castJuicio(st.damage, st.range, st.durationMs, st.hasTier3);
     }
     this.cooldowns[id] = SKILL_BY_ID[id].cooldownMs;
-    sfx.skillCast();
-    track('skill_cast', { id, tier: st.tier, level: run.level });
+    gameEvents.emit('skill-cast', { by: LOCAL_PLAYER, id, tier: st.tier, level: run.level });
   }
 
   // ----------------------------- EMBISTE -----------------------------
@@ -316,10 +317,10 @@ export class SkillSystem {
         (e) => Phaser.Math.Distance.Between(s.x, s.y, e.sprite.x, e.sprite.y) <= 34
       );
       const hitBoss = this.host.isBossRoom() && this.host.boss.bossOverlaps(s.x, s.y, 10);
-      const hitWall = s.x <= MIN_X || s.x >= MAX_X || s.y <= MIN_Y || s.y >= MAX_Y;
+      const hitWall = s.x <= minX() || s.x >= maxX() || s.y <= minY() || s.y >= maxY();
       if (hitEnemy || hitBoss || hitWall || this.sawTraveled >= this.sawRange) {
-        s.x = Phaser.Math.Clamp(s.x, MIN_X, MAX_X);
-        s.y = Phaser.Math.Clamp(s.y, MIN_Y, MAX_Y);
+        s.x = Phaser.Math.Clamp(s.x, minX(), maxX());
+        s.y = Phaser.Math.Clamp(s.y, minY(), maxY());
         this.sawState = 'SPIN';
         this.sawTickMs = 0;
       }
@@ -409,9 +410,14 @@ export class SkillSystem {
       scale: 1 + ratio * 0.6
     });
     this.cooldowns.tajo = SKILL_BY_ID.tajo.cooldownMs;
-    sfx.skillCast();
     this.host.scene.cameras.main.shake(120, 0.006);
-    track('skill_cast', { id: 'tajo', tier: st.tier, level: run.level, charge: Math.round(ratio * 100) });
+    gameEvents.emit('skill-cast', {
+      by: LOCAL_PLAYER,
+      id: 'tajo',
+      tier: st.tier,
+      level: run.level,
+      charge: Math.round(ratio * 100)
+    });
   }
 
   private updateTajoCharge(delta: number): void {
@@ -496,7 +502,7 @@ export class SkillSystem {
         }
       }
       const outOfRoom =
-        w.sprite.x < MIN_X || w.sprite.x > MAX_X || w.sprite.y < MIN_Y || w.sprite.y > MAX_Y;
+        w.sprite.x < minX() || w.sprite.x > maxX() || w.sprite.y < minY() || w.sprite.y > maxY();
       if (consumed || outOfRoom || w.traveled >= w.range) {
         this.waves = this.waves.filter((x) => x !== w);
         // Al final del recorrido la onda se desvanece (ya no hace daño)
@@ -608,7 +614,8 @@ export class SkillSystem {
   // ----------------------------- bucle -----------------------------
   update(delta: number): void {
     for (const id of Object.keys(this.cooldowns) as SkillId[]) {
-      if (this.cooldowns[id] > 0) this.cooldowns[id] -= delta;
+      const cd = this.cooldowns[id] ?? 0;
+      if (cd > 0) this.cooldowns[id] = cd - delta;
     }
     this.updateEmbiste(delta);
     this.updateSierra(delta);

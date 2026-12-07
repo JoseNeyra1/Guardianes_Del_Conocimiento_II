@@ -1,6 +1,7 @@
 import { BALANCE } from '../data/balanceConfig';
 import type { EnemyKind } from '../data/roomTemplates';
-import { CHOOSABLE_SKILLS, type SkillId } from '../data/skillCatalog';
+import { CLASS_BY_ID } from '../data/classCatalog';
+import { choosableSkillsOf, type SkillId } from '../data/skillCatalog';
 import type { RunState } from './runState';
 import { computePlayerStats } from './stats';
 
@@ -42,7 +43,7 @@ export interface XpGrantResult {
 
 /**
  * Suma XP y sube de nivel. En los niveles 3, 5 y 8 deja pendiente una ELECCIÓN de habilidad;
- * en el nivel 10 otorga la definitiva (Juicio de Sobrecarga) sin elegir.
+ * en el nivel 10 otorga la definitiva de la clase (Juicio de Sobrecarga, Dead Eye…) sin elegir.
  * Al subir, la vida máxima nueva se suma también a la vida actual.
  */
 export function grantXp(run: RunState, amount: number): XpGrantResult {
@@ -63,17 +64,18 @@ export function grantXp(run: RunState, amount: number): XpGrantResult {
       run.pendingSkillChoices += 1;
       res.newSkillChoices += 1;
     }
-    if (run.level === BALANCE.levels.ultimateLevel && !run.skillsUnlocked.includes('juicio')) {
-      run.skillsUnlocked.push('juicio');
+    const ultimate = CLASS_BY_ID[run.classId].ultimate;
+    if (run.level === BALANCE.levels.ultimateLevel && !run.skillsUnlocked.includes(ultimate)) {
+      run.skillsUnlocked.push(ultimate);
       res.ultimateUnlocked = true;
     }
   }
   return res;
 }
 
-/** Habilidades que el jugador puede elegir ahora (las elegibles que aún no tiene). */
+/** Habilidades que el jugador puede elegir ahora (las elegibles de su clase que aún no tiene). */
 export function skillChoiceOptions(run: RunState): SkillId[] {
-  return CHOOSABLE_SKILLS.filter((id) => !run.skillsUnlocked.includes(id));
+  return choosableSkillsOf(run.classId).filter((id) => !run.skillsUnlocked.includes(id));
 }
 
 export function chooseSkill(run: RunState, id: SkillId): boolean {

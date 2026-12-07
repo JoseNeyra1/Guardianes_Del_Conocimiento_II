@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Rarity } from '../data/balanceConfig';
+import { CLASS_BY_ID, DEFAULT_CLASS, type ClassId } from '../data/classCatalog';
 import { lpcDirection, type LpcDirection } from '../rules/lpcDirection';
 
 /**
@@ -12,11 +13,28 @@ import { lpcDirection, type LpcDirection } from '../rules/lpcDirection';
  * cada capa para que la espada siga la mano y el escudo el brazo.
  */
 export const PLAYER_SHEET = 'player_lpc';
+
+/**
+ * v0.9.0: hoja y animaciones de la clase en juego. Solo se carga la hoja de la clase
+ * elegida (cada una ocupa ~7,7 MB de memoria de vídeo). Las filas son las mismas en todas
+ * las clases (quieto 0, caminar 4, ataque 8); cambia el número de cuadros del ataque.
+ */
+let activeClass: ClassId = DEFAULT_CLASS;
+const sheetOf = (c: ClassId) => CLASS_BY_ID[c].sheet;
+
+export function setPlayerClass(classId: ClassId): void {
+  activeClass = classId;
+}
+
+/** Clave de la textura del jugador según la clase activa. */
+export function playerSheetKey(): string {
+  return sheetOf(activeClass).key;
+}
 const FRAME = 128;
 const COLUMNS = 9;
 /** Filas del sheet (ver knight.json). LPC ordena: arriba, izquierda, abajo, derecha. */
 const ROWS = { idle: 0, walk: 4, slash: 8 } as const;
-const FRAMES = { idle: 2, walk: 9, slash: 6 } as const;
+const FRAMES = { idle: 2, walk: 9 } as const;
 const DIRS: LpcDirection[] = ['up', 'left', 'down', 'right'];
 
 /** Centro del torso dentro del frame de 128x128: ahí van x/y del jugador y su cuerpo físico. */
@@ -40,7 +58,10 @@ const gearUrl = (key: string) => `${key.replace(/^lpc_/, 'lpc/')}.png`;
  * escudos se cargan la primera vez que se equipan (ver PlayerGearLayers).
  */
 export function preloadPlayerSprite(scene: Phaser.Scene): void {
-  scene.load.spritesheet(PLAYER_SHEET, 'lpc/knight.png', SHEET_OPTS);
+  const sheet = sheetOf(activeClass);
+  scene.load.spritesheet(sheet.key, sheet.url, SHEET_OPTS);
+  // La espada inicial solo la lleva el caballero
+  if (!CLASS_BY_ID[activeClass].usesShield) return;
   for (const side of ['bg', 'fg'] as const) {
     const key = swordKey('COMUN', side);
     scene.load.spritesheet(key, gearUrl(key), SHEET_OPTS);
@@ -48,30 +69,34 @@ export function preloadPlayerSprite(scene: Phaser.Scene): void {
 }
 
 export function createPlayerAnims(scene: Phaser.Scene): void {
+  const sheet = sheetOf(activeClass);
+  const frames = { ...FRAMES, slash: sheet.attackFrames };
   for (const [name, row] of Object.entries(ROWS) as [keyof typeof ROWS, number][]) {
     DIRS.forEach((dir, i) => {
       const start = (row + i) * COLUMNS;
-      const key = `player_${name}_${dir}`;
+      const key = `${sheet.animPrefix}_${name}_${dir}`;
       if (scene.anims.exists(key)) return;
       scene.anims.create({
         key,
-        frames: scene.anims.generateFrameNumbers(PLAYER_SHEET, { start, end: start + FRAMES[name] - 1 }),
-        frameRate: name === 'walk' ? 14 : name === 'slash' ? 26 : 2,
+        frames: scene.anims.generateFrameNumbers(sheet.key, { start, end: start + frames[name] - 1 }),
+        frameRate: name === 'walk' ? 14 : name === 'slash' ? sheet.attackFrameRate : 2,
         repeat: name === 'slash' ? 0 : -1
       });
     });
   }
 }
 
-/** Elige la animación cada frame: el tajo termina antes de volver a caminar o quedarse quieto. */
+/** Elige la animación cada frame: el ataque termina antes de volver a caminar o quedarse quieto. */
 export function updatePlayerAnim(player: Phaser.Physics.Arcade.Sprite, aimAngle: number, moving: boolean): void {
+  const prefix = sheetOf(activeClass).animPrefix;
   const current = player.anims.currentAnim?.key ?? '';
-  if (current.startsWith('player_slash') && player.anims.isPlaying) return;
-  player.anims.play(`player_${moving ? 'walk' : 'idle'}_${lpcDirection(aimAngle)}`, true);
+  if (current.startsWith(`${prefix}_slash`) && player.anims.isPlaying) return;
+  player.anims.play(`${prefix}_${moving ? 'walk' : 'idle'}_${lpcDirection(aimAngle)}`, true);
 }
 
+/** Animación de ataque (tajo del caballero, disparo del pistolero). */
 export function playPlayerSlash(player: Phaser.Physics.Arcade.Sprite, aimAngle: number): void {
-  player.anims.play(`player_slash_${lpcDirection(aimAngle)}`);
+  player.anims.play(`${sheetOf(activeClass).animPrefix}_slash_${lpcDirection(aimAngle)}`);
 }
 
 /** Imagen fantasma (dash, embiste) con el mismo frame y anclaje que el jugador. */
@@ -104,7 +129,7 @@ export class PlayerGearLayers {
   constructor(private readonly scene: Phaser.Scene, private readonly player: Phaser.Physics.Arcade.Sprite) {
     const make = (depth: number) =>
       scene.add
-        .image(player.x, player.y, PLAYER_SHEET, PLAYER_START_FRAME)
+        .image(player.x, player.y, player.texture.key, PLAYER_START_FRAME)
         .setOrigin(player.originX, player.originY)
         .setDepth(depth)
         .setVisible(false);

@@ -1,13 +1,18 @@
 import type Phaser from 'phaser';
-import { ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X, ROOM_INNER_Y } from '../roomGeometry';
+import { ROOM_BOUNDS } from '../roomGeometry';
 import type { ActiveEnemy } from './types';
 
-/** Límites duros donde puede estar un enemigo (dentro de las 4 paredes). */
+/** Límites duros donde puede estar un enemigo (dentro de las 4 paredes de la sala actual). */
 const ENEMY_WALL_PAD = 22;
-export const ENEMY_MIN_X = ROOM_INNER_X + ENEMY_WALL_PAD;
-export const ENEMY_MAX_X = ROOM_INNER_X + ROOM_INNER_W - ENEMY_WALL_PAD;
-export const ENEMY_MIN_Y = ROOM_INNER_Y + ENEMY_WALL_PAD;
-export const ENEMY_MAX_Y = ROOM_INNER_Y + ROOM_INNER_H - ENEMY_WALL_PAD;
+export function enemyBounds(): { minX: number; maxX: number; minY: number; maxY: number } {
+  const b = ROOM_BOUNDS;
+  return {
+    minX: b.x + ENEMY_WALL_PAD,
+    maxX: b.x + b.w - ENEMY_WALL_PAD,
+    minY: b.y + ENEMY_WALL_PAD,
+    maxY: b.y + b.h - ENEMY_WALL_PAD
+  };
+}
 
 /** Entero al azar en [min, max] (igual que `Phaser.Math.Between`, sin importar Phaser). */
 export function randInt(min: number, max: number): number {
@@ -33,10 +38,9 @@ export function keepDistance(
   if (dist < idealMin) {
     vx = -Math.cos(angleToPlayer) * speed;
     vy = -Math.sin(angleToPlayer) * speed;
-    const nearHorizWall =
-      (e.sprite.x <= ENEMY_MIN_X + 6 && vx < 0) || (e.sprite.x >= ENEMY_MAX_X - 6 && vx > 0);
-    const nearVertWall =
-      (e.sprite.y <= ENEMY_MIN_Y + 6 && vy < 0) || (e.sprite.y >= ENEMY_MAX_Y - 6 && vy > 0);
+    const b = enemyBounds();
+    const nearHorizWall = (e.sprite.x <= b.minX + 6 && vx < 0) || (e.sprite.x >= b.maxX - 6 && vx > 0);
+    const nearVertWall = (e.sprite.y <= b.minY + 6 && vy < 0) || (e.sprite.y >= b.maxY - 6 && vy > 0);
     if (nearHorizWall || nearVertWall) {
       const perp = angleToPlayer + Math.PI / 2;
       vx = Math.cos(perp) * speed * 0.9;

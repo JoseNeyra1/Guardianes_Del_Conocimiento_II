@@ -1,0 +1,175 @@
+import { BALANCE } from '../data/balanceConfig';
+
+/**
+ * v0.9.0: REGLAS PURAS del pistolero morochuco (sin Phaser, probadas en Vitest).
+ * El kit (`game/classes/GunslingerKit.ts`) las usa para el revólver, el qorilazo,
+ * el Coin shot, el Fanning y el Dead Eye.
+ */
+
+const G = BALANCE.gunslinger;
+
+// ----------------------------- revólver -----------------------------
+export interface GunState {
+  ammo: number;
+  /** > 0 mientras recarga (la recarga es automática al vaciar el tambor). */
+  reloadMs: number;
+  /** Espera hasta el siguiente disparo. */
+  fireCooldownMs: number;
+}
+
+export function createGunState(): GunState {
+  return { ammo: G.magazine, reloadMs: 0, fireCooldownMs: 0 };
+}
+
+export function isReloading(g: GunState): boolean {
+  return g.reloadMs > 0;
+}
+
+/** Avanza la cadencia y la recarga. Devuelve true si la recarga terminó en este paso. */
+export function tickGun(g: GunState, deltaMs: number): boolean {
+  if (g.fireCooldownMs > 0) g.fireCooldownMs = Math.max(0, g.fireCooldownMs - deltaMs);
+  if (g.reloadMs <= 0) return false;
+  g.reloadMs -= deltaMs;
+  if (g.reloadMs > 0) return false;
+  g.reloadMs = 0;
+  g.ammo = G.magazine;
+  return true;
+}
+
+export function canFire(g: GunState, bullets = 1): boolean {
+  return !isReloading(g) && g.fireCooldownMs <= 0 && g.ammo >= bullets;
+}
+
+/** Gasta balas; al vaciar el tambor empieza la recarga automática. */
+export function spendAmmo(g: GunState, bullets: number, cooldownMs: number = G.fireCooldownMs): void {
+  g.ammo = Math.max(0, g.ammo - bullets);
+  g.fireCooldownMs = cooldownMs;
+  if (g.ammo === 0) g.reloadMs = G.reloadMs;
+}
+
+/** Progreso de la recarga (0..1); 1 si no recarga. */
+export function reloadRatio(g: GunState): number {
+  return isReloading(g) ? 1 - g.reloadMs / G.reloadMs : 1;
+}
+
+// ----------------------------- qorilazo -----------------------------
+/**
+ * Velocidad del empuje según la vida MÁXIMA del objetivo: los enemigos pequeños salen
+ * volando, los grandes apenas se mueven y los jefes no se mueven.
+ */
+export function lassoPushSpeed(maxHp: number, isBoss = false): number {
+  if (isBoss) return 0;
+  const f = Math.min(1, Math.max(G.lasso.minPushFactor, G.lasso.refHp / Math.max(1, maxHp)));
+  return Math.round(G.lasso.push * f);
+}
+
+/** ¿Ese punto del látigo (distancia desde el jugador) es la punta? */
+export function isLassoTip(distance: number, length: number = G.lasso.length): boolean {
+  return distance >= length * (1 - G.lasso.tipFraction);
+}
+
+// ----------------------------- Full shot -----------------------------
+/** Nivel de carga (0 = no dispara, 1 = una explosión, 2 = dos) según lo cargado. */
+export function fullShotLevel(chargeMs: number, fullChargeMs: number): 0 | 1 | 2 {
+  if (chargeMs >= fullChargeMs) return 2;
+  if (chargeMs >= fullChargeMs * G.fullShot.charge1Fraction) return 1;
+  return 0;
+}
+
+// ----------------------------- Coin shot -----------------------------
+/**
+ * Multiplicador de daño de una moneda según el tiempo que lleva en el aire:
+ * sube de 1 a `riseMult`, brilla `glowMs` con `glowMult` y después baja hasta 1 al caer.
+ */
+export function coinMultiplier(ageMs: number, lifeMs: number): number {
+  const c = G.coin;
+  if (ageMs <= 0) return 1;
+  if (ageMs < c.glowStartMs) return 1 + (c.riseMult - 1) * (ageMs / c.glowStartMs);
+  const glowEnd = c.glowStartMs + c.glowMs;
+  if (ageMs <= glowEnd) return c.glowMult;
+  const fall = Math.min(1, (ageMs - glowEnd) / Math.max(1, lifeMs - glowEnd));
+  return c.riseMult + (1 - c.riseMult) * fall;
+}
+
+export function isCoinGlowing(ageMs: number): boolean {
+  return ageMs >= G.coin.glowStartMs && ageMs <= G.coin.glowStartMs + G.coin.glowMs;
+}
+
+/** Tiempos de espera de las monedas: cada una recarga por su cuenta. */
+export function readyCoins(cooldowns: readonly number[]): number {
+  return cooldowns.filter((c) => c <= 0).length;
+}
+
+// ----------------------------- Fanning -----------------------------
+/** Ángulos de `n` balas repartidas en el cono (una sola va al centro). */
+export function fanningAngles(n: number, center: number, halfAngleRad: number): number[] {
+  if (n <= 0) return [];
+  if (n === 1) return [center];
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(center - halfAngleRad + (2 * halfAngleRad * i) / (n - 1));
+  return out;
+}
+
+// ----------------------------- Dead Eye -----------------------------
+export interface DeadEyeTarget {
+  id: number;
+  hp: number;
+  maxHp: number;
+  isBoss: boolean;
+}
+
+export interface DeadEyeShot {
+  id: number;
+  damage: number;
+}
+
+/** Hasta `maxTargets` objetivos, de más a menos vida. */
+export function pickDeadEyeTargets<T extends DeadEyeTarget>(all: readonly T[]): T[] {
+  return [...all]
+    .filter((t) => t.hp > 0)
+    .sort((a, b) => b.hp - a.hp)
+    .slice(0, G.deadEye.maxTargets);
+}
+
+/** Daño asegurado de la canalización: sube hasta la vida del objetivo más fuerte. */
+export function deadEyeSecured(channelMs: number, maxChannelMs: number, targets: readonly DeadEyeTarget[]): number {
+  const top = targets.reduce((m, t) => Math.max(m, t.hp), 0);
+  return Math.round(top * Math.min(1, Math.max(0, channelMs / Math.max(1, maxChannelMs))));
+}
+
+/**
+ * Reparte los tiros: cada uno va al objetivo al que más vida le queda y quita
+ * min(vida restante, daño asegurado, tope). El tope de un jefe es además una fracción de
+ * su vida máxima. Los tiros que sobran (todos muertos) no se gastan.
+ */
+export function planDeadEye(
+  targets: readonly DeadEyeTarget[],
+  maxShots: number,
+  secured: number,
+  capPerShot: number
+): DeadEyeShot[] {
+  const left = new Map(targets.map((t) => [t.id, t.hp]));
+  const shots: DeadEyeShot[] = [];
+  for (let i = 0; i < maxShots; i++) {
+    let best: DeadEyeTarget | null = null;
+    for (const t of targets) {
+      const hp = left.get(t.id) ?? 0;
+      if (hp > 0 && (!best || hp > (left.get(best.id) ?? 0))) best = t;
+    }
+    if (!best) break;
+    const cap = best.isBoss ? Math.min(capPerShot, best.maxHp * G.deadEye.bossCapPct) : capPerShot;
+    const hp = left.get(best.id) ?? 0;
+    const damage = Math.round(Math.min(hp, secured, cap));
+    if (damage <= 0) break;
+    shots.push({ id: best.id, damage });
+    left.set(best.id, hp - damage);
+  }
+  return shots;
+}
+
+/** Cuántos tiros se pueden hacer con las balas y el maná que hay. */
+export function deadEyeShotsAvailable(ammo: number, mana: number, costPerShot: number): number {
+  const byAmmo = Math.floor(ammo / G.deadEye.bulletsPerShot);
+  const byMana = costPerShot > 0 ? Math.floor((mana + 1e-6) / costPerShot) : G.deadEye.maxShots;
+  return Math.max(0, Math.min(G.deadEye.maxShots, byAmmo, byMana));
+}

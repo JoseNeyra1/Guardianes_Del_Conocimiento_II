@@ -3,16 +3,16 @@ import { BALANCE } from '../data/balanceConfig';
 import type { EnemyKind } from '../data/roomTemplates';
 import { stepBushSpawner, type BushRuntimeState } from '../rules/dungeonGenerator';
 import { ENEMY_DEFS } from './enemies';
-import { ENEMY_MAX_X, ENEMY_MAX_Y, ENEMY_MIN_X, ENEMY_MIN_Y } from './enemies/movement';
+import { enemyBounds } from './enemies/movement';
 import type { ActiveEnemy, EnemyFrame, EnemyProjectileOpts, EnemyStrikeFn } from './enemies/types';
 import {
-  ROOM_INNER_H,
-  ROOM_INNER_W,
-  ROOM_INNER_X,
-  ROOM_INNER_Y,
+  ROOM_BOUNDS,
   tileToWorld
 } from './roomGeometry';
 import { sfx } from './soundFx';
+import { applyHit, type Damageable } from './combat/applyHit';
+import { STATUS } from '../data/statusCatalog';
+import { STATUS_TAG, StatusSet, statusDamageModifiers } from '../rules/status';
 
 // v0.8.0: los tipos viven en ./enemies; se re-exportan para no romper los imports existentes.
 export type { ActiveEnemy, EnemyStrikeFn } from './enemies/types';
@@ -116,8 +116,9 @@ export class EnemySystem {
 
   spawnEnemy(x: number, y: number, kind: EnemyKind): ActiveEnemy {
     const def = ENEMY_DEFS[kind];
-    const safeX = Phaser.Math.Clamp(x, ENEMY_MIN_X, ENEMY_MAX_X);
-    const safeY = Phaser.Math.Clamp(y, ENEMY_MIN_Y, ENEMY_MAX_Y);
+    const eb = enemyBounds();
+    const safeX = Phaser.Math.Clamp(x, eb.minX, eb.maxX);
+    const safeY = Phaser.Math.Clamp(y, eb.minY, eb.maxY);
     const sprite = this.scene.physics.add.sprite(safeX, safeY, def.textures[0]);
     sprite.setDepth(8);
     this.enemiesGroup.add(sprite);
@@ -127,7 +128,7 @@ export class EnemySystem {
     sprite.setCircle(radius, sprite.width / 2 - radius, sprite.height / 2 - radius);
     const body = sprite.body as Phaser.Physics.Arcade.Body;
     body.setBoundsRectangle(
-      new Phaser.Geom.Rectangle(ROOM_INNER_X + 6, ROOM_INNER_Y + 6, ROOM_INNER_W - 12, ROOM_INNER_H - 12)
+      new Phaser.Geom.Rectangle(ROOM_BOUNDS.x + 6, ROOM_BOUNDS.y + 6, ROOM_BOUNDS.w - 12, ROOM_BOUNDS.h - 12)
     );
     body.setCollideWorldBounds(true);
 
@@ -144,8 +145,7 @@ export class EnemySystem {
       lungeDirX: 0,
       lungeDirY: 0,
       lungeActiveMs: 0,
-      knockbackMs: 0,
-      stunMs: 0,
+      status: new StatusSet(),
       hitThisSwing: false,
       chargeHitDone: false,
       hpBar
@@ -182,11 +182,17 @@ export class EnemySystem {
     }
   }
 
-  /** Multiplicador de daño recibido por el enemigo (el cuervo descansando recibe más). */
-  damageTakenMultiplier(enemy: ActiveEnemy): number {
-    return ENEMY_DEFS[enemy.kind].damageTakenMultiplier?.(enemy) ?? 1;
-  }
+  /** v0.8.8: los enemigos como objetivo del pipeline de daño. */
+  private readonly damageable: Damageable<ActiveEnemy> = {
+    team: 'hostil',
+    modifiers: (enemy, _intent, out) => {
+      statusDamageModifiers(enemy.status, out);
+      ENEMY_DEFS[enemy.kind].damageModifiers?.(enemy, out);
+    },
+    receive: (enemy, result, intent) => this.receiveHit(enemy, result.finalAmount, intent.fromX ?? enemy.sprite.x, intent.fromY ?? enemy.sprite.y, intent.knockback ?? 0)
+  };
 
+  /** Golpe del jugador a un enemigo (espada, habilidades, bombas). Devuelve true si lo mató. */
   damageEnemy(
     enemy: ActiveEnemy,
     damage: number,
@@ -195,8 +201,12 @@ export class EnemySystem {
     knockback: number = 290
   ): boolean {
     if (enemy.dead) return false;
-    const finalDamage = Math.round(damage * this.damageTakenMultiplier(enemy));
-    enemy.hp -= finalDamage;
+    applyHit(this.damageable, enemy, { amount: damage, sourceTeam: 'jugador', fromX, fromY, knockback });
+    return enemy.hp <= 0; // receiveHit lo mató en este golpe
+  }
+
+  private receiveHit(enemy: ActiveEnemy, amount: number, fromX: number, fromY: number, knockback: number): void {
+    enemy.hp -= amount;
     sfx.enemyHit();
 
     // Flash blanco + knockback estilo Hades
@@ -209,20 +219,16 @@ export class EnemySystem {
       const angle = Phaser.Math.Angle.Between(fromX, fromY, enemy.sprite.x, enemy.sprite.y);
       const body = enemy.sprite.body as Phaser.Physics.Arcade.Body;
       body.setVelocity(Math.cos(angle) * knockback, Math.sin(angle) * knockback);
-      enemy.knockbackMs = 150;
+      enemy.status.add(STATUS.empujado, 150);
       enemy.windupMs = 0;
     }
 
-    if (enemy.hp <= 0) {
-      this.killEnemy(enemy);
-      return true;
-    }
-    return false;
+    if (enemy.hp <= 0) this.killEnemy(enemy);
   }
 
   /** Aturde (sin moverse ni atacar) durante `ms`. Interrumpe embestidas y telegrafías. */
   stunEnemy(enemy: ActiveEnemy, ms: number): void {
-    enemy.stunMs = Math.max(enemy.stunMs, ms);
+    enemy.status.add(STATUS.aturdido, ms);
     enemy.windupMs = 0;
     enemy.lungeActiveMs = 0;
     ENEMY_DEFS[enemy.kind].onStunned?.(enemy);
@@ -233,7 +239,7 @@ export class EnemySystem {
   pullEnemyTowards(enemy: ActiveEnemy, x: number, y: number, speed: number): void {
     const a = Phaser.Math.Angle.Between(enemy.sprite.x, enemy.sprite.y, x, y);
     (enemy.sprite.body as Phaser.Physics.Arcade.Body).setVelocity(Math.cos(a) * speed, Math.sin(a) * speed);
-    enemy.knockbackMs = Math.max(enemy.knockbackMs, 120);
+    enemy.status.add(STATUS.empujado, 120);
   }
 
   private killEnemy(enemy: ActiveEnemy): void {
@@ -347,14 +353,17 @@ export class EnemySystem {
       const dist = Phaser.Math.Distance.Between(e.sprite.x, e.sprite.y, playerX, playerY);
       const angleToPlayer = Phaser.Math.Angle.Between(e.sprite.x, e.sprite.y, playerX, playerY);
 
-      if (e.stunMs > 0) {
-        e.stunMs -= deltaMs;
-        if (e.knockbackMs > 0) e.knockbackMs -= deltaMs;
-        else body.setVelocity(0, 0);
-        e.sprite.setTint(0x93c5fd);
-        if (e.stunMs <= 0) e.sprite.clearTint();
-      } else if (e.knockbackMs > 0) {
-        e.knockbackMs -= deltaMs;
+      // v0.8.9: se mira el estado ANTES de avanzar el tiempo (igual que con los campos de antes)
+      const stunned = e.status.has(STATUS_TAG.stunned);
+      const pushed = e.status.has(STATUS_TAG.knockback);
+      if (e.status.size > 0) e.status.tick(deltaMs);
+      if (stunned) {
+        if (!pushed) body.setVelocity(0, 0);
+        // El tinte azul sale del estado: mientras siga aturdido
+        if (e.status.has(STATUS_TAG.stunned)) e.sprite.setTint(0x93c5fd);
+        else e.sprite.clearTint();
+      } else if (pushed) {
+        // el empuje lo mueve; la IA espera
       } else {
         f.body = body;
         f.dist = dist;
@@ -368,21 +377,22 @@ export class EnemySystem {
 
       // Garantía dura de confinamiento dentro de las 4 paredes del cuarto
       let hitWall = false;
-      if (e.sprite.x < ENEMY_MIN_X) {
-        e.sprite.x = ENEMY_MIN_X;
+      const eb = enemyBounds();
+      if (e.sprite.x < eb.minX) {
+        e.sprite.x = eb.minX;
         if (body.velocity.x < 0) body.setVelocityX(0);
         hitWall = true;
-      } else if (e.sprite.x > ENEMY_MAX_X) {
-        e.sprite.x = ENEMY_MAX_X;
+      } else if (e.sprite.x > eb.maxX) {
+        e.sprite.x = eb.maxX;
         if (body.velocity.x > 0) body.setVelocityX(0);
         hitWall = true;
       }
-      if (e.sprite.y < ENEMY_MIN_Y) {
-        e.sprite.y = ENEMY_MIN_Y;
+      if (e.sprite.y < eb.minY) {
+        e.sprite.y = eb.minY;
         if (body.velocity.y < 0) body.setVelocityY(0);
         hitWall = true;
-      } else if (e.sprite.y > ENEMY_MAX_Y) {
-        e.sprite.y = ENEMY_MAX_Y;
+      } else if (e.sprite.y > eb.maxY) {
+        e.sprite.y = eb.maxY;
         if (body.velocity.y > 0) body.setVelocityY(0);
         hitWall = true;
       }

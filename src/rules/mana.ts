@@ -1,4 +1,5 @@
 import { BALANCE } from '../data/balanceConfig';
+import { CLASS_BY_ID } from '../data/classCatalog';
 import { globalCodexPct } from './codexBook';
 import type { RunState } from './runState';
 
@@ -8,9 +9,14 @@ export function manaPerSwordHit(run: RunState): number {
   return m.perSwordHit * (1 + globalCodexPct(run) * m.codexHitBonus);
 }
 
+/** v0.9.0: el maná máximo depende de la clase. */
+export function maxManaOf(run: RunState): number {
+  return CLASS_BY_ID[run.classId].base.maxMana;
+}
+
 export function addMana(run: RunState, amount: number): number {
   const before = run.mana;
-  run.mana = Math.min(BALANCE.mana.max, Math.max(0, run.mana + amount));
+  run.mana = Math.min(maxManaOf(run), Math.max(0, run.mana + amount));
   return run.mana - before;
 }
 
@@ -35,5 +41,5 @@ export function trySpendMana(run: RunState, cost: number): boolean {
 }
 
 export function isManaFull(run: RunState): boolean {
-  return run.mana + 1e-6 >= BALANCE.mana.max;
+  return run.mana + 1e-6 >= maxManaOf(run);
 }

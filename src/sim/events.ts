@@ -1,4 +1,5 @@
 import type { EnemyKind } from '../data/roomTemplates';
+import type { PickupKind } from './pickups';
 
 /**
  * v0.11.1: EVENTOS DE JUEGO que emite la simulación. Son datos planos (viajarán por la red en
@@ -13,7 +14,11 @@ export type SimEvent =
   /** Una bala enemiga alcanzó al jugador. `from` es un punto detrás de la bala (arco del escudo). */
   | { type: 'bulletHitPlayer'; damage: number; fromX: number; fromY: number }
   /** Señales cosméticas: aullido del lobo, graznido del cuervo, lobo estrellado. */
-  | { type: 'enemyCue'; id: number; cue: 'howl' | 'caw' | 'crash' };
+  | { type: 'enemyCue'; id: number; cue: 'howl' | 'caw' | 'crash' }
+  /** v0.11.2: el jugador empezó un dash (sonido, chispas y estela). */
+  | { type: 'playerDashed'; id: string; x: number; y: number }
+  /** v0.11.2: un jugador recogió oro o maná. */
+  | { type: 'pickupCollected'; id: number; playerId: string; kind: PickupKind; amount: number; x: number; y: number };
 
 export function emit(events: SimEvent[], ev: SimEvent): void {
   events.push(ev);

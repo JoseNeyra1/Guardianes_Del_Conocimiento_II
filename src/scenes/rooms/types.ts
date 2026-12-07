@@ -12,7 +12,8 @@ import type { ChestKind } from '../../rules/economy';
  * Id del jugador que causa una acción. Hoy siempre es LOCAL_PLAYER; en el cooperativo
  * (v0.11) cada jugador tendrá el suyo y las salas sabrán quién pulsó [E].
  */
-export type PlayerId = string;
+export type { PlayerId } from '../../sim/player/state';
+import type { PlayerId } from '../../sim/player/state';
 export const LOCAL_PLAYER: PlayerId = 'local';
 
 export interface RoomHeader {

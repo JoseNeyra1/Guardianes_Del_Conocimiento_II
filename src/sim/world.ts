@@ -1,6 +1,8 @@
 import { SeededRng } from '../rules/prng';
 import type { SimEnemy, SimEnemyBullet } from './enemies/types';
 import type { SimEvent } from './events';
+import type { SimPickup } from './pickups';
+import type { SimPlayer } from './player/playerSim';
 import type { Bounds, Rect, SimGeometry } from './physics';
 
 /**
@@ -28,7 +30,12 @@ export interface SimWorld {
   timeMs: number;
   stepMs: number;
   /** Geometría de la sala activa (antes `ROOM_BOUNDS`, global). */
-  room: SimGeometry;
+  room: SimRoom;
+  /** v0.11.2: hasta dónde puede ir el jugador (el mundo entero: pasa por las puertas abiertas). */
+  playerBounds: Bounds;
+  /** v0.11.2: jugadores de la partida (hoy uno; 2–4 en el cooperativo). */
+  players: SimPlayer[];
+  pickups: SimPickup[];
   rng: SimRngStreams;
   /** Próximo id numérico de entidad (los ids viajan por la red en la 0.12). */
   nextId: number;
@@ -37,6 +44,14 @@ export interface SimWorld {
   enemyBullets: SimEnemyBullet[];
   /** v0.11.1: eventos de juego pendientes; el cliente los consume y vacía. */
   events: SimEvent[];
+}
+
+/**
+ * Sala activa: la caja (`bounds`), los sólidos que frenan a todos (muros, rocas, puertas
+ * cerradas) y los que solo frenan al jugador (pilares y pedestales de los acertijos).
+ */
+export interface SimRoom extends SimGeometry {
+  playerSolids: Rect[];
 }
 
 export interface CreateWorldOpts {
@@ -54,8 +69,12 @@ export function createWorld(opts: CreateWorldOpts): SimWorld {
     stepMs: opts.stepMs ?? SIM_STEP_MS_CLIENT,
     room: {
       bounds: opts.bounds ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 },
-      solids: opts.solids ?? []
+      solids: opts.solids ?? [],
+      playerSolids: []
     },
+    playerBounds: opts.bounds ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+    players: [],
+    pickups: [],
     rng: {
       combat: new SeededRng(`${opts.seed}:combate`),
       drops: new SeededRng(`${opts.seed}:botin`)
@@ -69,7 +88,7 @@ export function createWorld(opts: CreateWorldOpts): SimWorld {
 
 /** Cambia la sala activa (al entrar a otra sala). */
 export function setRoomGeometry(world: SimWorld, bounds: Bounds, solids: Rect[]): void {
-  world.room = { bounds: { ...bounds }, solids };
+  world.room = { bounds: { ...bounds }, solids, playerSolids: world.room.playerSolids };
 }
 
 /** Bordes a partir de la caja de la sala (x, y de la esquina, ancho y alto). */

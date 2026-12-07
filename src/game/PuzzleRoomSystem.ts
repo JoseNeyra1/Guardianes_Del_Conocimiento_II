@@ -54,6 +54,13 @@ export class PuzzleRoomSystem {
   private carriedPedestalId: string | null = null;
   private stepCooldownMs = 0;
 
+  /**
+   * v0.11.2: los pilares y pedestales frenan al jugador en la simulación. La escena asigna
+   * estos dos (registrar un bloqueo y mover al jugador).
+   */
+  public blockPlayer: (obj: Phaser.GameObjects.GameObject) => void = () => {};
+  public movePlayer: (x: number, y: number) => void = (x, y) => this.playerRef?.setPosition(x, y);
+
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
   }
@@ -100,7 +107,7 @@ export class PuzzleRoomSystem {
     pillarBody.setSize(38, 26);
     pillarBody.setOffset(9, 36);
 
-    const pillarCollider = this.scene.physics.add.collider(player, pillarSprite);
+    this.blockPlayer(pillarSprite);
 
     this.problemPillarLabel = this.scene.add
       .text(PROBLEM_PILLAR_X, PROBLEM_PILLAR_Y - 38, '🗿 Leer Problema [E]', {
@@ -118,7 +125,6 @@ export class PuzzleRoomSystem {
     this.objects.push(
       pillarGlow,
       pillarSprite,
-      pillarCollider as unknown as Phaser.GameObjects.GameObject,
       this.problemPillarLabel
     );
 
@@ -251,8 +257,7 @@ export class PuzzleRoomSystem {
         body.moves = false;
 
         // Colisión sólida e inamovible: jamás se empuja al caminar contra él
-        const collider = this.scene.physics.add.collider(player, pedSprite);
-        this.objects.push(collider as unknown as Phaser.GameObjects.GameObject);
+        this.blockPlayer(pedSprite);
 
         const pedLabel = this.scene.add
           .text(spawnX, spawnY - 36, `${pState.relicIcon}\n${pState.relicName}`, {
@@ -432,7 +437,7 @@ export class PuzzleRoomSystem {
       ROOM_INNER_Y + 22,
       ROOM_INNER_Y + ROOM_INNER_H - 22
     );
-    this.playerRef.setPosition(nx, ny);
+    this.movePlayer(nx, ny);
   }
 
   handleInteractKey(

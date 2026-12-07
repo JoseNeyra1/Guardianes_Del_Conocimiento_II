@@ -3,9 +3,8 @@ import type { EnemyKind } from '../data/roomTemplates';
 import { stepBushSpawner, type BushRuntimeState } from '../rules/dungeonGenerator';
 import { STATUS_TAG } from '../rules/status';
 import {
-  FixedStepClock,
-  advanceTime,
   clearEnemies,
+  enemiesInSwing,
   damageEnemy as simDamageEnemy,
   destroyEnemyBulletsInCircle,
   killEnemy,
@@ -19,6 +18,8 @@ import {
   type EnemyTarget,
   type Rect,
   type SimEnemyBullet,
+  type SimEvent,
+  type SimFrame,
   type SimWorld
 } from '../sim';
 import { ENEMY_DEFS } from './enemies';
@@ -57,7 +58,7 @@ const STUN_TINT = 0x93c5fd;
 /**
  * v0.11.1: VISTA de los enemigos. El estado, la IA, la física, el daño y las balas enemigas
  * viven en la simulación (`src/sim/enemySim.ts`, dentro del `SimWorld`). Este sistema:
- * - avanza la simulación en pasos fijos (60 por segundo) e interpola el dibujo;
+ * - da los pasos fijos del cuadro (`SimFrame`, el reloj es de la escena) e interpola el dibujo;
  * - dibuja sprites, barras de vida, tintes, destellos y balas;
  * - convierte los eventos de la simulación en sonido, cámara y callbacks del juego;
  * - maneja los arbustos que generan enemigos (pasan a la simulación con las salas, v0.11.4).
@@ -65,7 +66,8 @@ const STUN_TINT = 0x93c5fd;
 export class EnemySystem {
   private scene: Phaser.Scene;
   private world: SimWorld;
-  private readonly clock: FixedStepClock;
+  /** Pasos de este cuadro (los decide la escena, v0.11.2). */
+  private readonly frame: SimFrame;
   private views = new Map<number, EnemyView>();
   private bulletViews = new Map<number, Phaser.GameObjects.Image>();
   private freeBulletImages: Phaser.GameObjects.Image[] = [];
@@ -76,14 +78,16 @@ export class EnemySystem {
   public onBulletHitPlayer: EnemyStrikeFn | null = null;
   /** Hitbox del jugador para las balas. Lo asigna PlayScene. */
   public playerHitbox: PlayerHitboxFn | null = null;
+  /** Eventos que no son de enemigos (los maneja la escena). */
+  public onOtherEvent: ((ev: SimEvent) => void) | null = null;
   private strikeFn: EnemyStrikeFn | null = null;
   private readonly target: EnemyTarget = { x: 0, y: 0, hitR: 13, dodging: false };
   private readonly look: EnemyLook = { texture: '', tint: null };
 
-  constructor(scene: Phaser.Scene, world: SimWorld) {
+  constructor(scene: Phaser.Scene, world: SimWorld, frame: SimFrame) {
     this.scene = scene;
     this.world = world;
-    this.clock = new FixedStepClock(world.stepMs);
+    this.frame = frame;
   }
 
   /** Enemigos vivos (estado de la simulación). Se reemplaza al morir uno: es seguro recorrerlo. */
@@ -112,7 +116,6 @@ export class EnemySystem {
     this.views.clear();
     for (const img of this.bulletViews.values()) this.releaseBulletImage(img);
     this.bulletViews.clear();
-    this.clock.reset();
 
     for (const bv of this.bushes) {
       bv.sprite.destroy();
@@ -209,6 +212,11 @@ export class EnemySystem {
     setEnemyVelocity(enemy, vx, vy);
   }
 
+  /** Enemigos que alcanza un tajo de espada (y los marca para no repetirlos en el mismo tajo). */
+  enemiesInSwing(x: number, y: number, angle: number, radius: number, arcHalf: number): ActiveEnemy[] {
+    return enemiesInSwing(this.world, x, y, angle, radius, arcHalf);
+  }
+
   /** Destruye proyectiles enemigos dentro de un círculo (Tajo Tier III, bombas). Devuelve cuántos. */
   destroyBulletsInCircle(x: number, y: number, r: number): number {
     return destroyEnemyBulletsInCircle(this.world, x, y, r);
@@ -253,15 +261,13 @@ export class EnemySystem {
       t.dodging = hb.dodging;
     }
     this.strikeFn = onStrikePlayer;
-    const steps = this.clock.advance(deltaMs);
-    for (let i = 0; i < steps; i++) {
+    for (let i = 0; i < this.frame.steps; i++) {
       stepEnemies(this.world, t, this.world.stepMs);
-      advanceTime(this.world);
       this.flushEvents();
     }
 
     // 3. Dibujo (interpolado entre el paso anterior y el actual)
-    this.render(this.clock.alpha);
+    this.render(this.frame.alpha);
   }
 
   /** Convierte los eventos de la simulación en efectos y avisos del juego. */
@@ -270,6 +276,13 @@ export class EnemySystem {
     if (events.length === 0) return;
     this.world.events = [];
     for (const ev of events) {
+      if (!this.handleEvent(ev)) this.onOtherEvent?.(ev);
+    }
+  }
+
+  /** Efectos de un evento de enemigos. false si el evento no es de enemigos. */
+  handleEvent(ev: SimEvent): boolean {
+    {
       switch (ev.type) {
         case 'enemyHit': {
           sfx.enemyHit();
@@ -302,8 +315,11 @@ export class EnemySystem {
           break;
         case 'enemySpawned':
           break;
+        default:
+          return false;
       }
     }
+    return true;
   }
 
   private render(alpha: number): void {

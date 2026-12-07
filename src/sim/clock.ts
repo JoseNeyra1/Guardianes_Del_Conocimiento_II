@@ -35,3 +35,13 @@ export class FixedStepClock {
     this.acc = 0;
   }
 }
+
+/**
+ * v0.11.2: pasos de la simulación en el cuadro actual. La escena avanza el reloj una vez por
+ * cuadro y los sistemas (jugador, enemigos) dan esa misma cantidad de pasos e interpolan con
+ * `alpha`.
+ */
+export interface SimFrame {
+  steps: number;
+  alpha: number;
+}

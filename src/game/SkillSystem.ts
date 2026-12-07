@@ -27,6 +27,8 @@ import { sfx } from './soundFx';
 export interface SkillHost {
   scene: Phaser.Scene;
   player: Phaser.Physics.Arcade.Sprite;
+  /** v0.11.2: frena al jugador (su cuerpo vive en la simulación). */
+  stopPlayer(): void;
   enemies: EnemySystem;
   boss: BossSystem;
   isBossRoom(): boolean;
@@ -303,7 +305,7 @@ export class SkillSystem {
           this.host.enemies.damageEnemy(e, Math.round(this.embisteDamage * 0.6), p.x, p.y, 380);
         }
       }
-      (p.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+      this.host.stopPlayer();
       // Tier III: un pequeño margen para pulsar [Q] otra vez
       if (this.stabsAvailable) this.stabGraceMs = EMBISTE_TIER3.graceMs;
     }
@@ -315,7 +317,7 @@ export class SkillSystem {
     this.stabsAvailable = false;
     this.stabGraceMs = 0;
     this.embisteMs = 0;
-    (p.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.host.stopPlayer();
     this.stabAngle = this.host.aimAngle();
     this.stabDamage = Math.max(1, Math.round(this.embisteDamage * EMBISTE_TIER3.stabDamageRatio));
     this.stabsLeft = EMBISTE_TIER3.stabs;
@@ -369,7 +371,7 @@ export class SkillSystem {
       if (this.stabGraceMs <= 0) this.stabsAvailable = false;
     }
     if (this.stabsLeft <= 0) return;
-    (this.host.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.host.stopPlayer();
     this.stabTickMs -= delta;
     while (this.stabTickMs <= 0 && this.stabsLeft > 0) {
       this.stab(EMBISTE_TIER3.stabs - this.stabsLeft);
@@ -486,7 +488,7 @@ export class SkillSystem {
     this.tajoChargeMs = 0;
     this.tajoChargeSfxMs = 0;
     this.tajoGfx = this.host.scene.add.graphics().setDepth(12);
-    (this.host.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.host.stopPlayer();
   }
 
   /** Soltar [F]: lanza la onda si se cargó lo mínimo. */
@@ -689,7 +691,7 @@ export class SkillSystem {
     this.juicioTier3 = tier3;
     this.juicioKilled = false;
     this.juicioGfx = this.host.scene.add.graphics().setDepth(12);
-    (p.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.host.stopPlayer();
     this.host.scene.cameras.main.flash(160, 250, 204, 21);
     this.host.toast('⚡ ¡JUICIO DE SOBRECARGA! Eres inmune mientras dura.');
   }

@@ -18,7 +18,31 @@ import {
   tileToWorld
 } from '../game/roomGeometry';
 import { sfx } from '../game/soundFx';
-import { boundsFromBox, createWorld, type Rect } from '../sim';
+import {
+  BTN,
+  FixedStepClock,
+  SIM_STEP_MS_CLIENT,
+  SKILL_BUTTONS,
+  adoptPlayer,
+  advanceTime,
+  boundsFromBox,
+  createPlayer,
+  createWorld,
+  isHeld,
+  setPlayerBounds,
+  setPlayerVelocity,
+  stepPickups,
+  stepPlayer,
+  teleportPlayer,
+  wasPressed,
+  wasReleased,
+  type PlayerCommand,
+  type Rect,
+  type SimEvent,
+  type SimFrame,
+  type SimPlayer,
+  type SimWorld
+} from '../sim';
 import {
   generateDungeon,
   revealEntireMap,
@@ -84,14 +108,11 @@ import { pickCronicaTopics } from '../rules/questionGen';
 import { resetRun, runCtx } from '../game/runContext';
 import { debugCheats } from '../ui/debugPanel';
 import {
-  PLAYER_TIMING,
   PlayerCombat,
   PlayerConsumables,
   PlayerDamage,
   PlayerShield,
   Pickups,
-  createPlayerState,
-  tickPlayerTimers,
   type PlayerHost,
   type PlayerState
 } from '../game/player';
@@ -147,7 +168,23 @@ export class PlayScene extends Phaser.Scene {
   // v0.6: hub entre pisos, recolectables, bombas, escudo
   private inHub = false;
   /** v0.8.6: estado y módulos del jugador local (ver `game/player/`). */
-  private pState: PlayerState = createPlayerState(LOCAL_PLAYER);
+  /**
+   * v0.11.2: la partida en la simulación (un mundo por piso) y el jugador dentro de ella.
+   * `pState` es el estado de combate de `pSim` (el mismo objeto).
+   */
+  private simWorld!: SimWorld;
+  private pSim!: SimPlayer;
+  private pState!: PlayerState;
+  /** Reloj de pasos fijos: la escena lo avanza una vez por cuadro y todos dan esos pasos. */
+  private readonly simClock = new FixedStepClock(SIM_STEP_MS_CLIENT);
+  private readonly simFrame: SimFrame = { steps: 0, alpha: 0 };
+  /** Comando de entrada: número y botones apretados con el mouse entre cuadros. */
+  private cmdSeq = 0;
+  private pendingPressed = 0;
+  private pendingReleased = 0;
+  /** Pilares y pedestales que frenan al jugador (acertijos). */
+  private playerBlockers: Phaser.GameObjects.GameObject[] = [];
+  private wasImmune = false;
   private combat!: PlayerCombat;
   private shield!: PlayerShield;
   private consumables!: PlayerConsumables;
@@ -229,7 +266,10 @@ export class PlayScene extends Phaser.Scene {
     this.floorOneGuideShown = false;
     this.currentFloor = 1;
     this.inHub = false;
-    this.pState = createPlayerState(LOCAL_PLAYER);
+    this.simWorld = createWorld({ seed: this.currentSeed });
+    this.pSim = createPlayer(this.simWorld, LOCAL_PLAYER, ROOM_CENTER_X, ROOM_CENTER_Y);
+    this.pState = this.pSim.state;
+    this.simClock.reset();
     this.doorsLocked = false;
     this.fullMapOpen = false;
   }
@@ -253,10 +293,18 @@ export class PlayScene extends Phaser.Scene {
     this.hazardsGroup = this.physics.add.staticGroup();
 
     // v0.11.1: los enemigos viven en la simulación (un SimWorld por piso)
-    this.enemySystem = new EnemySystem(this, createWorld({ seed: this.currentSeed }));
+    this.enemySystem = new EnemySystem(this, this.simWorld, this.simFrame);
+    this.enemySystem.onOtherEvent = (ev) => this.handleSimEvent(ev);
     this.puzzleSystem = new PuzzleRoomSystem(this);
     this.roomCtx = this.buildRoomCtx();
     this.quizSystem = new QuizRoomSystem(this);
+    // v0.11.2: pilares y pedestales frenan al jugador en la simulación
+    const blockPlayer = (o: Phaser.GameObjects.GameObject) => {
+      this.playerBlockers.push(o);
+    };
+    this.puzzleSystem.blockPlayer = blockPlayer;
+    this.puzzleSystem.movePlayer = (x, y) => this.teleportPlayer(x, y);
+    this.quizSystem.blockPlayer = blockPlayer;
     this.bossSystem = new BossSystem(this);
 
     // Halo de luz cálida sutil alrededor del jugador
@@ -273,7 +321,9 @@ export class PlayScene extends Phaser.Scene {
     this.player.setOrigin(PLAYER_ORIGIN.x, PLAYER_ORIGIN.y);
     this.player.setDepth(10);
     this.player.setCircle(PLAYER_BODY.radius, PLAYER_BODY.offsetX, PLAYER_BODY.offsetY);
-    this.player.setCollideWorldBounds(true);
+    // v0.11.2: el cuerpo lo mueve la simulación; el de Phaser solo sigue al sprite para los
+    // solapes que aún son de Phaser (pinchos y balas del jefe, fases 5 y 6).
+    (this.player.body as Phaser.Physics.Arcade.Body).moves = false;
 
     // Espada y escudo LPC: siguen la mano y el brazo del caballero en cada frame
     this.gearLayers = new PlayerGearLayers(this, this.player);
@@ -287,14 +337,12 @@ export class PlayScene extends Phaser.Scene {
       .setAlpha(0.85)
       .setScrollFactor(0);
 
-    // Colisiones permanentes
-    this.physics.add.collider(this.player, this.wallsGroup);
-    this.physics.add.collider(this.player, this.obstaclesGroup);
+    // Colisiones permanentes (v0.11.2: el jugador choca con muros y rocas en la simulación)
     // v0.11.1: enemigos y balas enemigas chocan con muros, rocas y puertas en la simulación
     // (syncSimGeometry); aquí solo se conecta el golpe de las balas al jugador.
     this.enemySystem.playerHitbox = () => ({
-      x: this.player.x,
-      y: this.player.y,
+      x: this.pSim.body.x,
+      y: this.pSim.body.y,
       r: PLAYER_BODY.radius,
       dodging: this.pState.dashActiveMs > 0
     });
@@ -339,6 +387,7 @@ export class PlayScene extends Phaser.Scene {
     this.skillSystem = new SkillSystem({
       scene: this,
       player: this.player,
+      stopPlayer: () => this.stopPlayer(),
       enemies: this.enemySystem,
       boss: this.bossSystem,
       isBossRoom: () => !this.inHub && this.currentRoom?.kind === 'BOSS',
@@ -388,22 +437,15 @@ export class PlayScene extends Phaser.Scene {
     this.input.mouse?.disableContextMenu();
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.isAnyModalOpen() || this.fullMapOpen) return;
+      // v0.11.2: el clic entra al próximo comando (se despacha en update)
       if (pointer.rightButtonDown()) {
-        this.kit.secondaryDown();
+        this.pendingPressed |= BTN.secondary;
         return;
       }
-      if (pointer.leftButtonDown()) {
-        const angle = Phaser.Math.Angle.Between(
-          this.player.x,
-          this.player.y,
-          pointer.worldX,
-          pointer.worldY
-        );
-        this.kit.primary(angle);
-      }
+      if (pointer.leftButtonDown()) this.pendingPressed |= BTN.attack;
     });
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      if (!pointer.rightButtonDown()) this.kit.secondaryUp();
+      if (!pointer.rightButtonDown()) this.pendingReleased |= BTN.secondary;
     });
 
     const onToggleFullMap = () => {
@@ -473,7 +515,9 @@ export class PlayScene extends Phaser.Scene {
   ): void {
     this.currentSeed = seed;
     this.currentFloor = floor;
-    this.enemySystem.setWorld(createWorld({ seed: `${seed}:piso${floor}` }));
+    this.simWorld = createWorld({ seed: `${seed}:piso${floor}` });
+    adoptPlayer(this.simWorld, this.pSim);
+    this.enemySystem.setWorld(this.simWorld);
     this.mapSizePreset = sizePreset;
     this.fullMapOpen = false;
 
@@ -575,6 +619,7 @@ export class PlayScene extends Phaser.Scene {
     this.roomDecorObjects = [];
     this.animatedTorches = [];
     this.pickups.clear();
+    this.playerBlockers = [];
     this.consumables.clear();
     this.shield.lower();
     hideNoteBanner();
@@ -606,8 +651,7 @@ export class PlayScene extends Phaser.Scene {
     } as unknown as DungeonRoom;
     this.currentRoom = hubRoom;
     this.drawRoomFloorAndWalls(hubRoom);
-    this.player.setPosition(ROOM_CENTER_X, ROOM_CENTER_Y + 110);
-    (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.teleportPlayer(ROOM_CENTER_X, ROOM_CENTER_Y + 110);
     this.doorsLocked = false;
 
     const label = (x: number, y: number, text: string, color: string) =>
@@ -718,17 +762,17 @@ export class PlayScene extends Phaser.Scene {
     const ax = a.x + ROOM_INNER_W / 2;
     const ay = a.y + ROOM_INNER_H / 2;
     if (entryFromDir === 'N') {
-      this.player.setPosition(ax, a.y + 46);
+      this.teleportPlayer(ax, a.y + 46);
     } else if (entryFromDir === 'S') {
-      this.player.setPosition(ax, a.y + ROOM_INNER_H - 46);
+      this.teleportPlayer(ax, a.y + ROOM_INNER_H - 46);
     } else if (entryFromDir === 'W') {
-      this.player.setPosition(a.x + 46, ay);
+      this.teleportPlayer(a.x + 46, ay);
     } else if (entryFromDir === 'E') {
-      this.player.setPosition(a.x + ROOM_INNER_W - 46, ay);
+      this.teleportPlayer(a.x + ROOM_INNER_W - 46, ay);
     } else {
-      this.player.setPosition(ax, ay + 75);
+      this.teleportPlayer(ax, ay + 75);
     }
-    (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.stopPlayer();
     // v0.8.5: en las salas XL la cámara sigue al jugador
     if (room.xl) {
       this.cameras.main.startFollow(this.player, true, 0.15, 0.15);
@@ -748,6 +792,7 @@ export class PlayScene extends Phaser.Scene {
       playerId: LOCAL_PLAYER,
       scene: this,
       sprite: this.player,
+      setPlayerVelocity: (vx, vy) => setPlayerVelocity(this.pSim, vx, vy),
       run: () => this.run,
       stats: () => this.stats,
       enemies: () => this.enemySystem,
@@ -775,7 +820,7 @@ export class PlayScene extends Phaser.Scene {
     this.shield = new PlayerShield(host, this.pState);
     this.combat = new PlayerCombat(host, this.pState, () => this.shield.held);
     this.consumables = new PlayerConsumables(host);
-    this.pickups = new Pickups(host);
+    this.pickups = new Pickups(host, () => this.simWorld, this.simFrame);
     this.playerDamage = new PlayerDamage(host, this.pState, this.shield);
   }
 
@@ -797,7 +842,7 @@ export class PlayScene extends Phaser.Scene {
       get systems() {
         return { enemies: self.enemySystem, puzzles: self.puzzleSystem, quiz: self.quizSystem, boss: self.bossSystem };
       },
-      playerPos: () => ({ x: this.player.x, y: this.player.y }),
+      playerPos: () => ({ x: this.pSim.body.x, y: this.pSim.body.y }),
       playerSprite: () => this.player,
       aimAngle: () => this.getAimAngle(),
       addDecor: (...objs) => {
@@ -1050,6 +1095,8 @@ export class PlayScene extends Phaser.Scene {
         });
       }
     }
+    // v0.11.2: muros y puertas nuevos para la simulación (también en el campamento)
+    this.syncSimGeometry();
   }
 
   private spawnDecorativeCornerPots(): void {
@@ -1087,8 +1134,7 @@ export class PlayScene extends Phaser.Scene {
     this.physics.add.existing(blocker, true);
     const body = blocker.body as Phaser.Physics.Arcade.StaticBody;
     body.enable = isHiddenSecretWall;
-    const col = this.physics.add.collider(this.player, blocker);
-    this.roomDecorObjects.push(col as unknown as Phaser.GameObjects.GameObject);
+    // v0.11.2: la puerta cerrada frena al jugador y a los enemigos en la simulación (syncSimGeometry)
 
     this.doors.push({
       dir,
@@ -1131,6 +1177,87 @@ export class PlayScene extends Phaser.Scene {
     }
     for (const d of this.doors) add(d.blocker.body as Phaser.Physics.Arcade.StaticBody);
     this.enemySystem.setRoomGeometry(boundsFromBox(ROOM_BOUNDS.x, ROOM_BOUNDS.y, ROOM_BOUNDS.w, ROOM_BOUNDS.h), solids);
+    const wb = this.physics.world.bounds;
+    setPlayerBounds(this.simWorld, boundsFromBox(wb.x, wb.y, wb.width, wb.height));
+  }
+
+  /** v0.11.2: sólidos que solo frenan al jugador (pilares y pedestales, que se mueven). */
+  private refreshPlayerSolids(): void {
+    const out = this.simWorld.room.playerSolids;
+    out.length = 0;
+    for (const o of this.playerBlockers) {
+      const b = (o as Phaser.Physics.Arcade.Sprite).body as Phaser.Physics.Arcade.Body | Phaser.Physics.Arcade.StaticBody | null;
+      if (o.active && b && b.enable) out.push({ x: b.x, y: b.y, w: b.width, h: b.height });
+    }
+  }
+
+  /** Pone al jugador en un punto (entrar a una sala, campamento, apartarlo de un pilar). */
+  private teleportPlayer(x: number, y: number): void {
+    teleportPlayer(this.pSim, x, y);
+    this.player.setPosition(x, y);
+  }
+
+  private stopPlayer(): void {
+    setPlayerVelocity(this.pSim, 0, 0);
+  }
+
+  /** Teclado y mouse → un comando de la simulación (v0.11.2). */
+  private buildCommand(): PlayerCommand {
+    const k = this.keys;
+    const jd = Phaser.Input.Keyboard.JustDown;
+    let pressed = this.pendingPressed;
+    let released = this.pendingReleased;
+    let held = 0;
+    this.pendingPressed = 0;
+    this.pendingReleased = 0;
+    // Se miran las dos teclas del dash para consumir ambos flancos
+    const dashSpace = jd(k.SPACE);
+    const dashShift = jd(k.SHIFT);
+    if (dashSpace || dashShift) pressed |= BTN.dash;
+    if (jd(k.J)) pressed |= BTN.attack;
+    if (jd(k.E)) pressed |= BTN.interact;
+    if (jd(k.ONE)) pressed |= BTN.potion;
+    if (jd(k.TWO)) pressed |= BTN.bomb;
+    [k.Q, k.R, k.F, k.X].forEach((key, i) => {
+      const btn = SKILL_BUTTONS[i];
+      if (jd(key)) pressed |= btn;
+      if (Phaser.Input.Keyboard.JustUp(key)) released |= btn;
+      if (key.isDown) held |= btn;
+    });
+    if (this.input.activePointer.rightButtonDown()) held |= BTN.secondary;
+    const moveX =
+      (k.D.isDown || this.cursors.right.isDown ? 1 : 0) - (k.A.isDown || this.cursors.left.isDown ? 1 : 0);
+    const moveY =
+      (k.S.isDown || this.cursors.down.isDown ? 1 : 0) - (k.W.isDown || this.cursors.up.isDown ? 1 : 0);
+    return { seq: ++this.cmdSeq, moveX, moveY, aim: this.getAimAngle(), held, pressed, released };
+  }
+
+  /** Eventos de la simulación que no son de enemigos (jugador y recolectables). */
+  private handleSimEvent(ev: SimEvent): void {
+    switch (ev.type) {
+      case 'playerDashed':
+        this.combat.dashEffects();
+        break;
+      case 'pickupCollected':
+        this.pickups.collected(ev.kind, ev.amount);
+        break;
+    }
+  }
+
+  private flushSimEvents(): void {
+    const events = this.simWorld.events;
+    if (events.length === 0) return;
+    this.simWorld.events = [];
+    for (const ev of events) {
+      if (!this.enemySystem.handleEvent(ev)) this.handleSimEvent(ev);
+    }
+  }
+
+  /** Sprite del jugador en la posición interpolada de la simulación. */
+  private renderPlayer(): void {
+    const p = this.pSim;
+    const a = this.simFrame.alpha;
+    this.player.setPosition(p.prevX + (p.body.x - p.prevX) * a, p.prevY + (p.body.y - p.prevY) * a);
   }
 
   private revealSecretDoor(door: DoorVisual): void {
@@ -1261,11 +1388,13 @@ export class PlayScene extends Phaser.Scene {
     });
     this.giveXp(xp, e.body.x, e.body.y);
 
-    if (Math.random() < BALANCE.economy.enemyGoldChance) {
+    // v0.11.2: el botín sale del flujo de azar "botín" de la partida (con semilla)
+    const drops = this.simWorld.rng.drops;
+    if (drops.next() < BALANCE.economy.enemyGoldChance) {
       const [gMin, gMax] = BALANCE.economy.enemyGold;
-      this.pickups.spawn('gold', Phaser.Math.Between(gMin, gMax), e.body.x - 8, e.body.y);
+      this.pickups.spawn('gold', drops.int(gMin, gMax), e.body.x - 8, e.body.y);
     }
-    if (Math.random() < BALANCE.mana.orbDropChance) {
+    if (drops.next() < BALANCE.mana.orbDropChance) {
       this.pickups.spawn('mana', BALANCE.mana.orbAmount, e.body.x + 8, e.body.y);
     }
   }
@@ -1299,7 +1428,7 @@ export class PlayScene extends Phaser.Scene {
   private flushLevelPanels(): void {
     if (!this.pendingLevelPanels || isGamePanelOpen()) return;
     this.pendingLevelPanels = false;
-    (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.stopPlayer();
     const afterChoice = () => {
       this.refreshStats();
       if (this.run.skillsUnlocked.includes(CLASS_BY_ID[this.run.classId].ultimate) && !this.ultimateAnnounced) {
@@ -1332,11 +1461,13 @@ export class PlayScene extends Phaser.Scene {
     for (const k of Object.values(this.keys)) {
       Phaser.Input.Keyboard.JustDown(k);
     }
+    this.pendingPressed = 0;
+    this.pendingReleased = 0;
   }
 
   update(time: number, delta: number): void {
     if (isGamePanelOpen()) {
-      (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+      this.stopPlayer();
       const closeInv = Phaser.Input.Keyboard.JustDown(this.keys.I) && currentGamePanelTitle()?.includes('Inventario');
       this.drainKeys();
       this.kit.cancelHeld();
@@ -1344,14 +1475,14 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     if (isCodexOpen() || isGeneratorModalOpen()) {
-      (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+      this.stopPlayer();
       this.drainKeys();
       this.kit.cancelHeld();
       return;
     }
 
     if (isPuzzleNoteModalOpen()) {
-      (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+      this.stopPlayer();
       if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
         sfx.puzzleStepOk();
         closePuzzleNoteModal();
@@ -1393,18 +1524,11 @@ export class PlayScene extends Phaser.Scene {
     }
 
     if (this.fullMapOpen) {
-      (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+      this.stopPlayer();
       return;
     }
 
-    const { invulnEnded } = tickPlayerTimers(this.pState, delta);
     if (this.roomTransitionGraceMs > 0) this.roomTransitionGraceMs -= delta;
-    if (this.pState.status.has(STATUS_TAG.immune)) {
-      this.player.setAlpha(Math.sin(time * 0.035) > 0 ? 1 : 0.45);
-    } else if (invulnEnded) {
-      this.player.setAlpha(1);
-      this.player.clearTint();
-    }
     if (this.toastTimerMs > 0) {
       this.toastTimerMs -= delta;
       if (this.toastTimerMs <= 0) {
@@ -1435,25 +1559,15 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
 
-    const moveX =
-      (this.keys.D.isDown || this.cursors.right.isDown ? 1 : 0) -
-      (this.keys.A.isDown || this.cursors.left.isDown ? 1 : 0);
-    const moveY =
-      (this.keys.S.isDown || this.cursors.down.isDown ? 1 : 0) -
-      (this.keys.W.isDown || this.cursors.up.isDown ? 1 : 0);
+    // v0.11.2: el teclado y el mouse se traducen a UN comando por cuadro. La simulación mueve al
+    // jugador con él (y empieza el dash); lo demás se despacha desde el mismo comando.
+    const cmd = this.buildCommand();
 
-    if (
-      Phaser.Input.Keyboard.JustDown(this.keys.SPACE) ||
-      Phaser.Input.Keyboard.JustDown(this.keys.SHIFT)
-    ) {
-      this.combat.dash(moveX, moveY);
-    }
+    if (wasPressed(cmd, BTN.attack)) this.kit.primary(cmd.aim);
+    if (wasPressed(cmd, BTN.secondary)) this.kit.secondaryDown();
+    if (wasReleased(cmd, BTN.secondary)) this.kit.secondaryUp();
 
-    if (Phaser.Input.Keyboard.JustDown(this.keys.J)) {
-      this.kit.primary(this.getAimAngle());
-    }
-
-    if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
+    if (wasPressed(cmd, BTN.interact)) {
       if (this.inHub) this.handleHubInteract();
       else this.handleInteract();
     }
@@ -1469,16 +1583,15 @@ export class PlayScene extends Phaser.Scene {
       );
       return;
     }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.consumables.usePotion();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.TWO)) this.consumables.dropBomb();
+    if (wasPressed(cmd, BTN.potion)) this.consumables.usePotion();
+    if (wasPressed(cmd, BTN.bomb)) this.consumables.dropBomb();
     // Habilidades de la clase en las ranuras Q R F X (también se practican en el campamento)
     const classSkills = CLASS_BY_ID[this.run.classId].skills;
-    const skillKeys = [this.keys.Q, this.keys.R, this.keys.F, this.keys.X];
     const heldSkills = new Set<SkillId>();
-    skillKeys.forEach((key, i) => {
-      if (Phaser.Input.Keyboard.JustDown(key)) this.kit.skillDown(classSkills[i]);
-      if (Phaser.Input.Keyboard.JustUp(key)) this.kit.skillUp(classSkills[i]);
-      if (key.isDown) heldSkills.add(classSkills[i]);
+    SKILL_BUTTONS.forEach((btn, i) => {
+      if (wasPressed(cmd, btn)) this.kit.skillDown(classSkills[i]);
+      if (wasReleased(cmd, btn)) this.kit.skillUp(classSkills[i]);
+      if (isHeld(cmd, btn)) heldSkills.add(classSkills[i]);
     });
     if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F7)) {
       // Depuración: +150 XP para probar niveles y habilidades
@@ -1487,35 +1600,40 @@ export class PlayScene extends Phaser.Scene {
     if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F8) && this.currentRoom.kind === 'BOSS' && !this.inHub) {
       this.bossSystem.debugForceNextLock((m) => this.showToast(m), () => this.onBossDefeated());
     }
-    this.kit.update(delta, { secondary: this.input.activePointer.rightButtonDown(), skills: heldSkills });
+    this.kit.update(delta, { secondary: isHeld(cmd, BTN.secondary), skills: heldSkills });
 
-    const body = this.player.body as Phaser.Physics.Arcade.Body;
-    const move = this.kit.movement();
-    if (move.mode === 'forzado') {
-      body.setVelocity(move.vx, move.vy);
-    } else if (move.mode === 'bloqueado') {
-      body.setVelocity(0, 0);
-    } else if (this.pState.dashActiveMs > 0) {
-      this.pState.dashActiveMs -= delta;
-      const dashSpeed = PLAYER_TIMING.dashSpeed;
-      body.setVelocity(this.pState.dashDirX * dashSpeed, this.pState.dashDirY * dashSpeed);
-    } else if (this.pState.attackLungeMs <= 0) {
-      const moveSpeed = this.stats.moveSpeed * move.speedFactor;
-      body.setVelocity(moveX, moveY);
-      if (moveX !== 0 || moveY !== 0) {
-        body.velocity.normalize().scale(moveSpeed);
-        this.pState.facingAngle = Math.atan2(body.velocity.y, body.velocity.x);
-      }
+    // Pasos fijos de la simulación: el jugador con su comando y los recolectables.
+    // Los enemigos dan los mismos pasos en su sala (EnemySystem, con this.simFrame).
+    this.simFrame.steps = this.simClock.advance(delta);
+    this.simFrame.alpha = this.simClock.alpha;
+    const stepOpts = { moveSpeed: this.stats.moveSpeed, movement: this.kit.movement() };
+    this.refreshPlayerSolids();
+    for (let i = 0; i < this.simFrame.steps; i++) {
+      stepPlayer(this.simWorld, this.pSim, cmd, this.simWorld.stepMs, stepOpts);
+      stepPickups(this.simWorld, this.simWorld.stepMs);
+      advanceTime(this.simWorld);
     }
+    this.flushSimEvents();
+    this.renderPlayer();
+
+    // Parpadeo mientras es invulnerable (tras un golpe o un bloqueo perfecto)
+    const immune = this.pState.status.has(STATUS_TAG.immune);
+    if (immune) {
+      this.player.setAlpha(Math.sin(time * 0.035) > 0 ? 1 : 0.45);
+    } else if (this.wasImmune) {
+      this.player.setAlpha(1);
+      this.player.clearTint();
+    }
+    this.wasImmune = immune;
 
     // Animar al caballero LPC y acoplar halo y espada
-    const isMoving = body.velocity.lengthSq() > 1;
+    const isMoving = this.pSim.moving;
     this.playerLight.setPosition(this.player.x, this.player.y);
     this.updatePlayerFacing(isMoving);
 
     // Bombas y recolectables
     this.consumables.update(delta);
-    this.pickups.update(delta);
+    this.pickups.render();
 
     const handler = ROOM_HANDLERS[this.currentRoom.kind];
     const inCombat = !this.inHub && Boolean(handler.isCombat?.(this.currentRoom));

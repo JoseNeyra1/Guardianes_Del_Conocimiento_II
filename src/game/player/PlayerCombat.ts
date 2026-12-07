@@ -2,10 +2,14 @@ import Phaser from 'phaser';
 import { gainManaOnSwordHit } from '../../rules/mana';
 import { playPlayerSlash, playerGhost } from '../playerSprite';
 import { sfx } from '../soundFx';
-import { startComboSwing, startDash, type PlayerState } from './PlayerState';
+import { startComboSwing, type PlayerState } from './PlayerState';
 import type { PlayerHost } from './types';
 
-/** Combo de espada de 3 golpes y dash del jugador. */
+/**
+ * Combo de espada de 3 golpes y efectos del dash.
+ * v0.11.2: los temporizadores del combo y del dash, y a qué enemigos alcanza el tajo, son de la
+ * simulación; el dash lo empieza la simulación con el comando y aquí solo se dibuja la estela.
+ */
 export class PlayerCombat {
   constructor(
     private readonly host: PlayerHost,
@@ -40,8 +44,7 @@ export class PlayerCombat {
     enemies.resetSwingFlags();
     boss.resetSwingFlags();
 
-    const body = player.body as Phaser.Physics.Arcade.Body;
-    body.setVelocity(Math.cos(angle) * 240, Math.sin(angle) * 240);
+    host.setPlayerVelocity(Math.cos(angle) * 240, Math.sin(angle) * 240);
 
     const isFinisher = swing.isFinisher;
     const slashRadius = isFinisher ? 82 : 70;
@@ -92,17 +95,10 @@ export class PlayerCombat {
 
     // 1. Impactar enemigos comunes
     let landedHit = false;
-    for (const enemy of [...enemies.activeEnemies]) {
-      if (enemy.hitThisSwing) continue;
-      const dist = Phaser.Math.Distance.Between(player.x, player.y, enemy.body.x, enemy.body.y);
-      const angToEnemy = Phaser.Math.Angle.Between(player.x, player.y, enemy.body.x, enemy.body.y);
-      const diff = Math.abs(Phaser.Math.Angle.Wrap(angle - angToEnemy));
-      if (dist <= slashRadius + 20 && diff <= arcHalf + 0.38) {
-        enemy.hitThisSwing = true;
-        landedHit = true;
-        host.sparks(enemy.body.x, enemy.body.y, 0xfef08a, 6);
-        enemies.damageEnemy(enemy, dmg, player.x, player.y);
-      }
+    for (const enemy of enemies.enemiesInSwing(player.x, player.y, angle, slashRadius, arcHalf)) {
+      landedHit = true;
+      host.sparks(enemy.body.x, enemy.body.y, 0xfef08a, 6);
+      enemies.damageEnemy(enemy, dmg, player.x, player.y);
     }
     // Maná por golpe acertado (potenciado por el % del Códice); un golpe por tajo
     if (landedHit) gainManaOnSwordHit(host.run());
@@ -128,9 +124,9 @@ export class PlayerCombat {
     }
   }
 
-  dash(moveX: number, moveY: number): void {
-    const { host, state } = this;
-    if (!startDash(state, moveX, moveY)) return;
+  /** El dash empezó en la simulación (evento `playerDashed`): sonido, chispas y estela. */
+  dashEffects(): void {
+    const { host } = this;
     const scene = host.scene;
     const player = host.sprite;
     sfx.dash();

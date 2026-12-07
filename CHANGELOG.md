@@ -15,6 +15,36 @@ Reglas para versionar:
 
 ---
 
+## [0.11.2] — alpha 0.11.2 — 2026-12-07
+
+Simulación sin Phaser, fase 3: el jugador (`mejoras/Plan_Simulacion_v0.11.md`). El jugador se mueve en `src/sim/` a partir de **comandos de entrada**, el germen del protocolo de la 0.12. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/commands.ts`: el comando de entrada (`PlayerCommand`).
+  - Lleva un número (`seq`), la dirección, el ángulo de apuntado y los botones como bits: mantenidos, apretados y soltados.
+  - Es lo único que el jugador le da a la simulación. En la 0.12 el cliente se lo enviará al servidor.
+- `src/sim/player/`: el jugador en la simulación.
+  - `playerSim.ts`: cuerpo, movimiento con choques contra muros, rocas, puertas cerradas y pilares, y el dash. Los botones apretados se aplican una sola vez por comando, aunque el cuadro tenga varios pasos.
+  - `state.ts` (antes `game/player/PlayerState.ts`): temporizadores del combo, del dash y de los estados.
+  - `swing.ts`: a qué enemigos alcanza un tajo de espada.
+  - `hit.ts`: el daño recibido (inmune → escudo → defensa) y la invulnerabilidad tras un golpe o un bloqueo perfecto.
+- `src/sim/pickups.ts`: oro y orbes de maná. Se dispersan, vuelan hacia el jugador cercano y se recogen con un evento.
+- Eventos nuevos: `playerDashed` y `pickupCollected`.
+- Tests (187 en total):
+  - Caminar (también en diagonal), choques con rocas y pilares, y dash una sola vez por comando.
+  - Modos bloqueado y forzado, y teletransporte.
+  - Golpes recibidos (invulnerabilidad, dash, bloqueo perfecto), tajo de espada y recolectables.
+
+### Cambiado
+- `PlayScene` traduce teclado y mouse a un comando por cuadro, y desde ese comando despacha el ataque, la acción secundaria, las habilidades, los objetos y la interacción. El clic del mouse también entra al comando.
+- **Un solo reloj de pasos fijos** (60 por segundo) en la escena: el jugador, los recolectables y los enemigos dan los mismos pasos (`SimFrame`). El sprite del jugador se dibuja interpolado.
+- El cuerpo de Phaser del jugador ya no se mueve ni choca: solo sigue al sprite para lo que aún es de Phaser (pinchos y balas del jefe, fases 5 y 6).
+- Los pilares y pedestales de los acertijos, y el pilar de las preguntas, frenan al jugador en la simulación.
+- Entrar a una sala, ir al campamento o apartarse de un pilar mueven al jugador con `teleportPlayer`. Las habilidades lo frenan con `stopPlayer`.
+- El botín de los enemigos (si cae oro o maná, y cuánto oro) sale del flujo de azar "botín" con semilla, ya no de `Math.random`.
+
+---
+
 ## [0.11.1] — alpha 0.11.1 — 2026-12-06
 
 Simulación sin Phaser, fase 2: los enemigos (`mejoras/Plan_Simulacion_v0.11.md`). Su estado, su IA y sus balas ahora corren en `src/sim/`, y Phaser solo los dibuja. **No cambia cómo se juega.**

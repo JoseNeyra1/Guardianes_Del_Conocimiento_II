@@ -17,6 +17,8 @@ export interface PlayerHost {
   playerId: PlayerId;
   scene: Phaser.Scene;
   sprite: Phaser.Physics.Arcade.Sprite;
+  /** v0.11.2: el cuerpo del jugador vive en la simulación: su velocidad se fija aquí. */
+  setPlayerVelocity(vx: number, vy: number): void;
   run(): RunState;
   stats(): PlayerStats;
   enemies(): EnemySystem;

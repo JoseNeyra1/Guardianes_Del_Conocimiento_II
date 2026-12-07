@@ -6,6 +6,7 @@ import type { SimPlayer } from './player/playerSim';
 import type { Bounds, Rect, SimGeometry } from './physics';
 import type { BushRuntimeState } from '../rules/dungeonGenerator';
 import { emptyTerrain, type SimTerrain } from './room/terrain';
+import type { SimBoss } from './boss/types';
 
 /**
  * v0.11.0: MUNDO DE LA SIMULACIÓN. Todo el estado de UNA partida vive aquí (nada global):
@@ -50,6 +51,8 @@ export interface SimWorld {
   terrain: SimTerrain;
   /** v0.11.4: arbustos de la sala activa (los mismos objetos que `room.bushes`). */
   bushes: BushRuntimeState[];
+  /** v0.11.5: el jefe de la sala activa (null fuera de la sala del jefe). */
+  boss: SimBoss | null;
 }
 
 /**
@@ -90,7 +93,8 @@ export function createWorld(opts: CreateWorldOpts): SimWorld {
     enemyBullets: [],
     events: [],
     terrain: emptyTerrain(),
-    bushes: []
+    bushes: [],
+    boss: null
   };
 }
 

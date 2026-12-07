@@ -1,0 +1,174 @@
+import type { RomanSlot } from '../../data/codexData';
+import type { ActiveBossMinigame, BossMinigameKind, BossState } from '../../rules/bossRules';
+import type { FloorBossProfile } from '../../rules/dungeonGenerator';
+import type { Circle, SimBody } from '../physics';
+import type { SimWorld } from '../world';
+
+/**
+ * v0.11.5: tipos del JEFE en la simulación. Antes todo esto vivía en `game/BossSystem.ts`,
+ * `game/FinalBossArena.ts` y `game/bossMinigames/`, mezclado con los sprites de Phaser.
+ */
+
+export type BossAttackPattern =
+  | 'IDLE'
+  | 'RADIAL_HELL'
+  | 'FAN_5'
+  | 'MELEE_SLASH'
+  | 'DASH'
+  // Patrones propios del Amaru (jefe final)
+  | 'IMPACT_MARKS'
+  | 'QUADRANT_SWEEP'
+  | 'TRAIL_DASH'
+  | 'SPIRAL'
+  | 'FRENZY';
+
+/** Zona de peligro telegrafiada (marcas de impacto, barridos, estelas). */
+export interface HazardZone {
+  shape: 'circle' | 'rect';
+  x: number;
+  y: number;
+  r: number;
+  w: number;
+  h: number;
+  /** ms hasta que detona (telegrafía). */
+  delayMs: number;
+  /** ms que permanece activa tras detonar (estelas). 0 = instantánea. */
+  lingerMs: number;
+  damage: number;
+  detonated: boolean;
+  color: number;
+}
+
+/** Orbe golpeable de un minijuego (4 Orbes, u Orbe de Ruptura de las zonas seguras). */
+export interface MinigameOrb {
+  slot: RomanSlot | 'RUPTURE';
+  x: number;
+  y: number;
+}
+
+/** Orbe de polaridad del Amaru (vuela rebotando en la sala). */
+export interface PolarityOrb extends Circle {
+  id: number;
+  conceptId: string;
+  vx: number;
+  vy: number;
+  lifeMs: number;
+}
+
+/** Piedra Chavín lanzada. */
+export interface ThrownStone {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  traveled: number;
+}
+
+/** Estado de la arena del Amaru (los 5 minijuegos finales). */
+export interface FinalArenaState {
+  /** Minijuego para el que se armó la arena (`kind#sellosRotos`); cambia → se rearma. */
+  builtFor: string | null;
+  stoneStage: string | null;
+  swingGuard: boolean;
+  polarity: PolarityOrb[];
+  polaritySpawnMs: number;
+  thrown: ThrownStone | null;
+}
+
+export interface SimBoss {
+  profile: FloorBossProfile;
+  state: BossState;
+  body: SimBody;
+  prevX: number;
+  prevY: number;
+  pattern: BossAttackPattern;
+  patternTimerMs: number;
+  subStep: number;
+  dashDirX: number;
+  dashDirY: number;
+  dashActive: boolean;
+  dashChainRemaining: number;
+  spiralOffsetRad: number;
+  patternCycleIdx: number;
+  /** Ángulo hacia el jugador en el último paso (la vista dibuja el tajo telegrafiado). */
+  aimAngle: number;
+  /** Ya golpeó en este tajo del jugador (un golpe por tajo). */
+  swingHit: boolean;
+  orbSwingGuard: boolean;
+  hazards: HazardZone[];
+  pressureMs: number;
+  /** Deslizamiento al centro al empezar un minijuego (antes un tween de Phaser). */
+  glide: { fromX: number; fromY: number; toX: number; toY: number; elapsedMs: number; durMs: number } | null;
+  orbs: MinigameOrb[];
+  /** Sube cuando cambian los objetos del minijuego (la vista los vuelve a crear). */
+  mgVersion: number;
+  arena: FinalArenaState;
+  defeated: boolean;
+}
+
+export type BossSfx =
+  | 'bossVulnerable'
+  | 'bossShieldLock'
+  | 'bossShot'
+  | 'puzzleFail'
+  | 'puzzleStepOk'
+  | 'puzzleSolved'
+  | 'enemyHit'
+  | 'dash'
+  | 'swordSlash'
+  | 'pickup'
+  | 'playerHurt';
+
+/** Efectos cosméticos del jefe (sonido, aviso, sacudida, número de daño, tajo, explosión). */
+export type BossFx =
+  | { k: 'sfx'; name: BossSfx }
+  | { k: 'toast'; msg: string }
+  | { k: 'shake'; ms: number; intensity: number }
+  | { k: 'hit'; amount: number; vulnerable: boolean }
+  | { k: 'slash'; x: number; y: number; r: number; angle: number }
+  | { k: 'boom'; x: number; y: number; color: number }
+  | { k: 'crumble'; slot: RomanSlot };
+
+/** Lo que un minijuego puede usar del jefe. */
+export interface MinigameHost {
+  readonly world: SimWorld;
+  readonly boss: SimBoss;
+  readonly state: BossState;
+  /** Posición del jefe. */
+  readonly bossBody: { x: number; y: number };
+  addOrb(slot: MinigameOrb['slot'], x: number, y: number): void;
+  clearOrbs(): void;
+  /** Vuelve a armar los objetos del minijuego (al pasar de paso). */
+  rebuild(): void;
+  fireBullet(x: number, y: number, angleRad: number, speed: number): void;
+  spawnImpactMarks(px: number, py: number, count: number, delayMs?: number): void;
+  /** Avanza el giro de las ráfagas en espiral y devuelve el nuevo ángulo. */
+  advanceSpiral(stepRad: number): number;
+  /** Número al azar del flujo de combate, en [0, 1). */
+  random(): number;
+  fx(fx: BossFx): void;
+  /** Daño del jefe al jugador. */
+  strike(amount: number): void;
+}
+
+/** Datos del paso (un solo objeto reutilizado). */
+export interface MinigameFrame {
+  dtMs: number;
+  playerX: number;
+  playerY: number;
+}
+
+export interface BossMinigameDef<S extends ActiveBossMinigame = ActiveBossMinigame> {
+  /** Minijuego del jefe final: lo mueve la arena del Amaru y el jefe lleva el anillo verde. */
+  final: boolean;
+  /** Crea los objetos del paso actual (orbes). */
+  build?(mg: S, host: MinigameHost): void;
+  /** Lógica de cada paso mientras el jefe está escudado (no se usa en los finales). */
+  update?(mg: S, host: MinigameHost, f: MinigameFrame): void;
+  /** "Bajo fuego" mientras se resuelve. Devuelve los ms hasta la siguiente presión. */
+  pressure?(mg: S, host: MinigameHost, playerX: number, playerY: number): number;
+}
+
+export type BossMinigameRegistry = {
+  [K in BossMinigameKind]: BossMinigameDef<Extract<ActiveBossMinigame, { kind: K }>>;
+};

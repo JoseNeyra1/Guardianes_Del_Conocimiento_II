@@ -2,6 +2,7 @@ import type { EnemyKind } from '../data/roomTemplates';
 import type { PickupKind } from './pickups';
 import type { ClassFx } from './classes/types';
 import type { RoomFx } from './room/puzzle';
+import type { BossFx } from './boss/types';
 
 /**
  * v0.11.1: EVENTOS DE JUEGO que emite la simulación. Son datos planos (viajarán por la red en
@@ -30,7 +31,13 @@ export type SimEvent =
   /** v0.11.4: una sala de combate quedó limpia (se abren las puertas). */
   | { type: 'roomCleared'; roomId: string; kind: string }
   /** v0.11.4: sonido, aviso o sacudida de un mecanismo de sala (acertijos). */
-  | { type: 'roomFx'; fx: RoomFx };
+  | { type: 'roomFx'; fx: RoomFx }
+  /** v0.11.5: efecto cosmético del jefe (sonido, aviso, sacudida, número de daño, tajo...). */
+  | { type: 'bossFx'; fx: BossFx }
+  /** v0.11.5: el jefe (tajo, embestida, zona de peligro, minijuego) golpea al jugador. */
+  | { type: 'bossStrike'; damage: number; fromX: number; fromY: number }
+  /** v0.11.5: el jefe cayó. */
+  | { type: 'bossDefeated' };
 
 export function emit(events: SimEvent[], ev: SimEvent): void {
   events.push(ev);

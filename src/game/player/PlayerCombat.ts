@@ -111,14 +111,7 @@ export class PlayerCombat {
     // 3. Impactar Jefe u Orbes del Jefe
     if (room.kind === 'BOSS' && !host.inHub()) {
       const hpBefore = boss.state?.hp ?? 0;
-      boss.handlePlayerSwordArc(
-        hitCenterX,
-        hitCenterY,
-        slashRadius * 0.75,
-        dmg,
-        (msg) => host.toast(msg),
-        () => host.onBossDefeated()
-      );
+      boss.handlePlayerSwordArc(hitCenterX, hitCenterY, slashRadius * 0.75, dmg);
       const hpAfter = boss.state?.hp ?? 0;
       if (hpAfter < hpBefore) gainManaOnSwordHit(host.run());
     }

@@ -41,6 +41,7 @@ import {
   revealSecretDoor as simRevealSecretDoor,
   secretWallNear,
   setDoorsLocked as simSetDoorsLocked,
+  stepBoss,
   stepHazards,
   syncTerrainSolids,
   type BossPort,
@@ -314,7 +315,7 @@ export class PlayScene extends Phaser.Scene {
       this.playerBlockers.push(o);
     };
     this.quizSystem.blockPlayer = blockPlayer;
-    this.bossSystem = new BossSystem(this);
+    this.bossSystem = new BossSystem(this, () => this.simWorld, () => this.pSim);
 
     // Halo de luz cálida sutil alrededor del jugador
     this.playerLight = this.add
@@ -356,23 +357,7 @@ export class PlayScene extends Phaser.Scene {
       dodging: this.pState.dashActiveMs > 0
     });
     this.enemySystem.onBulletHitPlayer = (dmg, srcX, srcY) => this.playerDamage.take(dmg, srcX, srcY);
-    this.physics.add.collider(this.bossSystem.bulletsGroup, this.obstaclesGroup, (b) => {
-      (b as Phaser.Physics.Arcade.Sprite).disableBody(true, true);
-    });
-    this.physics.add.collider(this.bossSystem.bulletsGroup, this.wallsGroup, (b) => {
-      (b as Phaser.Physics.Arcade.Sprite).disableBody(true, true);
-    });
-
-    this.physics.add.overlap(this.player, this.bossSystem.bulletsGroup, (_p, b) => {
-      const bullet = b as Phaser.Physics.Arcade.Sprite;
-      if (!bullet.active) return;
-      if (this.pState.dashActiveMs > 0) return;
-      const body = bullet.body as Phaser.Physics.Arcade.Body;
-      const srcX = bullet.x - body.velocity.x;
-      const srcY = bullet.y - body.velocity.y;
-      bullet.disableBody(true, true);
-      this.playerDamage.take(14, srcX, srcY);
-    });
+    // v0.11.5: las balas del jefe son balas enemigas de la simulación (chocan y golpean allí)
 
     // v0.11.4: los pinchos se revisan en la simulación (`stepHazards` → evento `hazardTouched`)
 
@@ -566,7 +551,7 @@ export class PlayScene extends Phaser.Scene {
   public debugKillAll(): void {
     if (this.inHub) return;
     if (this.currentRoom.kind === 'BOSS' && !this.currentRoom.cleared) {
-      this.bossSystem.debugForceNextLock((m) => this.showToast(m), () => this.onBossDefeated());
+      this.bossSystem.debugForceNextLock();
       return;
     }
     this.enemySystem.debugKillAll();
@@ -827,25 +812,20 @@ export class PlayScene extends Phaser.Scene {
 
   /**
    * v0.11.3: contexto de las habilidades en la simulación. El mundo y el jugador se leen en cada
-   * uso (cambian al empezar otra partida); el jefe y los acertijos siguen en Phaser (fases 5 y 6).
+   * uso (cambian al empezar otra partida); desde la v0.11.5 el jefe también vive en la simulación (`sim/boss/`).
    */
   private buildClassCtx(): ClassCtx {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const self = this;
-    const toast = (m: string) => this.showToast(m);
-    const defeated = () => this.onBossDefeated();
     const boss: BossPort = {
-      alive: () => {
-        const st = self.bossSystem.state;
-        return Boolean(st && self.bossSystem.sprite && st.phase !== 'DEFEATED');
-      },
+      alive: () => self.bossSystem.isAlive(),
       overlaps: (x, y, r) => self.bossSystem.bossOverlaps(x, y, r),
       damage: (amount) => {
-        self.bossSystem.damageBossDirect(amount, toast, defeated);
+        self.bossSystem.damageBossDirect(amount);
       },
       position: () => {
-        const s = self.bossSystem.sprite;
-        return s ? { x: s.x, y: s.y } : null;
+        const b = self.simWorld.boss;
+        return b && self.bossSystem.isAlive() ? { x: b.body.x, y: b.body.y } : null;
       },
       hp: () => {
         const st = self.bossSystem.state;
@@ -856,7 +836,7 @@ export class PlayScene extends Phaser.Scene {
       throwStone: (x, y, a) => self.bossSystem.throwStone(x, y, a),
       projectile: (x, y, r, damage) => {
         const before = self.bossSystem.state?.hp ?? 0;
-        const hit = self.bossSystem.handlePlayerProjectile(x, y, r, damage, toast, defeated);
+        const hit = self.bossSystem.handlePlayerProjectile(x, y, r, damage);
         return { hit, damaged: hit && (self.bossSystem.state?.hp ?? 0) < before };
       }
     };
@@ -933,6 +913,7 @@ export class PlayScene extends Phaser.Scene {
       damagePlayer: (_id, amount, srcX, srcY) => this.playerDamage.take(amount, srcX, srcY),
       giveXp: (amount, x, y) => this.giveXp(amount, x, y),
       missingPageHint: (pageId) => this.missingPageHint(pageId),
+      simAlpha: () => this.simFrame.alpha,
       later: (ms, fn) => {
         this.time.delayedCall(ms, fn);
       },
@@ -1285,6 +1266,19 @@ export class PlayScene extends Phaser.Scene {
         break;
       case 'hazardTouched':
         this.playerDamage.take(ev.damage);
+        break;
+      case 'bossFx':
+        if (ev.fx.k === 'sfx') sfx[ev.fx.name]();
+        else if (ev.fx.k === 'toast') this.showToast(ev.fx.msg);
+        else if (ev.fx.k === 'shake') this.cameras.main.shake(ev.fx.ms, ev.fx.intensity);
+        else this.bossSystem.handleFx(ev.fx);
+        break;
+      case 'bossStrike':
+        this.playerDamage.take(ev.damage, ev.fromX, ev.fromY);
+        break;
+      case 'bossDefeated':
+        this.bossSystem.onDefeated();
+        this.onBossDefeated();
         break;
       case 'roomFx':
         if (ev.fx.k === 'sfx') sfx[ev.fx.name]();
@@ -1661,7 +1655,7 @@ export class PlayScene extends Phaser.Scene {
       this.giveXp(150, this.player.x, this.player.y);
     }
     if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F8) && this.currentRoom.kind === 'BOSS' && !this.inHub) {
-      this.bossSystem.debugForceNextLock((m) => this.showToast(m), () => this.onBossDefeated());
+      this.bossSystem.debugForceNextLock();
     }
     this.kit.update({ secondary: isHeld(cmd, BTN.secondary), skills: heldSkills });
 
@@ -1679,6 +1673,8 @@ export class PlayScene extends Phaser.Scene {
       if (!this.inHub && this.currentRoom?.kind === 'PUZZLE' && this.currentRoom.puzzle) {
         this.puzzleSystem.sim.step(this.currentRoom, this.pSim, this.simWorld.stepMs);
       }
+      // v0.11.5: el jefe da su paso en la simulación
+      if (!this.inHub && this.currentRoom?.kind === 'BOSS') stepBoss(this.simWorld, this.pSim, this.simWorld.stepMs);
       advanceTime(this.simWorld);
     }
     this.flushSimEvents();

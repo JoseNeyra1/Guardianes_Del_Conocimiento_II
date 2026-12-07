@@ -46,13 +46,18 @@ export interface SimEnemyBullet {
   prevX: number;
   prevY: number;
   damage: number;
-  look: 'enemy' | 'crow';
+  look: 'enemy' | 'crow' | 'boss';
+  /** v0.11.5: tinte de la bala (las del jefe llevan el color de su perfil). */
+  tint?: number;
 }
 
 export interface EnemyProjectileOpts {
   speed?: number;
   damage?: number;
   look?: SimEnemyBullet['look'];
+  /** v0.11.5: radio (las del jefe son de 8). */
+  radius?: number;
+  tint?: number;
 }
 
 /**

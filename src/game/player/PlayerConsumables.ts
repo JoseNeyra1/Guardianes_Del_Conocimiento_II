@@ -86,7 +86,7 @@ export class PlayerConsumables {
     enemies.destroyBulletsInCircle(x, y, r);
     const boss = host.boss();
     if (host.currentRoom().kind === 'BOSS' && boss.bossOverlaps(x, y, r - 30)) {
-      boss.damageBossDirect(BALANCE.economy.bombDamage, (m) => host.toast(m), () => host.onBossDefeated());
+      boss.damageBossDirect(BALANCE.economy.bombDamage);
     }
     // Las bombas también derriban muros agrietados
     host.blastSecretWalls(x, y, r);

@@ -15,6 +15,30 @@ Reglas para versionar:
 
 ---
 
+## [0.11.5] — alpha 0.11.5 — 2026-12-07
+
+Simulación sin Phaser, fase 6: jefes (`mejoras/Plan_Simulacion_v0.11.md`). Los jefes, sus minijuegos y la arena del Amaru corren en `src/sim/boss/`; Phaser dibuja el sprite del jefe, el anillo del escudo, lo telegrafiado, las zonas, los orbes, los tótems y la barra de vida. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/boss/bossSim.ts`: el jefe en pasos fijos.
+  - Patrones de ataque de los jefes normales y del Amaru, zonas de peligro (marcas, barridos y estelas), escudo de bloqueo, fase vulnerable y el deslizamiento al centro al empezar un minijuego (antes un tween de Phaser).
+  - Golpes del jugador: tajo, balas, bombas y habilidades, con un golpe por tajo como antes.
+  - Eventos nuevos: `bossFx` (sonidos, avisos, sacudidas, número de daño, tajo y explosiones), `bossStrike` (el jefe golpea al jugador) y `bossDefeated`.
+- `src/sim/boss/minigames.ts`: el registro de minijuegos (4 Orbes, zonas seguras en 3 pasos y la presión de los 5 sellos del Amaru). Antes en `game/bossMinigames/`.
+- `src/sim/boss/finalArena.ts`: los 5 minijuegos del Amaru (tótems, cuadrantes, reliquias a pilares, polaridad y piedra Chavín). Antes en `game/FinalBossArena.ts`.
+- Tests (233 en total): el jefe persigue y dispara, se escuda al 75%, el orbe correcto lo deja vulnerable, un golpe por tajo, la derrota, el tajo del jefe, el arranque de la arena del Amaru y un test de determinismo con la misma semilla.
+
+### Cambiado
+- Las balas del jefe son **balas enemigas de la simulación** (con el color del jefe y radio 8). Chocan con muros y rocas y golpean al jugador allí. Las dibuja `EnemySystem`. El tope de balas enemigas sube de 80 a 160.
+- `BossSystem` y `FinalBossArena` pasan a ser **vistas**: dibujan leyendo la simulación (el jefe interpolado entre pasos).
+- El azar del jefe (puntos de las marcas, estelas, Orbe de Ruptura, orbes de polaridad y la semilla del Amaru) sale del flujo de combate de la partida (antes `Math.random`, `Phaser.Math` y `Date.now`).
+- `BossRoom` ya no conecta el jefe con los muros de Phaser: el jefe se queda dentro de la sala en la simulación.
+
+### Eliminado
+- `game/bossMinigames/` (su lógica pasó a `sim/boss/minigames.ts` y su dibujo a `BossSystem`).
+
+---
+
 ## [0.11.4] — alpha 0.11.4 — 2026-12-07
 
 Simulación sin Phaser, fase 5: salas (`mejoras/Plan_Simulacion_v0.11.md`). El terreno, la lógica de cada sala y la de los acertijos corren en `src/sim/`; Phaser dibuja pisos, muros, puertas, antorchas, decoración e iconos. **No cambia cómo se juega.**

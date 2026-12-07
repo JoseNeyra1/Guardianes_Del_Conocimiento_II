@@ -383,9 +383,11 @@ export class EnemySystem {
   private readonly seenBullets = new Set<number>();
 
   private takeBulletImage(b: SimEnemyBullet): Phaser.GameObjects.Image {
-    const tex = b.look === 'crow' ? 'bullet_crow' : 'bullet_enemy';
+    const tex = b.look === 'crow' ? 'bullet_crow' : b.look === 'boss' ? 'bullet_boss' : 'bullet_enemy';
     const img = this.freeBulletImages.pop() ?? this.scene.add.image(0, 0, tex).setDepth(10);
-    return img.setTexture(tex).setActive(true).setVisible(true);
+    if (b.tint !== undefined) img.setTint(b.tint);
+    else img.clearTint();
+    return img.setTexture(tex).setDepth(b.look === 'boss' ? 9 : 10).setActive(true).setVisible(true);
   }
 
   private releaseBulletImage(img: Phaser.GameObjects.Image): void {

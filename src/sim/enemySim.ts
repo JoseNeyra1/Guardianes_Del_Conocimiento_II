@@ -16,7 +16,7 @@ import { allocId, type SimWorld } from './world';
  */
 
 /** Tope de balas enemigas vivas a la vez (como el grupo de Phaser de antes). */
-export const MAX_ENEMY_BULLETS = 80;
+export const MAX_ENEMY_BULLETS = 160;
 export const ENEMY_BULLET_RADIUS = 7;
 const DEFAULT_BULLET_SPEED = 255;
 /** Margen de la caja de la sala para el cuerpo (antes `setBoundsRectangle` con 6 px). */
@@ -75,11 +75,12 @@ export function fireEnemyBullet(world: SimWorld, x: number, y: number, angle: nu
   const speed = opts.speed ?? DEFAULT_BULLET_SPEED;
   const b: SimEnemyBullet = {
     id: allocId(world),
-    body: { x, y, r: ENEMY_BULLET_RADIUS, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed },
+    body: { x, y, r: opts.radius ?? ENEMY_BULLET_RADIUS, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed },
     prevX: x,
     prevY: y,
     damage: opts.damage ?? BALANCE.enemies.ranged.bulletDamage,
-    look: opts.look ?? 'enemy'
+    look: opts.look ?? 'enemy',
+    tint: opts.tint
   };
   world.enemyBullets.push(b);
   return b;

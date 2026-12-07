@@ -25,7 +25,6 @@ export const BossRoom: RoomHandler = {
 
     const boss = ctx.systems.boss;
     boss.spawnBoss(room.cleared, ctx.dungeon.bossProfile);
-    if (boss.sprite) ctx.collideWithWalls(boss.sprite);
 
     if (!room.cleared) {
       ctx.setDoorsLocked(true);
@@ -37,21 +36,16 @@ export const BossRoom: RoomHandler = {
   },
 
   update(delta, room, ctx) {
-    const boss = ctx.systems.boss;
+    // v0.11.5: el jefe da sus pasos en la simulación; aquí sus balas (balas enemigas) y el dibujo
     const p = ctx.playerPos(LOCAL_PLAYER);
-    boss.update(
-      delta,
-      p.x,
-      p.y,
-      (amt) => ctx.damagePlayer(LOCAL_PLAYER, amt, boss.sprite?.x, boss.sprite?.y),
-      (msg) => ctx.showToast(msg)
-    );
+    ctx.systems.enemies.update(delta, p.x, p.y, (dmg, sx, sy) => ctx.damagePlayer(LOCAL_PLAYER, dmg, sx, sy));
+    ctx.systems.boss.render(ctx.simAlpha());
   },
 
   onInteract(room, ctx, by) {
     const p = ctx.playerPos(by);
     if (!room.cleared) {
-      ctx.systems.boss.handleInteract(p.x, p.y, (m) => ctx.showToast(m));
+      ctx.systems.boss.handleInteract();
       return;
     }
     if (roomInteractionAt(room, p.x, p.y) === 'trapdoor') ctx.descendToNextFloor();

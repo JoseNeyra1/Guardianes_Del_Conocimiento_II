@@ -18,3 +18,7 @@ export * from './room/terrain';
 export * from './room/bushes';
 export * from './room/rooms';
 export * from './room/puzzle';
+export * from './boss/types';
+export * from './boss/minigames';
+export * from './boss/finalArena';
+export * from './boss/bossSim';

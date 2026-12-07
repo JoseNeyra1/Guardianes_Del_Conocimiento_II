@@ -82,6 +82,8 @@ export interface RoomCtx {
   takeFloorOneGuide(): boolean;
   /** Ejecuta `fn` dentro de `ms` milisegundos (se cancela si la escena se reinicia). */
   later(ms: number, fn: () => void): void;
+  /** v0.11.5: cuánto va del paso anterior al actual (para dibujar interpolado). */
+  simAlpha(): number;
   descendToNextFloor(): void;
   /** Nueva run desde el piso 1 con otra semilla (tras derrotar al jefe final). */
   restartRun(): void;

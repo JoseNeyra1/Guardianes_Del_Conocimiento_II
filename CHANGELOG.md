@@ -15,6 +15,26 @@ Reglas para versionar:
 
 ---
 
+## [0.8.6] — alpha 0.8.6 — 2026-12-06
+
+Modularidad, fase 5: el jugador sale de PlayScene. No cambia cómo se juega.
+
+### Añadido
+- **`game/player/`**, con todo lo del jugador que antes vivía en PlayScene:
+  - `PlayerState.ts`: el estado de combate de **un** jugador (combo, esperas, dash, invulnerabilidad, escudo) en un solo objeto y sin Phaser. En el cooperativo habrá uno por jugador. También tiene los temporizadores, el inicio del golpe del combo y el del dash, con los mismos números de siempre (`PLAYER_TIMING`).
+  - `PlayerCombat.ts`: combo de espada de 3 golpes y dash.
+  - `PlayerShield.ts`: levantar, bajar y dibujar el escudo, y cuánto bloquea según de dónde viene el golpe.
+  - `PlayerConsumables.ts`: poción, bomba y explosión (también derriba muros agrietados).
+  - `Pickups.ts`: oro y orbes de maná que sueltan los enemigos.
+  - `PlayerDamage.ts`: daño al jugador (inmunidades → escudo → defensa) y caída.
+  - `types.ts`: `PlayerHost`, lo que PlayScene les presta (sala actual, sistemas, avisos).
+- **Pruebas** (`playerState.test.ts`): combo de 3 con remate, reinicio del combo, dash con y sin dirección, fin de la invulnerabilidad y estado separado por jugador.
+
+### Cambiado
+- **PlayScene** solo crea los módulos del jugador y les pasa las teclas: baja de 1953 a 1600 líneas. La meta del plan (menos de 800) depende de las fases siguientes, porque lo que queda es sobre todo dibujo de salas, campamento y HUD.
+
+---
+
 ## [0.8.5] — alpha 0.8.5 — 2026-12-06
 
 Salas XL, como las de Isaac (pedido de mejoras3). Las fases de modularidad que seguían se corren una versión (jugador fuera de PlayScene pasa a la 0.8.6).

@@ -1,0 +1,36 @@
+import type Phaser from 'phaser';
+import type { DungeonRoom } from '../../rules/dungeonGenerator';
+import type { RunState } from '../../rules/runState';
+import type { PlayerStats } from '../../rules/stats';
+import type { BossSystem } from '../BossSystem';
+import type { EnemySystem } from '../EnemySystem';
+import type { PuzzleRoomSystem } from '../PuzzleRoomSystem';
+import type { SkillSystem } from '../SkillSystem';
+
+/**
+ * v0.8.6: lo que PlayScene le presta a los módulos de `game/player/`. Las funciones se leen
+ * en cada uso (sala actual, stats, etc. cambian durante la partida).
+ */
+export interface PlayerHost {
+  scene: Phaser.Scene;
+  sprite: Phaser.Physics.Arcade.Sprite;
+  run(): RunState;
+  stats(): PlayerStats;
+  enemies(): EnemySystem;
+  boss(): BossSystem;
+  puzzles(): PuzzleRoomSystem;
+  skills(): SkillSystem;
+  inHub(): boolean;
+  /** Piso actual (1–4). */
+  floor(): number;
+  currentRoom(): DungeonRoom;
+  aimAngle(): number;
+  toast(msg: string): void;
+  sparks(x: number, y: number, color: number, count?: number): void;
+  onBossDefeated(): void;
+  syncHud(): void;
+  /** Bomba: derriba los muros agrietados que alcance (si las puertas están abiertas). */
+  blastSecretWalls(x: number, y: number, radius: number): void;
+  /** El jugador cayó: renace en la sala de inicio. */
+  onDowned(): void;
+}

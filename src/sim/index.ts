@@ -28,3 +28,4 @@ export * from './run/runRules';
 export * from './bombs';
 export * from './run/actions';
 export * from './match';
+export * from './run/matchFlow';

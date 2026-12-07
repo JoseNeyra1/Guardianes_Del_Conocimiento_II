@@ -15,6 +15,47 @@ Reglas para versionar:
 
 ---
 
+## [0.12.4] — alpha 0.12.4 — 2026-12-07
+
+Red y lobby, fase 5: bucle del servidor (`mejoras/Plan_Red_v0.12.md`). Al empezar una partida del lobby, **el servidor la corre**:
+- recibe los comandos del jugador;
+- manda los eventos de juego y una foto del estado 20 veces por segundo;
+- al terminar la run pasa la sala a resultados.
+
+El navegador todavía juega su propia copia: dibujar la partida del servidor llega en la 0.12.5. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/run/matchFlow.ts`: el **flujo de la run** en la simulación, lo que antes solo hacía `PlayScene`:
+  - el campamento con tienda, forja y portal ([E] en el portal entra al piso);
+  - las puertas entre salas (apareces junto a la puerta por la que llegaste);
+  - la trampilla al piso siguiente (+25 de vida);
+  - caer en combate: renaces en la sala de inicio con la vida llena;
+  - la victoria sobre el jefe final, que termina la run.
+  - Eventos nuevos: `roomEntered`, `campEntered`, `playerDowned` y `runOver`.
+- `src/net/matchRunner.ts`: **una partida en el servidor**.
+  - Cada tick de 20 Hz da 3 pasos de 60 Hz, el mismo paso del navegador, para que la predicción de la 0.12.6 coincida.
+  - Pone en cola los comandos del jugador, con tope para que no se acumule retraso. Sin comandos nuevos repite el último sin volver a apretar botones.
+  - Arma la **foto del estado**: run, jugador, enemigos, jefe, balas, recolectables y bombas. Incluye el último comando ya simulado (`ack`).
+  - Valida lo que manda el cliente: los comandos se acotan y las acciones se revisan campo por campo.
+- Protocolo v3:
+  - el cliente manda comandos (`input`), acciones de menú con respuesta (`action` / `actionResult`) y vuelta a la sala (`backToLobby`, solo el anfitrión);
+  - el servidor manda `snapshot` y `events`.
+- Servidor de partidas:
+  - un bucle para todas las partidas, que cuenta los ticks por tiempo real (el temporizador de Windows se atrasa) con tope para ponerse al día;
+  - mide cuánto tarda cada tick;
+  - si el jugador se va, la partida termina y la sala pasa a resultados;
+  - si una partida falla, se cierra sin tumbar el servidor.
+- **Juega el anfitrión de la sala**; los demás reciben las mismas fotos y miran. El cooperativo llega en la 0.13.
+- Panel de debug: muestra el tick de la partida en el servidor.
+- Tests:
+  - el flujo de la run en Node: portal, puertas, caída, trampilla y victoria;
+  - el runner: cola, `ack`, foto y acciones;
+  - un bot que limpia una sala de combate con la partida del servidor;
+  - dos clientes por la red: juega el anfitrión y el otro mira; comprar, caminar al portal con comandos y entrar al piso; fin de la run → resultados → sala; la partida termina si el que juega se va.
+
+### Cambiado
+- Los lugares del campamento (tienda, forja, portal) los define la simulación; `PlayScene` usa los mismos.
+
 ## [0.12.3] — alpha 0.12.3 — 2026-12-07
 
 Red y lobby, fase 4: lobby con código de sala (`mejoras/Plan_Red_v0.12.md`). Después de la pantalla de entrada viene el **lobby en el servidor**: crear una partida o unirse con un código, elegir clase, marcar listo y empezar. El servidor elige la semilla. La run todavía corre en el navegador con esa semilla (pasa al servidor en la 0.12.4–0.12.5).

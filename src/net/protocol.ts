@@ -9,16 +9,23 @@
  */
 
 import { isClassId } from '../data/classCatalog';
+import type { PlayerCommand } from '../sim/commands';
+import type { SimEvent } from '../sim/events';
+import type { ActionFail, RunAction } from '../sim/run/actions';
 import { LOBBY_FAIL_TEXT, type LobbyFail, type LobbyPlayer, type LobbyRoom, type RoomState } from './lobby';
+import { readAction, readCommand, type Snapshot } from './matchRunner';
 
-/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). */
-export const PROTOCOL_VERSION = 2;
+/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). v3: partida en el servidor (0.12.4). */
+export const PROTOCOL_VERSION = 3;
 
 /** Ruta del WebSocket en el mismo servidor y puerto que el juego y la API. */
 export const WS_PATH = '/ws';
 
 /** Ritmo del bucle del servidor (pasos por segundo) que se anuncia al conectar. */
 export const SERVER_TICK_HZ = 20;
+
+/** Comandos como máximo en un mensaje `input` (el cliente los junta: ~3 por tick). */
+export const MAX_INPUT_COMMANDS = 8;
 
 /** Tamaño máximo de un mensaje del cliente (bytes). Uno más grande cierra la conexión. */
 export const MAX_CLIENT_MESSAGE_BYTES = 4096;
@@ -51,6 +58,18 @@ export const MSG = {
   setReady: 14,
   /** Cliente → servidor: el anfitrión empieza la run. */
   startMatch: 15,
+  /** Cliente → servidor: el anfitrión vuelve de los resultados a la sala. */
+  backToLobby: 16,
+  /** Cliente → servidor (v0.12.4): comandos de entrada (movimiento, apuntado, botones) con su seq. */
+  input: 30,
+  /** Cliente → servidor: acción de menú o consumible, con un id para la respuesta. */
+  action: 31,
+  /** Servidor → cliente: foto del estado de la partida (20 por segundo). */
+  snapshot: 40,
+  /** Servidor → cliente: eventos de juego de un tick (golpes, cofres, salas, pisos…). */
+  events: 41,
+  /** Servidor → cliente: respuesta a una acción. */
+  actionResult: 42,
   /** Servidor → cliente: cómo está su sala (null: no está en ninguna). */
   room: 20,
   /** Servidor → cliente: no se pudo hacer lo que pidió en el lobby. */
@@ -79,7 +98,10 @@ export type ClientMsg =
   | { t: typeof MSG.leaveRoom }
   | { t: typeof MSG.pickClass; classId: string }
   | { t: typeof MSG.setReady; ready: boolean }
-  | { t: typeof MSG.startMatch };
+  | { t: typeof MSG.startMatch }
+  | { t: typeof MSG.backToLobby }
+  | { t: typeof MSG.input; cmds: PlayerCommand[] }
+  | { t: typeof MSG.action; id: number; action: RunAction };
 
 export interface WelcomeMsg {
   t: typeof MSG.welcome;
@@ -96,7 +118,10 @@ export type ServerMsg =
   | { t: typeof MSG.error; code: NetErrorCode; msg: string }
   | { t: typeof MSG.pong; at: number; serverTime: number }
   | { t: typeof MSG.room; room: LobbyRoomView | null }
-  | { t: typeof MSG.lobbyError; code: LobbyFail; msg: string };
+  | { t: typeof MSG.lobbyError; code: LobbyFail; msg: string }
+  | { t: typeof MSG.snapshot; s: Snapshot }
+  | { t: typeof MSG.events; tick: number; events: SimEvent[] }
+  | { t: typeof MSG.actionResult; id: number; ok: boolean; reason?: ActionFail };
 
 /** La sala como la ve el jugador (la misma forma que `LobbyRoom`). */
 export type LobbyRoomView = LobbyRoom;
@@ -132,7 +157,22 @@ export function decodeClient(raw: string): ClientMsg | null {
     case MSG.createRoom:
     case MSG.leaveRoom:
     case MSG.startMatch:
+    case MSG.backToLobby:
       return { t: m.t };
+    case MSG.input: {
+      if (!Array.isArray(m.cmds) || m.cmds.length === 0 || m.cmds.length > MAX_INPUT_COMMANDS) return null;
+      const cmds: PlayerCommand[] = [];
+      for (const c of m.cmds) {
+        const cmd = readCommand(c);
+        if (!cmd) return null;
+        cmds.push(cmd);
+      }
+      return { t: MSG.input, cmds };
+    }
+    case MSG.action: {
+      const action = readAction(m.action);
+      return isNum(m.id) && action ? { t: MSG.action, id: m.id, action } : null;
+    }
     case MSG.joinRoom:
       return isStr(m.code, 16) ? { t: MSG.joinRoom, code: m.code } : null;
     case MSG.pickClass:
@@ -177,6 +217,14 @@ export function decodeServer(raw: string): ServerMsg | null {
       const room = readRoom(m.room);
       return room ? { t: MSG.room, room } : null;
     }
+    case MSG.snapshot:
+      // Del servidor (de confianza): solo se revisa la forma general
+      return isObj(m.s) && isNum(m.s.tick) && Array.isArray(m.s.players) ? { t: MSG.snapshot, s: m.s as unknown as Snapshot } : null;
+    case MSG.events:
+      return isNum(m.tick) && Array.isArray(m.events) ? { t: MSG.events, tick: m.tick, events: m.events as SimEvent[] } : null;
+    case MSG.actionResult:
+      if (!isNum(m.id) || typeof m.ok !== 'boolean') return null;
+      return { t: MSG.actionResult, id: m.id, ok: m.ok, ...(typeof m.reason === 'string' ? { reason: m.reason as ActionFail } : {}) };
     case MSG.lobbyError:
       if (typeof m.msg !== 'string' || !(typeof m.code === 'string' && m.code in LOBBY_FAIL_TEXT)) return null;
       return { t: MSG.lobbyError, code: m.code as LobbyFail, msg: m.msg };

@@ -25,6 +25,7 @@ import {
   SKILL_BUTTONS,
   addMatchPlayer,
   advanceTime,
+  CAMP,
   createMatch,
   newRun,
   rewardEnemyKill,
@@ -616,9 +617,10 @@ export class PlayScene extends Phaser.Scene {
     hideNoteBanner();
   }
 
-  private static readonly HUB_SHOP = { x: ROOM_CENTER_X - 300, y: ROOM_CENTER_Y };
-  private static readonly HUB_FORGE = { x: ROOM_CENTER_X + 300, y: ROOM_CENTER_Y };
-  private static readonly HUB_PORTAL = { x: ROOM_CENTER_X, y: ROOM_CENTER_Y - 110 };
+  // v0.12.4: los lugares del campamento son los de la simulación (`sim/run/matchFlow.ts`)
+  private static readonly HUB_SHOP = CAMP.shop;
+  private static readonly HUB_FORGE = CAMP.forge;
+  private static readonly HUB_PORTAL = CAMP.portal;
 
   private enterHub(): void {
     this.clearRoomObjects();

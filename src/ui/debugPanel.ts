@@ -97,7 +97,8 @@ export function initDebugPanel(actions: DebugActions): void {
   const NET_LABEL = { connecting: '… conectando', online: '● en línea', offline: '○ sin conexión', outdated: '⚠ versión vieja' };
   net.onChange((s) => {
     const ms = s.rttMs === null ? '' : ` ${s.rttMs} ms`;
-    netLine.textContent = `Red: ${NET_LABEL[s.status]}${ms}`;
+    const tick = s.serverTick === null ? '' : ` · tick ${s.serverTick}`;
+    netLine.textContent = `Red: ${NET_LABEL[s.status]}${ms}${tick}`;
     netLine.title = [s.welcome ? `${s.welcome.kind} ${s.welcome.id}` : '', s.lastError ?? ''].filter(Boolean).join(' · ');
   });
 

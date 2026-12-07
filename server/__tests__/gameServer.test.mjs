@@ -3,11 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import * as protocol from '../../src/net/protocol.ts';
 import * as lobbyMod from '../../src/net/lobby.ts';
+import * as runnerMod from '../../src/net/matchRunner.ts';
+import { CAMP } from '../../src/sim/run/matchFlow.ts';
+import { BTN } from '../../src/sim/commands.ts';
 import { attachGameServer, originAllowed } from '../game/gameServer.mjs';
 
 /** v0.12.2: servidor de partidas real (http + ws en un puerto libre) con un cliente ws. */
 
-const game = { ...protocol, ...lobbyMod };
+const game = { ...protocol, ...lobbyMod, ...runnerMod };
 const { MSG, PROTOCOL_VERSION, WS_PATH, encode, decodeServer } = game;
 let server;
 let gs;
@@ -173,6 +176,80 @@ describe('servidor de partidas (v0.12.2)', () => {
     await a.closedP;
     await new Promise((r) => setTimeout(r, 20));
     expect(gs.stats().rooms).toBe(0);
+  });
+
+  it('partida en el servidor: el anfitrión juega y el otro mira; acción, portal, fin → resultados → sala', async () => {
+    const a = await player('jugador0001');
+    const b = await player('mirador0002');
+    a.send({ t: MSG.createRoom });
+    const { room } = await a.until((m) => m.t === MSG.room && m.room);
+    b.send({ t: MSG.joinRoom, code: room.code });
+    await b.until((m) => m.t === MSG.room && m.room);
+    b.send({ t: MSG.setReady, ready: true });
+    await a.until((m) => m.t === MSG.room && m.room?.players[1]?.ready);
+    a.send({ t: MSG.startMatch });
+    await a.until((m) => m.t === MSG.room && m.room?.state === 'playing');
+    expect(gs.stats().matches).toBeGreaterThan(0);
+
+    // Los dos reciben las fotos de la partida del anfitrión (en el campamento)
+    const first = await a.until((m) => m.t === MSG.snapshot);
+    const seen = await b.until((m) => m.t === MSG.snapshot);
+    expect(first.s.roomId).toBeNull();
+    expect(seen.s.players.map((p) => p.id)).toEqual(['g:jugador0001']);
+
+    // Acción de menú: comprar en el campamento (responde con el mismo id)
+    a.send({ t: MSG.action, id: 7, action: { type: 'buy', kind: 'bomb' } });
+    expect(await a.until((m) => m.t === MSG.actionResult)).toMatchObject({ id: 7 });
+
+    // Camina al portal con comandos y entra al piso con [E]
+    let seq = 0;
+    let snap = first.s;
+    for (let i = 0; i < 200 && snap.roomId === null; i++) {
+      const p = snap.players[0];
+      const dy = CAMP.portal.y + 40 - p.y;
+      const near = Math.abs(dy) < 30;
+      const cmds = [1, 2, 3].map(() => ({ seq: ++seq, moveX: 0, moveY: near ? 0 : Math.sign(dy), aim: 0, held: 0, pressed: near ? BTN.interact : 0, released: 0 }));
+      a.send({ t: MSG.input, cmds });
+      snap = (await a.until((m) => m.t === MSG.snapshot)).s;
+    }
+    expect(snap.roomId).toBeTruthy();
+    expect(snap.ack).toBeGreaterThan(0);
+    // El que mira ve lo mismo
+    const watched = await b.until((m) => m.t === MSG.snapshot && m.s.roomId);
+    expect(watched.s.roomId).toBe(snap.roomId);
+
+    // La run termina (jefe final): resultados para los dos; solo el anfitrión vuelve a la sala
+    gs.runners.get(room.code).match.run.finalBossDefeated = true;
+    expect(await a.until((m) => m.t === MSG.events && m.events.some((ev) => ev.type === 'runOver'))).toBeTruthy();
+    await a.until((m) => m.t === MSG.room && m.room?.state === 'results');
+    await b.until((m) => m.t === MSG.room && m.room?.state === 'results');
+    expect(gs.runners.has(room.code)).toBe(false);
+    b.send({ t: MSG.backToLobby });
+    expect(await b.until((m) => m.t === MSG.lobbyError)).toMatchObject({ code: 'NOT_HOST' });
+    a.send({ t: MSG.backToLobby });
+    await b.until((m) => m.t === MSG.room && m.room?.state === 'lobby');
+
+    a.ws.close();
+    b.ws.close();
+    await Promise.all([a.closedP, b.closedP]);
+  });
+
+  it('si el que juega se va, la partida termina y la sala pasa a resultados', async () => {
+    const a = await player('sevaa000001');
+    const b = await player('sequeda0002');
+    a.send({ t: MSG.createRoom });
+    const { room } = await a.until((m) => m.t === MSG.room && m.room);
+    b.send({ t: MSG.joinRoom, code: room.code });
+    await b.until((m) => m.t === MSG.room && m.room);
+    b.send({ t: MSG.setReady, ready: true });
+    await a.until((m) => m.t === MSG.room && m.room?.players[1]?.ready);
+    a.send({ t: MSG.startMatch });
+    await b.until((m) => m.t === MSG.snapshot);
+    a.ws.close();
+    const res = await b.until((m) => m.t === MSG.room && m.room?.state === 'results');
+    expect(res.room.hostId).toBe('g:sequeda0002');
+    b.ws.close();
+    await b.closedP;
   });
 
   it('al recargar (conexión nueva del mismo jugador) sigue en su sala', async () => {

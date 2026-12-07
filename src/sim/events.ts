@@ -4,6 +4,7 @@ import type { ClassFx } from './classes/types';
 import type { RoomFx } from './room/puzzle';
 import type { BossFx } from './boss/types';
 import type { RoomUse } from './room/roomUse';
+import type { Direction } from '../rules/dungeonGenerator';
 
 /**
  * v0.11.1: EVENTOS DE JUEGO que emite la simulación. Son datos planos (viajarán por la red en
@@ -45,7 +46,15 @@ export type SimEvent =
   | { type: 'bombDropped'; id: number; by: string; x: number; y: number }
   | { type: 'bombExploded'; id: number; by: string; x: number; y: number; r: number }
   /** Una explosión derribó el muro agrietado hacia una sala secreta. */
-  | { type: 'secretRevealed'; targetRoomId: string };
+  | { type: 'secretRevealed'; targetRoomId: string }
+  /** v0.12.4 (flujo de la run): entró a una sala (`from`: lado por el que llegó; null en la entrada). */
+  | { type: 'roomEntered'; roomId: string; from: Direction | null }
+  /** Llegó al campamento de un piso (inicio de la run o tras la trampilla). */
+  | { type: 'campEntered'; floor: number }
+  /** Cayó en combate: renace en la sala de inicio con la vida llena. */
+  | { type: 'playerDowned'; playerId: string }
+  /** La run terminó (por ahora solo con la victoria sobre el jefe final). */
+  | { type: 'runOver'; victory: boolean };
 
 export function emit(events: SimEvent[], ev: SimEvent): void {
   events.push(ev);

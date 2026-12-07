@@ -6,4 +6,5 @@
  */
 export * from '../net/protocol';
 export * from '../net/lobby';
+export * from '../net/matchRunner';
 export * from '../sim';

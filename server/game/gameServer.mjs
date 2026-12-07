@@ -40,6 +40,11 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
   const { Lobby, LOBBY_FAIL_TEXT, isLobbyFail } = game;
   /** Azar del servidor para los códigos de sala y las semillas. */
   const lobby = new Lobby(() => crypto.randomInt(0, 2 ** 32) / 2 ** 32);
+  const { MatchRunner } = game;
+  /** v0.12.4: partidas en curso, por código de sala. */
+  const runners = new Map();
+  /** Duración del último tick de todas las partidas (ms), para medir la carga. */
+  let lastTickMs = 0;
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
   /** Conexiones presentadas (con `hello` válido). */
   const players = new Map();
@@ -144,9 +149,31 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
         case MSG.setReady:
           answer(conn, lobby.setReady(conn.id, msg.ready));
           break;
-        case MSG.startMatch:
-          answer(conn, lobby.start(conn.id));
+        case MSG.startMatch: {
+          const res = lobby.start(conn.id);
+          if (!isLobbyFail(res)) startRunner(lobby.roomOfPlayer(conn.id));
+          answer(conn, res);
           break;
+        }
+        case MSG.backToLobby: {
+          const room = lobby.roomOfPlayer(conn.id);
+          if (!room) answer(conn, { ok: false, reason: 'NOT_IN_ROOM' });
+          else if (room.hostId !== conn.id) answer(conn, { ok: false, reason: 'NOT_HOST' });
+          else answer(conn, lobby.backToLobby(room.code));
+          break;
+        }
+        case MSG.input: {
+          const room = lobby.roomOfPlayer(conn.id);
+          if (room) runners.get(room.code)?.pushCommands(conn.id, msg.cmds);
+          break;
+        }
+        case MSG.action: {
+          const room = lobby.roomOfPlayer(conn.id);
+          const runner = room ? runners.get(room.code) : null;
+          const res = runner ? runner.action(conn.id, msg.action) : { ok: false, reason: 'UNKNOWN' };
+          send(ws, { t: MSG.actionResult, id: msg.id, ok: res.ok, ...(res.ok ? {} : { reason: res.reason }) });
+          break;
+        }
         default:
           fail(ws, 'BAD_MESSAGE', 'Mensaje fuera de lugar.', false);
       }
@@ -197,14 +224,85 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
   }, HEARTBEAT_MS);
   heartbeat.unref?.();
 
+  /** La sala empezó: el servidor corre su partida (juega el anfitrión; el resto mira hasta la 0.13). */
+  function startRunner(room) {
+    if (!room || !room.seed) return;
+    const host = room.players.find((p) => p.id === room.hostId);
+    if (!host?.classId) return;
+    runners.set(room.code, new MatchRunner({ seed: room.seed, classId: host.classId, playerId: host.id }));
+  }
+
+  /** Termina la partida de una sala: resultados para todos. */
+  function endRunner(code) {
+    runners.delete(code);
+    if (!isLobbyFail(lobby.finish(code))) {
+      const room = lobby.rooms.get(code);
+      if (room) broadcastRoom(room);
+    }
+  }
+
+  function sendToRoom(room, raw) {
+    for (const p of room.players) {
+      const c = players.get(p.id);
+      if (c && c.ws.readyState === c.ws.OPEN) c.ws.send(raw);
+    }
+  }
+
+  // v0.12.4: el BUCLE de las partidas, 20 ticks por segundo para todas. El temporizador se
+  // atrasa (en Windows, ~62 ms en vez de 50): los ticks salen del tiempo real transcurrido, con
+  // un tope para no intentar ponerse al día de golpe tras una pausa larga.
+  const TICK_MS = 1000 / SERVER_TICK_HZ;
+  const MAX_CATCH_UP_TICKS = 4;
+  let lastLoopAt = performance.now();
+  let tickAcc = 0;
+  const loop = setInterval(() => {
+    const t0 = performance.now();
+    tickAcc += t0 - lastLoopAt;
+    lastLoopAt = t0;
+    let ticks = Math.floor(tickAcc / TICK_MS);
+    if (ticks > MAX_CATCH_UP_TICKS) {
+      ticks = MAX_CATCH_UP_TICKS;
+      tickAcc = 0;
+    } else {
+      tickAcc -= ticks * TICK_MS;
+    }
+    if (ticks === 0) return;
+    for (const [code, runner] of runners) {
+      const room = lobby.rooms.get(code);
+      if (!room || room.state !== 'playing') {
+        runners.delete(code);
+        continue;
+      }
+      // Si el que jugaba se fue, la partida termina
+      if (!room.players.some((p) => p.id === runner.playerId)) {
+        endRunner(code);
+        continue;
+      }
+      try {
+        const events = [];
+        for (let i = 0; i < ticks && !runner.over; i++) events.push(...runner.tick());
+        if (events.length) sendToRoom(room, encode({ t: MSG.events, tick: runner.match.world.tick, events }));
+        sendToRoom(room, encode({ t: MSG.snapshot, s: runner.snapshot() }));
+        if (runner.over) endRunner(code);
+      } catch (err) {
+        log.error('[juego] partida', code, err);
+        endRunner(code);
+      }
+    }
+    lastTickMs = performance.now() - t0;
+  }, TICK_MS / 2);
+  loop.unref?.();
+
   return {
     /** Cuántos jugadores están conectados y presentados. */
-    stats: () => ({ players: players.size, sockets: wss.clients.size, rooms: lobby.rooms.size }),
+    stats: () => ({ players: players.size, sockets: wss.clients.size, rooms: lobby.rooms.size, matches: runners.size, lastTickMs }),
+    runners,
     lobby,
     /** Apagado: avisa a todos y cierra. */
     close() {
       closing = true;
       clearInterval(heartbeat);
+      clearInterval(loop);
       httpServer.off('upgrade', onUpgrade);
       for (const ws of wss.clients) {
         send(ws, { t: MSG.error, code: 'SHUTDOWN', msg: 'El servidor se está reiniciando.' });

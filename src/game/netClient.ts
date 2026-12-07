@@ -21,6 +21,8 @@ export interface NetState {
   room: LobbyRoomView | null;
   /** v0.12.3: último aviso del lobby (código equivocado, clase ocupada…). */
   lobbyError: string | null;
+  /** v0.12.4: tick de la última foto de la partida en el servidor (null: sin partida). */
+  serverTick: number | null;
 }
 
 const PING_EVERY_MS = 2000;
@@ -30,7 +32,7 @@ const RETRY_MAX_MS = 15_000;
 type Listener = (state: Readonly<NetState>) => void;
 
 export class NetClient {
-  readonly state: NetState = { status: 'offline', welcome: null, rttMs: null, lastError: null, room: null, lobbyError: null };
+  readonly state: NetState = { status: 'offline', welcome: null, rttMs: null, lastError: null, room: null, lobbyError: null, serverTick: null };
   private ws: WebSocket | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -98,8 +100,12 @@ export class NetClient {
       case MSG.pong:
         this.set({ rttMs: Math.max(0, Math.round(performance.now() - msg.at)) });
         break;
+      case MSG.snapshot:
+        // Hasta la 0.12.5 el navegador no dibuja la partida del servidor: solo se muestra que corre
+        this.set({ serverTick: msg.s.tick });
+        break;
       case MSG.room:
-        this.set({ room: msg.room, lobbyError: null });
+        this.set({ room: msg.room, lobbyError: null, ...(msg.room?.state === 'playing' ? {} : { serverTick: null }) });
         break;
       case MSG.lobbyError:
         this.set({ lobbyError: msg.msg });

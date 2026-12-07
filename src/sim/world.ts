@@ -1,0 +1,78 @@
+import { SeededRng } from '../rules/prng';
+import type { Bounds, Rect, SimGeometry } from './physics';
+
+/**
+ * v0.11.0: MUNDO DE LA SIMULACIÓN. Todo el estado de UNA partida vive aquí (nada global):
+ * en el cooperativo, el servidor tendrá un `SimWorld` por partida.
+ * Las fases siguientes le agregan enemigos, jugadores, balas y la sala.
+ */
+
+/** Paso fijo en el navegador (modo de un jugador). */
+export const SIM_STEP_MS_CLIENT = 1000 / 60;
+/** Paso fijo del servidor (0.12): 20 ticks por segundo. */
+export const SIM_STEP_MS_SERVER = 1000 / 20;
+
+/** Flujos de azar separados: lo que pase en combate no cambia el botín ni viceversa. */
+export interface SimRngStreams {
+  combat: SeededRng;
+  drops: SeededRng;
+}
+
+export interface SimWorld {
+  seed: string;
+  /** Pasos simulados desde que se creó el mundo. */
+  tick: number;
+  /** Tiempo de la simulación en ms (reemplaza a `scene.time.now` y `Date.now`). */
+  timeMs: number;
+  stepMs: number;
+  /** Geometría de la sala activa (antes `ROOM_BOUNDS`, global). */
+  room: SimGeometry;
+  rng: SimRngStreams;
+  /** Próximo id numérico de entidad (los ids viajan por la red en la 0.12). */
+  nextId: number;
+}
+
+export interface CreateWorldOpts {
+  seed: string;
+  stepMs?: number;
+  bounds?: Bounds;
+  solids?: Rect[];
+}
+
+export function createWorld(opts: CreateWorldOpts): SimWorld {
+  return {
+    seed: opts.seed,
+    tick: 0,
+    timeMs: 0,
+    stepMs: opts.stepMs ?? SIM_STEP_MS_CLIENT,
+    room: {
+      bounds: opts.bounds ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+      solids: opts.solids ?? []
+    },
+    rng: {
+      combat: new SeededRng(`${opts.seed}:combate`),
+      drops: new SeededRng(`${opts.seed}:botin`)
+    },
+    nextId: 1
+  };
+}
+
+/** Cambia la sala activa (al entrar a otra sala). */
+export function setRoomGeometry(world: SimWorld, bounds: Bounds, solids: Rect[]): void {
+  world.room = { bounds: { ...bounds }, solids };
+}
+
+/** Bordes a partir de la caja de la sala (x, y de la esquina, ancho y alto). */
+export function boundsFromBox(x: number, y: number, w: number, h: number): Bounds {
+  return { minX: x, minY: y, maxX: x + w, maxY: y + h };
+}
+
+export function allocId(world: SimWorld): number {
+  return world.nextId++;
+}
+
+/** Avanza el reloj un paso fijo. */
+export function advanceTime(world: SimWorld): void {
+  world.tick += 1;
+  world.timeMs = world.tick * world.stepMs;
+}

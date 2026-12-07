@@ -15,6 +15,27 @@ Reglas para versionar:
 
 ---
 
+## [0.11.0] — alpha 0.11.0 — 2026-12-06
+
+Simulación sin Phaser, fase 1: el núcleo (`mejoras/Plan_Simulacion_v0.11.md`). Es la base donde se moverá la lógica del juego en las próximas fases. **No cambia cómo se juega:** el juego todavía no usa este núcleo.
+
+### Añadido
+- `src/sim/physics.ts`: física propia y simple.
+  - Círculos con velocidad (`SimBody`) contra rectángulos (muros y rocas) y contra los bordes de la sala.
+  - Al chocar, el cuerpo se desliza por la pared.
+  - Sub-pasos para que algo muy rápido no atraviese una pared.
+  - Separación entre círculos; un cuerpo inmóvil (como un jefe) no se mueve.
+- `src/sim/world.ts`: `SimWorld`, el estado de cada partida.
+  - Tick y tiempo propios, ids numéricos y la geometría de la sala (ya no es global).
+  - Flujos de azar con semilla separados para el combate y el botín.
+  - El paso es de 1000/60 ms en el navegador y será de 1000/20 ms en el servidor.
+- `src/sim/clock.ts`: `FixedStepClock`. Dice cuántos pasos fijos tocan en cada cuadro, con un tope para que un tirón no congele el juego, y da el `alpha` para interpolar el dibujo.
+- Tests (146 en total):
+  - Física, reloj y determinismo: con la misma semilla, la misma simulación da el mismo resultado.
+  - Pureza: `src/sim/` no puede importar Phaser, el DOM, `node:*` ni la vista, ni usar `Math.random`, `Date.now` o `performance.now`.
+
+---
+
 ## [0.10.0] — alpha 0.10.0 — 2026-12-06
 
 Tier III del caballero (`mejoras/Responder_Preguntas.md` §4). Reemplaza el Tier III que tenían Embiste, Sierra y Tajo, con los mismos nombres. Juicio no cambia.

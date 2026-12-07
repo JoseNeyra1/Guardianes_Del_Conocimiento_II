@@ -1,6 +1,10 @@
 import Phaser from 'phaser';
 import {
+  EMBISTE_TIER3,
   JUICIO_EXECUTE_MISSING_HP_RATIO,
+  SIERRA_PULL,
+  SIERRA_TIER3,
+  TAJO_TIER3,
   JUICIO_TIER3_MANA_REFUND,
   SKILL_BY_ID,
   TAJO_FULL_CHARGE_DAMAGE_MULT,
@@ -9,13 +13,13 @@ import {
   type SkillId
 } from '../data/skillCatalog';
 import { addMana, hasMana, isManaFull, trySpendMana } from '../rules/mana';
-import { computeSkillStats } from '../rules/skills';
+import { computeSkillStats, embisteDurationMs } from '../rules/skills';
 import { LOCAL_PLAYER } from '../scenes/rooms/types';
 import { gameEvents } from './gameEvents';
 import type { BossSystem } from './BossSystem';
 import type { ActiveEnemy, EnemySystem } from './EnemySystem';
 import { ROOM_BOUNDS } from './roomGeometry';
-import { playerGhost } from './playerSprite';
+import { playPlayerSlash, playerGhost } from './playerSprite';
 import { runCtx } from './runContext';
 import { sfx } from './soundFx';
 
@@ -45,6 +49,27 @@ interface Wave {
   stunMs: number;
   hit: Set<ActiveEnemy>;
   hitBoss: boolean;
+  /** v0.10.0 (Tajo Tier III): golpes repetidos cada `tickMs` a lo que esté dentro de `radius`. */
+  tickMs: number;
+  tickDamage: number;
+  tickTimer: number;
+  /** Velocidad con la que arrastra a los enemigos que toca (0 = no arrastra). */
+  push: number;
+  radius: number;
+}
+
+export interface WaveOpts {
+  damage: number;
+  range: number;
+  speed: number;
+  pierce: boolean;
+  destroyBullets: boolean;
+  stunMs: number;
+  scale?: number;
+  tickMs?: number;
+  tickDamage?: number;
+  push?: number;
+  radius?: number;
 }
 
 /** Bordes de la sala actual (v0.8.5: las salas XL son más grandes). */
@@ -70,8 +95,16 @@ export class SkillSystem {
   private embisteHitBoss = false;
   private embisteDamage = 0;
   private embisteTier3 = false;
-  private embisteFreeCharge = false;
-  private embisteWasFree = false;
+  /** Velocidad del embiste en curso (Tier III: 15% más lento). */
+  private embisteCurSpeed = 900;
+
+  // Embiste Tier III: ráfaga de estocadas ([Q] otra vez dentro del embiste)
+  private stabsAvailable = false;
+  private stabGraceMs = 0;
+  private stabsLeft = 0;
+  private stabTickMs = 0;
+  private stabAngle = 0;
+  private stabDamage = 0;
 
   // Sierra
   private saw: Phaser.GameObjects.Image | null = null;
@@ -83,7 +116,6 @@ export class SkillSystem {
   private sawTickMs = 0;
   private sawDamage = 0;
   private sawTier3 = false;
-  private sawReturnHit = new Set<ActiveEnemy>();
 
   // Tajo
   private tajoCharging = false;
@@ -118,7 +150,7 @@ export class SkillSystem {
 
   /** La habilidad controla el movimiento del jugador (embiste, carga o definitiva). */
   isLockingMovement(): boolean {
-    return this.embisteMs > 0 || this.tajoCharging || this.juicioMs > 0;
+    return this.embisteMs > 0 || this.stabsLeft > 0 || this.tajoCharging || this.juicioMs > 0;
   }
 
   isEmbisteActive(): boolean {
@@ -126,7 +158,7 @@ export class SkillSystem {
   }
 
   embisteVelocity(): { x: number; y: number } {
-    return { x: this.embisteDir.x * this.embisteSpeed, y: this.embisteDir.y * this.embisteSpeed };
+    return { x: this.embisteDir.x * this.embisteCurSpeed, y: this.embisteDir.y * this.embisteCurSpeed };
   }
 
   /** Inmunidad mientras dura la definitiva. */
@@ -146,6 +178,9 @@ export class SkillSystem {
   /** Limpia todo al cambiar de sala. */
   clear(): void {
     this.embisteMs = 0;
+    this.stabsLeft = 0;
+    this.stabsAvailable = false;
+    this.stabGraceMs = 0;
     this.saw?.destroy();
     this.saw = null;
     this.tajoCharging = false;
@@ -189,15 +224,17 @@ export class SkillSystem {
       this.startTajoCharge();
       return;
     }
+    // Embiste Tier III: [Q] otra vez mientras dura el embiste = ráfaga de estocadas (sin costo)
+    if (id === 'embiste' && this.stabsAvailable && (this.embisteMs > 0 || this.stabGraceMs > 0)) {
+      this.startStabs();
+      return;
+    }
     if (!this.preCheck(id)) return;
     const run = runCtx.run;
     const st = computeSkillStats(run, id);
 
     if (id === 'embiste') {
-      const free = this.embisteFreeCharge;
-      if (!free && !trySpendMana(run, st.manaCost)) return this.failCast('mana', id);
-      this.embisteFreeCharge = false;
-      this.embisteWasFree = free;
+      if (!trySpendMana(run, st.manaCost)) return this.failCast('mana', id);
       this.castEmbiste(st.damage, st.range, st.hasTier3);
     } else if (id === 'sierra') {
       if (this.saw) return;
@@ -216,7 +253,10 @@ export class SkillSystem {
   private castEmbiste(damage: number, range: number, tier3: boolean): void {
     const a = this.host.aimAngle();
     this.embisteDir = { x: Math.cos(a), y: Math.sin(a) };
-    this.embisteMs = (range / this.embisteSpeed) * 1000;
+    this.embisteCurSpeed = tier3 ? this.embisteSpeed * EMBISTE_TIER3.speedMult : this.embisteSpeed;
+    this.embisteMs = embisteDurationMs(range, this.embisteSpeed, tier3);
+    this.stabsAvailable = tier3;
+    this.stabGraceMs = 0;
     this.embisteHit.clear();
     this.embisteHitBoss = false;
     this.embisteDamage = damage;
@@ -243,12 +283,7 @@ export class SkillSystem {
       if (Phaser.Math.Distance.Between(p.x, p.y, e.sprite.x, e.sprite.y) <= 50) {
         this.embisteHit.add(e);
         this.host.sparks(e.sprite.x, e.sprite.y, 0xfde68a, 6);
-        const killed = this.host.enemies.damageEnemy(e, this.embisteDamage, p.x, p.y, 430);
-        if (killed && this.embisteTier3 && !this.embisteWasFree) {
-          this.embisteFreeCharge = true;
-          this.cooldowns.embiste = 0;
-          this.host.toast('💨 ¡Embiste Tier III! Reinicio gratis disponible [Q].');
-        }
+        this.host.enemies.damageEnemy(e, this.embisteDamage, p.x, p.y, 430);
       }
     }
     if (this.host.isBossRoom() && !this.embisteHitBoss && this.host.boss.bossOverlaps(p.x, p.y, 30)) {
@@ -269,7 +304,77 @@ export class SkillSystem {
         }
       }
       (p.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
-      if (this.embisteFreeCharge) this.cooldowns.embiste = 0;
+      // Tier III: un pequeño margen para pulsar [Q] otra vez
+      if (this.stabsAvailable) this.stabGraceMs = EMBISTE_TIER3.graceMs;
+    }
+  }
+
+  // Embiste Tier III: ráfaga de estocadas ---------------------------------------------
+  private startStabs(): void {
+    const p = this.host.player;
+    this.stabsAvailable = false;
+    this.stabGraceMs = 0;
+    this.embisteMs = 0;
+    (p.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.stabAngle = this.host.aimAngle();
+    this.stabDamage = Math.max(1, Math.round(this.embisteDamage * EMBISTE_TIER3.stabDamageRatio));
+    this.stabsLeft = EMBISTE_TIER3.stabs;
+    this.stabTickMs = 0;
+    this.embisteHitBoss = false;
+    sfx.skillCast();
+    this.host.sparks(p.x, p.y, 0xfde68a, 8);
+    gameEvents.emit('skill-cast', { by: LOCAL_PLAYER, id: 'embiste', tier: 3, level: runCtx.run.level, charge: 2 });
+  }
+
+  private stab(index: number): void {
+    const p = this.host.player;
+    const t3 = EMBISTE_TIER3;
+    const a = this.stabAngle + (Math.random() - 0.5) * t3.stabHalfArc * 1.2;
+    if (index % 2 === 0) playPlayerSlash(p, this.stabAngle);
+    sfx.swordSlash();
+    // Estocada: línea corta que sale disparada y se apaga
+    const g = this.host.scene.add.graphics().setDepth(13);
+    const x0 = p.x + Math.cos(a) * 16;
+    const y0 = p.y + Math.sin(a) * 16;
+    const x1 = p.x + Math.cos(a) * t3.stabRange;
+    const y1 = p.y + Math.sin(a) * t3.stabRange;
+    g.lineStyle(5, 0x110c15, 0.8);
+    g.lineBetween(x0, y0, x1, y1);
+    g.lineStyle(3, 0xfde68a, 1);
+    g.lineBetween(x0, y0, x1, y1);
+    this.host.scene.tweens.add({ targets: g, alpha: 0, duration: 110, onComplete: () => g.destroy() });
+
+    for (const e of [...this.host.enemies.activeEnemies]) {
+      if (e.dead) continue;
+      const d = Phaser.Math.Distance.Between(p.x, p.y, e.sprite.x, e.sprite.y);
+      const diff = Math.abs(Phaser.Math.Angle.Wrap(Phaser.Math.Angle.Between(p.x, p.y, e.sprite.x, e.sprite.y) - this.stabAngle));
+      if (d <= t3.stabRange + 16 && diff <= t3.stabHalfArc + 0.25) {
+        this.host.sparks(e.sprite.x, e.sprite.y, 0xfef08a, 3);
+        // Empuje mínimo: la ráfaga mantiene al enemigo delante
+        this.host.enemies.damageEnemy(e, this.stabDamage, p.x, p.y, EMBISTE_TIER3.stabKnockback);
+      }
+    }
+    if (this.host.isBossRoom()) {
+      const bx = p.x + Math.cos(this.stabAngle) * t3.stabRange * 0.7;
+      const by = p.y + Math.sin(this.stabAngle) * t3.stabRange * 0.7;
+      if (this.host.boss.bossOverlaps(bx, by, 30)) {
+        this.host.boss.damageBossDirect(this.stabDamage, (m) => this.host.toast(m), () => this.host.onBossDefeated());
+      }
+    }
+  }
+
+  private updateStabs(delta: number): void {
+    if (this.stabGraceMs > 0) {
+      this.stabGraceMs -= delta;
+      if (this.stabGraceMs <= 0) this.stabsAvailable = false;
+    }
+    if (this.stabsLeft <= 0) return;
+    (this.host.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.stabTickMs -= delta;
+    while (this.stabTickMs <= 0 && this.stabsLeft > 0) {
+      this.stab(EMBISTE_TIER3.stabs - this.stabsLeft);
+      this.stabsLeft -= 1;
+      this.stabTickMs += EMBISTE_TIER3.stabIntervalMs;
     }
   }
 
@@ -286,7 +391,6 @@ export class SkillSystem {
     this.sawTickMs = 0;
     this.sawDamage = damage;
     this.sawTier3 = tier3;
-    this.sawReturnHit.clear();
   }
 
   private sawTick(radius: number): void {
@@ -299,6 +403,20 @@ export class SkillSystem {
     }
     if (this.host.isBossRoom() && this.host.boss.bossOverlaps(this.saw.x, this.saw.y, radius - 20)) {
       this.host.boss.damageBossDirect(this.sawDamage, (m) => this.host.toast(m), () => this.host.onBossDefeated());
+    }
+  }
+
+  /** Aspiradora de la Sierra: atrae a los enemigos cercanos hacia (x, y). */
+  private sawPull(x: number, y: number): void {
+    for (const e of this.host.enemies.activeEnemies) {
+      if (e.dead) continue;
+      const d = Phaser.Math.Distance.Between(x, y, e.sprite.x, e.sprite.y);
+      if (d > SIERRA_PULL.radius) continue;
+      if (d <= SIERRA_PULL.minDist) {
+        (e.sprite.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+        continue;
+      }
+      this.host.enemies.pullEnemyTowards(e, x, y, SIERRA_PULL.speed);
     }
   }
 
@@ -327,13 +445,8 @@ export class SkillSystem {
     } else if (this.sawState === 'SPIN') {
       this.sawSpinMs -= delta;
       this.sawTickMs -= delta;
-      // Ralentiza a los enemigos dentro del giro
-      for (const e of this.host.enemies.activeEnemies) {
-        if (Phaser.Math.Distance.Between(s.x, s.y, e.sprite.x, e.sprite.y) <= 70) {
-          const b = e.sprite.body as Phaser.Physics.Arcade.Body;
-          b.velocity.scale(0.35);
-        }
-      }
+      // v0.10.0: aspiradora. Atrae a los enemigos cercanos hacia el giro
+      this.sawPull(s.x, s.y);
       if (this.sawTickMs <= 0) {
         this.sawTickMs = 250;
         this.sawTick(66);
@@ -343,18 +456,16 @@ export class SkillSystem {
       }
     } else {
       const a = Phaser.Math.Angle.Between(s.x, s.y, p.x, p.y);
-      const step = (820 * delta) / 1000;
+      // Tier III: vuelve lenta buscándote, sigue atrayendo y golpea en el camino
+      const step = ((this.sawTier3 ? SIERRA_TIER3.returnSpeed : 820) * delta) / 1000;
       s.x += Math.cos(a) * step;
       s.y += Math.sin(a) * step;
       if (this.sawTier3) {
-        // Tier III: al volver atrae a los enemigos y los golpea en el camino
-        for (const e of [...this.host.enemies.activeEnemies]) {
-          if (this.sawReturnHit.has(e)) continue;
-          if (Phaser.Math.Distance.Between(s.x, s.y, e.sprite.x, e.sprite.y) <= 60) {
-            this.sawReturnHit.add(e);
-            this.host.enemies.pullEnemyTowards(e, p.x, p.y, 380);
-            this.host.enemies.damageEnemy(e, this.sawDamage * 2, s.x, s.y, 0);
-          }
+        this.sawPull(s.x, s.y);
+        this.sawTickMs -= delta;
+        if (this.sawTickMs <= 0) {
+          this.sawTickMs = SIERRA_TIER3.returnTickMs;
+          this.sawTick(SIERRA_TIER3.returnRadius);
         }
       }
       if (Phaser.Math.Distance.Between(s.x, s.y, p.x, p.y) <= 28) {
@@ -399,16 +510,33 @@ export class SkillSystem {
 
     const dmg = Math.round(st.damage * (1 + (TAJO_FULL_CHARGE_DAMAGE_MULT - 1) * ratio));
     const a = this.host.aimAngle();
-    this.spawnWave(this.host.player.x, this.host.player.y, a, {
-      damage: dmg,
-      range: st.range,
-      speed: 760,
-      // Siempre atraviesa enemigos y recorre todo su alcance; el Tier III además destruye proyectiles
-      pierce: true,
-      destroyBullets: st.hasTier3,
-      stunMs: 650,
-      scale: 1 + ratio * 0.6
-    });
+    if (st.hasTier3) {
+      // v0.10.0 Tier III: onda lenta y grande que arrastra y daña por golpes repetidos
+      this.spawnWave(this.host.player.x, this.host.player.y, a, {
+        damage: 0,
+        range: st.range,
+        speed: TAJO_TIER3.speed,
+        pierce: true,
+        destroyBullets: false,
+        stunMs: 0,
+        scale: (1 + ratio * 0.6) * TAJO_TIER3.scale,
+        tickMs: TAJO_TIER3.tickMs,
+        tickDamage: Math.max(1, Math.round(dmg * TAJO_TIER3.tickDamageRatio)),
+        push: TAJO_TIER3.push,
+        radius: TAJO_TIER3.radius
+      });
+    } else {
+      this.spawnWave(this.host.player.x, this.host.player.y, a, {
+        damage: dmg,
+        range: st.range,
+        speed: 760,
+        // Atraviesa enemigos y recorre todo su alcance
+        pierce: true,
+        destroyBullets: false,
+        stunMs: 650,
+        scale: 1 + ratio * 0.6
+      });
+    }
     this.cooldowns.tajo = SKILL_BY_ID.tajo.cooldownMs;
     this.host.scene.cameras.main.shake(120, 0.006);
     gameEvents.emit('skill-cast', {
@@ -444,7 +572,7 @@ export class SkillSystem {
     x: number,
     y: number,
     angle: number,
-    opts: { damage: number; range: number; speed: number; pierce: boolean; destroyBullets: boolean; stunMs: number; scale?: number }
+    opts: WaveOpts
   ): void {
     const sprite = this.host.scene.add
       .image(x, y, 'fx_wave')
@@ -464,7 +592,12 @@ export class SkillSystem {
       destroyBullets: opts.destroyBullets,
       stunMs: opts.stunMs,
       hit: new Set(),
-      hitBoss: false
+      hitBoss: false,
+      tickMs: opts.tickMs ?? 0,
+      tickDamage: opts.tickDamage ?? 0,
+      tickTimer: 0,
+      push: opts.push ?? 0,
+      radius: opts.radius ?? 40
     });
   }
 
@@ -477,7 +610,33 @@ export class SkillSystem {
       w.traveled += step;
       let consumed = false;
 
-      for (const e of this.host.enemies.activeEnemies) {
+      // Tajo Tier III: arrastra a los que toca y los golpea cada `tickMs`
+      if (w.tickMs > 0) {
+        w.tickTimer -= delta;
+        const tick = w.tickTimer <= 0;
+        if (tick) w.tickTimer += w.tickMs;
+        for (const e of [...this.host.enemies.activeEnemies]) {
+          if (e.dead) continue;
+          if (Phaser.Math.Distance.Between(w.sprite.x, w.sprite.y, e.sprite.x, e.sprite.y) > w.radius) continue;
+          if (tick) {
+            this.host.sparks(e.sprite.x, e.sprite.y, 0x7dd3fc, 3);
+            if (this.host.enemies.damageEnemy(e, w.tickDamage, w.sprite.x, w.sprite.y, 0)) continue;
+          }
+          if (w.push > 0) {
+            // Lo lleva pegado al frente de la onda: corre a lo sumo `push` para alcanzarlo
+            const fx = w.sprite.x + w.dirX * 22;
+            const fy = w.sprite.y + w.dirY * 22;
+            const d = Phaser.Math.Distance.Between(e.sprite.x, e.sprite.y, fx, fy);
+            if (d > 4) this.host.enemies.pullEnemyTowards(e, fx, fy, Math.min(w.push, Math.max(w.speed, d * 8)));
+            else (e.sprite.body as Phaser.Physics.Arcade.Body).setVelocity(w.dirX * w.speed, w.dirY * w.speed);
+          }
+        }
+        if (tick && this.host.isBossRoom() && this.host.boss.bossOverlaps(w.sprite.x, w.sprite.y, w.radius - 20)) {
+          this.host.boss.damageBossDirect(w.tickDamage, (m) => this.host.toast(m), () => this.host.onBossDefeated());
+        }
+      }
+
+      for (const e of w.tickMs > 0 ? [] : this.host.enemies.activeEnemies) {
         if (w.hit.has(e)) continue;
         if (Phaser.Math.Distance.Between(w.sprite.x, w.sprite.y, e.sprite.x, e.sprite.y) <= 40) {
           w.hit.add(e);
@@ -490,7 +649,7 @@ export class SkillSystem {
           }
         }
       }
-      if (!consumed && !w.hitBoss && this.host.isBossRoom() && this.host.boss.bossOverlaps(w.sprite.x, w.sprite.y, 12)) {
+      if (w.tickMs === 0 && !consumed && !w.hitBoss && this.host.isBossRoom() && this.host.boss.bossOverlaps(w.sprite.x, w.sprite.y, 12)) {
         w.hitBoss = true;
         this.host.boss.damageBossDirect(w.damage, (m) => this.host.toast(m), () => this.host.onBossDefeated());
         if (!w.pierce) consumed = true;
@@ -618,6 +777,7 @@ export class SkillSystem {
       if (cd > 0) this.cooldowns[id] = cd - delta;
     }
     this.updateEmbiste(delta);
+    this.updateStabs(delta);
     this.updateSierra(delta);
     this.updateTajoCharge(delta);
     this.updateWaves(delta);

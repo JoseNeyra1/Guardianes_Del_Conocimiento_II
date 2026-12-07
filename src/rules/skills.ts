@@ -1,5 +1,5 @@
 import { BALANCE } from '../data/balanceConfig';
-import { SKILL_BY_ID, type SkillBaseStats, type SkillId } from '../data/skillCatalog';
+import { EMBISTE_TIER3, SKILL_BY_ID, type SkillBaseStats, type SkillId } from '../data/skillCatalog';
 import { affinityPageCount, affinityTierFromPages } from './codexBook';
 import { applyOrnnUpgrade } from './equipment';
 import { hasMana, isManaFull, maxManaOf } from './mana';
@@ -46,6 +46,17 @@ export function computeSkillStats(run: RunState, id: SkillId): SkillRuntimeStats
     hasTier3: tier >= 3,
     unlocked: run.skillsUnlocked.includes(id)
   };
+}
+
+/** v0.10.0: duración del embiste. En Tier III va más lento y recorre la misma distancia. */
+export function embisteDurationMs(range: number, baseSpeed: number, tier3: boolean): number {
+  const speed = tier3 ? baseSpeed * EMBISTE_TIER3.speedMult : baseSpeed;
+  return (range / speed) * 1000;
+}
+
+/** v0.10.0: daño total de la ráfaga de estocadas (si todas aciertan al mismo objetivo). */
+export function embisteStabsTotalDamage(embisteDamage: number): number {
+  return EMBISTE_TIER3.stabs * Math.round(embisteDamage * EMBISTE_TIER3.stabDamageRatio);
 }
 
 /** ¿Se puede lanzar ahora? (desbloqueada, sin enfriamiento y con maná suficiente). */

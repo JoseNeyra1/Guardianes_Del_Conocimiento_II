@@ -63,7 +63,8 @@ export const SKILL_CATALOG: SkillDef[] = [
     choosable: true,
     requiresFullMana: false,
     base: { damage: 34, range: 230, durationMs: 0, manaCost: 20 },
-    tier3Text: 'Si el embiste mata a un enemigo, se reinicia gratis una vez.'
+    tier3Text:
+      'El embiste va 15% más lento (misma distancia). Pulsa [Q] otra vez mientras dura y desatas una ráfaga de estocadas rápidas al frente.'
   },
   {
     id: 'sierra',
@@ -73,13 +74,13 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🌀',
     role: 'Control y daño continuo',
     description:
-      'Lanzas tu arma: al chocar o llegar a su límite gira en el aire golpeando y ralentizando, luego vuelve. Sin arma no puedes atacar cuerpo a cuerpo.',
+      'Lanzas tu arma: al chocar o llegar a su límite gira en el aire golpeando y atrae a los enemigos cercanos como una aspiradora, luego vuelve. Sin arma no puedes atacar cuerpo a cuerpo.',
     affinity: 'paracas',
     cooldownMs: 2200,
     choosable: true,
     requiresFullMana: false,
     base: { damage: 9, range: 260, durationMs: 2200, manaCost: 25 },
-    tier3Text: 'Al volver, atrae a los enemigos y los golpea en el camino.'
+    tier3Text: 'Vuelve lenta buscándote, sigue atrayendo enemigos y los golpea en el camino de regreso.'
   },
   {
     id: 'tajo',
@@ -95,7 +96,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     choosable: true,
     requiresFullMana: false,
     base: { damage: 42, range: 620, durationMs: 1000, manaCost: 30 },
-    tier3Text: 'La onda destruye los proyectiles enemigos que encuentra en su recorrido.'
+    tier3Text: 'La onda se vuelve lenta y más grande: arrastra a los enemigos con ella y los daña sin parar mientras avanza.'
   },
   {
     id: 'juicio',
@@ -200,6 +201,30 @@ export function choosableSkillsOf(classId: ClassId): SkillId[] {
 export const TAJO_FULL_CHARGE_DAMAGE_MULT = 1.8;
 export const TAJO_FULL_CHARGE_MANA_MULT = 1.5;
 export const TAJO_MIN_CHARGE_MS = 250;
+
+/**
+ * v0.10.0: Tier III del caballero (`mejoras/Responder_Preguntas.md` §4).
+ * Embiste: más lento (misma distancia) y [Q] otra vez dentro del embiste = ráfaga de estocadas.
+ */
+export const EMBISTE_TIER3 = {
+  speedMult: 0.85,
+  /** Margen extra tras terminar el embiste para pulsar [Q] otra vez. */
+  graceMs: 120,
+  stabs: 10,
+  stabIntervalMs: 70,
+  /** Daño de cada estocada como fracción del daño del embiste. */
+  stabDamageRatio: 0.3,
+  stabRange: 86,
+  stabKnockback: 20,
+  stabHalfArc: 0.55
+} as const;
+
+/** Sierra: aspiradora en su forma normal; en Tier III vuelve lenta y daña al regresar. */
+export const SIERRA_PULL = { radius: 150, speed: 160, minDist: 18 } as const;
+export const SIERRA_TIER3 = { returnSpeed: 300, returnTickMs: 250, returnRadius: 60 } as const;
+
+/** Tajo Tier III: onda lenta que arrastra y daña por golpes repetidos (`push` = velocidad máxima para alcanzar el frente). */
+export const TAJO_TIER3 = { speed: 260, tickMs: 250, tickDamageRatio: 0.22, push: 330, scale: 1.5, radius: 52 } as const;
 
 /** Juicio: bonus de ejecución sobre la vida faltante del objetivo en la detonación final. */
 export const JUICIO_EXECUTE_MISSING_HP_RATIO = 0.35;

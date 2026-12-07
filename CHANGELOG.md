@@ -15,6 +15,30 @@ Reglas para versionar:
 
 ---
 
+## [0.10.0] — alpha 0.10.0 — 2026-12-06
+
+Tier III del caballero (`mejoras/Responder_Preguntas.md` §4). Reemplaza el Tier III que tenían Embiste, Sierra y Tajo, con los mismos nombres. Juicio no cambia.
+
+### Cambiado
+- **Embiste (Q), Tier III:**
+  - El embiste va 15% más lento y recorre la misma distancia, para tener más margen.
+  - Si pulsas [Q] otra vez mientras dura (o hasta 0,12 s después), haces una **ráfaga de estocadas**: 10 estocadas rápidas al frente en 0,7 s.
+  - Cada estocada hace el 30% del daño del embiste y casi no empuja, así el enemigo se queda delante. Esta segunda Q no cuesta maná.
+  - Antes: "si mata, se reinicia gratis una vez".
+- **Sierra (R):**
+  - **Forma normal:** mientras gira, atrae como una aspiradora a los enemigos que estén a menos de 150 px. Antes solo los ralentizaba.
+  - **Tier III:** vuelve lenta buscándote (300 en vez de 820), sigue atrayendo y daña cada 0,25 s en el camino de regreso. Antes: un solo golpe al volver.
+- **Tajo (F), Tier III:**
+  - La onda se reemplaza por una lenta (260 en vez de 760) y más grande.
+  - Arrastra a los enemigos pegados a su frente y los daña cada 0,25 s, con el 22% del daño del tajo por golpe.
+  - Antes destruía los proyectiles enemigos.
+- Textos de Tier III actualizados en el catálogo (se ven en la elección de habilidades y en el inventario).
+
+### Añadido
+- Constantes `EMBISTE_TIER3`, `SIERRA_PULL`, `SIERRA_TIER3` y `TAJO_TIER3` en `skillCatalog.ts`.
+- Funciones puras `embisteDurationMs` y `embisteStabsTotalDamage` (`rules/skills.ts`).
+- Prueba `knightTier3.test.ts`. En total, 127 pruebas.
+
 ## [0.9.0] — alpha 0.9.0 — 2026-12-06
 
 Sistema de clases por datos y nueva clase jugable: el **pistolero morochuco** (`mejoras/Responder_Preguntas.md` §3). El caballero se juega igual que antes.

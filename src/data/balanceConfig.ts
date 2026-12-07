@@ -215,6 +215,19 @@ export const BALANCE = {
     wildRoomChance: { 1: 0.3, 2: 0.45, 3: 0.55, 4: 0.6 } as Record<number, number>
   },
 
+  /**
+   * v0.13.4: cooperativo. Con más jugadores aparecen más enemigos (los mismos, sin más vida):
+   * `extraEnemies[n]` es la parte de los enemigos de la sala que se suma con `n` jugadores
+   * (redondeada, al menos 1). Aparecen en baldosas libres, lejos de las puertas y de los demás.
+   */
+  coop: {
+    extraEnemies: { 1: 0, 2: 0.5, 3: 1, 4: 1.5 } as Record<number, number>,
+    /** Distancia mínima (px) de un extra a una puerta (no aparecer encima de quien entra). */
+    doorClearance: 200,
+    /** Distancia mínima (px) entre enemigos al aparecer. */
+    enemyClearance: 90
+  },
+
   finalBoss: {
     maxHp: 1500,
     thresholds: [0.83, 0.66, 0.5, 0.33, 0.16],

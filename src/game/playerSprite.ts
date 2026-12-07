@@ -26,9 +26,9 @@ export function setPlayerClass(classId: ClassId): void {
   activeClass = classId;
 }
 
-/** Clave de la textura del jugador según la clase activa. */
-export function playerSheetKey(): string {
-  return sheetOf(activeClass).key;
+/** Clave de la textura del jugador según la clase (por defecto, la activa). */
+export function playerSheetKey(classId: ClassId = activeClass): string {
+  return sheetOf(classId).key;
 }
 const FRAME = 128;
 const COLUMNS = 9;
@@ -57,19 +57,19 @@ const gearUrl = (key: string) => `${key.replace(/^lpc_/, 'lpc/')}.png`;
  * solo se cargan el caballero y la espada inicial (bronce); el resto de espadas y
  * escudos se cargan la primera vez que se equipan (ver PlayerGearLayers).
  */
-export function preloadPlayerSprite(scene: Phaser.Scene): void {
-  const sheet = sheetOf(activeClass);
+export function preloadPlayerSprite(scene: Phaser.Scene, classId: ClassId = activeClass): void {
+  const sheet = sheetOf(classId);
   scene.load.spritesheet(sheet.key, sheet.url, SHEET_OPTS);
   // La espada inicial solo la lleva el caballero
-  if (!CLASS_BY_ID[activeClass].usesShield) return;
+  if (!CLASS_BY_ID[classId].usesShield) return;
   for (const side of ['bg', 'fg'] as const) {
     const key = swordKey('COMUN', side);
     scene.load.spritesheet(key, gearUrl(key), SHEET_OPTS);
   }
 }
 
-export function createPlayerAnims(scene: Phaser.Scene): void {
-  const sheet = sheetOf(activeClass);
+export function createPlayerAnims(scene: Phaser.Scene, classId: ClassId = activeClass): void {
+  const sheet = sheetOf(classId);
   const frames = { ...FRAMES, slash: sheet.attackFrames };
   for (const [name, row] of Object.entries(ROWS) as [keyof typeof ROWS, number][]) {
     DIRS.forEach((dir, i) => {
@@ -87,16 +87,16 @@ export function createPlayerAnims(scene: Phaser.Scene): void {
 }
 
 /** Elige la animación cada frame: el ataque termina antes de volver a caminar o quedarse quieto. */
-export function updatePlayerAnim(player: Phaser.Physics.Arcade.Sprite, aimAngle: number, moving: boolean): void {
-  const prefix = sheetOf(activeClass).animPrefix;
+export function updatePlayerAnim(player: Phaser.Physics.Arcade.Sprite, aimAngle: number, moving: boolean, classId: ClassId = activeClass): void {
+  const prefix = sheetOf(classId).animPrefix;
   const current = player.anims.currentAnim?.key ?? '';
   if (current.startsWith(`${prefix}_slash`) && player.anims.isPlaying) return;
   player.anims.play(`${prefix}_${moving ? 'walk' : 'idle'}_${lpcDirection(aimAngle)}`, true);
 }
 
 /** Animación de ataque (tajo del caballero, disparo del pistolero). */
-export function playPlayerSlash(player: Phaser.Physics.Arcade.Sprite, aimAngle: number): void {
-  player.anims.play(`${sheetOf(activeClass).animPrefix}_slash_${lpcDirection(aimAngle)}`);
+export function playPlayerSlash(player: Phaser.Physics.Arcade.Sprite, aimAngle: number, classId: ClassId = activeClass): void {
+  player.anims.play(`${sheetOf(classId).animPrefix}_slash_${lpcDirection(aimAngle)}`);
 }
 
 /** Imagen fantasma (dash, embiste) con el mismo frame y anclaje que el jugador. */
@@ -150,6 +150,11 @@ export class PlayerGearLayers {
       if (!this.scene.load.isLoading()) this.scene.load.start();
     }
     return false;
+  }
+
+  /** v0.13.5: borra las capas (el compañero se fue de la partida). */
+  destroy(): void {
+    for (const img of [this.shieldBg, this.swordBg, this.shieldFg, this.swordFg]) img.destroy();
   }
 
   update(gear: PlayerGear): void {

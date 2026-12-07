@@ -53,6 +53,8 @@ export interface RoomCtx {
   /** v0.11.4: la simulación de la partida (terreno, enemigos y lógica de la sala). */
   readonly world: SimWorld;
   playerPos(id: PlayerId): { x: number; y: number };
+  /** v0.13.1: ¿es el jugador de este navegador? (los paneles se abren solo a quien usó algo) */
+  isMe(id: PlayerId): boolean;
   /** Sprite del jugador (para los sistemas que crean colisiones con él). */
   playerSprite(id: PlayerId): Phaser.Physics.Arcade.Sprite;
   /** Hacia dónde apunta el jugador (cursor o última dirección de movimiento). */

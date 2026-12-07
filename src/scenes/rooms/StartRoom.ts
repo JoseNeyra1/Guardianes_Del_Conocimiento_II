@@ -63,7 +63,7 @@ export const StartRoom: RoomHandler = {
       ctx.clearHintFor(room.id);
       ctx.refreshStats();
     }
-    toggleCodex();
+    if (ctx.isMe(by)) toggleCodex();
   },
 
   header(_room, ctx) {

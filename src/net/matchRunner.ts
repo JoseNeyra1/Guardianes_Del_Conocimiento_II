@@ -3,7 +3,7 @@ import type { EquipSlot } from '../data/balanceConfig';
 import type { MapSizePreset } from '../rules/dungeonGenerator';
 import { BTN, emptyCommand, type PlayerCommand } from '../sim/commands';
 import type { SimEvent } from '../sim/events';
-import { addMatchPlayer, applyMatchAction, createMatch, type MatchCronica, type SimMatch } from '../sim/match';
+import { addMatchPlayer, applyMatchAction, createMatch, removeMatchPlayer, type MatchCronica, type SimMatch } from '../sim/match';
 import { SIZE_PRESETS, applyDebugOp, type DebugOp } from '../sim/run/debug';
 import type { ActionResult, RunAction } from '../sim/run/actions';
 import { createFlow, enterCamp, stepMatchFlow, type MatchFlow } from '../sim/run/matchFlow';
@@ -17,7 +17,8 @@ import { SnapshotWriter, type MatchSnapshot } from './replica';
  * El servidor hace un tick a 20 Hz; cada tick da 3 pasos de la simulación a 60 Hz, el mismo
  * paso que el navegador (así la predicción de la 0.12.6 coincide con el servidor).
  *
- * Por ahora juega el anfitrión de la sala; los demás miran (el cooperativo llega en la 0.13).
+ * v0.13.1 (cooperativo): juegan todos los de la sala, cada uno con su clase y su cola de
+ * comandos. Con un solo jugador, un menú abierto pausa la partida; con varios, no.
  */
 export const SIM_STEPS_PER_TICK = 3;
 /**
@@ -30,20 +31,30 @@ const EQUIP_SLOTS: readonly EquipSlot[] = ['sword', 'armor', 'shield'];
 
 export interface MatchRunnerOpts {
   seed: string;
+  /** Clase del primer jugador (si no se dan `players`). */
   classId: ClassId;
-  /** El jugador que juega (el anfitrión de la sala). */
+  /** El primer jugador (el anfitrión de la sala). */
   playerId: string;
+  /** v0.13.1: todos los jugadores, en orden (el primero es el anfitrión). */
+  players?: readonly { id: string; classId: ClassId }[];
   /** v0.12.6: temas de la Crónica del alumno (sin ellos: los del invitado). */
   cronica?: MatchCronica;
+}
+
+/** Lo que el servidor lleva de los comandos de cada jugador. */
+interface CommandQueue {
+  queue: PlayerCommand[];
+  /** El último comando aplicado (se repite sin botones si no llega otro). */
+  last: PlayerCommand;
+  lastQueuedSeq: number;
 }
 
 export class MatchRunner {
   readonly match: SimMatch;
   readonly flow: MatchFlow = createFlow();
+  /** El primer jugador (el anfitrión). */
   readonly playerId: string;
-  private readonly queue: PlayerCommand[] = [];
-  private last: PlayerCommand = emptyCommand(0);
-  private lastQueuedSeq = 0;
+  private readonly queues = new Map<string, CommandQueue>();
   /** Eventos que quedaron del arranque (llegada al campamento): salen en el primer tick. */
   private pending: SimEvent[] = [];
   private readonly writer = new SnapshotWriter();
@@ -53,9 +64,13 @@ export class MatchRunner {
   paused = false;
 
   constructor(opts: MatchRunnerOpts) {
-    this.playerId = opts.playerId;
-    this.match = createMatch({ seed: opts.seed, classId: opts.classId, cronica: opts.cronica });
-    addMatchPlayer(this.match, opts.playerId);
+    const players = opts.players?.length ? opts.players : [{ id: opts.playerId, classId: opts.classId }];
+    this.playerId = players[0].id;
+    this.match = createMatch({ seed: opts.seed, classId: players[0].classId, cronica: opts.cronica });
+    for (const p of players) {
+      addMatchPlayer(this.match, p.id, undefined, undefined, p.classId);
+      this.queues.set(p.id, { queue: [], last: emptyCommand(0), lastQueuedSeq: 0 });
+    }
     enterCamp(this.match);
     this.pending = this.match.world.events;
     this.match.world.events = [];
@@ -65,20 +80,72 @@ export class MatchRunner {
     return this.flow.over;
   }
 
-  /** Comandos del jugador (los de otro jugador se ignoran; los repetidos o viejos también). */
+  /** ¿Juega en esta partida? */
+  has(playerId: string): boolean {
+    return this.queues.has(playerId);
+  }
+
+  /** ¿Juega solo? (entonces los menús pausan la partida) */
+  get solo(): boolean {
+    return this.match.players.length === 1;
+  }
+
+  /** Comandos de un jugador (los de quien no juega se ignoran; los repetidos o viejos también). */
   pushCommands(playerId: string, cmds: readonly PlayerCommand[]): void {
-    if (playerId !== this.playerId) return;
+    const q = this.queues.get(playerId);
+    if (!q) return;
     for (const c of cmds) {
-      if (c.seq <= this.lastQueuedSeq) continue;
-      this.lastQueuedSeq = c.seq;
-      this.queue.push(c);
+      if (c.seq <= q.lastQueuedSeq) continue;
+      q.lastQueuedSeq = c.seq;
+      q.queue.push(c);
     }
-    while (this.queue.length > MAX_QUEUED_COMMANDS) {
+    while (q.queue.length > MAX_QUEUED_COMMANDS) {
       // Se descarta el más viejo, pero sus clics y teclas apretadas no se pierden
-      const old = this.queue.shift()!;
-      const next = this.queue[0];
-      this.queue[0] = { ...next, pressed: next.pressed | old.pressed, released: next.released | old.released };
+      const old = q.queue.shift()!;
+      const next = q.queue[0];
+      q.queue[0] = { ...next, pressed: next.pressed | old.pressed, released: next.released | old.released };
     }
+  }
+
+  /**
+   * v0.13.1: se cortó la conexión de un jugador. Solo: la partida espera en pausa. En grupo,
+   * la partida sigue y su héroe se queda quieto (suelta lo que tenía apretado).
+   */
+  disconnected(playerId: string): void {
+    const q = this.queues.get(playerId);
+    if (!q) return;
+    if (this.solo) this.paused = true;
+    q.queue.length = 0;
+    q.last = { ...emptyCommand(q.last.seq), aim: q.last.aim };
+    // v0.13.5: en grupo su héroe queda fuera del juego mientras se le espera (nadie lo ataca)
+    const p = this.heroOf(playerId);
+    if (p && !this.solo) p.away = true;
+  }
+
+  /** Volvió (recargó la página): sigue, y su próxima foto va completa. */
+  reconnected(playerId: string): void {
+    if (!this.queues.has(playerId)) return;
+    this.paused = false;
+    const p = this.heroOf(playerId);
+    if (p) p.away = false;
+    this.writer.requestFull();
+  }
+
+  /**
+   * v0.13.5: se fue de la partida (salió de la sala o no volvió a tiempo): su héroe sale y el
+   * grupo sigue. Al último no se le quita: la sala se cierra sin nadie.
+   */
+  removePlayer(playerId: string): boolean {
+    if (!this.queues.has(playerId) || !removeMatchPlayer(this.match, playerId)) return false;
+    this.queues.delete(playerId);
+    this.pending.push(...this.match.world.events);
+    this.match.world.events = [];
+    this.writer.requestFull();
+    return true;
+  }
+
+  private heroOf(playerId: string) {
+    return this.match.players.find((p) => p.id === playerId) ?? null;
   }
 
   /** Acción de menú o consumible (tienda, forja, equipo, habilidad, poción, bomba). */
@@ -93,8 +160,8 @@ export class MatchRunner {
 
   /** v0.12.6: orden del panel de depuración (el servidor decide si las permite). */
   debug(playerId: string, op: DebugOp): void {
-    if (playerId !== this.playerId || this.flow.over) return;
-    applyDebugOp(this.match, this.flow, op);
+    if (!this.queues.has(playerId) || this.flow.over) return;
+    applyDebugOp(this.match, this.flow, op, playerId);
     // Sus eventos (entrar a una sala, bajar de piso…) salen en el próximo tick
     this.pending.push(...this.match.world.events);
     this.match.world.events = [];
@@ -106,20 +173,28 @@ export class MatchRunner {
     const events = this.pending;
     this.pending = [];
     if (this.paused) return events;
+    const cmds: PlayerCommand[] = [];
     for (let i = 0; i < SIM_STEPS_PER_TICK && !this.flow.over; i++) {
-      // Sin comando nuevo se repite el último sin botones apretados (mismo seq: no se reaplica)
-      const cmd = this.queue.shift() ?? { ...this.last, pressed: 0, released: 0 };
-      this.last = cmd;
-      // Menú abierto: la partida espera (v0.12.6)
-      if (cmd.held & BTN.pause) continue;
-      for (const ev of stepMatchFlow(this.match, this.flow, [cmd])) events.push(ev);
+      cmds.length = 0;
+      for (const p of this.match.players) {
+        const q = this.queues.get(p.id)!;
+        // Sin comando nuevo se repite el último sin botones apretados (mismo seq: no se reaplica)
+        const cmd = q.queue.shift() ?? { ...q.last, pressed: 0, released: 0 };
+        q.last = cmd;
+        cmds.push(cmd);
+      }
+      // Menú abierto jugando solo: la partida espera (v0.12.6). En grupo sigue (v0.13.1)
+      if (this.solo && cmds[0] && cmds[0].held & BTN.pause) continue;
+      for (const ev of stepMatchFlow(this.match, this.flow, cmds)) events.push(ev);
     }
     return events;
   }
 
   /** La foto del estado para mandar (v0.12.6: completa o solo con lo que cambió). */
   snapshot(): MatchSnapshot {
-    return this.writer.write(this.match, this.flow, this.last.seq);
+    const acks: Record<string, number> = {};
+    for (const [id, q] of this.queues) acks[id] = q.last.seq;
+    return this.writer.write(this.match, this.flow, acks);
   }
 
   /** La próxima foto va completa (alguien llegó a la sala o recargó la página). */
@@ -176,6 +251,8 @@ export function readDebug(x: unknown): DebugOp | null {
     case 'openDoors':
     case 'nextFloor':
       return { op: x.op };
+    case 'lowHp':
+      return typeof x.all === 'boolean' ? { op: 'lowHp', all: x.all } : null;
     case 'xp':
       return isNum(x.amount) ? { op: 'xp', amount: x.amount } : null;
     case 'cheats':

@@ -324,9 +324,10 @@ export class PuzzleRoomSystem {
   update(room: DungeonRoom): void {
     const puzzle = room.puzzle;
     if (!puzzle) return;
-    const p = this.player().body;
+    const me = this.player();
+    const p = me.body;
     if (this.problemPillarLabel) {
-      const nearPillar = this.sim.isNearPillar(p.x, p.y);
+      const nearPillar = this.sim.isNearPillar(me.id, p.x, p.y);
       this.problemPillarLabel
         .setText(nearPillar ? '📜 [E] Leer Problema' : '🗿 Leer Problema [E]')
         .setColor(nearPillar ? '#fde047' : '#fef3c7');
@@ -334,12 +335,16 @@ export class PuzzleRoomSystem {
     this.render(room);
 
     if (puzzle.kind !== 'PARES') return;
-    const nearestGrabbableId = this.sim.nearestGrabbable(room, p.x, p.y);
+    const nearestGrabbableId = this.sim.nearestGrabbable(room, me.id, p.x, p.y);
     for (const pv of this.pedestals) {
       const ped = this.sim.pedestals.find((q) => q.id === pv.id);
       if (!ped) continue;
       pv.sprite.setPosition(ped.x, ped.y);
-      if (this.sim.carriedPedestalId === pv.id) {
+      // v0.13.4: el que cargas tú (dorado, con su ayuda) o el que carga un compañero (azulado)
+      if (ped.carriedBy && ped.carriedBy !== me.id) {
+        pv.sprite.setDepth(12).setTint(0xbae6fd);
+        pv.label.setPosition(ped.x, ped.y - 34).setText(`${pv.state.relicIcon} ${pv.state.relicName}`).setColor('#bae6fd');
+      } else if (ped.carriedBy === me.id) {
         pv.sprite.setDepth(12).setTint(0xfef08a);
         pv.label
           .setPosition(ped.x, ped.y - 34)

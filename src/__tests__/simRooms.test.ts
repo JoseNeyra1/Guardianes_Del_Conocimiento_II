@@ -171,7 +171,10 @@ describe('acertijos en la simulación (v0.11.4)', () => {
     for (const slot of puzzle.expectedSequence) {
       const pos = getRomanSlotWorldPos(slot);
       teleportPlayer(p, pos.x, pos.y);
-      for (let i = 0; i < 40; i++) sim.step(room, p, 16);
+      for (let i = 0; i < 40; i++) {
+        sim.tick(16);
+        sim.step(room, p);
+      }
     }
     expect(puzzle.solved).toBe(true);
     expect(puzzle.mistakes).toBe(0);
@@ -198,7 +201,7 @@ describe('acertijos en la simulación (v0.11.4)', () => {
     const ped = sim.pedestals[0];
     teleportPlayer(p, ped.x, ped.y + 40);
     sim.interact(room, p);
-    expect(sim.carriedPedestalId).toBe(ped.id);
+    expect(sim.carriedBy(p.id)).toBe(ped);
     expect(sim.solids(room)).toHaveLength(sim.pedestals.length);
 
     const slot = ROMAN_SLOTS[2];
@@ -207,7 +210,7 @@ describe('acertijos en la simulación (v0.11.4)', () => {
     sim.step(room, p, 16);
     expect(ped.x).toBe(p.body.x);
     sim.interact(room, p);
-    expect(sim.carriedPedestalId).toBeNull();
+    expect(sim.carriedBy(p.id)).toBeNull();
     expect({ x: ped.x, y: ped.y }).toEqual(base);
     expect(puzzle.pedestals.find((q) => q.id === ped.id)!.placedOnSlot).toBe(slot);
     // El jugador quedó apartado del pedestal

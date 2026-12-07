@@ -24,6 +24,7 @@ import {
   SIM_STEP_MS_CLIENT,
   SKILL_BUTTONS,
   addMatchPlayer,
+  removeMatchPlayer,
   CAMP,
   createFlow,
   createMatch,
@@ -31,6 +32,8 @@ import {
   emptyCommand,
   enterCamp,
   kitOf,
+  runOf,
+  statsOf,
   newRun,
   startFloor,
   setPlayerVelocity,
@@ -100,6 +103,8 @@ import { DEBUG_MODE } from '../game/debugMode';
 import { resumeRunOnServer, session } from '../game/session';
 import { TOPIC_BY_ID } from '../data/history';
 import { announceNewRun, chosenClass, chosenNet, chosenSeed } from '../game/runContext';
+import { AllyView } from '../game/allyView';
+import { renderPartyPanel } from '../ui/partyPanel';
 import { net, type MatchMsg } from '../game/netClient';
 import { MAX_INPUT_COMMANDS, MSG, SERVER_TICK_HZ } from '../net/protocol';
 import { applySnapshot, type MatchSnapshot } from '../net/replica';
@@ -165,8 +170,9 @@ export class PlayScene extends Phaser.Scene {
   // Estadísticas RPG v0.6: TODO sale de la run + pipeline computePlayerStats (sin campos sueltos)
   private stats!: PlayerStats;
   /** v0.11.6: la run vive en la partida (antes en el `runCtx` global). */
+  /** La run del héroe de ESTE navegador. v0.13.3: en cooperativo, la suya (no la del anfitrión). */
   private get run() {
-    return this.match.run;
+    return this.pSim ? runOf(this.match, this.pSim) : this.match.run;
   }
   /** v0.9.0: kit de la clase (caballero o pistolero): ataque, acción secundaria y habilidades. */
   private kit!: ClassKit;
@@ -194,6 +200,10 @@ export class PlayScene extends Phaser.Scene {
   private viewWorld: SimWorld | null = null;
   /** La próxima llegada al campamento es de una run nueva (telemetría). */
   private pendingNewRun = false;
+  /** v0.13.2: ¿el jugador local está caído? (para cambiar su dibujo una sola vez) */
+  private wasDowned = false;
+  /** v0.13.2: cayó todo el grupo: el campamento de la run nueva lo avisa. */
+  private wipedNotice = false;
   /** Al entrar por el portal se avisa el bioma y el jefe del piso. */
   private portalToast = false;
   /** Comando de entrada: número y botones apretados con el mouse entre cuadros. */
@@ -230,6 +240,8 @@ export class PlayScene extends Phaser.Scene {
   private netCheats = '';
   /** v0.12.8: el jugador local se mueve al instante (predicción) y se corrige con las fotos. */
   private predictor: MovePredictor | null = null;
+  /** v0.13.1: los compañeros de la partida (los demás héroes), por id. */
+  private readonly allies = new Map<string, AllyView>();
   /** Hojas de la Crónica que llegaron con el campamento (para su aviso). */
   private lastCronicaPages: string[] = [];
   /** Pilares y pedestales que frenan al jugador (acertijos). */
@@ -320,8 +332,16 @@ export class PlayScene extends Phaser.Scene {
       sizePreset: this.mapSizePreset,
       cronica: { topics: session.pool.topics, seen: session.seen }
     });
-    // v0.12.6: en red, el jugador de la copia lleva el id que tiene en el servidor
-    this.pSim = addMatchPlayer(this.match, this.netPlay?.playerId ?? LOCAL_PLAYER, ROOM_CENTER_X, ROOM_CENTER_Y);
+    // v0.12.6: en red, el jugador de la copia lleva el id que tiene en el servidor.
+    // v0.13.1: la copia tiene a todos los héroes, en el mismo orden que el servidor
+    const heroes = this.netPlay?.heroes ?? [];
+    if (heroes.some((h) => h.id === this.netPlay?.playerId)) {
+      for (const h of heroes) addMatchPlayer(this.match, h.id, ROOM_CENTER_X, ROOM_CENTER_Y, h.classId);
+      this.pSim = this.match.players.find((p) => p.id === this.netPlay?.playerId)!;
+    } else {
+      this.pSim = addMatchPlayer(this.match, this.netPlay?.playerId ?? LOCAL_PLAYER, ROOM_CENTER_X, ROOM_CENTER_Y);
+    }
+    this.allies.clear();
     this.pState = this.pSim.state;
     this.simClock.reset();
     this.flow = createFlow();
@@ -412,6 +432,21 @@ export class PlayScene extends Phaser.Scene {
       shield: this.shield,
       simKit: kitOf(this.match, this.pSim)
     });
+    // v0.13.1: los compañeros (se dibujan con lo que manda el servidor)
+    for (const h of this.netPlay?.heroes ?? []) {
+      if (h.id === this.pSim.id) continue;
+      this.allies.set(
+        h.id,
+        new AllyView(this, h, {
+          match: () => this.match,
+          simWorld: () => this.simWorld,
+          inHub: () => this.inHub,
+          floor: () => this.currentFloor,
+          currentRoom: () => this.currentRoom,
+          sparks: (x, y, c, n) => this.spawnPixelSparks(x, y, c, n)
+        })
+      );
+    }
 
     // Configurar controles
     const kb = this.input.keyboard!;
@@ -484,7 +519,7 @@ export class PlayScene extends Phaser.Scene {
       announceNewRun(this.currentSeed);
       this.pendingNewRun = true;
     }
-    if (!this.netPlay?.spectator) this.predictor = new MovePredictor(this.pSim.id);
+    this.predictor = new MovePredictor(this.pSim.id);
     const off = net.onMatch((m) => this.netQueue.push(m));
     this.events.once('shutdown', off);
   }
@@ -593,6 +628,11 @@ export class PlayScene extends Phaser.Scene {
     this.debugOp({ op: 'killAll' });
   }
 
+  /** v0.13.2: deja con 1 de vida a este jugador (o a todos) para probar caer y revivir. */
+  public debugLowHp(all: boolean): void {
+    this.debugOp({ op: 'lowHp', all });
+  }
+
   public debugOpenDoors(): void {
     this.debugOp({ op: 'openDoors' });
   }
@@ -604,13 +644,11 @@ export class PlayScene extends Phaser.Scene {
 
   private debugOp(op: DebugOp): void {
     if (!this.netPlay) {
-      applyDebugOp(this.match, this.flow, op);
+      applyDebugOp(this.match, this.flow, op, this.pSim.id);
       this.drainWorldEvents();
       return;
     }
-    if (this.netPlay.spectator) {
-      this.showToast('[DEBUG] Solo el anfitrión de la partida puede usar la depuración.');
-    } else if (!net.state.welcome?.debug) {
+    if (!net.state.welcome?.debug) {
       this.showToast('[DEBUG] El servidor no permite la depuración (actívala con GAME_DEBUG=1).');
     } else {
       net.sendDebug(op);
@@ -623,6 +661,7 @@ export class PlayScene extends Phaser.Scene {
     this.puzzleSystem.clear();
     this.bossSystem.clear();
     this.kit.clear();
+    for (const a of this.allies.values()) a.clear();
     this.obstaclesGroup.clear(true, true);
     this.hazardsGroup.clear(true, true);
     this.wallsGroup.clear(true, true);
@@ -832,6 +871,7 @@ export class PlayScene extends Phaser.Scene {
         return { enemies: self.enemySystem, puzzles: self.puzzleSystem, boss: self.bossSystem };
       },
       playerPos: () => ({ x: this.pSim.body.x, y: this.pSim.body.y }),
+      isMe: (id) => id === this.pSim.id || id === LOCAL_PLAYER,
       playerSprite: () => this.player,
       aimAngle: () => this.getAimAngle(),
       addDecor: (...objs) => {
@@ -1184,10 +1224,6 @@ export class PlayScene extends Phaser.Scene {
   /** Eventos de la simulación que no son de enemigos (jugador y recolectables). */
   /** v0.12.1: acción de menú o consumible del jugador local: la valida y aplica la partida. */
   private act(action: RunAction): ActionResult {
-    if (this.netPlay?.spectator) {
-      this.showToast('👀 Estás mirando la partida: solo el anfitrión juega (el cooperativo llega en la 0.13).');
-      return { ok: false, reason: 'UNKNOWN' };
-    }
     // v0.12.6: en red la copia responde ya al menú y el servidor la aplica de verdad (si no
     // coincide, su foto completa la corrige)
     const res = applyMatchAction(this.match, this.pSim, action);
@@ -1203,12 +1239,59 @@ export class PlayScene extends Phaser.Scene {
     this.enemySystem.handleEvent(ev);
     switch (ev.type) {
       case 'playerDashed':
-        this.combat.dashEffects();
+        // v0.13.1: los efectos de cada jugador van en el suyo
+        if (ev.id === this.pSim.id) this.combat.dashEffects();
+        else this.allies.get(ev.id)?.dash();
         break;
       case 'playerHit':
-        this.playerDamage.onHit(ev);
+        if (ev.playerId === this.pSim.id) this.playerDamage.onHit(ev);
+        else if (ev.taken > 0) this.allies.get(ev.playerId)?.hit();
+        break;
+      case 'playerDowned':
+        // v0.13.2: solo renaces en la sala de inicio; en grupo miras hasta la sala siguiente
+        if (ev.playerId === this.pSim.id) {
+          this.showToast(
+            this.allies.size === 0
+              ? '💀 Caíste en combate — Renaciendo en la Cámara de Inicio con salud completa.'
+              : '💀 Caíste — Mira a tu grupo: revives con media vida cuando pasen a la siguiente sala.'
+          );
+        } else {
+          const ally = this.allies.get(ev.playerId);
+          if (ally) this.showToast(`💀 ${ally.hero.name} cayó — Revive al pasar a la siguiente sala.`);
+        }
+        break;
+      case 'playerLeft': {
+        // v0.13.5: un compañero se fue: su héroe sale de la copia (antes de la foto de este tick)
+        const ally = this.allies.get(ev.playerId);
+        if (!ally) break;
+        this.allies.delete(ev.playerId);
+        ally.destroy();
+        const events = this.match.world.events.length;
+        removeMatchPlayer(this.match, ev.playerId);
+        this.match.world.events.length = events;
+        this.showToast(`🚪 ${ally.hero.name} salió de la partida.`);
+        this.syncHud();
+        break;
+      }
+      case 'playerRevived':
+        if (ev.playerId === this.pSim.id) {
+          this.spawnPixelSparks(this.player.x, this.player.y, 0xfde047, 14);
+          this.showToast(`✨ ¡Reviviste! (${ev.hp} de vida)`);
+          this.syncHud();
+        } else this.allies.get(ev.playerId)?.revived();
+        break;
+      case 'partyWiped':
+        // v0.13.2: run nueva desde 0 (la arma el servidor; llega su campamento en este paso)
+        this.currentSeed = ev.seed;
+        announceNewRun(ev.seed);
+        this.pendingNewRun = true;
+        this.ultimateAnnounced = false;
+        this.pendingLevelPanels = false;
+        this.wipedNotice = true;
         break;
       case 'xpGained':
+        // v0.13.0: cada héroe recibe su XP; aquí solo la del jugador de este navegador
+        if (ev.playerId !== this.pSim.id) break;
         if (ev.kind) gameEvents.emit('enemy-killed', {
           by: LOCAL_PLAYER,
           kind: ev.kind,
@@ -1229,7 +1312,7 @@ export class PlayScene extends Phaser.Scene {
         this.bossSystem.onDefeated();
         break;
       case 'bossCleared':
-        showBossCleared(ev, this.roomCtx);
+        showBossCleared(ev, this.roomCtx, this.pSim.id);
         break;
       case 'roomFx':
         if (ev.fx.k === 'sfx') sfx[ev.fx.name]();
@@ -1237,10 +1320,10 @@ export class PlayScene extends Phaser.Scene {
         else this.cameras.main.shake(ev.fx.ms, ev.fx.intensity);
         break;
       case 'pickupCollected':
-        this.pickups.collected(ev.kind);
+        if (ev.playerId === this.pSim.id) this.pickups.collected(ev.kind);
         break;
       case 'consumableUsed':
-        this.consumables.onUsed(ev);
+        if (ev.playerId === this.pSim.id) this.consumables.onUsed(ev);
         break;
       case 'bombExploded':
         this.consumables.explosionFx(ev.x, ev.y, ev.r);
@@ -1251,6 +1334,10 @@ export class PlayScene extends Phaser.Scene {
         break;
       }
       case 'classFx':
+        if (ev.by !== this.pSim.id && this.allies.has(ev.by)) {
+          this.allies.get(ev.by)!.fx(ev.by, ev.fx);
+          break;
+        }
         playClassFx(
           { scene: this, sprite: this.player, toast: (m) => this.showToast(m), sparks: (x, y, c, n) => this.spawnPixelSparks(x, y, c, n) },
           ev.by,
@@ -1273,7 +1360,8 @@ export class PlayScene extends Phaser.Scene {
         break;
       }
       case 'campUsed':
-        this.onCampUsed(ev.spot);
+        // La tienda y la forja se abren a quien las usó
+        if (ev.playerId === this.pSim.id) this.onCampUsed(ev.spot);
         break;
       case 'campEntered': {
         const fresh = this.viewWorld !== this.simWorld;
@@ -1282,6 +1370,11 @@ export class PlayScene extends Phaser.Scene {
         if (!fresh) break;
         const pages = this.lastCronicaPages;
         this.lastCronicaPages = [];
+        if (this.wipedNotice) {
+          this.wipedNotice = false;
+          this.showToast('☠️ Cayó todo el grupo — La run empieza de nuevo desde el piso 1.');
+          break;
+        }
         this.showToast(
           pages.length > 0
             ? `📜 Nuevas hojas de la Crónica del Perú: ${pages.join(' · ')}. Léelas en el Códice [TAB].`
@@ -1601,7 +1694,9 @@ export class PlayScene extends Phaser.Scene {
           this.refreshStats();
           this.syncHud();
         },
-        () => this.syncHud()
+        () => this.syncHud(),
+        // v0.13.1: lo que llevan puestos los compañeros
+        (uid) => [...this.allies.values()].find((a) => Object.values(runOf(this.match, a.sim).equipped).includes(uid))?.hero.name ?? null
       );
       return;
     }
@@ -1635,11 +1730,17 @@ export class PlayScene extends Phaser.Scene {
         for (const ev of stepMatchFlow(this.match, this.flow, [c])) this.onSimEvent(ev);
       }
     }
-    this.renderPlayer(delta);
-    this.kit.render(delta);
+    this.drawWorld(delta);
 
+    // v0.13.2: caído (cooperativo) eres un fantasma gris que mira hasta la sala siguiente
+    const downed = this.pSim.downed;
+    if (downed !== this.wasDowned) {
+      this.wasDowned = downed;
+      if (downed) this.player.setTint(0x64748b).setAlpha(0.35);
+      else this.player.clearTint().setAlpha(1);
+    }
     // Parpadeo mientras es invulnerable (tras un golpe o un bloqueo perfecto)
-    const immune = this.pState.status.has(STATUS_TAG.immune);
+    const immune = !downed && this.pState.status.has(STATUS_TAG.immune);
     if (immune) {
       this.player.setAlpha(Math.sin(time * 0.035) > 0 ? 1 : 0.45);
     } else if (this.wasImmune) {
@@ -1652,17 +1753,6 @@ export class PlayScene extends Phaser.Scene {
     const isMoving = (this.predictor?.player ?? this.pSim).moving;
     this.playerLight.setPosition(this.player.x, this.player.y);
     this.updatePlayerFacing(isMoving);
-
-    // Bombas y recolectables
-    this.consumables.update();
-    this.pickups.render();
-
-    // En el campamento no hay enemigos ni puertas; en un piso, cada sala se dibuja sola.
-    if (!this.inHub) {
-      this.enemySystem.render(this.simFrame.alpha);
-      if (this.simWorld.terrain.doorsLocked !== this.doorsLocked) this.setDoorsLocked(this.simWorld.terrain.doorsLocked);
-      ROOM_HANDLERS[this.currentRoom.kind].update?.(delta, this.currentRoom, this.roomCtx);
-    }
 
     this.flushLevelPanels();
 
@@ -1691,7 +1781,7 @@ export class PlayScene extends Phaser.Scene {
     const first = !this.netSynced;
     this.netSynced = true;
     const res = applySnapshot(this.match, s, first ? 1 : this.simFrame.alpha);
-    this.predictor?.reconcile(this.match, this.pSim, s.ack, this.simClock.alpha, first || res.roomChanged);
+    this.predictor?.reconcile(this.match, this.pSim, s.acks[this.pSim.id] ?? 0, this.simClock.alpha, first || res.roomChanged);
     this.match.world.events = [];
     if (this.revealAllMap && res.dungeonChanged) revealEntireMap(this.dungeon);
     if (first || res.roomChanged || s.ent.tick < this.netShowTick) this.netShowTick = s.ent.tick;
@@ -1728,7 +1818,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** Un comando por paso de 60 Hz (el servidor da 3 por tick), en mensajes de unos 3. */
   private queueNetCommands(cmd: PlayerCommand, steps: number): void {
-    if (!this.netPlay || this.netPlay.spectator) return;
+    if (!this.netPlay) return;
     for (let i = 0; i < steps; i++) {
       const c: PlayerCommand = { ...cmd, seq: ++this.cmdSeq, pressed: this.carryPressed, released: this.carryReleased };
       this.netOut.push(c);
@@ -1744,13 +1834,39 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  /** Con un menú abierto: comandos de pausa (el servidor no avanza la partida, como antes). */
+  /**
+   * Con un menú abierto. Solo: comandos de pausa (el servidor no avanza la partida, como antes).
+   * v0.13.1: en grupo la partida sigue: tu héroe se queda quieto y el resto se sigue dibujando.
+   */
   private netIdle(delta: number): void {
     if (!this.netPlay) return;
     const steps = this.simClock.advance(delta);
     this.carryPressed = 0;
     this.carryReleased = 0;
-    this.queueNetCommands({ ...emptyCommand(0), aim: this.getAimAngle(), held: BTN.pause }, steps);
+    const coop = this.match.players.length > 1;
+    this.queueNetCommands({ ...emptyCommand(0), aim: this.getAimAngle(), held: coop ? 0 : BTN.pause }, steps);
+    if (coop && this.netSynced) {
+      this.advanceNetClock(delta);
+      this.drawWorld(delta);
+    }
+  }
+
+  /** Dibuja lo que hay en la sala: tu héroe, los compañeros, enemigos, recolectables y la sala. */
+  private drawWorld(delta: number): void {
+    this.renderPlayer(delta);
+    this.kit.render(delta);
+    for (const a of this.allies.values()) a.render(this.simFrame.alpha, delta);
+
+    // Bombas y recolectables
+    this.consumables.update();
+    this.pickups.render();
+
+    // En el campamento no hay enemigos ni puertas; en un piso, cada sala se dibuja sola.
+    if (!this.inHub) {
+      this.enemySystem.render(this.simFrame.alpha);
+      if (this.simWorld.terrain.doorsLocked !== this.doorsLocked) this.setDoorsLocked(this.simWorld.terrain.doorsLocked);
+      ROOM_HANDLERS[this.currentRoom.kind].update?.(delta, this.currentRoom, this.roomCtx);
+    }
   }
 
   /** Trucos del panel de depuración: en la partida local o, si cambian, en la del servidor. */
@@ -1761,7 +1877,7 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     const key = `${debugCheats.infiniteHp}|${debugCheats.infiniteMana}`;
-    if (key === this.netCheats || this.netPlay.spectator || !net.state.welcome?.debug) return;
+    if (key === this.netCheats || !net.state.welcome?.debug) return;
     this.netCheats = key;
     net.sendDebug({ op: 'cheats', infiniteHp: debugCheats.infiniteHp, infiniteMana: debugCheats.infiniteMana });
   }
@@ -1794,6 +1910,17 @@ export class PlayScene extends Phaser.Scene {
     const hud = this.scene.get('hud') as HudScene | undefined;
     if (!hud || !this.scene.isActive('hud')) return;
     this.lastHudSyncAt = this.time.now;
+    // v0.13.1: la vida de los compañeros
+    renderPartyPanel(
+      [...this.allies.values()].map((a) => ({
+        name: a.hero.name,
+        classId: a.hero.classId,
+        hp: runOf(this.match, a.sim).hp,
+        maxHp: statsOf(this.match, a.sim).maxHp,
+        downed: a.sim.downed,
+        away: a.sim.away
+      }))
+    );
 
     const header = this.getRoomHeader();
     const run = this.run;

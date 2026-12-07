@@ -15,6 +15,181 @@ Reglas para versionar:
 
 ---
 
+## [0.13.5] — alpha 0.13.5 — 2026-12-07
+
+Cooperativo, fase 5: **salidas, reconexión y PvP apagado** (`mejoras/Plan_Coop_v0.13.md`).
+
+### Añadido
+- **Irse a mitad de partida.** Si un jugador sale de la sala, o no vuelve en los 30 s de espera, su héroe sale de la partida (`removeMatchPlayer`, `MatchRunner.removePlayer`).
+  - Su run y su kit se borran; lo que llevaba puesto queda libre en la mochila común.
+  - Si cargaba un pilar del acertijo, lo suelta.
+  - Si era el primero, la run "del primer jugador" pasa al siguiente.
+  - Los demás reciben el evento `playerLeft`: su sprite desaparece y sale el aviso "X salió de la partida".
+- **El anfitrión pasa a otro** si el que se va era el anfitrión. La partida sigue con los demás y termina solo cuando no queda nadie.
+- **Reconexión por jugador.** Mientras la partida espera a alguien que se desconectó, su héroe queda fuera del juego (`away`): nadie lo ataca, no recoge nada y no abre puertas.
+  - Se ve translúcido, con 📡 y "(desconectado)" en su nombre, y "📡 fuera" en el panel del grupo.
+  - Si vuelve a tiempo, sigue como estaba.
+- **Interruptor PvP** (`match.pvp`): existe, está apagado y no tiene efecto. Los ataques de un jugador nunca alcanzan a otro.
+- 7 tests nuevos (`coopLeave.test.ts`). El test del servidor "si uno se va" ahora revisa que su héroe salga y que llegue `playerLeft`. Ahora son 349.
+
+### Cambiado
+- **Si caen todos los que juegan, el grupo cayó**, aunque otro esté desconectado: run nueva desde 0.
+- **Si el grupo se va y el que queda estaba caído**, renace como en solitario: en la sala de inicio con la vida llena.
+- Protocolo v8: `away` en cada jugador y el evento `playerLeft`. Un navegador viejo debe recargar.
+
+### Pendiente
+- La prueba final de la etapa en Railway con 2 navegadores. Esta rama aún no está en `main` ni desplegada.
+
+---
+
+## [0.13.4] — alpha 0.13.4 — 2026-12-07
+
+Cooperativo, fase 4: **escalado, acertijos y jefe** (`mejoras/Plan_Coop_v0.13.md`).
+
+### Añadido
+- **Más jugadores, más enemigos** (`sim/room/coopSpawns.ts`).
+  - Los extra no tienen más vida: son los mismos tipos de la plantilla de la sala.
+  - La tabla está en `balanceConfig.ts` (`BALANCE.coop.extraEnemies`): con 1 jugador +0, con 2 +50%, con 3 +100% y con 4 +150% de los enemigos de la sala (redondeado, al menos 1).
+  - Aparecen en baldosas libres: sin rocas ni pinchos, a 200 px o más de las puertas y a 90 px o más de los otros enemigos.
+  - La elección usa una semilla propia de la sala, así que siempre salen en el mismo lugar.
+- **Acertijos con varios jugadores.**
+  - Cualquiera pisa, empuja o carga.
+  - En el acertijo de pares cada uno carga su propio pilar: el pilar sabe quién lo lleva (`carriedBy`) y nadie le quita el suyo a otro.
+  - El pilar de un compañero se ve azulado; el tuyo, dorado y con su ayuda.
+  - Si el que carga un pilar cae, lo suelta donde está.
+- **El jefe ataca a todos.** Sus zonas, tajos y embestidas golpean a cada jugador que esté dentro, no solo al que persigue. El evento `bossStrike` lleva a quién (`playerId`). Los castigos de los minijuegos siguen yendo al más cercano.
+- 6 tests nuevos (`coopScaling.test.ts`). Ahora son 342.
+
+### Corregido
+- La espera entre botones del acertijo secuencial corría una vez por jugador en cada paso. Ahora corre una vez por paso (`PuzzleSim.tick`).
+
+### Cambiado
+- `tools/coopBot.mjs` ya podía crear la sala desde la 0.13.3. Así se probó esta versión: el bot como anfitrión y el navegador como invitado.
+
+---
+
+## [0.13.3] — alpha 0.13.3 — 2026-12-07
+
+Corrección del cooperativo: **el que se une a la partida veía la pantalla en negro**.
+
+### Corregido
+- **Pantalla negra para quien no es el anfitrión.**
+  - El navegador tomaba la run del primer jugador (el anfitrión) como si fuera la suya.
+  - Por eso armaba el kit de la clase equivocada y el HUD fallaba en el primer dibujo (`reloadMs` de un revólver que no existía).
+  - Ahora `PlayScene` usa la run de su propio héroe: su clase, su vida, su maná y su nivel.
+
+### Añadido
+- `tools/coopBot.mjs host`: el bot de prueba también puede crear la sala, para probar el navegador como invitado.
+
+---
+
+## [0.13.2] — alpha 0.13.2 — 2026-12-07
+
+Cooperativo, fase 3: **caer y revivir** (`mejoras/Plan_Coop_v0.13.md`).
+
+### Añadido
+- **Caído en cooperativo.** Con 0 de vida el jugador queda caído: un fantasma gris que mira a su grupo.
+  - No se mueve, no lo persiguen ni lo golpean los enemigos, el jefe ni las balas.
+  - No pisa pinchos ni acertijos, no recoge oro ni maná y no usa pociones ni bombas (motivo `DOWNED`).
+  - Su nombre muestra 💀 y el panel del grupo dice "caído".
+- **Revivir.** Cuando el grupo pasa a otra sala (puerta, trampilla o campamento), el caído revive con la mitad de la vida (`REVIVE_HP_FRACTION`). Sale el evento `playerRevived` con chispas doradas.
+- **Si caen todos, run nueva desde 0.**
+  - Otra semilla (`semilla·1`, `semilla·2`...), piso 1 y su campamento.
+  - Vida, nivel, oro y equipo vuelven al inicio; cada uno sigue con su clase.
+  - Sale el evento `partyWiped` y el navegador lo anuncia como run nueva.
+- **Depuración:** botones "💔 1 de vida" y "💔 Todos a 1" (orden `lowHp`) para probar caer y revivir.
+- 5 tests nuevos (`coopDowned.test.ts`). Ahora son 335.
+
+### Cambiado
+- **En solitario, caer sigue igual:** renaces en la sala de inicio con la vida llena.
+- Los avisos de caída los da la escena con `playerDowned`. Solo: "Renaciendo en la Cámara de Inicio". En grupo: "revives al pasar a la siguiente sala", y el nombre del compañero que cayó.
+- La predicción no mueve al jugador local mientras está caído.
+- Protocolo v7: `downed` en cada jugador y los eventos `playerRevived` y `partyWiped`. Un navegador viejo debe recargar.
+
+---
+
+## [0.13.1] — alpha 0.13.1 — 2026-12-07
+
+Cooperativo, fase 2: **todos juegan** (`mejoras/Plan_Coop_v0.13.md`). Desde 2 hasta 4 jugadores juegan la misma partida en el servidor, cada uno con su clase. Ya no hay modo "mirar".
+
+### Añadido
+- **Cada jugador de la sala juega** (`MatchRunner`).
+  - Cada uno tiene su cola de comandos y su último comando.
+  - La foto de la red trae el `ack` de cada jugador (`acks`) para su predicción.
+  - El anfitrión va primero, en el mismo orden en el servidor y en el navegador.
+- **Los compañeros en pantalla** (`game/allyView.ts`):
+  - El sprite de su clase con su equipo.
+  - Lo que hace su kit: tajos, escudo, habilidades, revólver y qorilazo.
+  - Su nombre y una barra de vida sobre la cabeza.
+  - Van interpolados entre fotos. Sus efectos no sacuden tu cámara ni muestran sus avisos.
+- **Panel del grupo** bajo el ping (`ui/partyPanel.ts`): cada compañero con su clase, su nombre y su vida.
+- **Mochila común en el inventario:**
+  - Se llama "Mochila (del grupo)".
+  - Lo que lleva puesto un compañero aparece como "Lo lleva …", sin botones.
+- `tools/coopBot.mjs`: un segundo jugador de prueba para el cooperativo en local. Se une con el código, elige pistolero, camina en círculos y dispara.
+- Tests:
+  - Colas, clases y acks por jugador.
+  - El menú no pausa en grupo.
+  - Si se corta un jugador, su héroe se queda quieto y la partida sigue.
+  - En el servidor, 2 clientes juegan a la vez.
+
+### Cambiado
+- **Los menús solo pausan jugando solo.** En grupo la partida sigue: tu héroe se queda quieto y el resto se sigue viendo.
+- **Desconexión en grupo:** la partida no se pausa y el héroe del que se fue se queda quieto. Si vuelve dentro de 30 s, sigue jugando. Si el que se va es el anfitrión, el anfitrión pasa a otro y la partida continúa. Antes terminaba.
+- **Cada navegador reacciona solo a lo suyo:**
+  - La tienda y la forja se abren a quien las usó.
+  - El panel del cofre, la nota del acertijo y el Códice del atril se abren a quien usó [E]. Los demás ven un aviso.
+  - Los golpes, las pociones y los recolectables muestran sus efectos a cada uno.
+- La depuración la puede usar cualquier jugador de la partida.
+- Las hojas de los personajes se cargan para todas las clases de la partida (`BootScene`), y las animaciones se arman por clase.
+- **Protocolo v6:** la foto trae `acks` por jugador y la bolsa del grupo. Un navegador viejo debe recargar.
+
+### Eliminado
+- El modo espectador (`NetPlay.spectator`) y sus avisos.
+
+---
+
+## [0.13.0] — alpha 0.13.0 — 2026-12-07
+
+Cooperativo, fase 1: **varios héroes en la simulación** (`mejoras/Plan_Coop_v0.13.md`). La partida ya sabe jugar con 2 a 4 jugadores, cada uno con su clase. El navegador y el servidor todavía juegan con uno: todos juegan en la 0.13.1.
+
+### Añadido
+- **Bolsa del grupo y run de cada héroe** (`rules/runState.ts`: `createParty`, `createHeroRun`).
+  - Son del grupo: el oro, las pociones y bombas, la mochila (objetos y recursos de forja), las hojas, la bendición del santuario y los contadores.
+  - Son de cada héroe: la vida, el maná, el nivel, la XP, la clase, las habilidades y lo que lleva puesto.
+  - La run de un héroe sigue siendo una run completa para las reglas de siempre. Sus campos del grupo leen y escriben en la bolsa común.
+- `sim/match.ts`:
+  - `match.party` y `match.runs`, con `runOf`, `statsOf` y `classOf` por jugador.
+  - `addMatchPlayer` recibe la clase. Cada kit usa la run, las estadísticas y la clase de su jugador.
+  - El equipo inicial de cada héroe va a la mochila común, puesto en él.
+- **No se puede equipar ni descartar lo que lleva puesto un compañero** (motivo `ALLY_ITEM`).
+- Tests del cooperativo (`coop.test.ts`, 8 tests):
+  - Bolsa compartida, vida y nivel propios, equipo de un compañero, XP para todos.
+  - El oro va a la bolsa y el maná a quien lo recoge.
+  - Los enemigos van al más cercano.
+  - Dos bots limpian juntos una sala, y es determinista.
+  - 4 jugadores en el mismo paso.
+  - La foto de la red con la bolsa y los héroes.
+
+### Cambiado
+- **El paso de la partida recibe un comando por jugador** (`stepMatch` y `stepMatchFlow`).
+  - Sin comando, ese jugador se queda quieto.
+  - Cualquiera usa el portal o llega a una puerta, y el grupo pasa junto.
+  - La trampilla cura a todos.
+- **Enemigos:**
+  - Cada enemigo persigue al jugador más cercano y su golpe le llega a ese.
+  - Las balas enemigas alcanzan a cualquiera y dicen a quién (`bulletHitPlayer.playerId`).
+  - Pinchos y acertijo valen para cada jugador.
+  - El jefe sigue al más cercano. Que sus ataques alcancen a todos llega en la 0.13.3.
+- **Recompensas:** una baja o el jefe cuentan una sola vez y tiran botín una sola vez, pero **su XP completa va a cada héroe**.
+  - `xpGained` lleva `playerId` (uno por héroe) y `bossCleared` lleva `grants` por jugador.
+  - El navegador muestra solo los de su jugador.
+- **La foto de la red** manda en la sección `run` la bolsa una vez y la run propia de cada héroe.
+- Las hojas de la Crónica de cada piso van a la bolsa del grupo.
+- Caer, por ahora, sigue como en solitario: renaces en la sala de inicio y el grupo vuelve contigo. Caer y revivir del cooperativo llega en la 0.13.2.
+
+---
+
 ## [0.12.8] — alpha 0.12.8 — 2026-12-07
 
 Red y lobby, fase 8: **predicción y reconexión** (`mejoras/Plan_Red_v0.12.md`). El jugador local se mueve al instante aunque la partida corra en el servidor, se ve el ping, y al recargar la página se vuelve a la partida. Falta la prueba en Railway: hay que desplegar esta rama.

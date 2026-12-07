@@ -19,14 +19,15 @@ import {
  * si no hay ninguno, a esperar los arbustos) y tajea cuando lo tiene cerca. Si se atasca contra
  * una roca, rodea un rato.
  */
-export function makeBot(m: SimMatch) {
+/** v0.13.0: `index`: qué jugador de la partida maneja. */
+export function makeBot(m: SimMatch, index = 0) {
   let seq = 0;
   let stuckMs = 0;
   let sidestepMs = 0;
   let lastX = 0;
   let lastY = 0;
   return (): PlayerCommand => {
-    const p = m.players[0];
+    const p = m.players[index];
     const cmd = emptyCommand(++seq);
     let tx = ROOM_CENTER_X;
     let ty = ROOM_CENTER_Y;

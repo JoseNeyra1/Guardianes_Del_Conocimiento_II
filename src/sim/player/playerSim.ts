@@ -23,6 +23,21 @@ export interface SimPlayer {
   moving: boolean;
   /** Último `seq` cuyos botones apretados ya se aplicaron. */
   lastSeq: number;
+  /**
+   * v0.13.2 (cooperativo): cayó con 0 de vida. Mira sin cuerpo (no se mueve, no lo ven los
+   * enemigos, no recoge nada) hasta que el grupo pasa a otra sala y ahí revive.
+   */
+  downed: boolean;
+  /**
+   * v0.13.5: se cortó su conexión y la partida lo espera (cooperativo). Su héroe queda quieto
+   * y fuera del juego (nadie lo ataca) hasta que vuelva o se acabe la espera.
+   */
+  away: boolean;
+}
+
+/** v0.13.5: ¿está fuera del juego? (caído o desconectado: ni lo atacan ni recoge nada). */
+export function outOfPlay(p: { downed: boolean; away: boolean }): boolean {
+  return p.downed || p.away;
 }
 
 /**
@@ -48,7 +63,9 @@ export function createPlayer(world: SimWorld, id: PlayerId, x: number, y: number
     prevY: y,
     state: createPlayerState(id),
     moving: false,
-    lastSeq: -1
+    lastSeq: -1,
+    downed: false,
+    away: false
   };
   world.players.push(p);
   return p;

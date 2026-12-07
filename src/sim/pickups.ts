@@ -75,6 +75,7 @@ export function stepPickups(world: SimWorld, dtMs: number): void {
     let best = null as SimWorld['players'][number] | null;
     let bestD = Infinity;
     for (const pl of world.players) {
+      if (pl.downed || pl.away) continue;
       const d = Math.hypot(pl.body.x - p.x, pl.body.y - p.y);
       if (d < bestD) {
         bestD = d;

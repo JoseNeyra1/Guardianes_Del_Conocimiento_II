@@ -14,6 +14,8 @@ export const debugCheats = {
 export interface DebugActions {
   killAll: () => void;
   openDoors: () => void;
+  /** v0.13.2: 1 de vida (para probar caer y revivir). */
+  lowHp: (all: boolean) => void;
   nextFloor: () => void;
 }
 
@@ -89,6 +91,8 @@ export function initDebugPanel(actions: DebugActions): void {
   makeButton('☠ Matar enemigos', () => actions.killAll());
   makeButton('🚪 Abrir puertas', () => actions.openDoors());
   makeButton('⬇ Siguiente piso', () => actions.nextFloor());
+  makeButton('💔 1 de vida', () => actions.lowHp(false));
+  makeButton('💔 Todos a 1', () => actions.lowHp(true));
 
   // v0.12.2: estado de la conexión con el servidor de partidas
   const netLine = document.createElement('div');

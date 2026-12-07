@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import type { ClassId } from '../../data/classCatalog';
 import type { ClassFx } from '../../sim/classes/types';
 import type { PlayerId } from '../../sim/player/state';
 import { gameEvents } from '../gameEvents';
@@ -9,6 +10,10 @@ import { sfx } from '../soundFx';
 export interface ClassFxHost {
   scene: Phaser.Scene;
   sprite: Phaser.Physics.Arcade.Sprite;
+  /** v0.13.1: clase del que lo hizo (su animación de ataque). */
+  classId?: ClassId;
+  /** v0.13.1: es de un compañero: sin avisos, sacudidas ni destellos de cámara (son de quien juega). */
+  ally?: boolean;
   toast(msg: string): void;
   sparks(x: number, y: number, color: number, n: number): void;
 }
@@ -19,6 +24,7 @@ export interface ClassFxHost {
  */
 export function playClassFx(host: ClassFxHost, by: PlayerId, fx: ClassFx): void {
   const { scene } = host;
+  if (host.ally && (fx.k === 'toast' || fx.k === 'shake' || fx.k === 'flash' || fx.k === 'skillCast')) return;
   switch (fx.k) {
     case 'sparks':
       host.sparks(fx.x, fx.y, fx.color, fx.n);
@@ -85,7 +91,7 @@ export function playClassFx(host: ClassFxHost, by: PlayerId, fx: ClassFx): void 
       break;
     }
     case 'playerSlash':
-      playPlayerSlash(host.sprite, fx.angle);
+      playPlayerSlash(host.sprite, fx.angle, host.classId);
       break;
     case 'swordArc': {
       // v0.12.5: estela del tajo (combo de 3; el golpe final es dorado y más grueso)

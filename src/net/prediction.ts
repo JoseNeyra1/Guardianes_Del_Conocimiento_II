@@ -1,5 +1,5 @@
 import { BTN, type PlayerCommand } from '../sim/commands';
-import { kitOf, type SimMatch } from '../sim/match';
+import { kitOf, statsOf, type SimMatch } from '../sim/match';
 import { createPlayerState } from '../sim/player/state';
 import { stepPlayer, type SimPlayer } from '../sim/player/playerSim';
 
@@ -31,7 +31,7 @@ export class MovePredictor {
   private synced = false;
 
   constructor(id: string) {
-    this.player = { id, body: { x: 0, y: 0, r: 0, vx: 0, vy: 0 }, prevX: 0, prevY: 0, state: createPlayerState(id), moving: false, lastSeq: -1 };
+    this.player = { id, body: { x: 0, y: 0, r: 0, vx: 0, vy: 0 }, prevX: 0, prevY: 0, state: createPlayerState(id), moving: false, lastSeq: -1, downed: false, away: false };
   }
 
   get pendingCount(): number {
@@ -106,11 +106,12 @@ export class MovePredictor {
 
   /** Un paso de movimiento (los menús abiertos pausan la partida: no hay paso). */
   private step(match: SimMatch, server: SimPlayer, cmd: PlayerCommand): void {
-    if (cmd.held & BTN.pause) return;
+    // v0.13.2: caído no se mueve (mira hasta revivir en la sala siguiente)
+    if (cmd.held & BTN.pause || server.downed) return;
     const world = match.world;
     const events = world.events.length;
     const movement = kitOf(match, server).movement();
-    stepPlayer(world, this.player, cmd, world.stepMs, { moveSpeed: match.stats.moveSpeed, movement });
+    stepPlayer(world, this.player, cmd, world.stepMs, { moveSpeed: statsOf(match, server).moveSpeed, movement });
     // El dash y sus efectos los avisa el servidor: aquí no se emite nada
     world.events.length = events;
   }

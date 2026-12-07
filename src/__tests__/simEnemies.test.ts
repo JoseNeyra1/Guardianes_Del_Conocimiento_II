@@ -26,7 +26,7 @@ function world(seed = 'enemigos', solids = [] as { x: number; y: number; w: numb
 function run(w: SimWorld, target: EnemyTarget, ms: number): SimEvent[] {
   const all: SimEvent[] = [];
   for (let t = 0; t < ms; t += w.stepMs) {
-    stepEnemies(w, target, w.stepMs);
+    stepEnemies(w, [target], w.stepMs);
     advanceTime(w);
     all.push(...w.events);
     w.events.length = 0;
@@ -34,7 +34,7 @@ function run(w: SimWorld, target: EnemyTarget, ms: number): SimEvent[] {
   return all;
 }
 
-const player = (x: number, y: number, dodging = false): EnemyTarget => ({ x, y, hitR: 13, dodging });
+const player = (x: number, y: number, dodging = false): EnemyTarget => ({ id: 'p1', x, y, hitR: 13, dodging });
 
 describe('enemigos en la simulación', () => {
   it('aparecen dentro de la sala con su vida y radio', () => {

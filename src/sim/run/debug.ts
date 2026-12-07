@@ -2,7 +2,7 @@ import { FINAL_FLOOR, type MapSizePreset } from '../../rules/dungeonGenerator';
 import { grantXp } from '../../rules/progression';
 import { bossAlive, debugForceNextLock } from '../boss/bossSim';
 import { killEnemy } from '../enemySim';
-import { applyMatchEvent, currentRoom, newRun, startFloor, type SimMatch } from '../match';
+import { applyMatchEvent, currentRoom, newRun, runOf, startFloor, type SimMatch } from '../match';
 import type { SimEvent } from '../events';
 import { depleteBushes } from '../room/bushes';
 import { setDoorsLocked } from '../room/terrain';
@@ -18,6 +18,8 @@ export type DebugOp =
   | { op: 'nextFloor' }
   | { op: 'xp'; amount: number }
   | { op: 'cheats'; infiniteHp: boolean; infiniteMana: boolean }
+  /** v0.13.2: deja con 1 de vida a quien la pide (o a todos), para probar caer y revivir. */
+  | { op: 'lowHp'; all: boolean }
   | { op: 'newRun'; seed: string; floor: number; sizePreset: MapSizePreset };
 
 export const SIZE_PRESETS: readonly MapSizePreset[] = ['COMPACT', 'STANDARD', 'LARGE'];
@@ -28,18 +30,25 @@ const toast = (match: SimMatch, msg: string) => match.world.events.push({ type: 
  * Aplica una orden de depuración. Sus eventos quedan en `match.world.events`, ya aplicados a la
  * run como en un paso (v0.12.6: el jefe vencido limpia su sala y deja la trampilla; las bajas dan XP).
  */
-export function applyDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp): void {
-  runDebugOp(match, flow, op);
+export function applyDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp, by?: string): void {
+  runDebugOp(match, flow, op, by);
   const events = match.world.events;
   match.world.events = [];
   const extra: SimEvent[] = [];
-  for (const ev of events) applyMatchEvent(match, ev, match.stats, extra);
+  for (const ev of events) applyMatchEvent(match, ev, extra);
   match.world.events = [...events, ...extra, ...match.world.events];
 }
 
-function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp): void {
+function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp, by?: string): void {
   const world = match.world;
   switch (op.op) {
+    case 'lowHp':
+      for (const p of match.players) {
+        if (p.downed || (!op.all && by !== undefined && p.id !== by)) continue;
+        runOf(match, p).hp = 1;
+      }
+      toast(match, op.all ? '[DEBUG] Todos con 1 de vida.' : '[DEBUG] 1 de vida.');
+      return;
     case 'killAll': {
       if (match.roomId === null) return;
       // En la sala del jefe: fuerza su siguiente bloqueo (o resuelve el minijuego)
@@ -70,10 +79,12 @@ function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp): void {
       descend(match);
       return;
     case 'xp': {
-      const p = match.players[0];
+      // v0.13.0: a cada héroe del grupo
       const amount = Math.max(0, Math.min(5000, Math.round(op.amount)));
-      const grant = grantXp(match.run, amount);
-      world.events.push({ type: 'xpGained', kind: null, amount, grant, x: p?.body.x ?? 0, y: p?.body.y ?? 0 });
+      for (const p of match.players) {
+        const grant = grantXp(runOf(match, p), amount);
+        world.events.push({ type: 'xpGained', playerId: p.id, kind: null, amount, grant, x: p.body.x, y: p.body.y });
+      }
       return;
     }
     case 'cheats':

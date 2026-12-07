@@ -69,6 +69,8 @@ export interface SimPedestal {
   id: string;
   x: number;
   y: number;
+  /** v0.13.4: quién lo lleva en las manos (cada jugador carga uno a la vez), o null. */
+  carriedBy: string | null;
 }
 
 /** Lo que pide la vista tras pulsar [E]: leer el problema o abrir el cofre con su calidad. */
@@ -76,7 +78,6 @@ export type PuzzleInteractResult = { kind: 'note' } | { kind: 'chest'; tier: Che
 
 export class PuzzleSim {
   pedestals: SimPedestal[] = [];
-  carriedPedestalId: string | null = null;
   private stepCooldownMs = 0;
   /** Sube con cada cambio que se ve (la vista repinta las bases y el cofre). */
   version = 0;
@@ -93,7 +94,6 @@ export class PuzzleSim {
 
   clear(): void {
     this.pedestals = [];
-    this.carriedPedestalId = null;
     this.stepCooldownMs = 0;
     this.changed();
   }
@@ -118,7 +118,8 @@ export class PuzzleSim {
       this.pedestals.push({
         id: ps.id,
         x: clamp(raw.x, PEDESTAL_MIN_X, PEDESTAL_MAX_X),
-        y: clamp(raw.y, PEDESTAL_MIN_Y, PEDESTAL_MAX_Y)
+        y: clamp(raw.y, PEDESTAL_MIN_Y, PEDESTAL_MAX_Y),
+        carriedBy: null
       });
     });
   }
@@ -128,22 +129,43 @@ export class PuzzleSim {
     if (!room.puzzle) return [];
     const out: Rect[] = [PROBLEM_PILLAR_RECT];
     for (const p of this.pedestals) {
-      if (p.id === this.carriedPedestalId) continue;
+      if (p.carriedBy) continue;
       out.push({ x: p.x - PEDESTAL_SIZE / 2, y: p.y - PEDESTAL_SIZE / 2, w: PEDESTAL_SIZE, h: PEDESTAL_SIZE });
     }
     return out;
   }
 
-  isNearPillar(x: number, y: number): boolean {
-    return !this.carriedPedestalId && dist(x, y, PROBLEM_PILLAR.x, PROBLEM_PILLAR.y + 12) < PUZZLE_REACH.pillar;
+  /** v0.13.4: el pedestal que lleva un jugador, o null. */
+  carriedBy(playerId: string): SimPedestal | null {
+    return this.pedestals.find((q) => q.carriedBy === playerId) ?? null;
+  }
+
+  /** v0.13.4: el jugador suelta lo que cargaba donde está (cae, se va de la partida). */
+  dropCarried(room: DungeonRoom | null, playerId: string): void {
+    const ped = this.carriedBy(playerId);
+    if (!ped) return;
+    ped.carriedBy = null;
+    ped.x = clamp(ped.x, PEDESTAL_MIN_X, PEDESTAL_MAX_X);
+    ped.y = clamp(ped.y, PEDESTAL_MIN_Y, PEDESTAL_MAX_Y);
+    const st = room?.puzzle?.pedestals.find((q) => q.id === ped.id);
+    if (st) {
+      st.floorX = ped.x;
+      st.floorY = ped.y;
+    }
+    this.changed();
+  }
+
+  isNearPillar(playerId: string, x: number, y: number): boolean {
+    return !this.carriedBy(playerId) && dist(x, y, PROBLEM_PILLAR.x, PROBLEM_PILLAR.y + 12) < PUZZLE_REACH.pillar;
   }
 
   /** Pedestal que se agarraría con [E] desde (x, y), o null. */
-  nearestGrabbable(room: DungeonRoom, x: number, y: number): string | null {
-    if (this.carriedPedestalId || room.puzzle?.solved) return null;
+  nearestGrabbable(room: DungeonRoom, playerId: string, x: number, y: number): string | null {
+    if (this.carriedBy(playerId) || room.puzzle?.solved) return null;
     let best: string | null = null;
     let bestD: number = PUZZLE_REACH.grab;
     for (const p of this.pedestals) {
+      if (p.carriedBy) continue;
       const d = dist(x, y, p.x, p.y);
       if (d < bestD) {
         bestD = d;
@@ -240,7 +262,7 @@ export class PuzzleSim {
     const { x, y } = p.body;
 
     // 0. Junto al Pilar del Problema (sin pedestal en las manos): leer el enunciado
-    if (this.isNearPillar(x, y)) {
+    if (this.isNearPillar(p.id, x, y)) {
       this.fx({ k: 'sfx', name: 'puzzleStepOk' });
       return { kind: 'note' };
     }
@@ -283,11 +305,12 @@ export class PuzzleSim {
 
     if (puzzle.kind === 'PARES' && !puzzle.solved) {
       // Con un pedestal en las manos: encajarlo en una base I..IV o soltarlo en el suelo
-      if (this.carriedPedestalId) {
-        const ped = this.pedestals.find((q) => q.id === this.carriedPedestalId);
-        const st = puzzle.pedestals.find((q) => q.id === this.carriedPedestalId);
-        if (!ped || !st) {
-          this.carriedPedestalId = null;
+      const carried = this.carriedBy(p.id);
+      if (carried) {
+        const ped = carried;
+        const st = puzzle.pedestals.find((q) => q.id === ped.id);
+        if (!st) {
+          ped.carriedBy = null;
           return null;
         }
         const slot = this.findNearestSlot(x, y, PUZZLE_REACH.pairsSlot);
@@ -297,7 +320,7 @@ export class PuzzleSim {
             this.fx({ k: 'toast', msg: `La Base ${slot} ya tiene otro pilar. Retíralo antes o suéltalo fuera.` });
             return null;
           }
-          this.carriedPedestalId = null;
+          ped.carriedBy = null;
           const pos = getRomanSlotWorldPos(slot);
           ped.x = pos.x;
           ped.y = pos.y;
@@ -316,7 +339,7 @@ export class PuzzleSim {
           return null;
         }
         // Soltar sobre el suelo caminable
-        this.carriedPedestalId = null;
+        ped.carriedBy = null;
         const drop = this.findSafeFloorDropPos(x, y, facingAngle, ped.id);
         ped.x = drop.x;
         ped.y = drop.y;
@@ -344,9 +367,9 @@ export class PuzzleSim {
       }
 
       // Junto a un pedestal: agarrarlo
-      const grab = this.nearestGrabbable(room, x, y);
+      const grab = this.nearestGrabbable(room, p.id, x, y);
       if (grab) {
-        this.carriedPedestalId = grab;
+        this.pedestals.find((q) => q.id === grab)!.carriedBy = p.id;
         placePedestalOnBase(puzzle, grab, null);
         this.fx({ k: 'sfx', name: 'puzzleStepOk' });
         this.fx({ k: 'toast', msg: 'Pilar agarrado — Acércate a una base (I, II, III, IV) y pulsa [E] para soltarlo.' });
@@ -371,11 +394,18 @@ export class PuzzleSim {
     return true;
   }
 
-  /** Un paso: pisar botones (SECUENCIAL), llevar el pedestal cargado y mantenerlos dentro. */
-  step(room: DungeonRoom, p: SimPlayer, dtMs: number): void {
+  /** v0.13.4: el tiempo del acertijo corre una vez por paso (no una vez por jugador). */
+  tick(dtMs: number): void {
+    if (this.stepCooldownMs > 0) this.stepCooldownMs -= dtMs;
+  }
+
+  /**
+   * Un paso de un jugador: pisar botones (SECUENCIAL), llevar su pedestal y mantenerlos dentro.
+   * v0.13.4: cualquiera pisa, empuja o carga; cada uno lleva el suyo.
+   */
+  step(room: DungeonRoom, p: SimPlayer, _dtMs?: number): void {
     const puzzle = room.puzzle;
     if (!puzzle) return;
-    if (this.stepCooldownMs > 0) this.stepCooldownMs -= dtMs;
 
     // En SECUENCIAL también se activa pisando el botón
     if (puzzle.kind === 'SECUENCIAL' && !puzzle.solved && this.stepCooldownMs <= 0) {
@@ -388,10 +418,10 @@ export class PuzzleSim {
 
     if (puzzle.kind !== 'PARES') return;
     for (const ped of this.pedestals) {
-      if (ped.id === this.carriedPedestalId) {
+      if (ped.carriedBy === p.id) {
         ped.x = clamp(p.body.x, PEDESTAL_MIN_X, PEDESTAL_MAX_X);
         ped.y = clamp(p.body.y - 34, PEDESTAL_MIN_Y - 12, PEDESTAL_MAX_Y);
-      } else {
+      } else if (!ped.carriedBy) {
         ped.x = clamp(ped.x, PEDESTAL_MIN_X, PEDESTAL_MAX_X);
         ped.y = clamp(ped.y, PEDESTAL_MIN_Y, PEDESTAL_MAX_Y);
       }

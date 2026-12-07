@@ -19,7 +19,7 @@ export type SimEvent =
   /** Golpe de contacto de un enemigo al jugador (el jugador decide si bloquea). */
   | { type: 'enemyStrike'; id: number; damage: number; fromX: number; fromY: number }
   /** Una bala enemiga alcanzó al jugador. `from` es un punto detrás de la bala (arco del escudo). */
-  | { type: 'bulletHitPlayer'; damage: number; fromX: number; fromY: number }
+  | { type: 'bulletHitPlayer'; playerId: string; damage: number; fromX: number; fromY: number }
   /** Señales cosméticas: aullido del lobo, graznido del cuervo, lobo estrellado. */
   | { type: 'enemyCue'; id: number; cue: 'howl' | 'caw' | 'crash' }
   /** v0.11.2: el jugador empezó un dash (sonido, chispas y estela). */
@@ -38,8 +38,12 @@ export type SimEvent =
   | { type: 'roomFx'; fx: RoomFx }
   /** v0.11.5: efecto cosmético del jefe (sonido, aviso, sacudida, número de daño, tajo...). */
   | { type: 'bossFx'; fx: BossFx }
-  /** v0.11.5: el jefe (tajo, embestida, zona de peligro, minijuego) golpea al jugador. */
-  | { type: 'bossStrike'; damage: number; fromX: number; fromY: number }
+  /**
+   * v0.11.5: el jefe (tajo, embestida, zona de peligro, minijuego) golpea al jugador.
+   * v0.13.4: `playerId` dice a quién (tajos, embestidas y zonas alcanzan a todos los que están
+   * dentro); sin él, al más cercano al jefe (castigos del minijuego).
+   */
+  | { type: 'bossStrike'; damage: number; fromX: number; fromY: number; playerId?: string }
   /** v0.11.5: el jefe cayó. */
   | { type: 'bossDefeated' }
   /** v0.12.0: un jugador usó algo de la sala con [E] (cofre, santuario, atril, acertijo, trampilla). */
@@ -55,8 +59,17 @@ export type SimEvent =
   | { type: 'campEntered'; floor: number }
   /** v0.12.6: hojas de la Crónica que se ganan al llegar al campamento de un piso (temas). */
   | { type: 'cronicaPages'; topics: number[] }
-  /** Cayó en combate: renace en la sala de inicio con la vida llena. */
+  /**
+   * Cayó en combate. Solo: renace en la sala de inicio con la vida llena. v0.13.2 en
+   * cooperativo: queda caído (mira) hasta que el grupo pasa a otra sala.
+   */
   | { type: 'playerDowned'; playerId: string }
+  /** v0.13.2: un caído revivió al pasar el grupo a otra sala (con `hp` de vida). */
+  | { type: 'playerRevived'; playerId: string; hp: number }
+  /** v0.13.5: un jugador se fue de la partida (su héroe sale; la vista lo borra). */
+  | { type: 'playerLeft'; playerId: string }
+  /** v0.13.2: cayeron todos: run nueva desde 0 (otra semilla, piso 1). */
+  | { type: 'partyWiped'; seed: string }
   /** La run terminó (por ahora solo con la victoria sobre el jefe final). */
   | { type: 'runOver'; victory: boolean }
   /**
@@ -65,9 +78,9 @@ export type SimEvent =
    */
   | { type: 'playerHit'; playerId: string; taken: number; blockedPct: number; perfect: boolean; downed: boolean }
   /** XP de una baja (ya sumada a la run), para el número flotante y la subida de nivel. `kind` null: XP de depuración. */
-  | { type: 'xpGained'; kind: EnemyKind | null; amount: number; grant: XpGrantResult; x: number; y: number }
+  | { type: 'xpGained'; playerId: string; kind: EnemyKind | null; amount: number; grant: XpGrantResult; x: number; y: number }
   /** La sala del jefe quedó limpia: su XP y si era el jefe final. */
-  | { type: 'bossCleared'; roomId: string; xp: number; grant: XpGrantResult; final: boolean }
+  | { type: 'bossCleared'; roomId: string; xp: number; grants: Record<string, XpGrantResult>; final: boolean }
   /** Poción [1] o bomba [2]: si se pudo y, si no, por qué. */
   | { type: 'consumableUsed'; playerId: string; kind: 'potion' | 'bomb'; ok: boolean; reason: ActionFail | null; heal: number }
   /** [E] en el campamento: tienda o forja (el cliente abre su panel) o el portal. */

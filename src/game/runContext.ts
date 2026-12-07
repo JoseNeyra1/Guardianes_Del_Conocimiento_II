@@ -27,12 +27,19 @@ export function chosenSeed(): string {
   return seed;
 }
 
+/** v0.13.1: un héroe de la partida (en el orden del servidor: el anfitrión primero). */
+export interface NetHero {
+  id: string;
+  classId: ClassId;
+  name: string;
+}
+
 /** v0.12.6: cómo se juega la partida del servidor. */
 export interface NetPlay {
-  /** El jugador que juega en el servidor (el anfitrión): su id en la partida. */
+  /** El jugador de este navegador: su id en la partida. */
   playerId: string;
-  /** Este navegador solo mira (no es el anfitrión) hasta el cooperativo de la 0.13. */
-  spectator: boolean;
+  /** v0.13.1: todos los héroes de la partida, en el orden del servidor. */
+  heroes: NetHero[];
   /** v0.12.8: la partida ya estaba en curso (recargó la página): se retoma, no es una run nueva. */
   resumed: boolean;
 }

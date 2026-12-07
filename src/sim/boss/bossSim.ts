@@ -134,6 +134,19 @@ function strike(world: SimWorld, b: SimBoss, damage: number): void {
   emit(world.events, { type: 'bossStrike', damage, fromX: b.body.x, fromY: b.body.y });
 }
 
+/**
+ * v0.13.4: el golpe le llega a CADA jugador (no caído) que cumpla `hits`: tajos, embestidas y
+ * zonas alcanzan a todos los que están dentro, no solo al que el jefe persigue.
+ */
+function strikeAll(world: SimWorld, b: SimBoss, damage: number, hits: (x: number, y: number) => boolean): void {
+  for (const p of world.players) {
+    if (p.downed || p.away || !hits(p.body.x, p.body.y)) continue;
+    emit(world.events, { type: 'bossStrike', damage, fromX: b.body.x, fromY: b.body.y, playerId: p.id });
+  }
+}
+
+const withinOf = (b: SimBoss, r: number) => (x: number, y: number) => Math.hypot(x - b.body.x, y - b.body.y) < r;
+
 function fireBullet(world: SimWorld, b: SimBoss, x: number, y: number, angle: number, speed: number): void {
   fireEnemyBullet(world, x, y, angle, { speed, damage: BOSS_BULLET_DAMAGE, look: 'boss', radius: BOSS_BULLET_RADIUS, tint: b.profile.accentHex });
 }
@@ -471,7 +484,7 @@ export function stepBoss(world: SimWorld, p: SimPlayer, dtMs: number): void {
 function stepHazards(world: SimWorld, b: SimBoss, dtMs: number, px: number, py: number): void {
   const list = b.hazards; // las bajas reemplazan la lista: se recorre la de este paso
   for (const z of list) {
-    const inside = z.shape === 'circle' ? Math.hypot(px - z.x, py - z.y) <= z.r : px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h;
+    const inside = (x: number, y: number) => (z.shape === 'circle' ? Math.hypot(x - z.x, y - z.y) <= z.r : x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h);
     if (!z.detonated) {
       z.delayMs -= dtMs;
       if (z.delayMs <= 0) {
@@ -479,14 +492,14 @@ function stepHazards(world: SimWorld, b: SimBoss, dtMs: number, px: number, py: 
         if (z.lingerMs <= 0) {
           fx(world, { k: 'shake', ms: 90, intensity: 0.006 });
           fx(world, { k: 'boom', x: z.shape === 'circle' ? z.x : z.x + z.w / 2, y: z.shape === 'circle' ? z.y : z.y + z.h / 2, color: z.color });
-          if (inside) strike(world, b, z.damage);
+          strikeAll(world, b, z.damage, inside);
           b.hazards = b.hazards.filter((h) => h !== z);
         }
       }
     } else {
       // Estela persistente: daña al pisarla
       z.lingerMs -= dtMs;
-      if (inside) strike(world, b, z.damage);
+      strikeAll(world, b, z.damage, inside);
       if (z.lingerMs <= 0) b.hazards = b.hazards.filter((h) => h !== z);
     }
   }
@@ -597,7 +610,7 @@ function stepCombatPatterns(world: SimWorld, b: SimBoss, dtMs: number, px: numbe
       const slashRadius = meleeSlashRadius(b);
       fx(world, { k: 'sfx', name: 'swordSlash' });
       fx(world, { k: 'slash', x: body.x, y: body.y, r: slashRadius - 8, angle: angleToPlayer });
-      if (dist <= slashRadius + 14) strike(world, b, 18);
+      strikeAll(world, b, 18, (x, y) => Math.hypot(x - body.x, y - body.y) <= slashRadius + 14);
       b.pattern = 'IDLE';
       b.patternTimerMs = 1050;
     }
@@ -614,7 +627,7 @@ function stepCombatPatterns(world: SimWorld, b: SimBoss, dtMs: number, px: numbe
       }
     } else {
       setVelocity(b, b.dashDirX * 545, b.dashDirY * 545);
-      if (dist < 52) strike(world, b, 16);
+      strikeAll(world, b, 16, withinOf(b, 52));
       if (b.patternTimerMs <= 0) {
         setVelocity(b, 0, 0);
         b.dashActive = false;
@@ -691,7 +704,7 @@ function stepAmaruPattern(world: SimWorld, b: SimBoss, px: number, py: number, a
     } else {
       setVelocity(b, b.dashDirX * 560, b.dashDirY * 560);
       if (world.rng.combat.next() < 0.5) addCircleHazard(b, body.x, body.y + 20, 26, 0, 8, 2600, 0xf97316);
-      if (dist < 56) strike(world, b, 18);
+      strikeAll(world, b, 18, withinOf(b, 56));
       if (b.patternTimerMs <= 0) {
         setVelocity(b, 0, 0);
         b.dashActive = false;

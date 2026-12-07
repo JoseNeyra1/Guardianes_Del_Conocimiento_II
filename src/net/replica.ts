@@ -1,8 +1,7 @@
 import { STATUS } from '../data/statusCatalog';
 import type { MapSizePreset } from '../rules/dungeonGenerator';
-import { computePlayerStats } from '../rules/stats';
 import { StatusSet, type StatusDef } from '../rules/status';
-import { currentRoom, startFloor, type SimMatch } from '../sim/match';
+import { currentRoom, refreshStats, startFloor, type SimMatch } from '../sim/match';
 import type { MatchFlow } from '../sim/run/matchFlow';
 
 /**
@@ -154,8 +153,8 @@ export type LazySection = (typeof LAZY_SECTIONS)[number];
 export interface MatchSnapshot {
   /** Foto completa (si no, faltan las secciones que no cambiaron). */
   full: boolean;
-  /** Último comando del jugador ya simulado (para la predicción de la 0.12.7). */
-  ack: number;
+  /** Último comando ya simulado de cada jugador (para la predicción; v0.13.1: por jugador). */
+  acks: Record<string, number>;
   seed: string;
   floor: number;
   sizePreset: MapSizePreset;
@@ -164,6 +163,7 @@ export interface MatchSnapshot {
   ent: EntitiesWire;
   /** Kit de clase de cada jugador: apuntado y estado de su simulación. */
   kits: Record<string, { aim: number; sim: Wire }>;
+  /** v0.13.0: la bolsa del grupo (`party`) y la run propia de cada héroe (`runs`). */
   run?: Wire;
   /** Salas del piso (visitadas, limpias, cofres, arbustos, acertijos…). */
   dun?: Wire;
@@ -178,7 +178,8 @@ function lazySection(match: SimMatch, s: LazySection): Wire {
   const w = match.world;
   switch (s) {
     case 'run':
-      return toWire(match.run);
+      // Las runs de los héroes solo llevan lo suyo: lo del grupo va una vez, en la bolsa
+      return toWire({ party: match.party, runs: match.runs });
     case 'dun':
       return toWire(match.dungeon.rooms);
     case 'geo':
@@ -208,7 +209,7 @@ export class SnapshotWriter {
     this.forceFull = true;
   }
 
-  write(match: SimMatch, flow: MatchFlow, ack: number): MatchSnapshot {
+  write(match: SimMatch, flow: MatchFlow, acks: Record<string, number>): MatchSnapshot {
     const w = match.world;
     const key = `${match.seed}|${match.floor}|${match.sizePreset}`;
     const full = this.forceFull || key !== this.floorKey || ++this.sinceFull >= SnapshotWriter.FULL_EVERY;
@@ -223,7 +224,7 @@ export class SnapshotWriter {
     }
     const snap: MatchSnapshot = {
       full,
-      ack,
+      acks,
       seed: match.seed,
       floor: match.floor,
       sizePreset: match.sizePreset,
@@ -306,7 +307,14 @@ export function applySnapshot(match: SimMatch, snap: MatchSnapshot, alpha = 1): 
   match.roomId = snap.roomId;
   const w = match.world;
 
-  if (snap.run !== undefined) mergeWire(match.run, snap.run);
+  if (snap.run !== undefined) {
+    const r = snap.run as { party: Wire; runs: Record<string, Wire> };
+    mergeWire(match.party, r.party);
+    for (const [id, w] of Object.entries(r.runs)) {
+      const run = match.runs[id];
+      if (run) mergeWire(run, w);
+    }
+  }
   if (snap.dun !== undefined) mergeWire(match.dungeon.rooms, snap.dun);
   if (snap.geo !== undefined) {
     const g = snap.geo as Obj;
@@ -351,6 +359,6 @@ export function applySnapshot(match: SimMatch, snap: MatchSnapshot, alpha = 1): 
     kit.aim = k.aim;
     mergeWire(kit.sim, k.sim);
   }
-  if (snap.run !== undefined) match.stats = computePlayerStats(match.run);
+  if (snap.run !== undefined) refreshStats(match);
   return { floorChanged, roomChanged, runChanged: snap.run !== undefined, dungeonChanged: snap.dun !== undefined };
 }

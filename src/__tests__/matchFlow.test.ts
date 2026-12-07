@@ -135,7 +135,7 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     r.pushCommands('g:a', cmds); // repetidos: se ignoran
     r.tick();
     expect(r.match.players[0].body.x).toBeGreaterThan(x0);
-    expect(r.snapshot().ack).toBe(3);
+    expect(r.snapshot().acks['g:a']).toBe(3);
     // Sin comandos nuevos repite el último (sigue caminando) sin reaplicar botones
     const x1 = r.match.players[0].body.x;
     r.tick();
@@ -167,7 +167,7 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     const r = new MatchRunner({ seed: 'cola', classId: 'caballero', playerId: 'g:a' });
     r.pushCommands('g:a', Array.from({ length: 40 }, (_, i) => emptyCommand(i + 1)));
     r.tick();
-    expect(r.snapshot().ack).toBe(40 - MAX_QUEUED_COMMANDS + 3);
+    expect(r.snapshot().acks['g:a']).toBe(40 - MAX_QUEUED_COMMANDS + 3);
   });
 
   it('v0.12.8: al descartar comandos viejos no se pierden los clics', () => {
@@ -188,7 +188,10 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     expect(s.roomId).toBeNull();
     expect((s.ent.players as { id: string }[])[0]).toMatchObject({ id: 'g:a' });
     expect(s.full).toBe(true);
-    expect((s.run as { hp: number }).hp).toBe(r.match.stats.maxHp);
+    // v0.13.0: la bolsa del grupo y la run de cada héroe
+    const run = s.run as { party: { gold: number }; runs: Record<string, { hp: number }> };
+    expect(run.runs['g:a'].hp).toBe(r.match.stats.maxHp);
+    expect(run.party.gold).toBe(r.match.run.gold);
     expect(r.action('g:a', { type: 'bomb' })).toEqual({ ok: false, reason: 'IN_CAMP' });
     r.match.run.gold = 999;
     expect(r.action('g:a', { type: 'buy', kind: 'potion' }).ok).toBe(true);

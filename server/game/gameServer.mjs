@@ -146,7 +146,7 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
         send(ws, { t: MSG.room, room });
         const runner = room ? runners.get(room.code) : null;
         if (runner) {
-          if (runner.playerId === conn.id) runner.paused = false;
+          runner.reconnected(conn.id);
           runner.requestFull();
         }
         return;
@@ -173,6 +173,9 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
           break;
         }
         case MSG.leaveRoom: {
+          // v0.13.5: en plena partida su héroe sale y el grupo sigue
+          const before = lobby.roomOfPlayer(conn.id);
+          if (before) runners.get(before.code)?.removePlayer(conn.id);
           const room = lobby.leave(conn.id);
           send(ws, { t: MSG.room, room: null });
           if (room) broadcastRoom(room);
@@ -219,14 +222,15 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
       // Reemplazada por otra pestaña: el jugador sigue en su sala con la conexión nueva
       if (players.get(conn.id) !== conn) return;
       players.delete(conn.id);
-      // v0.12.8: en plena partida se le espera (la partida, en pausa si es el que juega)
+      // v0.12.8: en plena partida se le espera (solo: en pausa; v0.13.1: en grupo, su héroe quieto)
       const playing = lobby.roomOfPlayer(conn.id);
       if (playing?.state === 'playing' && !closing) {
-        const runner = runners.get(playing.code);
-        if (runner?.playerId === conn.id) runner.paused = true;
+        runners.get(playing.code)?.disconnected(conn.id);
         const timer = setTimeout(() => {
           awaiting.delete(conn.id);
           if (players.has(conn.id)) return;
+          // v0.13.5: no volvió a tiempo: su héroe sale (y si era el anfitrión, el anfitrión pasa a otro)
+          runners.get(playing.code)?.removePlayer(conn.id);
           const left = lobby.leave(conn.id);
           if (left) broadcastRoom(left);
         }, reconnectGraceMs);
@@ -274,11 +278,12 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
   }, HEARTBEAT_MS);
   heartbeat.unref?.();
 
-  /** La sala empezó: el servidor corre su partida (juega el anfitrión; el resto mira hasta la 0.13). */
+  /** La sala empezó: el servidor corre su partida (v0.13.1: juegan todos, el anfitrión primero). */
   async function startRunner(room) {
     if (!room || !room.seed) return;
     const host = room.players.find((p) => p.id === room.hostId);
     if (!host?.classId) return;
+    const players = [host, ...room.players.filter((p) => p !== host)].filter((p) => p.classId).map((p) => ({ id: p.id, classId: p.classId }));
     const { code, seed } = room;
     // v0.12.6: las hojas de la Crónica las reparte el servidor con los temas de la clase del alumno
     let cronica;
@@ -290,7 +295,7 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
     // Mientras se leía la base la sala pudo terminar o empezar otra run
     const now = lobby.rooms.get(code);
     if (!now || now.state !== 'playing' || now.seed !== seed || runners.has(code)) return;
-    runners.set(code, new MatchRunner({ seed, classId: host.classId, playerId: host.id, cronica }));
+    runners.set(code, new MatchRunner({ seed, classId: host.classId, playerId: host.id, players, cronica }));
   }
 
   /** Termina la partida de una sala: resultados para todos. */
@@ -334,8 +339,8 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
         runners.delete(code);
         continue;
       }
-      // Si el que jugaba se fue, la partida termina
-      if (!room.players.some((p) => p.id === runner.playerId)) {
+      // Si se fueron todos los que jugaban, la partida termina
+      if (!room.players.some((p) => runner.has(p.id))) {
         endRunner(code);
         continue;
       }

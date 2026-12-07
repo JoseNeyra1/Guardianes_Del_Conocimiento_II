@@ -18,6 +18,7 @@ export * from './room/terrain';
 export * from './room/bushes';
 export * from './room/rooms';
 export * from './room/puzzle';
+export * from './room/coopSpawns';
 export * from './room/roomUse';
 export * from './boss/types';
 export * from './boss/minigames';

@@ -7,7 +7,7 @@ ENV NPM_CONFIG_PRODUCTION=false
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev
 
-COPY index.html profesor.html tsconfig.json vite.config.ts ./
+COPY index.html profesor.html tsconfig.json vite.config.ts vite.server.config.ts ./
 COPY src ./src
 # Archivos estáticos sin hash (sprite LPC y créditos): Vite los copia a dist/
 COPY public ./public
@@ -18,12 +18,14 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-# Solo dependencias de producción: pg para la base de datos de Railway.
+# Solo dependencias de producción: pg para la base de datos de Railway y ws (v0.12.2).
 # v0.7.4: Phaser pasó a devDependencies (solo se usa al compilar), ~146 MB menos.
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
+# v0.12.2: protocolo + simulación compilados para el servidor de partidas
+COPY --from=build /app/dist-server ./dist-server
 COPY server.mjs ./
 COPY server ./server
 

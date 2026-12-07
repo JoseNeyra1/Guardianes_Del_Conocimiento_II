@@ -6,7 +6,9 @@ import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { handleApi } from './server/api.mjs';
+import { guestId, newGuestCookie, sessionId } from './server/auth.mjs';
 import { migrate, pool } from './server/db.mjs';
+import { attachGameServer } from './server/game/gameServer.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -201,6 +203,28 @@ async function migrateWithRetry(attempt = 1) {
   }
 }
 
+// v0.12.2: servidor de partidas por WebSocket (/ws) en el mismo puerto. Usa el protocolo y la
+// simulación compilados en dist-server/ (`npm run build:server`); sin ellos, el juego por red no arranca.
+let gameServer = null;
+try {
+  const game = await import('./dist-server/game.mjs');
+  gameServer = attachGameServer(server, {
+    game,
+    dev: process.env.NODE_ENV !== 'production',
+    // Alumno con sesión, o invitado (con su cookie, o una nueva en la respuesta del upgrade)
+    identify(req) {
+      const student = sessionId(req, 's');
+      if (student) return { id: `a:${student}`, kind: 'alumno' };
+      const g = guestId(req);
+      if (g) return { id: `g:${g}`, kind: 'invitado' };
+      const fresh = newGuestCookie(req);
+      return { id: `g:${fresh.id}`, kind: 'invitado', setCookie: fresh.cookie };
+    }
+  });
+} catch (err) {
+  console.warn('[juego] Sin servidor de partidas (¿falta `npm run build:server`?):', err.message);
+}
+
 // Como antes, se espera al primer intento para que las primeras peticiones encuentren
 // las tablas; si falla, los reintentos siguen en segundo plano y el juego (invitado) funciona.
 migrateWithRetry().finally(() => {
@@ -218,6 +242,7 @@ function shutdown(signal) {
   console.log(`[server] ${signal} recibido: cerrando…`);
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
+  gameServer?.close();
   server.close(async () => {
     await pool?.end().catch(() => {});
     process.exit(0);

@@ -5,6 +5,7 @@ import { HudScene } from './scenes/HudScene';
 import { PlayScene } from './scenes/PlayScene';
 import { initGeneratorModal } from './ui/generatorModal';
 import { initDebugPanel } from './ui/debugPanel';
+import { net } from './game/netClient';
 
 /**
  * v0.6.0 (optimización): Phaser y las escenas viven en este módulo, que `main.ts`
@@ -36,6 +37,8 @@ const config: Phaser.Types.Core.GameConfig = {
 export function startGame(): void {
   const game = new Phaser.Game(config);
   Object.assign(window, { game });
+  // v0.12.2: conexión con el servidor de partidas (por ahora solo saludo y latencia)
+  net.start();
 
   initGeneratorModal((req) => {
     const play = game.scene.getScene('play') as PlayScene | undefined;

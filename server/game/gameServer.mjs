@@ -1,0 +1,162 @@
+import { WebSocketServer } from 'ws';
+
+/**
+ * v0.12.2: SERVIDOR DE PARTIDAS por WebSocket, en el mismo `http.Server` y puerto que el
+ * juego y la API (sin microservicios). Por ahora: conexión autenticada, saludo con la versión
+ * del protocolo y ping. El lobby (0.12.3) y el bucle de las partidas (0.12.4) se montan aquí.
+ *
+ * `game` es el protocolo y la simulación compilados (`dist-server/game.mjs`, o `src/` en los
+ * tests). `identify(req)` dice quién se conecta: `{ id, kind, setCookie? }`.
+ */
+
+/** Más mensajes por segundo que esto cierra la conexión (un cliente normal manda ~30). */
+const MAX_MSGS_PER_SEC = 120;
+/** Cada cuánto se comprueba que la conexión sigue viva (ping del propio WebSocket). */
+const HEARTBEAT_MS = 15_000;
+
+/**
+ * ¿El navegador que abre el WebSocket viene de esta misma página? Con cookies de sesión, otra
+ * web podría abrirlo en nombre del alumno (CSWSH). En desarrollo se acepta localhost (Vite
+ * en otro puerto).
+ */
+export function originAllowed(req, { dev = false } = {}) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // clientes sin navegador (tests, herramientas)
+  let o;
+  try {
+    o = new URL(origin);
+  } catch {
+    return false;
+  }
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+  if (o.host === host) return true;
+  return dev && (o.hostname === 'localhost' || o.hostname === '127.0.0.1');
+}
+
+export function attachGameServer(httpServer, { game, identify, dev = false, log = console }) {
+  const { MSG, PROTOCOL_VERSION, WS_PATH, SERVER_TICK_HZ, MAX_CLIENT_MESSAGE_BYTES, HELLO_TIMEOUT_MS, encode, decodeClient } = game;
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
+  /** Conexiones presentadas (con `hello` válido). */
+  const players = new Map();
+  let closing = false;
+
+  // La cookie nueva del invitado viaja en la respuesta del upgrade
+  wss.on('headers', (headers, req) => {
+    if (req.gdcSetCookie) headers.push(`Set-Cookie: ${req.gdcSetCookie}`);
+  });
+
+  const onUpgrade = (req, socket, head) => {
+    const pathname = (req.url || '/').split('?')[0];
+    if (pathname !== WS_PATH) return; // otro WebSocket (p. ej. el de Vite en desarrollo)
+    const reject = (code, text) => {
+      socket.write(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      socket.destroy();
+    };
+    if (closing) return reject(503, 'Service Unavailable');
+    if (!originAllowed(req, { dev })) return reject(403, 'Forbidden');
+    let who;
+    try {
+      who = identify(req);
+    } catch (err) {
+      log.error('[juego] identify', err);
+      return reject(500, 'Internal Server Error');
+    }
+    if (!who) return reject(401, 'Unauthorized');
+    req.gdcSetCookie = who.setCookie;
+    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, who));
+  };
+  httpServer.on('upgrade', onUpgrade);
+
+  function send(ws, msg) {
+    if (ws.readyState === ws.OPEN) ws.send(encode(msg));
+  }
+
+  function fail(ws, code, msg, close = true) {
+    send(ws, { t: MSG.error, code, msg });
+    if (close) ws.close(1008, code);
+  }
+
+  function onConnection(ws, who) {
+    const conn = { ws, id: who.id, kind: who.kind, ready: false, alive: true, windowStart: Date.now(), count: 0 };
+    const helloTimer = setTimeout(() => {
+      if (!conn.ready) fail(ws, 'HELLO_TIMEOUT', 'No se presentó a tiempo.');
+    }, HELLO_TIMEOUT_MS);
+    helloTimer.unref?.();
+
+    ws.on('pong', () => {
+      conn.alive = true;
+    });
+
+    ws.on('message', (data, isBinary) => {
+      // Límite de mensajes por segundo
+      const now = Date.now();
+      if (now - conn.windowStart >= 1000) {
+        conn.windowStart = now;
+        conn.count = 0;
+      }
+      if (++conn.count > MAX_MSGS_PER_SEC) return fail(ws, 'FLOOD', 'Demasiados mensajes.');
+      if (isBinary) return fail(ws, 'BAD_MESSAGE', 'Mensaje no válido.');
+      const msg = decodeClient(data.toString('utf8'));
+      if (!msg) return fail(ws, 'BAD_MESSAGE', 'Mensaje no válido.');
+
+      if (!conn.ready) {
+        if (msg.t !== MSG.hello) return fail(ws, 'BAD_MESSAGE', 'Primero hay que presentarse.');
+        if (msg.v !== PROTOCOL_VERSION) {
+          return fail(ws, 'VERSION', 'Hay una versión nueva del juego: recarga la página.');
+        }
+        conn.ready = true;
+        clearTimeout(helloTimer);
+        // Una sola conexión por jugador: la nueva reemplaza a la vieja (otra pestaña)
+        const prev = players.get(conn.id);
+        if (prev && prev !== conn) prev.ws.close(4000, 'REEMPLAZADA');
+        players.set(conn.id, conn);
+        send(ws, { t: MSG.welcome, id: conn.id, kind: conn.kind, v: PROTOCOL_VERSION, tickHz: SERVER_TICK_HZ, serverTime: Date.now() });
+        return;
+      }
+
+      switch (msg.t) {
+        case MSG.ping:
+          send(ws, { t: MSG.pong, at: msg.at, serverTime: Date.now() });
+          break;
+        default:
+          fail(ws, 'BAD_MESSAGE', 'Mensaje fuera de lugar.', false);
+      }
+    });
+
+    ws.on('close', () => {
+      clearTimeout(helloTimer);
+      if (players.get(conn.id) === conn) players.delete(conn.id);
+    });
+    ws.on('error', (err) => log.warn('[juego] conexión', conn.id, err.message));
+  }
+
+  // Latido: cierra las conexiones que no responden (wifi caído, pestaña congelada)
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      const conn = [...players.values()].find((c) => c.ws === ws);
+      if (conn && !conn.alive) {
+        ws.terminate();
+        continue;
+      }
+      if (conn) conn.alive = false;
+      ws.ping();
+    }
+  }, HEARTBEAT_MS);
+  heartbeat.unref?.();
+
+  return {
+    /** Cuántos jugadores están conectados y presentados. */
+    stats: () => ({ players: players.size, sockets: wss.clients.size }),
+    /** Apagado: avisa a todos y cierra. */
+    close() {
+      closing = true;
+      clearInterval(heartbeat);
+      httpServer.off('upgrade', onUpgrade);
+      for (const ws of wss.clients) {
+        send(ws, { t: MSG.error, code: 'SHUTDOWN', msg: 'El servidor se está reiniciando.' });
+        ws.close(1001, 'SHUTDOWN');
+      }
+      wss.close();
+    }
+  };
+}

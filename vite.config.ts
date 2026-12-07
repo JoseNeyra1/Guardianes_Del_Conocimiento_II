@@ -7,7 +7,9 @@ export default defineConfig({
     open: false,
     // En desarrollo la API la sirve `npm run api` (server.mjs en el puerto 3001)
     proxy: {
-      '/api': 'http://localhost:3001'
+      '/api': 'http://localhost:3001',
+      // v0.12.2: servidor de partidas (WebSocket)
+      '/ws': { target: 'ws://localhost:3001', ws: true }
     }
   },
   preview: {

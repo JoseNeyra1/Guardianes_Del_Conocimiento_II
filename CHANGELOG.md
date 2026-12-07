@@ -15,6 +15,34 @@ Reglas para versionar:
 
 ---
 
+## [0.12.2] — alpha 0.12.2 — 2026-12-07
+
+Red y lobby, fase 3: protocolo y servidor de partidas (`mejoras/Plan_Red_v0.12.md`). El navegador ya se conecta por WebSocket al mismo servidor y puerto del juego. Se presenta y mide la latencia. **La partida todavía corre en el navegador** (pasa al servidor en la 0.12.4), así que no cambia cómo se juega.
+
+### Añadido
+- `src/net/protocol.ts`: el **protocolo** que comparten navegador y servidor. Incluye:
+  - versión del protocolo y ruta `/ws`;
+  - tipos de mensaje: `hello`, `welcome`, `error`, `ping` y `pong`;
+  - codificación JSON y lectura validada (un mensaje mal formado se descarta).
+  - Sigue las reglas de pureza de `src/sim/`, que ahora también vigila el test de pureza.
+- `server/game/gameServer.mjs`: el **servidor de partidas** con `ws`, montado sobre el mismo `http.Server` (sin microservicios).
+  - Solo acepta conexiones de la propia página (en desarrollo, también localhost).
+  - Identifica al jugador: el alumno por su sesión y el invitado por una cookie firmada nueva (`gdc_g`, sin base de datos). Así se le reconoce al recargar o reconectar.
+  - Pide el `hello` en 5 s. Con otra versión del protocolo responde `VERSION` (recargar la página).
+  - Corta a quien manda demasiados mensajes o mensajes inválidos.
+  - Una conexión por jugador: otra pestaña reemplaza a la anterior.
+  - Latido cada 15 s y aviso `SHUTDOWN` al apagarse (redespliegue).
+- `src/game/netClient.ts`: el **cliente de red** del navegador. Se conecta al empezar el juego, mide la latencia y reconecta solo con espera creciente.
+  - Con `?debug=1`, el panel de debug muestra el estado de la red, la latencia y el id del jugador.
+- Compilación de la simulación y el protocolo para Node: `vite.server.config.ts` → `dist-server/game.mjs`. Lo hace `npm run build` (y `npm run build:server`; `npm run api` lo compila antes de arrancar).
+- Tests del servidor real (http + ws en un puerto libre): saludo, versión distinta, mensajes inválidos, exceso de mensajes, 401/403 y reemplazo de conexión.
+
+### Cambiado
+- `server.mjs` carga `dist-server/game.mjs` y monta el servidor de partidas. Si falta, avisa y el resto (juego y API) funciona igual.
+- Dependencia nueva de producción: `ws`.
+- Vite (desarrollo) reenvía `/ws` al servidor en el puerto 3001.
+- Dockerfile: compila y copia `dist-server/` a la imagen final.
+
 ## [0.12.1] — alpha 0.12.1 — 2026-12-07
 
 Red y lobby, fase 2: acciones de menú (`mejoras/Plan_Red_v0.12.md`). Los paneles y las teclas [1] y [2] ya no cambian la run. Piden una **acción** y la partida la valida con las reglas de siempre. En la red, esa acción es lo que el cliente manda al servidor. **No cambia cómo se juega.**

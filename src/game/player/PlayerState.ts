@@ -1,4 +1,5 @@
 import type { PlayerId } from '../../scenes/rooms/types';
+import { STATUS_TAG, StatusSet } from '../../rules/status';
 
 /**
  * v0.8.6: estado de combate de UN jugador (antes eran campos sueltos de PlayScene).
@@ -19,8 +20,11 @@ export interface PlayerState {
   dashCooldownMs: number;
   dashDirX: number;
   dashDirY: number;
-  /** Invulnerable tras recibir daño (parpadea). */
-  invulnMs: number;
+  /**
+   * v0.8.9: estados del jugador (antes `invulnMs`). Invulnerable tras recibir daño o un
+   * bloqueo perfecto = estado con la etiqueta `inmune.dano` (parpadea).
+   */
+  status: StatusSet;
   shieldHeld: boolean;
   /** Momento (ms de la escena) en que se levantó el escudo: define el bloqueo perfecto. */
   shieldRaisedAt: number;
@@ -38,7 +42,7 @@ export function createPlayerState(id: PlayerId): PlayerState {
     dashCooldownMs: 0,
     dashDirX: 1,
     dashDirY: 0,
-    invulnMs: 0,
+    status: new StatusSet(),
     shieldHeld: false,
     shieldRaisedAt: 0
   };
@@ -73,9 +77,10 @@ export function tickPlayerTimers(p: PlayerState, delta: number): { invulnEnded: 
     if (p.comboResetMs <= 0) p.comboIndex = 0;
   }
   let invulnEnded = false;
-  if (p.invulnMs > 0) {
-    p.invulnMs -= delta;
-    invulnEnded = p.invulnMs <= 0;
+  if (p.status.size > 0) {
+    const wasImmune = p.status.has(STATUS_TAG.immune);
+    p.status.tick(delta);
+    invulnEnded = wasImmune && !p.status.has(STATUS_TAG.immune);
   }
   return { invulnEnded };
 }
@@ -113,5 +118,5 @@ export function startDash(p: PlayerState, moveX: number, moveY: number): boolean
 
 /** ¿El jugador ignora el daño ahora (tras un golpe o en pleno dash)? */
 export function isPlayerIntangible(p: PlayerState): boolean {
-  return p.invulnMs > 0 || p.dashActiveMs > 0;
+  return p.status.has(STATUS_TAG.immune) || p.dashActiveMs > 0;
 }

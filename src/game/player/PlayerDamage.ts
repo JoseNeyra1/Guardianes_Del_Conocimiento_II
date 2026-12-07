@@ -3,6 +3,8 @@ import { BALANCE } from '../../data/balanceConfig';
 import { addMana } from '../../rules/mana';
 import type { HitIntent, HitResult, Team } from '../../rules/damage';
 import { playerDamageModifiers } from '../../rules/stats';
+import { statusDamageModifiers } from '../../rules/status';
+import { STATUS } from '../../data/statusCatalog';
 import { applyHit, type Damageable } from '../combat/applyHit';
 import { debugCheats } from '../../ui/debugPanel';
 import { gameEvents } from '../gameEvents';
@@ -30,10 +32,12 @@ export class PlayerDamage {
   private readonly damageable: Damageable<PlayerState> = {
     team: 'jugador',
     modifiers: (_state, intent, out) => {
-      if (debugCheats.infiniteHp || this.isImmune()) {
-        out.push({ kind: 'inmune', id: debugCheats.infiniteHp ? 'depuracion' : 'invulnerable' });
-        return;
-      }
+      // Estados con la etiqueta inmune.dano (tras un golpe o un bloqueo perfecto)
+      statusDamageModifiers(this.state.status, out);
+      if (debugCheats.infiniteHp) out.push({ kind: 'inmune', id: 'depuracion' });
+      if (this.state.dashActiveMs > 0) out.push({ kind: 'inmune', id: 'dash' });
+      if (this.host.skills().isInvulnerable()) out.push({ kind: 'inmune', id: 'habilidad' });
+      if (out.length > 0) return;
       const block = this.shield.blockFor(intent.fromX, intent.fromY);
       out.push(...playerDamageModifiers(this.host.stats().defense, block.pct, block.perfect));
     },
@@ -69,7 +73,7 @@ export class PlayerDamage {
             }
           }
         }
-        state.invulnMs = PLAYER_TIMING.perfectBlockInvulnMs;
+        state.status.add(STATUS.invulnerable, PLAYER_TIMING.perfectBlockInvulnMs);
         return;
       }
     }
@@ -77,7 +81,7 @@ export class PlayerDamage {
     const taken = result.finalAmount;
     if (taken <= 0) return;
     run.hp = Math.max(0, run.hp - taken);
-    state.invulnMs = PLAYER_TIMING.hurtInvulnMs;
+    state.status.add(STATUS.invulnerable, PLAYER_TIMING.hurtInvulnMs);
     gameEvents.emit('player-damaged', { by: host.playerId, amount: taken });
     scene.cameras.main.shake(150, 0.009);
     player.setTint(0xf87171);

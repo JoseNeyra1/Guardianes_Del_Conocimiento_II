@@ -7,6 +7,7 @@ import {
   startDash,
   tickPlayerTimers
 } from '../game/player/PlayerState';
+import { STATUS } from '../data/statusCatalog';
 
 describe('estado del jugador (v0.8.6)', () => {
   it('combo de 3: el tercer golpe es el remate y tiene más espera', () => {
@@ -49,7 +50,7 @@ describe('estado del jugador (v0.8.6)', () => {
 
   it('la invulnerabilidad avisa cuando termina', () => {
     const p = createPlayerState('p1');
-    p.invulnMs = PLAYER_TIMING.hurtInvulnMs;
+    p.status.add(STATUS.invulnerable, PLAYER_TIMING.hurtInvulnMs);
     expect(isPlayerIntangible(p)).toBe(true);
     expect(tickPlayerTimers(p, 300).invulnEnded).toBe(false);
     expect(tickPlayerTimers(p, 400).invulnEnded).toBe(true);

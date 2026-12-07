@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { EnemyKind } from '../../data/roomTemplates';
 import type { DamageModifier } from '../../rules/damage';
+import type { StatusSet } from '../../rules/status';
 
 /**
  * v0.8.0: contrato de un tipo de enemigo.
@@ -19,9 +20,11 @@ export interface ActiveEnemy {
   lungeDirX: number;
   lungeDirY: number;
   lungeActiveMs: number;
-  knockbackMs: number;
-  /** Aturdido (escudo perfecto, Embiste, Tajo…): no se mueve ni ataca. */
-  stunMs: number;
+  /**
+   * v0.8.9: estados activos (aturdido, empujado…). Se pregunta por etiqueta:
+   * `status.has(STATUS_TAG.stunned)`. Antes eran los campos `stunMs` y `knockbackMs`.
+   */
+  status: StatusSet;
   hitThisSwing: boolean;
   /** Ya golpeó al jugador en esta embestida (lobo). */
   chargeHitDone: boolean;

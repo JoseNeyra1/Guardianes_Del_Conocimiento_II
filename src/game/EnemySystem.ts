@@ -11,6 +11,8 @@ import {
 } from './roomGeometry';
 import { sfx } from './soundFx';
 import { applyHit, type Damageable } from './combat/applyHit';
+import { STATUS } from '../data/statusCatalog';
+import { STATUS_TAG, StatusSet, statusDamageModifiers } from '../rules/status';
 
 // v0.8.0: los tipos viven en ./enemies; se re-exportan para no romper los imports existentes.
 export type { ActiveEnemy, EnemyStrikeFn } from './enemies/types';
@@ -143,8 +145,7 @@ export class EnemySystem {
       lungeDirX: 0,
       lungeDirY: 0,
       lungeActiveMs: 0,
-      knockbackMs: 0,
-      stunMs: 0,
+      status: new StatusSet(),
       hitThisSwing: false,
       chargeHitDone: false,
       hpBar
@@ -184,7 +185,10 @@ export class EnemySystem {
   /** v0.8.8: los enemigos como objetivo del pipeline de daño. */
   private readonly damageable: Damageable<ActiveEnemy> = {
     team: 'hostil',
-    modifiers: (enemy, _intent, out) => ENEMY_DEFS[enemy.kind].damageModifiers?.(enemy, out),
+    modifiers: (enemy, _intent, out) => {
+      statusDamageModifiers(enemy.status, out);
+      ENEMY_DEFS[enemy.kind].damageModifiers?.(enemy, out);
+    },
     receive: (enemy, result, intent) => this.receiveHit(enemy, result.finalAmount, intent.fromX ?? enemy.sprite.x, intent.fromY ?? enemy.sprite.y, intent.knockback ?? 0)
   };
 
@@ -215,7 +219,7 @@ export class EnemySystem {
       const angle = Phaser.Math.Angle.Between(fromX, fromY, enemy.sprite.x, enemy.sprite.y);
       const body = enemy.sprite.body as Phaser.Physics.Arcade.Body;
       body.setVelocity(Math.cos(angle) * knockback, Math.sin(angle) * knockback);
-      enemy.knockbackMs = 150;
+      enemy.status.add(STATUS.empujado, 150);
       enemy.windupMs = 0;
     }
 
@@ -224,7 +228,7 @@ export class EnemySystem {
 
   /** Aturde (sin moverse ni atacar) durante `ms`. Interrumpe embestidas y telegrafías. */
   stunEnemy(enemy: ActiveEnemy, ms: number): void {
-    enemy.stunMs = Math.max(enemy.stunMs, ms);
+    enemy.status.add(STATUS.aturdido, ms);
     enemy.windupMs = 0;
     enemy.lungeActiveMs = 0;
     ENEMY_DEFS[enemy.kind].onStunned?.(enemy);
@@ -235,7 +239,7 @@ export class EnemySystem {
   pullEnemyTowards(enemy: ActiveEnemy, x: number, y: number, speed: number): void {
     const a = Phaser.Math.Angle.Between(enemy.sprite.x, enemy.sprite.y, x, y);
     (enemy.sprite.body as Phaser.Physics.Arcade.Body).setVelocity(Math.cos(a) * speed, Math.sin(a) * speed);
-    enemy.knockbackMs = Math.max(enemy.knockbackMs, 120);
+    enemy.status.add(STATUS.empujado, 120);
   }
 
   private killEnemy(enemy: ActiveEnemy): void {
@@ -349,14 +353,17 @@ export class EnemySystem {
       const dist = Phaser.Math.Distance.Between(e.sprite.x, e.sprite.y, playerX, playerY);
       const angleToPlayer = Phaser.Math.Angle.Between(e.sprite.x, e.sprite.y, playerX, playerY);
 
-      if (e.stunMs > 0) {
-        e.stunMs -= deltaMs;
-        if (e.knockbackMs > 0) e.knockbackMs -= deltaMs;
-        else body.setVelocity(0, 0);
-        e.sprite.setTint(0x93c5fd);
-        if (e.stunMs <= 0) e.sprite.clearTint();
-      } else if (e.knockbackMs > 0) {
-        e.knockbackMs -= deltaMs;
+      // v0.8.9: se mira el estado ANTES de avanzar el tiempo (igual que con los campos de antes)
+      const stunned = e.status.has(STATUS_TAG.stunned);
+      const pushed = e.status.has(STATUS_TAG.knockback);
+      if (e.status.size > 0) e.status.tick(deltaMs);
+      if (stunned) {
+        if (!pushed) body.setVelocity(0, 0);
+        // El tinte azul sale del estado: mientras siga aturdido
+        if (e.status.has(STATUS_TAG.stunned)) e.sprite.setTint(0x93c5fd);
+        else e.sprite.clearTint();
+      } else if (pushed) {
+        // el empuje lo mueve; la IA espera
       } else {
         f.body = body;
         f.dist = dist;

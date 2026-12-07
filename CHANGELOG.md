@@ -15,6 +15,32 @@ Reglas para versionar:
 
 ---
 
+## [0.8.9] — alpha 0.8.9 — 2026-12-06
+
+Modularidad, fase 8: estados con etiquetas. No cambia cómo se juega: duraciones y efectos son los mismos.
+
+### Añadido
+- **`rules/status.ts`** (puro, sin Phaser): `StatusSet`, un contenedor de estados con duración.
+  - `add`, `tick`, `has(etiqueta)`, `remove(etiqueta o id)`.
+  - Cada estado elige qué pasa si se aplica de nuevo:
+    - **refrescar:** queda la duración mayor.
+    - **acumular:** se suman.
+    - **ignorar:** no cambia.
+  - Reutiliza sus arreglos, así que no reserva memoria por frame.
+  - Etiquetas que entiende el juego (`STATUS_TAG`): `control.aturdido`, `control.empuje` e `inmune.dano`.
+  - `statusDamageModifiers`: los estados con `inmune.dano` llegan al pipeline de daño como modificador "inmune".
+- **`data/statusCatalog.ts`**: `aturdido`, `empujado` e `invulnerable`, con las duraciones de siempre. Un estado nuevo que use etiquetas existentes (por ejemplo, "congelado" con `control.aturdido`) se agrega solo aquí.
+- Prueba `status.test.ts`: duración, refrescar, acumular, ignorar, etiquetas, varios estados que terminan juntos e inmunidad en el pipeline. En total, 102 pruebas.
+
+### Cambiado
+- **Enemigos:** `stunMs` y `knockbackMs` pasan a `status`. `EnemySystem` pregunta por etiqueta (`has(control.aturdido)`), y el tinte azul de aturdido sale del estado. `EnemyDef.onStunned` se mantiene.
+- **Jugador:** `invulnMs` pasa a `PlayerState.status` (estado `invulnerable`); el parpadeo sale de la etiqueta `inmune.dano`.
+  - En el pipeline de daño, la invulnerabilidad del jugador ahora llega como modificador.
+  - El dash, las habilidades y el truco de vida infinita también son modificadores "inmune".
+- El Escudo de Bloqueo del jefe sigue siendo una fase de su máquina de estados (`SHIELDED_MINIGAME`), porque va unido a los minijuegos. Para el daño ya es un modificador desde la 0.8.8.
+
+---
+
 ## [0.8.8] — alpha 0.8.8 — 2026-12-06
 
 Modularidad, fase 7: un solo camino para el daño. No cambia el balance: todos los números son los mismos.

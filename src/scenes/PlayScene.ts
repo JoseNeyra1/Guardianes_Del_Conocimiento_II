@@ -61,6 +61,7 @@ import { grantXp, xpForEnemyKind, xpProgress } from '../rules/progression';
 import { computeSkillStats } from '../rules/skills';
 import { clampRunVitals, computePlayerStats, type PlayerStats } from '../rules/stats';
 import { gameEvents } from '../game/gameEvents';
+import { STATUS_TAG } from '../rules/status';
 import type { ActiveEnemy } from '../game/EnemySystem';
 import { SkillSystem } from '../game/SkillSystem';
 import {
@@ -1369,7 +1370,7 @@ export class PlayScene extends Phaser.Scene {
 
     const { invulnEnded } = tickPlayerTimers(this.pState, delta);
     if (this.roomTransitionGraceMs > 0) this.roomTransitionGraceMs -= delta;
-    if (this.pState.invulnMs > 0) {
+    if (this.pState.status.has(STATUS_TAG.immune)) {
       this.player.setAlpha(Math.sin(time * 0.035) > 0 ? 1 : 0.45);
     } else if (invulnEnded) {
       this.player.setAlpha(1);

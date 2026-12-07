@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { handleApi } from './server/api.mjs';
 import { guestId, newGuestCookie, sessionId } from './server/auth.mjs';
-import { migrate, pool } from './server/db.mjs';
+import { migrate, pool, query } from './server/db.mjs';
 import { attachGameServer } from './server/game/gameServer.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -212,13 +212,17 @@ try {
     game,
     dev: process.env.NODE_ENV !== 'production',
     // Alumno con sesión, o invitado (con su cookie, o una nueva en la respuesta del upgrade)
-    identify(req) {
+    async identify(req) {
       const student = sessionId(req, 's');
-      if (student) return { id: `a:${student}`, kind: 'alumno' };
-      const g = guestId(req);
-      if (g) return { id: `g:${g}`, kind: 'invitado' };
-      const fresh = newGuestCookie(req);
-      return { id: `g:${fresh.id}`, kind: 'invitado', setCookie: fresh.cookie };
+      if (student) {
+        // v0.12.3: el nombre que ven los demás en el lobby (sin base, un nombre genérico)
+        const r = await query('SELECT name FROM students WHERE id = $1', [student]).catch(() => null);
+        return { id: `a:${student}`, kind: 'alumno', name: r?.rows[0]?.name ?? 'Alumno' };
+      }
+      const g = guestId(req) ?? null;
+      const fresh = g ? null : newGuestCookie(req);
+      const id = g ?? fresh.id;
+      return { id: `g:${id}`, kind: 'invitado', name: `Invitado ${id.slice(0, 4).toUpperCase()}`, setCookie: fresh?.cookie };
     }
   });
 } catch (err) {

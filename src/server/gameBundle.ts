@@ -5,4 +5,5 @@
  * Phaser ni del DOM.
  */
 export * from '../net/protocol';
+export * from '../net/lobby';
 export * from '../sim';

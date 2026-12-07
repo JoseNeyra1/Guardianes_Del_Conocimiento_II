@@ -1,12 +1,14 @@
+import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 
 /**
  * v0.12.2: SERVIDOR DE PARTIDAS por WebSocket, en el mismo `http.Server` y puerto que el
  * juego y la API (sin microservicios). Por ahora: conexión autenticada, saludo con la versión
- * del protocolo y ping. El lobby (0.12.3) y el bucle de las partidas (0.12.4) se montan aquí.
+ * del protocolo y ping. v0.12.3: lobby con código de sala (`src/net/lobby.ts`). El bucle de
+ * las partidas (0.12.4) se monta aquí.
  *
  * `game` es el protocolo y la simulación compilados (`dist-server/game.mjs`, o `src/` en los
- * tests). `identify(req)` dice quién se conecta: `{ id, kind, setCookie? }`.
+ * tests). `identify(req)` (puede ser async) dice quién se conecta: `{ id, kind, name, setCookie? }`.
  */
 
 /** Más mensajes por segundo que esto cierra la conexión (un cliente normal manda ~30). */
@@ -35,6 +37,9 @@ export function originAllowed(req, { dev = false } = {}) {
 
 export function attachGameServer(httpServer, { game, identify, dev = false, log = console }) {
   const { MSG, PROTOCOL_VERSION, WS_PATH, SERVER_TICK_HZ, MAX_CLIENT_MESSAGE_BYTES, HELLO_TIMEOUT_MS, encode, decodeClient } = game;
+  const { Lobby, LOBBY_FAIL_TEXT, isLobbyFail } = game;
+  /** Azar del servidor para los códigos de sala y las semillas. */
+  const lobby = new Lobby(() => crypto.randomInt(0, 2 ** 32) / 2 ** 32);
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
   /** Conexiones presentadas (con `hello` válido). */
   const players = new Map();
@@ -45,7 +50,7 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
     if (req.gdcSetCookie) headers.push(`Set-Cookie: ${req.gdcSetCookie}`);
   });
 
-  const onUpgrade = (req, socket, head) => {
+  const onUpgrade = async (req, socket, head) => {
     const pathname = (req.url || '/').split('?')[0];
     if (pathname !== WS_PATH) return; // otro WebSocket (p. ej. el de Vite en desarrollo)
     const reject = (code, text) => {
@@ -56,12 +61,13 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
     if (!originAllowed(req, { dev })) return reject(403, 'Forbidden');
     let who;
     try {
-      who = identify(req);
+      who = await identify(req);
     } catch (err) {
       log.error('[juego] identify', err);
       return reject(500, 'Internal Server Error');
     }
     if (!who) return reject(401, 'Unauthorized');
+    if (closing || socket.destroyed) return socket.destroy();
     req.gdcSetCookie = who.setCookie;
     wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, who));
   };
@@ -77,7 +83,7 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
   }
 
   function onConnection(ws, who) {
-    const conn = { ws, id: who.id, kind: who.kind, ready: false, alive: true, windowStart: Date.now(), count: 0 };
+    const conn = { ws, id: who.id, kind: who.kind, name: who.name || 'Jugador', ready: false, alive: true, windowStart: Date.now(), count: 0 };
     const helloTimer = setTimeout(() => {
       if (!conn.ready) fail(ws, 'HELLO_TIMEOUT', 'No se presentó a tiempo.');
     }, HELLO_TIMEOUT_MS);
@@ -111,12 +117,35 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
         if (prev && prev !== conn) prev.ws.close(4000, 'REEMPLAZADA');
         players.set(conn.id, conn);
         send(ws, { t: MSG.welcome, id: conn.id, kind: conn.kind, v: PROTOCOL_VERSION, tickHz: SERVER_TICK_HZ, serverTime: Date.now() });
+        // Si recargó la página sigue en su sala: se la manda de nuevo
+        send(ws, { t: MSG.room, room: lobby.roomOfPlayer(conn.id) });
         return;
       }
 
       switch (msg.t) {
         case MSG.ping:
           send(ws, { t: MSG.pong, at: msg.at, serverTime: Date.now() });
+          break;
+        case MSG.createRoom:
+          answer(conn, lobby.create(me(conn)));
+          break;
+        case MSG.joinRoom:
+          answer(conn, lobby.join(msg.code, me(conn)));
+          break;
+        case MSG.leaveRoom: {
+          const room = lobby.leave(conn.id);
+          send(ws, { t: MSG.room, room: null });
+          if (room) broadcastRoom(room);
+          break;
+        }
+        case MSG.pickClass:
+          answer(conn, lobby.pickClass(conn.id, msg.classId));
+          break;
+        case MSG.setReady:
+          answer(conn, lobby.setReady(conn.id, msg.ready));
+          break;
+        case MSG.startMatch:
+          answer(conn, lobby.start(conn.id));
           break;
         default:
           fail(ws, 'BAD_MESSAGE', 'Mensaje fuera de lugar.', false);
@@ -125,9 +154,33 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
 
     ws.on('close', () => {
       clearTimeout(helloTimer);
-      if (players.get(conn.id) === conn) players.delete(conn.id);
+      // Reemplazada por otra pestaña: el jugador sigue en su sala con la conexión nueva
+      if (players.get(conn.id) !== conn) return;
+      players.delete(conn.id);
+      const room = lobby.leave(conn.id);
+      if (room) broadcastRoom(room);
     });
     ws.on('error', (err) => log.warn('[juego] conexión', conn.id, err.message));
+  }
+
+  const me = (conn) => ({ id: conn.id, name: conn.name, kind: conn.kind });
+
+  /** Manda la sala a todos sus jugadores conectados. */
+  function broadcastRoom(room) {
+    for (const p of room.players) {
+      const c = players.get(p.id);
+      if (c) send(c.ws, { t: MSG.room, room });
+    }
+  }
+
+  /** Respuesta a una orden del lobby: la sala nueva a todos, o el fallo solo a quien la pidió. */
+  function answer(conn, result) {
+    if (isLobbyFail(result)) {
+      send(conn.ws, { t: MSG.lobbyError, code: result.reason, msg: LOBBY_FAIL_TEXT[result.reason] });
+      return;
+    }
+    const room = lobby.roomOfPlayer(conn.id);
+    if (room) broadcastRoom(room);
   }
 
   // Latido: cierra las conexiones que no responden (wifi caído, pestaña congelada)
@@ -146,7 +199,8 @@ export function attachGameServer(httpServer, { game, identify, dev = false, log 
 
   return {
     /** Cuántos jugadores están conectados y presentados. */
-    stats: () => ({ players: players.size, sockets: wss.clients.size }),
+    stats: () => ({ players: players.size, sockets: wss.clients.size, rooms: lobby.rooms.size }),
+    lobby,
     /** Apagado: avisa a todos y cierra. */
     close() {
       closing = true;

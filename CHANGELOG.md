@@ -15,6 +15,32 @@ Reglas para versionar:
 
 ---
 
+## [0.12.3] — alpha 0.12.3 — 2026-12-07
+
+Red y lobby, fase 4: lobby con código de sala (`mejoras/Plan_Red_v0.12.md`). Después de la pantalla de entrada viene el **lobby en el servidor**: crear una partida o unirse con un código, elegir clase, marcar listo y empezar. El servidor elige la semilla. La run todavía corre en el navegador con esa semilla (pasa al servidor en la 0.12.4–0.12.5).
+
+### Añadido
+- `src/net/lobby.ts`: las **salas** del lobby (lógica pura, la usa el servidor).
+  - Código corto de 5 letras, sin las que se confunden (0/O, 1/I/L). Al unirse da igual escribirlo en minúsculas o con espacios.
+  - Máximo 4 jugadores y **una clase por sala**: no puede haber dos iguales. Al entrar te toca la primera clase libre.
+  - Solo el anfitrión empieza, cuando todos tienen clase y los demás están listos. Un jugador solo empieza sin esperar.
+  - Si el anfitrión se va, pasa al siguiente; una sala vacía desaparece.
+  - Estados: sala → jugando → resultados → sala. El paso a resultados lo dará el servidor cuando corra la run (0.12.4).
+- Mensajes del lobby en el protocolo: crear, unirse, salir, elegir clase, listo, empezar; la sala y los avisos del lobby. `PROTOCOL_VERSION` sube a 2.
+- `src/ui/lobbyScreen.ts`: la **pantalla del lobby**. Muestra:
+  - el código grande con botón para copiarlo;
+  - los jugadores con su clase, quién es el anfitrión (★) y quién está listo;
+  - las tarjetas de las clases, con las ocupadas marcadas con el nombre de quien la tiene;
+  - los botones Empezar o Estoy listo, y Salir.
+  - Sin conexión dice que está reintentando. Con `?debug=1` se puede jugar sin servidor.
+- El servidor muestra el nombre del alumno en el lobby (de su sesión) y «Invitado XXXX» para los invitados.
+- Tests: la lógica del lobby y el servidor real con dos clientes (crear, unirse con el código, clase ocupada, listo, empezar con la misma semilla para los dos, salida al desconectarse).
+
+### Cambiado
+- La pantalla de **elegir personaje** pasa a estar dentro del lobby (las mismas tarjetas, con las clases ocupadas).
+- La primera run usa la **semilla del servidor** en vez de la fija `ISAAC-0001`.
+- La conexión con el servidor empieza al terminar la pantalla de entrada (ya con la sesión del alumno).
+
 ## [0.12.2] — alpha 0.12.2 — 2026-12-07
 
 Red y lobby, fase 3: protocolo y servidor de partidas (`mejoras/Plan_Red_v0.12.md`). El navegador ya se conecta por WebSocket al mismo servidor y puerto del juego. Se presenta y mide la latencia. **La partida todavía corre en el navegador** (pasa al servidor en la 0.12.4), así que no cambia cómo se juega.

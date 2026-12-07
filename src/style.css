@@ -1188,3 +1188,93 @@ body {
   border-radius: 6px;
   padding: 7px;
 }
+
+/* ==========================================================================
+ * v0.12.3 — LOBBY (crear o unirse con código, clase y listo)
+ * ========================================================================== */
+.lobby-card {
+  max-height: 96vh;
+  overflow-y: auto;
+}
+.lobby-code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 6px 0 2px;
+}
+.lobby-code-text {
+  font-family: Consolas, 'Segoe UI', monospace;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 8px;
+  color: #fde68a;
+  background: #0f0a14;
+  border: 2px dashed #f59e0b;
+  border-radius: 8px;
+  padding: 4px 6px 4px 14px;
+}
+.lobby-card .login-hint {
+  text-align: center;
+}
+.lobby-players {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lobby-player {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  background: #1a1220;
+  border: 1px solid #5b4370;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: #e7dcc8;
+}
+.lobby-player.lobby-me {
+  border-color: #f59e0b;
+}
+.lobby-player-name {
+  font-weight: 700;
+}
+.lobby-player-class {
+  color: #c4b5fd;
+}
+.lobby-ready {
+  font-size: 12px;
+  color: #b9a98f;
+  min-width: 84px;
+  text-align: right;
+}
+.lobby-ready.on {
+  color: #86efac;
+  font-weight: 700;
+}
+.lobby-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 12px;
+}
+.class-card.picked {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 2px #22c55e55;
+}
+.class-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+.class-card.picked:disabled {
+  opacity: 1;
+}
+.class-pick.taken {
+  background: #475569;
+  color: #e2e8f0;
+}

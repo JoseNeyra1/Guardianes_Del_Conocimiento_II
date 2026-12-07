@@ -7,6 +7,8 @@ import { gameEvents } from './gameEvents';
  * es global: vive en la partida (`sim/match.ts`), que es de la escena de juego.
  */
 let chosen: ClassId = DEFAULT_CLASS;
+/** v0.12.3: semilla de la primera run (la elige el servidor al empezar la partida del lobby). */
+let seed = 'ISAAC-0001';
 
 /** v0.9.0: fija la clase elegida (antes de crear el juego). */
 export function chooseClass(classId: ClassId): void {
@@ -15,6 +17,14 @@ export function chooseClass(classId: ClassId): void {
 
 export function chosenClass(): ClassId {
   return chosen;
+}
+
+export function chooseSeed(s: string): void {
+  seed = s;
+}
+
+export function chosenSeed(): string {
+  return seed;
 }
 
 /** Empieza una run: limpia la telemetría y lo anuncia (la run nueva la crea la partida). */

@@ -8,8 +8,11 @@
  * y cierra: el navegador pide recargar la página.
  */
 
-/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). */
-export const PROTOCOL_VERSION = 1;
+import { isClassId } from '../data/classCatalog';
+import { LOBBY_FAIL_TEXT, type LobbyFail, type LobbyPlayer, type LobbyRoom, type RoomState } from './lobby';
+
+/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). */
+export const PROTOCOL_VERSION = 2;
 
 /** Ruta del WebSocket en el mismo servidor y puerto que el juego y la API. */
 export const WS_PATH = '/ws';
@@ -34,7 +37,24 @@ export const MSG = {
   /** Cliente → servidor: mide la latencia. */
   ping: 4,
   /** Servidor → cliente: respuesta al ping con la hora del servidor. */
-  pong: 5
+  pong: 5,
+  // v0.12.3: lobby
+  /** Cliente → servidor: crea una partida (el servidor da el código). */
+  createRoom: 10,
+  /** Cliente → servidor: se une con un código. */
+  joinRoom: 11,
+  /** Cliente → servidor: sale de su partida. */
+  leaveRoom: 12,
+  /** Cliente → servidor: elige clase. */
+  pickClass: 13,
+  /** Cliente → servidor: listo / no listo. */
+  setReady: 14,
+  /** Cliente → servidor: el anfitrión empieza la run. */
+  startMatch: 15,
+  /** Servidor → cliente: cómo está su sala (null: no está en ninguna). */
+  room: 20,
+  /** Servidor → cliente: no se pudo hacer lo que pidió en el lobby. */
+  lobbyError: 21
 } as const;
 
 export type PlayerKind = 'alumno' | 'invitado';
@@ -51,7 +71,15 @@ export type NetErrorCode =
   /** El servidor se está apagando (redespliegue). */
   | 'SHUTDOWN';
 
-export type ClientMsg = { t: typeof MSG.hello; v: number } | { t: typeof MSG.ping; at: number };
+export type ClientMsg =
+  | { t: typeof MSG.hello; v: number }
+  | { t: typeof MSG.ping; at: number }
+  | { t: typeof MSG.createRoom }
+  | { t: typeof MSG.joinRoom; code: string }
+  | { t: typeof MSG.leaveRoom }
+  | { t: typeof MSG.pickClass; classId: string }
+  | { t: typeof MSG.setReady; ready: boolean }
+  | { t: typeof MSG.startMatch };
 
 export interface WelcomeMsg {
   t: typeof MSG.welcome;
@@ -66,7 +94,12 @@ export interface WelcomeMsg {
 export type ServerMsg =
   | WelcomeMsg
   | { t: typeof MSG.error; code: NetErrorCode; msg: string }
-  | { t: typeof MSG.pong; at: number; serverTime: number };
+  | { t: typeof MSG.pong; at: number; serverTime: number }
+  | { t: typeof MSG.room; room: LobbyRoomView | null }
+  | { t: typeof MSG.lobbyError; code: LobbyFail; msg: string };
+
+/** La sala como la ve el jugador (la misma forma que `LobbyRoom`). */
+export type LobbyRoomView = LobbyRoom;
 
 export function encode(msg: ClientMsg | ServerMsg): string {
   return JSON.stringify(msg);
@@ -74,6 +107,7 @@ export function encode(msg: ClientMsg | ServerMsg): string {
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isStr = (x: unknown, max: number): x is string => typeof x === 'string' && x.length <= max;
 const ERROR_CODES: readonly NetErrorCode[] = ['VERSION', 'BAD_MESSAGE', 'HELLO_TIMEOUT', 'FLOOD', 'SHUTDOWN'];
 
 function parse(raw: string): Record<string, unknown> | null {
@@ -95,9 +129,33 @@ export function decodeClient(raw: string): ClientMsg | null {
       return isNum(m.v) ? { t: MSG.hello, v: m.v } : null;
     case MSG.ping:
       return isNum(m.at) ? { t: MSG.ping, at: m.at } : null;
+    case MSG.createRoom:
+    case MSG.leaveRoom:
+    case MSG.startMatch:
+      return { t: m.t };
+    case MSG.joinRoom:
+      return isStr(m.code, 16) ? { t: MSG.joinRoom, code: m.code } : null;
+    case MSG.pickClass:
+      return isStr(m.classId, 24) ? { t: MSG.pickClass, classId: m.classId } : null;
+    case MSG.setReady:
+      return typeof m.ready === 'boolean' ? { t: MSG.setReady, ready: m.ready } : null;
     default:
       return null;
   }
+}
+
+const ROOM_STATES: readonly RoomState[] = ['lobby', 'playing', 'results'];
+
+function readRoom(x: unknown): LobbyRoomView | null {
+  if (!isObj(x) || !isStr(x.code, 16) || !isStr(x.hostId, 64) || !ROOM_STATES.includes(x.state as RoomState)) return null;
+  if (!isNum(x.runs) || !(x.seed === null || isStr(x.seed, 64)) || !Array.isArray(x.players)) return null;
+  const players: LobbyPlayer[] = [];
+  for (const p of x.players) {
+    if (!isObj(p) || !isStr(p.id, 64) || !isStr(p.name, 64) || (p.kind !== 'alumno' && p.kind !== 'invitado')) return null;
+    if (!(p.classId === null || isClassId(p.classId)) || typeof p.ready !== 'boolean') return null;
+    players.push({ id: p.id, name: p.name, kind: p.kind, classId: p.classId, ready: p.ready });
+  }
+  return { code: x.code, state: x.state as RoomState, hostId: x.hostId, players, seed: x.seed, runs: x.runs };
 }
 
 /** Lee un mensaje del servidor (en el navegador). */
@@ -114,6 +172,14 @@ export function decodeServer(raw: string): ServerMsg | null {
       return { t: MSG.error, code: m.code as NetErrorCode, msg: m.msg };
     case MSG.pong:
       return isNum(m.at) && isNum(m.serverTime) ? { t: MSG.pong, at: m.at, serverTime: m.serverTime } : null;
+    case MSG.room: {
+      if (m.room === null) return { t: MSG.room, room: null };
+      const room = readRoom(m.room);
+      return room ? { t: MSG.room, room } : null;
+    }
+    case MSG.lobbyError:
+      if (typeof m.msg !== 'string' || !(typeof m.code === 'string' && m.code in LOBBY_FAIL_TEXT)) return null;
+      return { t: MSG.lobbyError, code: m.code as LobbyFail, msg: m.msg };
     default:
       return null;
   }

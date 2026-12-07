@@ -4,8 +4,8 @@ import { createRunState } from '../rules/runState';
 import { computePlayerStats } from '../rules/stats';
 
 /**
- * v0.9.0: ELECCIÓN DE PERSONAJE después de la pantalla de entrada. La clase vale para toda la
- * partida (también al empezar una run nueva con [N]); para cambiarla se recarga la página.
+ * v0.9.0: ELECCIÓN DE PERSONAJE. La clase vale para toda la partida (también al empezar una run
+ * nueva con [N]). v0.12.3: se elige en el lobby, una clase por sala.
  */
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -45,48 +45,52 @@ function statRow(label: string, value: number, max: number, color: string): HTML
   return row;
 }
 
-/** Muestra las clases y resuelve con la elegida. */
-export function runClassSelect(): Promise<ClassId> {
-  return new Promise((resolve) => {
-    const overlay = el('div', 'login-overlay');
-    const card = el('div', 'gp-card class-select');
-    overlay.appendChild(card);
-    card.appendChild(el('div', 'login-title', 'Elige a tu guardián'));
-    card.appendChild(el('p', 'gp-desc', 'La clase vale para toda la partida. Cada una tiene sus propias habilidades.'));
+export interface ClassListOptions {
+  /** La clase elegida por este jugador (se marca). */
+  picked: ClassId | null;
+  /** Quién ya tiene cada clase en la sala (si no es este jugador, no se puede elegir). */
+  takenBy: (id: ClassId) => string | null;
+  /** Todo bloqueado (p. ej. ya marcó "listo"). */
+  locked: boolean;
+  onPick: (id: ClassId) => void;
+}
 
-    const list = el('div', 'class-list');
-    const stats = CLASS_CATALOG.map((c) => computePlayerStats(createRunState(c.id)));
-    const maxOf = (f: (s: (typeof stats)[number]) => number) => Math.max(...stats.map(f));
+/**
+ * v0.12.3: las tarjetas de las clases para el lobby (antes, pantalla propia). Una clase que ya
+ * eligió otro jugador de la sala aparece ocupada.
+ */
+export function buildClassList(opts: ClassListOptions): HTMLElement {
+  const list = el('div', 'class-list');
+  const stats = CLASS_CATALOG.map((c) => computePlayerStats(createRunState(c.id)));
+  const maxOf = (f: (s: (typeof stats)[number]) => number) => Math.max(...stats.map(f));
 
-    CLASS_CATALOG.forEach((cls, i) => {
-      const s = stats[i];
-      const box = el('button', 'class-card') as HTMLButtonElement;
-      box.type = 'button';
-      box.appendChild(portrait(cls));
-      box.appendChild(el('div', 'class-name', `${cls.icon} ${cls.name}`));
-      box.appendChild(el('div', 'class-tagline', cls.tagline));
-      box.appendChild(el('p', 'class-desc', cls.description));
-      box.appendChild(statRow('Vida', s.maxHp, maxOf((x) => x.maxHp), '#ef4444'));
-      box.appendChild(statRow('Daño', s.swordDamage, maxOf((x) => x.swordDamage), '#f59e0b'));
-      box.appendChild(statRow('Velocidad', s.moveSpeed, maxOf((x) => x.moveSpeed), '#22c55e'));
-      box.appendChild(statRow('Maná', s.maxMana, maxOf((x) => x.maxMana), '#3b82f6'));
-      const skills = el('div', 'class-skills');
-      for (const id of cls.skills) {
-        const d = SKILL_BY_ID[id];
-        const chip = el('span', 'class-skill', `${d.icon} [${d.key}] ${d.name}`);
-        chip.title = d.description;
-        skills.appendChild(chip);
-      }
-      box.appendChild(skills);
-      box.appendChild(el('div', 'class-pick', `Jugar como ${cls.name.split(' ')[0].toLowerCase()}`));
-      box.addEventListener('click', () => {
-        overlay.remove();
-        resolve(cls.id);
-      });
-      list.appendChild(box);
-    });
-    card.appendChild(list);
-    document.body.appendChild(overlay);
-    (list.firstElementChild as HTMLButtonElement | null)?.focus();
+  CLASS_CATALOG.forEach((cls, i) => {
+    const s = stats[i];
+    const taken = opts.takenBy(cls.id);
+    const picked = opts.picked === cls.id;
+    const box = el('button', `class-card${picked ? ' picked' : ''}`) as HTMLButtonElement;
+    box.type = 'button';
+    box.disabled = !!taken || opts.locked;
+    box.appendChild(portrait(cls));
+    box.appendChild(el('div', 'class-name', `${cls.icon} ${cls.name}`));
+    box.appendChild(el('div', 'class-tagline', cls.tagline));
+    box.appendChild(el('p', 'class-desc', cls.description));
+    box.appendChild(statRow('Vida', s.maxHp, maxOf((x) => x.maxHp), '#ef4444'));
+    box.appendChild(statRow('Daño', s.swordDamage, maxOf((x) => x.swordDamage), '#f59e0b'));
+    box.appendChild(statRow('Velocidad', s.moveSpeed, maxOf((x) => x.moveSpeed), '#22c55e'));
+    box.appendChild(statRow('Maná', s.maxMana, maxOf((x) => x.maxMana), '#3b82f6'));
+    const skills = el('div', 'class-skills');
+    for (const id of cls.skills) {
+      const d = SKILL_BY_ID[id];
+      const chip = el('span', 'class-skill', `${d.icon} [${d.key}] ${d.name}`);
+      chip.title = d.description;
+      skills.appendChild(chip);
+    }
+    box.appendChild(skills);
+    const label = taken ? `Ocupada: ${taken}` : picked ? '✔ Tu guardián' : `Elegir ${cls.name.split(' ')[0].toLowerCase()}`;
+    box.appendChild(el('div', taken ? 'class-pick taken' : 'class-pick', label));
+    box.addEventListener('click', () => opts.onPick(cls.id));
+    list.appendChild(box);
   });
+  return list;
 }

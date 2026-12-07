@@ -118,7 +118,7 @@ import { DEBUG_MODE } from '../game/debugMode';
 import { session } from '../game/session';
 import { TOPIC_BY_ID } from '../data/history';
 import { pickCronicaTopics } from '../rules/questionGen';
-import { announceNewRun, chosenClass } from '../game/runContext';
+import { announceNewRun, chosenClass, chosenSeed } from '../game/runContext';
 import { debugCheats } from '../ui/debugPanel';
 import {
   PlayerCombat,
@@ -219,7 +219,8 @@ export class PlayScene extends Phaser.Scene {
   private lastHudSyncAt = -Infinity;
 
   // Configuración del Generador estilo Isaac
-  public currentSeed = 'ISAAC-0001';
+  /** v0.12.3: la primera run usa la semilla que eligió el servidor en el lobby. */
+  public currentSeed = chosenSeed();
   public currentFloor = 1;
   public mapSizePreset: MapSizePreset = 'STANDARD';
   public revealAllMap = false;

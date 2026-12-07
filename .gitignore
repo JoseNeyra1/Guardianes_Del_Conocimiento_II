@@ -4,3 +4,6 @@ dist/
 *.log
 .env
 .env.*
+
+# Estado interno de herramientas del editor (no es parte del juego)
+.omc/

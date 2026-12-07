@@ -15,7 +15,6 @@ import {
   tileToWorld
 } from '../game/roomGeometry';
 import { sfx } from '../game/soundFx';
-import type { SpecialRoomInterior } from '../data/roomTemplates';
 import {
   generateDungeon,
   revealEntireMap,
@@ -27,7 +26,7 @@ import {
   type RoomKind
 } from '../rules/dungeonGenerator';
 import { SeededRng } from '../rules/prng';
-import { createPuzzleInstance, type ChestTier, type PuzzleKind } from '../rules/puzzleRules';
+import { createPuzzleInstance, type PuzzleKind } from '../rules/puzzleRules';
 import {
   closePuzzleNoteModal,
   hideNoteBanner,
@@ -42,28 +41,25 @@ import {
 } from '../ui/generatorModal';
 import type { HudScene, HudSnapshot } from './HudScene';
 import { BALANCE, RARITY_LABEL } from '../data/balanceConfig';
-import { KEY_PAGE_FOR_PUZZLE, KEY_PAGE_SEALS, KEY_PAGE_FINAL, PAGE_BY_ID } from '../data/codexPages';
+import { PAGE_BY_ID } from '../data/codexPages';
 import { ITEM_BY_ID } from '../data/itemCatalog';
 import { SKILL_BY_ID, type SkillId } from '../data/skillCatalog';
 import { FINAL_FLOOR } from '../rules/dungeonGenerator';
 import { globalCodexPct, hasPage } from '../rules/codexBook';
 import {
-  addForgeResource,
   addGold,
   applyChestLoot,
-  qualityFromChestTier,
   rollChestLoot,
   useConsumable,
   type ChestKind
 } from '../rules/economy';
 import { addMana, gainManaOnSwordHit, regenMana } from '../rules/mana';
-import { grantXp, xpForBoss, xpForEnemyKind, xpProgress } from '../rules/progression';
+import { grantXp, xpForEnemyKind, xpProgress } from '../rules/progression';
 import { computeSkillStats } from '../rules/skills';
 import { clampRunVitals, computeDamageTaken, computePlayerStats, type PlayerStats } from '../rules/stats';
 import { track } from '../rules/telemetry';
 import type { ActiveEnemy } from '../game/EnemySystem';
 import { SkillSystem } from '../game/SkillSystem';
-import { findChestTile } from '../rules/chestPlacement';
 import {
   PLAYER_BODY,
   PLAYER_ORIGIN,
@@ -77,22 +73,19 @@ import {
 import { getEquipped } from '../rules/equipment';
 import { DEBUG_MODE } from '../game/debugMode';
 import { QuizRoomSystem } from '../game/QuizRoomSystem';
-import { reportAnswers, reportCronica, reportFloor, session, startRunOnServer } from '../game/session';
+import { reportCronica, reportFloor, session, startRunOnServer } from '../game/session';
 import { TOPIC_BY_ID } from '../data/history';
 import { pickCronicaTopics } from '../rules/questionGen';
-import { prepareQuiz } from '../rules/quizRules';
-import { openQuizPanel } from '../ui/quizPanel';
 import { resetRun, runCtx } from '../game/runContext';
 import { debugCheats } from '../ui/debugPanel';
-import { LOCAL_PLAYER, ROOM_HANDLERS, type RoomCtx } from './rooms';
+import { LOCAL_PLAYER, ROOM_HANDLERS, defeatBoss, roomHasPendingReward, type RoomCtx, type TerrainLayout } from './rooms';
 import { closeGamePanel, currentGamePanelTitle, isGamePanelOpen } from '../ui/gamePanel';
 import {
   openForgePanel,
   openInventoryPanel,
   openShopPanel,
   openSkillChoicePanel,
-  openUltimateUnlockedPanel,
-  openVictoryPanel
+  openUltimateUnlockedPanel
 } from '../ui/runScreens';
 
 interface Pickup {
@@ -372,7 +365,6 @@ export class PlayScene extends Phaser.Scene {
       onBossDefeated: () => this.onBossDefeated()
     });
     this.enemySystem.onEnemyKilled = (e) => this.onEnemyKilled(e);
-    this.puzzleSystem.pillarExtraHint = (room) => this.missingPageHintForPuzzle(room);
 
     // Configurar controles
     const kb = this.input.keyboard!;
@@ -744,7 +736,12 @@ export class PlayScene extends Phaser.Scene {
       get run() {
         return self.run;
       },
+      get systems() {
+        return { enemies: self.enemySystem, puzzles: self.puzzleSystem, quiz: self.quizSystem, boss: self.bossSystem };
+      },
       playerPos: () => ({ x: this.player.x, y: this.player.y }),
+      playerSprite: () => this.player,
+      aimAngle: () => this.getAimAngle(),
       addDecor: (...objs) => {
         this.roomDecorObjects.push(...objs);
       },
@@ -756,7 +753,11 @@ export class PlayScene extends Phaser.Scene {
       setDoorsLocked: (locked) => this.setDoorsLocked(locked),
       spawnPixelSparks: (x, y, color, count) => this.spawnPixelSparks(x, y, color, count),
       spawnDecorativeCornerPots: () => this.spawnDecorativeCornerPots(),
-      spawnInteriorProps: (room) => this.spawnInteriorProps(room.specialInterior),
+      spawnTerrain: (terrain) => this.spawnTerrain(terrain),
+      collideWithWalls: (obj) => {
+        const col = this.physics.add.collider(obj, this.wallsGroup);
+        this.roomDecorObjects.push(col as unknown as Phaser.GameObjects.GameObject);
+      },
       refreshStats: () => this.refreshStats(),
       syncHud: () => this.syncHud(),
       healPlayer: (_id, amount) => {
@@ -771,25 +772,15 @@ export class PlayScene extends Phaser.Scene {
         this.floorOneGuideShown = true;
         return true;
       },
-      legacy: {
-        setup: (room) => this.legacySetupRoom(room),
-        interact: (room) => this.legacyInteract(room)
-      }
+      damagePlayer: (_id, amount, srcX, srcY) => this.damagePlayer(amount, srcX, srcY),
+      giveXp: (amount, x, y) => this.giveXp(amount, x, y),
+      missingPageHint: (pageId) => this.missingPageHint(pageId),
+      later: (ms, fn) => {
+        this.time.delayedCall(ms, fn);
+      },
+      descendToNextFloor: () => this.descendToNextFloor(),
+      restartRun: () => this.startNewDungeon(makeIsaacStyleSeed(), 1, this.mapSizePreset, true)
     };
-  }
-
-  /** COMBAT, PUZZLE y BOSS siguen aquí hasta la fase 3 (v0.8.3). */
-  private legacySetupRoom(room: DungeonRoom): void {
-    if (room.kind === 'COMBAT') {
-      this.setupCombatRoom(room);
-    } else if (room.kind === 'PUZZLE') {
-      if (room.quiz) this.quizSystem.build(room, this.player);
-      else this.puzzleSystem.buildPuzzleRoom(room, this.player, (msg) => this.showToast(msg));
-      this.spawnDecorativeCornerPots();
-      this.setDoorsLocked(false);
-    } else if (room.kind === 'BOSS') {
-      this.setupBossRoom(room);
-    }
   }
 
   private getBiomeSuffix(): 'b1' | 'b2' | 'b3' {
@@ -1019,7 +1010,7 @@ export class PlayScene extends Phaser.Scene {
     this.syncHud();
   }
 
-  private spawnInteriorProps(interior?: SpecialRoomInterior): void {
+  private spawnTerrain(interior?: TerrainLayout): void {
     if (!interior) return;
     for (const obs of interior.obstacles) {
       const p = tileToWorld(obs.col, obs.row);
@@ -1045,7 +1036,7 @@ export class PlayScene extends Phaser.Scene {
       body.setSize(46, 46);
       body.setOffset(9, 9);
     }
-    for (const t of interior.torches) {
+    for (const t of interior.torches ?? []) {
       const p = tileToWorld(t.col, t.row);
       const torch = this.add.image(p.x, p.y, 'torch_prop').setDepth(4);
       const glow = this.add
@@ -1064,92 +1055,6 @@ export class PlayScene extends Phaser.Scene {
         phaseOffset: (t.col + t.row) * 140
       });
     }
-  }
-
-  /**
-   * Tutorial del Piso I: flechas en el suelo desde el centro hasta la puerta que
-   * lleva por el camino más corto hacia el jefe. Solo en la primera sala y la
-   * primera vez; desaparecen al salir (son objetos de la sala).
-   */
-  private setupCombatRoom(room: DungeonRoom): void {
-    const tpl = room.combatTemplate;
-    if (!tpl) return;
-
-    for (const obs of tpl.obstacles) {
-      const p = tileToWorld(obs.col, obs.row);
-      const rock = this.obstaclesGroup.create(
-        p.x,
-        p.y,
-        'obstacle_rock'
-      ) as Phaser.Physics.Arcade.Sprite;
-      rock.setDepth(5);
-      const body = rock.body as Phaser.Physics.Arcade.StaticBody;
-      body.setSize(ROCK_BODY.w, ROCK_BODY.h);
-      body.setOffset(ROCK_BODY.offX, ROCK_BODY.offY);
-    }
-
-    for (const haz of tpl.hazards) {
-      const p = tileToWorld(haz.col, haz.row);
-      const spike = this.hazardsGroup.create(
-        p.x,
-        p.y,
-        'hazard_spikes'
-      ) as Phaser.Physics.Arcade.Sprite;
-      spike.setDepth(1);
-      const body = spike.body as Phaser.Physics.Arcade.StaticBody;
-      body.setSize(46, 46);
-      body.setOffset(9, 9);
-    }
-
-    this.enemySystem.setupBushes(room.bushes, room.cleared);
-
-    if (!room.cleared) {
-      for (const sp of tpl.initialEnemies) {
-        const p = tileToWorld(sp.col, sp.row);
-        this.enemySystem.spawnEnemy(p.x, p.y, sp.kind);
-      }
-      this.setDoorsLocked(true);
-    } else {
-      this.setDoorsLocked(false);
-      if (room.rewardChest && !room.rewardChest.opened) this.spawnRewardChest();
-    }
-  }
-
-  /** Cofre de recompensa de sala de combate (aparece al limpiarla, si la semilla lo decidió). */
-  /** Posición del cofre de recompensa: el centro, o la celda libre más cercana si hay roca, pinchos o arbusto. */
-  private rewardChestPos(): { x: number; y: number } {
-    const tpl = this.currentRoom.combatTemplate;
-    if (!tpl) return { x: ROOM_CENTER_X, y: ROOM_CENTER_Y };
-    const tile = findChestTile([...tpl.obstacles, ...tpl.hazards, ...this.currentRoom.bushes]);
-    return tileToWorld(tile.col, tile.row);
-  }
-
-  private spawnRewardChest(): void {
-    const { x, y } = this.rewardChestPos();
-    const glow = this.add
-      .image(x, y, 'light_glow_soft')
-      .setTint(0xfacc15)
-      .setAlpha(0.35)
-      .setScale(1.2)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(3)
-      .setName('reward_chest_glow');
-    const img = this.add.image(x, y, 'chest_reward').setDepth(6).setName('reward_chest_img');
-    const lbl = this.add
-      .text(x, y + 30, '🎁 Cofre de recompensa [E]', {
-        fontFamily: 'Consolas, "Segoe UI", monospace',
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color: '#fde68a',
-        backgroundColor: '#110c15ee',
-        padding: { x: 6, y: 2 }
-      })
-      .setOrigin(0.5)
-      .setDepth(7)
-      .setName('reward_chest_lbl');
-    img.setScale(0.3);
-    this.tweens.add({ targets: img, scale: 1, duration: 260, ease: 'Back.Out' });
-    this.roomDecorObjects.push(glow, img, lbl);
   }
 
   /** Abre un cofre normal (tesoro, secreto o de combate): oro + equipo + hoja del Códice. */
@@ -1175,18 +1080,11 @@ export class PlayScene extends Phaser.Scene {
     this.syncHud();
   }
 
-  /** Aviso del Pilar si falta la hoja clave de este acertijo, y marca en el minimapa dónde está. */
-  private missingPageHintForPuzzle(room: DungeonRoom): string | null {
-    if (!room.puzzle) return null;
-    const pageId = KEY_PAGE_FOR_PUZZLE[room.puzzle.kind];
-    return this.missingPageHint(pageId);
-  }
-
   private missingPageHint(pageId: string): string | null {
     if (hasPage(this.run, pageId)) return null;
     const page = PAGE_BY_ID[pageId];
     const holder = this.dungeon.roomList.find(
-      (r) => r.keyPageId === pageId && !(r.kind === 'SANCTUARY' ? r.sanctuaryUsed : r.kind === 'COMBAT' ? r.rewardChest?.opened : r.chestOpened)
+      (r) => r.keyPageId === pageId && roomHasPendingReward(r)
     );
     if (holder) {
       this.hintRoomId = holder.id;
@@ -1200,37 +1098,6 @@ export class PlayScene extends Phaser.Scene {
       return `📖 Te falta la hoja «${page?.title ?? pageId}». Recógela en el atril de la sala de inicio (★).`;
     }
     return `📖 Te falta la hoja «${page?.title ?? pageId}» (puedes intentarlo igual).`;
-  }
-
-  private setupBossRoom(room: DungeonRoom): void {
-    const sealPage = this.currentFloor >= FINAL_FLOOR ? KEY_PAGE_FINAL : KEY_PAGE_SEALS;
-    const hint = this.missingPageHint(sealPage);
-    if (hint && !room.cleared) {
-      this.time.delayedCall(1800, () => this.showToast(hint));
-    }
-    if (room.bossArena) {
-      this.spawnInteriorProps({
-        id: room.bossArena.id,
-        obstacles: room.bossArena.obstacles,
-        hazards: room.bossArena.hazards,
-        torches: room.bossArena.torches
-      });
-    }
-
-    this.bossSystem.spawnBoss(room.cleared, this.dungeon.bossProfile);
-    if (this.bossSystem.sprite) {
-      const bossWallCol = this.physics.add.collider(this.bossSystem.sprite, this.wallsGroup);
-      this.roomDecorObjects.push(bossWallCol as unknown as Phaser.GameObjects.GameObject);
-    }
-    if (!room.cleared) {
-      this.setDoorsLocked(true);
-      this.showToast(
-        `💀 ¡${this.dungeon.bossProfile.name.toUpperCase()}! Arena: ${room.bossArena?.name ?? 'Santuario'}`
-      );
-    } else {
-      this.setDoorsLocked(false);
-      this.spawnBossTrapdoorAndBanner();
-    }
   }
 
   private performSwordAttack(angle: number): void {
@@ -1646,99 +1513,9 @@ export class PlayScene extends Phaser.Scene {
     this.syncHud();
   }
 
-  /** Cofre de acertijo: recurso de forja (calidad según errores) + algo de oro. */
-  private applyPuzzleReward(tier: ChestTier): void {
-    const quality = qualityFromChestTier(tier);
-    addForgeResource(this.run, quality, this.currentFloor);
-    const [gMin, gMax] = BALANCE.economy.chestGold.puzzle;
-    const gold = Phaser.Math.Between(gMin, gMax);
-    addGold(this.run, gold);
-    this.run.counters.puzzlesSolved += 1;
-    const mistakes = this.currentRoom.puzzle?.mistakes ?? this.currentRoom.quiz?.mistakes ?? 0;
-    this.run.counters.puzzleMistakes += mistakes;
-    track('puzzle_solved', { kind: this.currentRoom.puzzle?.kind ?? 'PREGUNTAS', mistakes, quality });
-    sfx.coin();
-    this.showToast(
-      `⚒️ Recurso de forja ${RARITY_LABEL[quality]} + 💰 ${gold} oro. Fórjalo en el campamento entre pisos.`
-    );
-    this.syncHud();
-  }
-
+  /** El jefe cayó (espada, bomba, habilidad o debug): lo resuelve la sala del jefe. */
   private onBossDefeated(): void {
-    if (this.currentRoom.cleared) return;
-    this.currentRoom.cleared = true;
-    this.setDoorsLocked(false);
-    const isFinal = Boolean(this.dungeon.bossProfile.isFinal);
-    track(isFinal ? 'final_boss_defeated' : 'boss_defeated', {
-      floor: this.currentFloor,
-      level: this.run.level,
-      codexPct: Math.round(globalCodexPct(this.run) * 100)
-    });
-    this.giveXp(xpForBoss(this.currentFloor), this.player.x, this.player.y - 30);
-
-    if (isFinal) {
-      this.run.finalBossDefeated = true;
-      reportFloor(this.currentFloor, true);
-      this.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');
-      this.time.delayedCall(1200, () => {
-        openVictoryPanel(() => this.startNewDungeon(makeIsaacStyleSeed(), 1, this.mapSizePreset, true));
-      });
-      this.syncHud();
-      return;
-    }
-
-    this.spawnBossTrapdoorAndBanner();
-    this.showToast(
-      `🏆 ¡${this.dungeon.bossProfile.name.toUpperCase()} DERROTADO! Baja por la Trampilla [E] al campamento del Piso ${this.currentFloor + 1}.`
-    );
-    this.syncHud();
-  }
-
-  private spawnBossTrapdoorAndBanner(): void {
-    if (this.dungeon.bossProfile.isFinal) return;
-    const trapX = ROOM_CENTER_X;
-    const trapY = ROOM_CENTER_Y + 34;
-
-    const glow = this.add
-      .image(trapX, trapY, 'light_glow_soft')
-      .setTint(0xf59e0b)
-      .setAlpha(0.38)
-      .setScale(1.4)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(3);
-
-    const hatch = this.add.image(trapX, trapY, 'trapdoor_open').setDepth(5);
-    const hatchLbl = this.add
-      .text(trapX, trapY + 46, `🪜 Descender al Piso ${this.currentFloor + 1} [E]`, {
-        fontFamily: 'Consolas, "Segoe UI", monospace',
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#fef08a',
-        backgroundColor: '#110c15ee',
-        padding: { x: 8, y: 3 }
-      })
-      .setOrigin(0.5)
-      .setDepth(8);
-
-    const trophy = this.add
-      .text(
-        ROOM_CENTER_X,
-        ROOM_CENTER_Y - 52,
-        `🏆 ¡${this.dungeon.bossProfile.name.toUpperCase()} DERROTADO!\nUsa la Trampilla [E] para bajar al siguiente piso${DEBUG_MODE ? ' o [N] para otra semilla' : ''}`,
-        {
-          fontFamily: 'Consolas, "Segoe UI", monospace',
-          fontSize: '14px',
-          fontStyle: 'bold',
-          align: 'center',
-          color: '#fde047',
-          backgroundColor: '#140e1aee',
-          padding: { x: 14, y: 8 }
-        }
-      )
-      .setOrigin(0.5)
-      .setDepth(12);
-
-    this.roomDecorObjects.push(glow, hatch, hatchLbl, trophy);
+    defeatBoss(this.currentRoom, this.roomCtx);
   }
 
   public showToast(msg: string): void {
@@ -1956,42 +1733,13 @@ export class PlayScene extends Phaser.Scene {
     }
     this.updatePickups(delta);
 
-    const inCombat =
-      !this.inHub &&
-      ((this.currentRoom.kind === 'COMBAT' || this.currentRoom.kind === 'BOSS') && !this.currentRoom.cleared);
+    const handler = ROOM_HANDLERS[this.currentRoom.kind];
+    const inCombat = !this.inHub && Boolean(handler.isCombat?.(this.currentRoom));
     regenMana(this.run, delta, inCombat);
     if (debugCheats.infiniteMana) this.run.mana = BALANCE.mana.max;
 
-    if (this.inHub) {
-      // sin enemigos ni puertas
-    } else if (this.currentRoom.kind === 'COMBAT') {
-      this.enemySystem.update(delta, this.player.x, this.player.y, (dmg, sx, sy) => {
-        this.damagePlayer(dmg, sx, sy);
-      });
-      if (!this.currentRoom.cleared && !this.enemySystem.hasPendingThreat()) {
-        this.currentRoom.cleared = true;
-        this.setDoorsLocked(false);
-        sfx.puzzleSolved();
-        if (this.currentRoom.rewardChest && !this.currentRoom.rewardChest.opened) {
-          this.spawnRewardChest();
-          this.showToast('✔ ¡Cuarto despejado! Apareció un cofre de recompensa [E].');
-        } else {
-          this.showToast('✔ ¡Cuarto despejado! Puertas abiertas.');
-        }
-      }
-    } else if (this.currentRoom.kind === 'PUZZLE') {
-      this.puzzleSystem.update(delta, this.currentRoom, this.player.x, this.player.y, (m) =>
-        this.showToast(m)
-      );
-    } else if (this.currentRoom.kind === 'BOSS') {
-      this.bossSystem.update(
-        delta,
-        this.player.x,
-        this.player.y,
-        (amt) => this.damagePlayer(amt, this.bossSystem.sprite?.x, this.bossSystem.sprite?.y),
-        (msg) => this.showToast(msg)
-      );
-    }
+    // En el campamento no hay enemigos ni puertas; en un piso, cada sala se actualiza sola.
+    if (!this.inHub) handler.update?.(delta, this.currentRoom, this.roomCtx);
 
     this.flushLevelPanels();
 
@@ -2010,37 +1758,6 @@ export class PlayScene extends Phaser.Scene {
     if (time - this.lastHudSyncAt >= 50) this.syncHud();
   }
 
-  /** v0.5.0: Pilar de la Crónica (abre las preguntas) o cofre de la sala de preguntas. */
-  private handleQuizInteract(room: DungeonRoom): void {
-    const quiz = room.quiz!;
-    const action = this.quizSystem.interactionAt(room, this.player.x, this.player.y);
-    if (action === 'CHEST') {
-      this.quizSystem.openChest(room);
-      this.applyPuzzleReward(quiz.chestTier);
-      return;
-    }
-    if (action !== 'PILLAR') return;
-    prepareQuiz(quiz, session.pool, this.run.cronica, this.run.answered);
-    sfx.puzzleStepOk();
-    openQuizPanel(
-      quiz,
-      (correct) => {
-        const last = quiz.results[quiz.results.length - 1];
-        this.run.answered.push(last.questionId);
-        reportAnswers([last]);
-        track('question_answered', { id: last.questionId, topic: last.topic, correct });
-        if (correct) sfx.puzzleStepOk();
-        else sfx.puzzleFail();
-        this.quizSystem.refresh(room);
-      },
-      () => {
-        sfx.puzzleSolved();
-        this.quizSystem.refresh(room);
-        this.showToast('🔓 Respondiste el Pilar de la Crónica: el cofre se desbloqueó. Ábrelo con [E].');
-      }
-    );
-  }
-
   private handleInteract(): void {
     if (!this.doorsLocked) {
       for (const d of this.doors) {
@@ -2056,58 +1773,6 @@ export class PlayScene extends Phaser.Scene {
     }
 
     ROOM_HANDLERS[this.currentRoom.kind].onInteract?.(this.currentRoom, this.roomCtx, LOCAL_PLAYER);
-  }
-
-  /** [E] en COMBAT, PUZZLE y BOSS: sigue aquí hasta la fase 3 (v0.8.3). */
-  private legacyInteract(room: DungeonRoom): void {
-    // Cofre de recompensa de sala de combate
-    if (room.kind === 'COMBAT' && room.cleared && room.rewardChest && !room.rewardChest.opened) {
-      const chest = this.rewardChestPos();
-      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, chest.x, chest.y);
-      if (d < 80) {
-        room.rewardChest.opened = true;
-        this.spawnPixelSparks(chest.x, chest.y - 8, 0xfacc15, 10);
-        (this.children.getByName('reward_chest_img') as Phaser.GameObjects.Image | null)?.setTexture('chest_open').setScale(0.7);
-        (this.children.getByName('reward_chest_lbl') as Phaser.GameObjects.Text | null)?.setText('Cofre Abierto');
-        (this.children.getByName('reward_chest_glow') as Phaser.GameObjects.Image | null)?.setAlpha(0.1);
-        this.openNormalChest('combat', room);
-      }
-      return;
-    }
-
-    if (room.kind === 'BOSS' && !room.cleared) {
-      this.bossSystem.handleInteract(this.player.x, this.player.y, (m) => this.showToast(m));
-      return;
-    }
-
-    if (room.kind === 'BOSS' && room.cleared) {
-      const d = Phaser.Math.Distance.Between(
-        this.player.x,
-        this.player.y,
-        ROOM_CENTER_X,
-        ROOM_CENTER_Y + 34
-      );
-      if (d < 84) {
-        this.descendToNextFloor();
-      }
-      return;
-    }
-
-    if (room.kind === 'PUZZLE' && room.quiz) {
-      this.handleQuizInteract(room);
-      return;
-    }
-
-    if (room.kind === 'PUZZLE') {
-      this.puzzleSystem.handleInteractKey(
-        room,
-        this.player.x,
-        this.player.y,
-        (msg) => this.showToast(msg),
-        (tier) => this.applyPuzzleReward(tier),
-        this.getAimAngle()
-      );
-    }
   }
 
   /** Orienta al caballero hacia el cursor (o hacia donde camina) y sincroniza espada y escudo. */

@@ -15,9 +15,11 @@ const BLESSING_DAMAGE = 4;
 
 /** Santuario de Restauración: una bendición por piso (+vida, +daño y su hoja clave). */
 export const SanctuaryRoom: RoomHandler = {
+  hasPendingReward: (room) => !room.sanctuaryUsed,
+
   setup(room, ctx) {
     const { scene } = ctx;
-    ctx.spawnInteriorProps(room);
+    ctx.spawnTerrain(room.specialInterior);
 
     const rug = scene.add.image(ROOM_CENTER_X, ROOM_CENTER_Y, 'rug_ceremonial').setDepth(1);
     const dais = scene.add.image(ROOM_CENTER_X, ROOM_CENTER_Y, 'dais_stone').setDepth(2);

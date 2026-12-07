@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ROOM_HANDLERS, LOCAL_PLAYER, type RoomCtx } from '../scenes/rooms';
+import { ROOM_HANDLERS, LOCAL_PLAYER, roomHasPendingReward, type RoomCtx } from '../scenes/rooms';
 import { generateDungeon, type DungeonRoom, type RoomKind } from '../rules/dungeonGenerator';
 import { createRunState } from '../rules/runState';
 import { ROOM_CENTER_X, ROOM_CENTER_Y } from '../game/roomGeometry';
@@ -33,7 +33,7 @@ function fakeCtx(pos: { x: number; y: number }) {
     openNormalChest: (kind: string) => calls.chests.push(kind),
     clearHintFor: () => {},
     takeFloorOneGuide: () => false,
-    legacy: { setup: () => {}, interact: () => {} }
+    later: () => {}
   } as unknown as RoomCtx;
   return { ctx, calls, dungeon, run };
 }
@@ -45,7 +45,7 @@ function roomOf(kind: RoomKind): DungeonRoom {
 const CENTER = { x: ROOM_CENTER_X, y: ROOM_CENTER_Y };
 const FAR = { x: ROOM_CENTER_X + 300, y: ROOM_CENTER_Y };
 
-describe('registro de salas (v0.8.2)', () => {
+describe('registro de salas (v0.8.2–0.8.3)', () => {
   it('cubre todos los RoomKind', () => {
     expect(Object.keys(ROOM_HANDLERS).sort()).toEqual([...ALL_KINDS].sort());
   });
@@ -72,6 +72,34 @@ describe('registro de salas (v0.8.2)', () => {
     ROOM_HANDLERS[kind].onInteract!(room, near.ctx, LOCAL_PLAYER);
     expect(room.chestOpened).toBe(true);
     expect(near.calls.chests).toEqual([chestKind]);
+  });
+
+  it('solo COMBAT y BOSS sin limpiar cuentan como combate (sin regenerar maná)', () => {
+    for (const kind of ALL_KINDS) {
+      const room = roomOf(kind);
+      const expected = kind === 'COMBAT' || kind === 'BOSS';
+      expect(Boolean(ROOM_HANDLERS[kind].isCombat?.(room)), kind).toBe(expected);
+      room.cleared = true;
+      expect(Boolean(ROOM_HANDLERS[kind].isCombat?.(room)), `${kind} limpia`).toBe(false);
+    }
+  });
+
+  it('recompensa pendiente: santuario sin usar, cofre de combate cerrado, cofre normal cerrado', () => {
+    const sanct = roomOf('SANCTUARY');
+    expect(roomHasPendingReward(sanct)).toBe(true);
+    sanct.sanctuaryUsed = true;
+    expect(roomHasPendingReward(sanct)).toBe(false);
+
+    const combat = roomOf('COMBAT');
+    combat.rewardChest = { opened: false } as DungeonRoom['rewardChest'];
+    expect(roomHasPendingReward(combat)).toBe(true);
+    combat.rewardChest!.opened = true;
+    expect(roomHasPendingReward(combat)).toBe(false);
+
+    const chest = roomOf('CHEST');
+    expect(roomHasPendingReward(chest)).toBe(true);
+    chest.chestOpened = true;
+    expect(roomHasPendingReward(chest)).toBe(false);
   });
 
   it('el santuario bendice una sola vez', () => {

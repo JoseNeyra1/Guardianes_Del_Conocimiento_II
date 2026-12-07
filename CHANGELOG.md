@@ -15,6 +15,28 @@ Reglas para versionar:
 
 ---
 
+## [0.8.3] — alpha 0.8.3 — 2026-12-06
+
+Modularidad, fase 3: salas complejas. No cambia cómo se juega (salvo un detalle del oro, abajo).
+
+### Añadido
+- **`rooms/CombatRoom.ts`:** terreno, arbustos y enemigos; "cuarto despejado"; cofre de recompensa (dónde aparece y cómo se abre).
+- **`rooms/PuzzleRoom.ts`:** acertijos de pilares/placas/antorchas, la recompensa del cofre y el aviso de hoja que falta en el Pilar. El código de las salas de preguntas (sin uso desde la 0.8.1) también vive aquí.
+- **`rooms/BossRoom.ts`:** arena, jefe, trampilla al siguiente piso y `defeatBoss` (fin de la run con el jefe final).
+- **`RoomHandler`** suma `update` (cada frame), `isCombat` (sin regeneración de maná) y `hasPendingReward` (si la sala aún guarda su hoja clave).
+- **`RoomCtx`** suma lo que necesitan estas salas: sus sistemas (enemigos, acertijos, preguntas, jefe), dañar al jugador, dar XP, crear terreno, colisión con paredes, aviso de hoja que falta, esperar un tiempo, bajar de piso y reiniciar la run.
+- **Tests:** qué salas cuentan como combate y cuáles guardan recompensa (68 tests).
+
+### Cambiado
+- **`PlayScene.ts`** pasa de 2196 a 1861 líneas. `update` ya no pregunta el tipo de sala: llama a `handler.update` y `handler.isCombat`. El aviso de hoja que falta usa `hasPendingReward` de cada sala en vez de una cadena de `kind === ...`.
+- `onBossDefeated` de PlayScene solo llama a `defeatBoss` (lo siguen usando la espada, las bombas y las habilidades).
+- **Oro del cofre de acertijo:** sale de una semilla por sala (como el de los demás cofres) en vez de al azar. El rango no cambia.
+
+### Eliminado
+- `rooms/LegacyRoom.ts` (el manejador temporal de la fase 2).
+
+---
+
 ## [0.8.2] — alpha 0.8.2 — 2026-12-06
 
 Modularidad, fase 2: interfaz de salas y salas simples. No cambia cómo se juega.

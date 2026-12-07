@@ -13,7 +13,7 @@ function makeChestRoom(isSecret: boolean): RoomHandler {
   return {
     setup(room, ctx) {
       const { scene } = ctx;
-      ctx.spawnInteriorProps(room);
+      ctx.spawnTerrain(room.specialInterior);
       ctx.spawnDecorativeCornerPots();
 
       const rug = scene.add.image(ROOM_CENTER_X, ROOM_CENTER_Y, 'rug_ceremonial').setDepth(1);

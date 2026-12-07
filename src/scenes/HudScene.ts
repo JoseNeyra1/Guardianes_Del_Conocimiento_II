@@ -16,6 +16,8 @@ export interface HudSkillSlot {
   cooldownRatio: number;
   manaCost: number;
   affordable: boolean;
+  /** v0.9.0: texto pequeño en la esquina (p. ej. monedas listas del Coin shot). */
+  badge: string | null;
 }
 
 export interface HudSnapshot {
@@ -34,8 +36,15 @@ export interface HudSnapshot {
   bombs: number;
   codexPct: number;
   skills: HudSkillSlot[];
-  tajoCharge: number;
+  /** v0.9.0: barra de carga bajo una ranura (Tajo, Full shot, Dead Eye). */
+  charge: { slot: number; ratio: number } | null;
+  /** v0.9.0: munición del revólver (null si la clase no usa balas). */
+  ammo: { current: number; max: number; reloadRatio: number } | null;
   hasShield: boolean;
+  /** v0.9.0: la clase usa escudo (si no, no se avisa "sin escudo"). */
+  usesShield: boolean;
+  /** v0.9.0: línea de ayuda de la clase. */
+  controls: string;
   hintRoomId: string | null;
   inHub: boolean;
   roomTitle: string;
@@ -70,6 +79,9 @@ export class HudScene extends Phaser.Scene {
   private slotLabels: Phaser.GameObjects.Text[] = [];
   private slotKeyLabels: Phaser.GameObjects.Text[] = [];
   private slotTierLabels: Phaser.GameObjects.Text[] = [];
+  private slotBadgeLabels: Phaser.GameObjects.Text[] = [];
+  private ammoText!: Phaser.GameObjects.Text;
+  private lastControls = '';
   private hintRoomId: string | null = null;
   private fullMapLabels: Phaser.GameObjects.Text[] = [];
   private lastMapKey = '';
@@ -88,6 +100,8 @@ export class HudScene extends Phaser.Scene {
     this.slotLabels = [];
     this.slotKeyLabels = [];
     this.slotTierLabels = [];
+    this.slotBadgeLabels = [];
+    this.lastControls = '';
     this.gfx = this.add.graphics();
     this.minimapGfx = this.add.graphics();
     this.fullMapGfx = this.add.graphics().setDepth(30);
@@ -137,7 +151,17 @@ export class HudScene extends Phaser.Scene {
           .setOrigin(1, 1)
           .setDepth(3)
       );
+      this.slotBadgeLabels.push(
+        this.add
+          .text(x + 52, 626, '', { fontFamily: 'Consolas, monospace', fontSize: '10px', fontStyle: 'bold', color: '#fde047' })
+          .setOrigin(1, 0)
+          .setDepth(3)
+      );
     }
+    this.ammoText = this.add
+      .text(30 + 6 * 11 + 6, 603, '', { fontFamily: 'Consolas, monospace', fontSize: '11px', fontStyle: 'bold', color: '#fde68a' })
+      .setOrigin(0, 0.5)
+      .setDepth(3);
     this.invText = this.add.text(284, 630, '', {
       fontFamily: 'Consolas, monospace',
       fontSize: '13px',
@@ -289,7 +313,7 @@ export class HudScene extends Phaser.Scene {
 
     this.hpText.setText(`❤️ ${Math.ceil(snap.hp)} / ${snap.maxHp}`);
     this.statsText.setText(
-      `⚔️ ${snap.swordDamage}  🛡️ Def ${snap.defense}  📖 ${snap.codexPct}%  🏛️ Piso ${snap.dungeon.floorNumber}${snap.hasShield ? '' : '  (sin escudo)'}`
+      `${snap.ammo ? '🔫' : '⚔️'} ${snap.swordDamage}  🛡️ Def ${snap.defense}  📖 ${snap.codexPct}%  🏛️ Piso ${snap.dungeon.floorNumber}${snap.hasShield || !snap.usesShield ? '' : '  (sin escudo)'}`
     );
     this.hintRoomId = snap.hintRoomId;
 
@@ -338,13 +362,45 @@ export class HudScene extends Phaser.Scene {
       const tierColor = s?.tier === 3 ? 0xc084fc : s?.tier === 2 ? 0x60a5fa : 0xd4a359;
       this.gfx.lineStyle(2, s?.unlocked ? tierColor : 0x3f3f46, 1);
       this.gfx.strokeRect(x, y, 54, 54);
-      if (i === 2 && snap.tajoCharge > 0) {
-        this.gfx.fillStyle(snap.tajoCharge >= 1 ? 0xfde047 : 0x38bdf8, 0.95);
-        this.gfx.fillRect(x, y + 57, Math.floor(54 * snap.tajoCharge), 4);
+      if (snap.charge && snap.charge.slot === i && snap.charge.ratio > 0) {
+        const r = Phaser.Math.Clamp(snap.charge.ratio, 0, 1);
+        this.gfx.fillStyle(r >= 1 ? 0xfde047 : 0x38bdf8, 0.95);
+        this.gfx.fillRect(x, y + 57, Math.floor(54 * r), 4);
       }
+      this.slotBadgeLabels[i].setText(s?.unlocked && s.badge ? s.badge : '');
       this.slotLabels[i].setText(s?.unlocked ? s.icon : '🔒').setAlpha(s?.unlocked ? 1 : 0.45);
       this.slotKeyLabels[i].setText(s ? s.key : '');
       this.slotTierLabels[i].setText(s?.unlocked ? ['', 'I', 'II', 'III'][s.tier] : '');
+    }
+    // v0.9.0: munición del revólver sobre las ranuras
+    if (snap.ammo) {
+      const a = snap.ammo;
+      const reloading = a.reloadRatio < 1;
+      for (let b = 0; b < a.max; b++) {
+        const bx = 30 + b * 11;
+        this.gfx.fillStyle(0x110c15, 0.95);
+        this.gfx.fillRect(bx - 1, 596, 9, 15);
+        this.gfx.fillStyle(b < a.current ? 0xfacc15 : 0x3f3f46, 1);
+        this.gfx.fillRect(bx, 599, 7, 11);
+        if (b < a.current) {
+          this.gfx.fillStyle(0xb45309, 1);
+          this.gfx.fillRect(bx, 597, 7, 3);
+        }
+      }
+      if (reloading) {
+        this.gfx.fillStyle(0xfde68a, 0.9);
+        this.gfx.fillRect(30, 613, Math.floor((a.max * 11 - 4) * a.reloadRatio), 3);
+      }
+      this.ammoText.setText(reloading ? 'Recargando…' : `${a.current}/${a.max}`).setVisible(true);
+    } else {
+      this.ammoText.setVisible(false);
+    }
+    if (snap.controls !== this.lastControls) {
+      this.lastControls = snap.controls;
+      this.controlsText.setText(
+        `${snap.controls} · TAB Códice · M Mapa` +
+          (DEBUG_MODE ? ' · [DEBUG] N Nueva run · G Semilla · V Niebla · T Acertijo · F7 +XP · F8 Sello' : '')
+      );
     }
     this.invText.setText(
       `💰 ${snap.gold}   🧪 ${snap.potions} [1]   💣 ${snap.bombs} [2]\n${

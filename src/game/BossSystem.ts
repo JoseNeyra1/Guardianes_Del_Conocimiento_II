@@ -278,21 +278,23 @@ export class BossSystem {
     playerDamage: number,
     onToast: (msg: string) => void,
     onBossDefeated: () => void
-  ): void {
-    if (!this.state || !this.sprite || this.state.phase === 'DEFEATED') return;
+  ): boolean {
+    if (!this.state || !this.sprite || this.state.phase === 'DEFEATED') return false;
 
     // 0. Minijuegos del jefe final (tótems y sello central)
     if (this.isFinalMinigameActive()) {
       const used = this.finalArena.handleSwordHit(this.state, slashCenterX, slashCenterY, radius, this.arenaCallbacks(onToast));
-      if (!used && !this.hitThisPlayerSwing) {
+      if (used) return true;
+      if (!this.hitThisPlayerSwing) {
         const distBoss = Phaser.Math.Distance.Between(slashCenterX, slashCenterY, this.sprite.x, this.sprite.y);
         if (distBoss <= radius + 34) {
           this.hitThisPlayerSwing = true;
           sfx.puzzleStepOk();
           onToast('🛡️ El Amaru está sellado: resuelve el minijuego para dañarlo.');
+          return true;
         }
       }
-      return;
+      return false;
     }
 
     // 1. Verificar golpe sobre Orbes de minijuego (4 Orbes o el Orbe de la 3ra ronda de suelo)
@@ -322,7 +324,7 @@ export class BossSystem {
               onToast(`❌ Orbe incorrecto: ${this.profile.name} absorbió energía (+${res.healedAmount} HP).`);
             }
           }
-          return;
+          return true;
         }
       }
     }
@@ -333,8 +335,38 @@ export class BossSystem {
       if (distBoss <= radius + 34) {
         this.hitThisPlayerSwing = true;
         this.damageBossDirect(playerDamage, onToast, onBossDefeated, true);
+        return true;
       }
     }
+    return false;
+  }
+
+  /**
+   * v0.9.0: una bala del jugador en (x, y). Golpea tótems, sellos, orbes o al jefe igual que un
+   * tajo de espada pequeño. Devuelve true si chocó con algo (la bala se detiene).
+   */
+  handlePlayerProjectile(
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    onToast: (msg: string) => void,
+    onBossDefeated: () => void
+  ): boolean {
+    this.resetSwingFlags();
+    return this.handlePlayerSwordArc(x, y, radius, damage, onToast, onBossDefeated);
+  }
+
+  /** v0.9.0: destruye balas del jefe dentro de un círculo (qorilazo). Devuelve cuántas. */
+  destroyBulletsInCircle(x: number, y: number, r: number): number {
+    let n = 0;
+    for (const b of this.bulletsGroup.getChildren() as Phaser.Physics.Arcade.Sprite[]) {
+      if (b.active && Phaser.Math.Distance.Between(x, y, b.x, b.y) <= r) {
+        b.disableBody(true, true);
+        n++;
+      }
+    }
+    return n;
   }
 
   /** ¿El punto (x,y) con radio r toca el cuerpo del jefe? (para habilidades y bombas) */

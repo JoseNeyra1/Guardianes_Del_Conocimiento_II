@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../data/balanceConfig';
+import { CLASS_BY_ID } from '../data/classCatalog';
+import { SKILL_BY_ID } from '../data/skillCatalog';
+import {
+  canFire,
+  coinMultiplier,
+  createGunState,
+  deadEyeSecured,
+  deadEyeShotsAvailable,
+  fanningAngles,
+  fullShotLevel,
+  isCoinGlowing,
+  isLassoTip,
+  lassoPushSpeed,
+  pickDeadEyeTargets,
+  planDeadEye,
+  readyCoins,
+  spendAmmo,
+  tickGun
+} from '../rules/gunslinger';
+
+const G = BALANCE.gunslinger;
+
+describe('revólver', () => {
+  it('6 balas, cadencia 25% más lenta que la espada y recarga automática al vaciar', () => {
+    expect(G.magazine).toBe(6);
+    expect(G.fireCooldownMs).toBe(Math.round(215 * 1.25));
+    expect(G.reloadMs).toBe(Math.round((215 + 215 + 310) * 1.5));
+    const g = createGunState();
+    for (let i = 0; i < 6; i++) {
+      expect(canFire(g)).toBe(true);
+      spendAmmo(g, 1);
+      tickGun(g, G.fireCooldownMs);
+    }
+    expect(g.ammo).toBe(0);
+    expect(canFire(g)).toBe(false);
+    expect(tickGun(g, G.reloadMs - G.fireCooldownMs - 1)).toBe(false);
+    expect(tickGun(g, 2)).toBe(true);
+    expect(g.ammo).toBe(6);
+  });
+});
+
+describe('qorilazo', () => {
+  it('empuja menos a los enemigos con más vida y nada a los jefes', () => {
+    expect(lassoPushSpeed(30)).toBe(G.lasso.push);
+    expect(lassoPushSpeed(120)).toBeLessThan(lassoPushSpeed(60));
+    expect(lassoPushSpeed(10000)).toBe(Math.round(G.lasso.push * G.lasso.minPushFactor));
+    expect(lassoPushSpeed(30, true)).toBe(0);
+  });
+  it('la punta es el último tramo del látigo', () => {
+    expect(isLassoTip(G.lasso.length)).toBe(true);
+    expect(isLassoTip(G.lasso.length * 0.4)).toBe(false);
+  });
+});
+
+describe('Full shot', () => {
+  it('soltar antes de la carga 1 no dispara', () => {
+    const full = SKILL_BY_ID.fullshot.base.durationMs;
+    expect(fullShotLevel(full * 0.3, full)).toBe(0);
+    expect(fullShotLevel(full * 0.6, full)).toBe(1);
+    expect(fullShotLevel(full, full)).toBe(2);
+  });
+});
+
+describe('Coin shot', () => {
+  const life = SKILL_BY_ID.coinshot.base.durationMs;
+  it('sube, brilla con el máximo y luego baja', () => {
+    expect(coinMultiplier(0, life)).toBe(1);
+    expect(coinMultiplier(G.coin.glowStartMs / 2, life)).toBeCloseTo(1.25);
+    expect(coinMultiplier(G.coin.glowStartMs + 10, life)).toBe(G.coin.glowMult);
+    expect(isCoinGlowing(G.coin.glowStartMs + G.coin.glowMs / 2)).toBe(true);
+    expect(isCoinGlowing(G.coin.glowStartMs - 1)).toBe(false);
+    const late = coinMultiplier(life - 10, life);
+    expect(late).toBeLessThan(G.coin.riseMult);
+    expect(late).toBeGreaterThanOrEqual(1);
+  });
+  it('cada moneda tiene su propio tiempo de espera', () => {
+    expect(readyCoins([0, 100, -5, 3000])).toBe(2);
+  });
+});
+
+describe('Fanning', () => {
+  it('reparte las balas en el cono', () => {
+    const a = fanningAngles(6, 0, 0.4);
+    expect(a).toHaveLength(6);
+    expect(a[0]).toBeCloseTo(-0.4);
+    expect(a[5]).toBeCloseTo(0.4);
+    expect(fanningAngles(1, 1, 0.4)).toEqual([1]);
+    expect(fanningAngles(0, 1, 0.4)).toEqual([]);
+  });
+});
+
+describe('Dead Eye', () => {
+  const targets = [
+    { id: 1, hp: 40, maxHp: 40, isBoss: false },
+    { id: 2, hp: 90, maxHp: 90, isBoss: false },
+    { id: 3, hp: 10, maxHp: 30, isBoss: false },
+    { id: 4, hp: 60, maxHp: 60, isBoss: false }
+  ];
+  it('elige hasta 3 objetivos de más a menos vida', () => {
+    expect(pickDeadEyeTargets(targets).map((t) => t.id)).toEqual([2, 4, 1]);
+  });
+  it('el daño asegurado sube hasta la vida del más fuerte', () => {
+    const picked = pickDeadEyeTargets(targets);
+    expect(deadEyeSecured(0, 2000, picked)).toBe(0);
+    expect(deadEyeSecured(1000, 2000, picked)).toBe(45);
+    expect(deadEyeSecured(5000, 2000, picked)).toBe(90);
+  });
+  it('cada tiro va al que más vida tiene y los tiros sobrantes no se gastan', () => {
+    const shots = planDeadEye([{ id: 1, hp: 30, maxHp: 30, isBoss: false }], 3, 100, 150);
+    expect(shots).toEqual([{ id: 1, damage: 30 }]);
+    const two = planDeadEye(pickDeadEyeTargets(targets), 3, 90, 150);
+    expect(two.map((s) => s.id)).toEqual([2, 4, 1]);
+    expect(two[0].damage).toBe(90);
+  });
+  it('a un jefe nunca le quita más que una fracción de su vida máxima por tiro', () => {
+    const shots = planDeadEye([{ id: 9, hp: 1000, maxHp: 1000, isBoss: true }], 3, 1000, 150);
+    expect(shots).toHaveLength(3);
+    for (const s of shots) expect(s.damage).toBeLessThanOrEqual(150);
+    const weak = planDeadEye([{ id: 9, hp: 500, maxHp: 500, isBoss: true }], 1, 500, 150);
+    expect(weak[0].damage).toBe(500 * G.deadEye.bossCapPct);
+  });
+  it('2 balas por tiro y 1/3 del maná máximo por tiro', () => {
+    const maxMana = CLASS_BY_ID.pistolero.base.maxMana;
+    const cost = maxMana / 3;
+    expect(deadEyeShotsAvailable(6, maxMana, cost)).toBe(3);
+    expect(deadEyeShotsAvailable(3, maxMana, cost)).toBe(1);
+    expect(deadEyeShotsAvailable(6, cost * 2, cost)).toBe(2);
+    expect(deadEyeShotsAvailable(1, maxMana, cost)).toBe(0);
+  });
+});

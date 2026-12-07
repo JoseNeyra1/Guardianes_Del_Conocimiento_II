@@ -1,4 +1,5 @@
 import { BALANCE } from '../data/balanceConfig';
+import { CLASS_BY_ID } from '../data/classCatalog';
 import { resolveHit, type DamageModifier } from './damage';
 import type { Tier3AttributeId } from '../data/itemCatalog';
 import { getEquipped, getItemAttribute, getItemEffectiveStats } from './equipment';
@@ -22,7 +23,7 @@ export function levelGrowthMultiplier(level: number): number {
 
 /**
  * PIPELINE ÚNICO DE ESTADÍSTICAS (función pura, orden fijo):
- *   1. Base del personaje
+ *   1. Base de la clase (v0.9.0: `classCatalog.ts`)
  *   2. Crecimiento por nivel (solo sobre la base)
  *   3. Equipo (espada, armadura, escudo) con su tier/rareza
  *   4. Bendiciones planas (Santuario)
@@ -32,14 +33,15 @@ export function levelGrowthMultiplier(level: number): number {
  */
 export function computePlayerStats(run: RunState): PlayerStats {
   const p = BALANCE.player;
+  const cls = CLASS_BY_ID[run.classId];
   const growth = levelGrowthMultiplier(run.level);
 
-  // 1 + 2. Base escalada por nivel
-  let maxHp = p.baseMaxHp * growth;
-  let swordDamage = p.baseSwordDamage * growth;
+  // 1 + 2. Base de la clase escalada por nivel
+  let maxHp = cls.base.maxHp * growth;
+  let swordDamage = cls.base.damage * growth;
   let defense = p.baseDefense;
-  let moveSpeed = p.baseMoveSpeed;
-  const maxMana = BALANCE.mana.max;
+  let moveSpeed = cls.base.moveSpeed;
+  const maxMana = cls.base.maxMana;
 
   // 3. Equipo
   const attributes: Tier3AttributeId[] = [];
@@ -52,7 +54,7 @@ export function computePlayerStats(run: RunState): PlayerStats {
     swordDamage += s.damage ?? 0;
     defense += s.defense ?? 0;
     moveSpeed += s.moveSpeed ?? 0;
-    if (slot === 'shield') {
+    if (slot === 'shield' && cls.usesShield) {
       shield = { blockPct: s.blockPct ?? 0, arcDeg: s.arcDeg ?? 90 };
     }
     const attr = getItemAttribute(inst);

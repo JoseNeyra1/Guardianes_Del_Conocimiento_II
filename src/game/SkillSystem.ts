@@ -60,7 +60,7 @@ const maxY = () => ROOM_BOUNDS.y + ROOM_BOUNDS.h - 16;
  */
 export class SkillSystem {
   private host: SkillHost;
-  private cooldowns: Record<SkillId, number> = { embiste: 0, sierra: 0, tajo: 0, juicio: 0 };
+  private cooldowns: Partial<Record<SkillId, number>> = { embiste: 0, sierra: 0, tajo: 0, juicio: 0 };
 
   // Embiste
   private embisteMs = 0;
@@ -108,7 +108,7 @@ export class SkillSystem {
 
   // ----------------------------- consultas para PlayScene -----------------------------
   cooldownRemaining(id: SkillId): number {
-    return Math.max(0, this.cooldowns[id]);
+    return Math.max(0, this.cooldowns[id] ?? 0);
   }
 
   /** El arma está lanzada (Sierra): no hay ataque básico. */
@@ -179,7 +179,7 @@ export class SkillSystem {
       this.failCast('locked', id);
       return false;
     }
-    if (this.cooldowns[id] > 0) return false;
+    if ((this.cooldowns[id] ?? 0) > 0) return false;
     if (this.isLockingMovement()) return false;
     return true;
   }
@@ -614,7 +614,8 @@ export class SkillSystem {
   // ----------------------------- bucle -----------------------------
   update(delta: number): void {
     for (const id of Object.keys(this.cooldowns) as SkillId[]) {
-      if (this.cooldowns[id] > 0) this.cooldowns[id] -= delta;
+      const cd = this.cooldowns[id] ?? 0;
+      if (cd > 0) this.cooldowns[id] = cd - delta;
     }
     this.updateEmbiste(delta);
     this.updateSierra(delta);

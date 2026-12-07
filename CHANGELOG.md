@@ -15,6 +15,47 @@ Reglas para versionar:
 
 ---
 
+## [0.9.0] — alpha 0.9.0 — 2026-12-06
+
+Sistema de clases por datos y nueva clase jugable: el **pistolero morochuco** (`mejoras/Responder_Preguntas.md` §3). El caballero se juega igual que antes.
+
+### Añadido
+- **Elección de personaje** después de la pantalla de entrada. Muestra retrato, estadísticas y habilidades de cada clase. La clase vale para toda la partida, también al empezar una run nueva con [N].
+- **`data/classCatalog.ts`**: cada clase define sus estadísticas base, su hoja LPC, sus 4 habilidades (Q R F X), su definitiva, si usa escudo y su línea de ayuda.
+  - Caballero: 100 de vida, 24 de daño base, velocidad 245, 100 de maná.
+  - Pistolero: 85 de vida, 20 de daño base (24 con el arma inicial), velocidad 260, 120 de maná.
+- **`game/classes/`**: kit de clase (`ClassKit`). PlayScene solo reenvía la entrada (clic, clic derecho, Q R F X) al kit de la clase.
+  - `KnightKit` envuelve la espada, el escudo y las habilidades de siempre.
+  - `GunslingerKit` es el pistolero.
+- **Pistolero morochuco:**
+  - **Revólver** (clic/J): 6 balas. Cadencia 25% más lenta que la espada (269 ms). Al vaciarse recarga solo en 1,11 s (50% más que el combo del caballero), sin frenar al jugador. Las balas chocan con rocas y muros, golpean enemigos, al jefe, sus orbes, tótems y sellos, y los mecanismos de los acertijos. Cada acierto da maná.
+  - **Qorilazo** (clic derecho): latigazo sin daño. Empuja según la vida máxima del enemigo: los pequeños salen volando, los grandes apenas se mueven y el jefe no se mueve. La punta además aturde 0,4 s. Deshace las balas enemigas que toca.
+  - **Full shot** (Q, mantener): bala cargada que explota. Con la carga 1 hace 1 explosión y con la carga 2, dos. Gasta 1 bala y el maná completo; si se suelta antes de la carga 1, no dispara ni gasta nada.
+  - **Fanning** (R, mantener para ver el cono): vacía el tambor en abanico. Cada bala cuesta 1/6 del maná máximo. Después recarga.
+  - **Coin shot** (F): lanza un real español; hay hasta 4, cada uno con su propia recarga. Si una bala le da, se parte y las 2 mitades buscan a los enemigos más cercanos. El daño se multiplica según el tiempo en el aire: sube hasta ×1,5, brilla 0,5 s con ×2,25 y luego baja.
+  - **Dead Eye** (X, definitiva al nivel 10):
+    - Al canalizar marca hasta 3 objetivos (los de más vida) y el daño asegurado sube hasta la vida del más fuerte.
+    - Pulsar [X] otra vez (o esperar 2 s) dispara de 1 a 3 tiros de 2 balas; cada tiro va al objetivo con más vida y cuesta 1/3 del maná máximo. Los tiros que sobran no se gastan.
+    - El tope por tiro es 150. Contra un jefe, el tope es el 20% de su vida máxima, menos que una fase.
+- **Sprite LPC del pistolero** (`tools/lpc/compose-gunslinger.mjs` → `public/lpc/gunslinger.png` y `gunslinger.json`): vaquero con sombrero de ala ancha, bigote, chaleco de cuero y pañuelo rojo. El revólver y el qorilazo se dibujan en el juego. Solo se carga la hoja de la clase elegida.
+- **Créditos:** se agregan los del pistolero (`CREDITS.txt` y panel de créditos).
+- **HUD:**
+  - Balas del revólver y barra de recarga.
+  - Barra de carga bajo la ranura que se carga (Tajo, Full shot, Dead Eye).
+  - Monedas listas en la ranura del Coin shot.
+  - Línea de ayuda de la clase.
+- **`rules/gunslinger.ts`**: reglas puras del revólver, el empuje del qorilazo, las cargas del Full shot, el multiplicador de las monedas, los ángulos del Fanning y el reparto del Dead Eye.
+- `BALANCE.gunslinger` con todas las cifras del pistolero.
+- Pruebas `gunslinger.test.ts` y `classes.test.ts`. En total, 123 pruebas.
+
+### Cambiado
+- **`RunState.classId`:** las estadísticas base, la vida inicial y el maná máximo salen de la clase.
+  - `maxManaOf(run)` reemplaza a `BALANCE.mana.max`.
+  - Una clase sin escudo empieza sin escudo, y uno equipado no le da bloqueo.
+- **Progresión:** en los niveles 3, 5 y 8 solo se eligen habilidades de la propia clase, y al nivel 10 llega la definitiva de la clase. El panel de la definitiva y el índice del Códice muestran las habilidades de la clase.
+- `handlePlayerSwordArc` (jefe) y `handleSwordHit` (acertijos) devuelven si golpearon algo, para que la bala se detenga. Nuevo `BossSystem.handlePlayerProjectile` y `destroyBulletsInCircle`.
+- `playerSprite`: las animaciones se crean según la hoja de la clase (`setPlayerClass`, `playerSheetKey`).
+
 ## [0.8.10] — alpha 0.8.10 — 2026-12-06
 
 Modularidad, fase 9: los minijuegos del jefe pasan a un registro. No cambia cómo se juega.

@@ -1,0 +1,113 @@
+import type { SkillId } from './skillCatalog';
+
+/**
+ * v0.9.0: CLASES JUGABLES por datos. Cada clase define sus estadísticas base, su hoja LPC,
+ * sus 4 habilidades (en el orden de las ranuras Q R F X), su definitiva y sus controles.
+ * Añadir una clase nueva (tanque, sanador, segador…) = una entrada aquí + su kit en
+ * `game/classes/` + sus habilidades en `skillCatalog.ts`.
+ */
+
+export type ClassId = 'caballero' | 'pistolero';
+
+export interface ClassBaseStats {
+  maxHp: number;
+  /** Daño base del arma principal (antes del arma inicial, nivel y bendiciones). */
+  damage: number;
+  moveSpeed: number;
+  maxMana: number;
+}
+
+export interface ClassSheet {
+  /** Clave de la textura en Phaser. */
+  key: string;
+  url: string;
+  /** Archivo con las filas y los créditos LPC. */
+  json: string;
+  /** Prefijo de las animaciones (`<prefijo>_walk_down`…). */
+  animPrefix: string;
+  /** Cuadros y velocidad de la animación de ataque (fila 8). */
+  attackFrames: number;
+  attackFrameRate: number;
+}
+
+export interface ClassDef {
+  id: ClassId;
+  name: string;
+  icon: string;
+  tagline: string;
+  description: string;
+  base: ClassBaseStats;
+  sheet: ClassSheet;
+  /** Habilidades en el orden de las ranuras del HUD: Q, R, F, X. */
+  skills: readonly [SkillId, SkillId, SkillId, SkillId];
+  /** Definitiva que se obtiene sola al nivel 10. */
+  ultimate: SkillId;
+  /** ¿Usa escudo (clic derecho)? */
+  usesShield: boolean;
+  /** Nombre del arma principal y de la acción secundaria (HUD y ayuda). */
+  weaponName: string;
+  secondaryName: string;
+  /** Línea de ayuda del HUD. */
+  controls: string;
+}
+
+export const CLASS_CATALOG: readonly ClassDef[] = [
+  {
+    id: 'caballero',
+    name: 'Caballero',
+    icon: '🛡️',
+    tagline: 'Espada y escudo, cuerpo a cuerpo',
+    description:
+      'Combo de 3 tajos con la espada y escudo con bloqueo perfecto. Aguanta más golpes y gana maná pegando de cerca.',
+    base: { maxHp: 100, damage: 24, moveSpeed: 245, maxMana: 100 },
+    sheet: {
+      key: 'player_lpc',
+      url: 'lpc/knight.png',
+      json: 'lpc/knight.json',
+      animPrefix: 'player',
+      attackFrames: 6,
+      attackFrameRate: 26
+    },
+    skills: ['embiste', 'sierra', 'tajo', 'juicio'],
+    ultimate: 'juicio',
+    usesShield: true,
+    weaponName: 'Espada',
+    secondaryName: 'Escudo',
+    controls:
+      'WASD Mover · Clic/J Espada · Clic der. Escudo · Espacio Dash · Q R F X Habilidades · E Interactuar · I Inventario · 1 Poción · 2 Bomba'
+  },
+  {
+    id: 'pistolero',
+    name: 'Pistolero morochuco',
+    icon: '🤠',
+    tagline: 'Revólver y qorilazo, a distancia',
+    description:
+      'Revólver de 6 balas con recarga automática y qorilazo para empujar enemigos y desviar balas. Más rápido y con más maná, pero con menos vida.',
+    base: { maxHp: 85, damage: 20, moveSpeed: 260, maxMana: 120 },
+    sheet: {
+      key: 'player_gunslinger',
+      url: 'lpc/gunslinger.png',
+      json: 'lpc/gunslinger.json',
+      animPrefix: 'gun',
+      attackFrames: 8,
+      attackFrameRate: 40
+    },
+    skills: ['fullshot', 'fanning', 'coinshot', 'deadeye'],
+    ultimate: 'deadeye',
+    usesShield: false,
+    weaponName: 'Revólver',
+    secondaryName: 'Qorilazo',
+    controls:
+      'WASD Mover · Clic/J Disparar · Clic der. Qorilazo · Espacio Dash · Q R F X Habilidades · E Interactuar · I Inventario · 1 Poción · 2 Bomba'
+  }
+];
+
+export const CLASS_BY_ID: Record<ClassId, ClassDef> = Object.fromEntries(
+  CLASS_CATALOG.map((c) => [c.id, c])
+) as Record<ClassId, ClassDef>;
+
+export const DEFAULT_CLASS: ClassId = 'caballero';
+
+export function isClassId(v: unknown): v is ClassId {
+  return typeof v === 'string' && v in CLASS_BY_ID;
+}

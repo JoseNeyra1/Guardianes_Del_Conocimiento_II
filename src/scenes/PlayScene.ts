@@ -67,11 +67,13 @@ import { SkillSystem } from '../game/SkillSystem';
 import {
   PLAYER_BODY,
   PLAYER_ORIGIN,
-  PLAYER_SHEET,
   PLAYER_START_FRAME,
   PlayerGearLayers,
+  playerSheetKey,
   updatePlayerAnim
 } from '../game/playerSprite';
+import { CLASS_BY_ID } from '../data/classCatalog';
+import { createClassKit, type ClassKit } from '../game/classes';
 import { getEquipped } from '../rules/equipment';
 import { DEBUG_MODE } from '../game/debugMode';
 import { QuizRoomSystem } from '../game/QuizRoomSystem';
@@ -102,7 +104,6 @@ import {
   openUltimateUnlockedPanel
 } from '../ui/runScreens';
 
-const SKILL_ORDER: SkillId[] = ['embiste', 'sierra', 'tajo', 'juicio'];
 /** Colisión de las rocas (textura 64×64): igual al dibujo, casi la casilla entera (v0.8.1). */
 const ROCK_BODY = { w: 60, h: 52, offX: 2, offY: 4 };
 
@@ -138,6 +139,9 @@ export class PlayScene extends Phaser.Scene {
     return runCtx.run;
   }
   private skillSystem!: SkillSystem;
+  /** v0.9.0: kit de la clase (caballero o pistolero): ataque, acción secundaria y habilidades. */
+  private kit!: ClassKit;
+  private playerHost!: PlayerHost;
 
   // v0.6: hub entre pisos, recolectables, bombas, escudo
   private inHub = false;
@@ -263,7 +267,7 @@ export class PlayScene extends Phaser.Scene {
       .setDepth(8);
 
     // Crear jugador: caballero LPC de 4 direcciones (x/y = centro del torso)
-    this.player = this.physics.add.sprite(ROOM_CENTER_X, ROOM_CENTER_Y, PLAYER_SHEET, PLAYER_START_FRAME);
+    this.player = this.physics.add.sprite(ROOM_CENTER_X, ROOM_CENTER_Y, playerSheetKey(), PLAYER_START_FRAME);
     this.player.setOrigin(PLAYER_ORIGIN.x, PLAYER_ORIGIN.y);
     this.player.setDepth(10);
     this.player.setCircle(PLAYER_BODY.radius, PLAYER_BODY.offsetX, PLAYER_BODY.offsetY);
@@ -354,6 +358,14 @@ export class PlayScene extends Phaser.Scene {
       sparks: (x, y, c, n) => this.spawnPixelSparks(x, y, c, n),
       onBossDefeated: () => this.onBossDefeated()
     });
+    this.kit = createClassKit(this.run.classId, {
+      ...this.playerHost,
+      state: this.pState,
+      combat: this.combat,
+      shield: this.shield,
+      skillSystem: this.skillSystem,
+      isBlocked: (x, y) => this.isPointBlocked(x, y)
+    });
     this.enemySystem.onEnemyKilled = (e) => this.onEnemyKilled(e);
 
     // Configurar controles
@@ -383,12 +395,12 @@ export class PlayScene extends Phaser.Scene {
       F8: kb.addKey(Phaser.Input.Keyboard.KeyCodes.F8)
     };
 
-    // Clic derecho = escudo (mantener): sin menú contextual del navegador
+    // Clic derecho = acción secundaria de la clase (escudo, qorilazo): sin menú contextual
     this.input.mouse?.disableContextMenu();
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.isAnyModalOpen() || this.fullMapOpen) return;
       if (pointer.rightButtonDown()) {
-        this.shield.raise();
+        this.kit.secondaryDown();
         return;
       }
       if (pointer.leftButtonDown()) {
@@ -398,11 +410,11 @@ export class PlayScene extends Phaser.Scene {
           pointer.worldX,
           pointer.worldY
         );
-        this.combat.swordAttack(angle);
+        this.kit.primary(angle);
       }
     });
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      if (!pointer.rightButtonDown()) this.shield.lower();
+      if (!pointer.rightButtonDown()) this.kit.secondaryUp();
     });
 
     const onToggleFullMap = () => {
@@ -420,6 +432,17 @@ export class PlayScene extends Phaser.Scene {
     this.scene.bringToTop('hud');
 
     this.startNewDungeon(this.currentSeed, 1, 'STANDARD', true);
+  }
+
+  /** v0.9.0: ¿el punto choca con una roca o un muro? (balas y monedas del pistolero) */
+  private isPointBlocked(x: number, y: number): boolean {
+    for (const group of [this.obstaclesGroup, this.wallsGroup]) {
+      for (const obj of group.getChildren()) {
+        const b = (obj as Phaser.Physics.Arcade.Sprite).body as Phaser.Physics.Arcade.StaticBody | null;
+        if (b && b.enable && x >= b.x && x <= b.right && y >= b.y && y <= b.bottom) return true;
+      }
+    }
+    return false;
   }
 
   private isAnyModalOpen(): boolean {
@@ -546,7 +569,7 @@ export class PlayScene extends Phaser.Scene {
     this.puzzleSystem.clear();
     this.quizSystem.clear();
     this.bossSystem.clear();
-    this.skillSystem.clear();
+    this.kit.clear();
     this.obstaclesGroup.clear(true, true);
     this.hazardsGroup.clear(true, true);
     this.wallsGroup.clear(true, true);
@@ -730,7 +753,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** v0.8.6: crea los módulos del jugador (`game/player/`) con lo que necesitan de la escena. */
   private createPlayerModules(): void {
-    const host: PlayerHost = {
+    const host: PlayerHost = (this.playerHost = {
       playerId: LOCAL_PLAYER,
       scene: this,
       sprite: this.player,
@@ -757,7 +780,7 @@ export class PlayScene extends Phaser.Scene {
         }
       },
       onDowned: () => this.enterRoom(this.dungeon.startRoomId, null)
-    };
+    });
     this.shield = new PlayerShield(host, this.pState);
     this.combat = new PlayerCombat(host, this.pState, () => this.shield.held);
     this.consumables = new PlayerConsumables(host);
@@ -1273,7 +1296,7 @@ export class PlayScene extends Phaser.Scene {
     (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
     const afterChoice = () => {
       this.refreshStats();
-      if (this.run.skillsUnlocked.includes('juicio') && !this.ultimateAnnounced) {
+      if (this.run.skillsUnlocked.includes(CLASS_BY_ID[this.run.classId].ultimate) && !this.ultimateAnnounced) {
         this.ultimateAnnounced = true;
         openUltimateUnlockedPanel(() => this.syncHud());
       }
@@ -1310,14 +1333,14 @@ export class PlayScene extends Phaser.Scene {
       (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
       const closeInv = Phaser.Input.Keyboard.JustDown(this.keys.I) && currentGamePanelTitle()?.includes('Inventario');
       this.drainKeys();
-      this.shield.lower();
+      this.kit.cancelHeld();
       if (closeInv) closeGamePanel();
       return;
     }
     if (isCodexOpen() || isGeneratorModalOpen()) {
       (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
       this.drainKeys();
-      this.shield.lower();
+      this.kit.cancelHeld();
       return;
     }
 
@@ -1421,7 +1444,7 @@ export class PlayScene extends Phaser.Scene {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.keys.J)) {
-      this.combat.swordAttack(this.getAimAngle());
+      this.kit.primary(this.getAimAngle());
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
@@ -1442,17 +1465,15 @@ export class PlayScene extends Phaser.Scene {
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.consumables.usePotion();
     if (Phaser.Input.Keyboard.JustDown(this.keys.TWO)) this.consumables.dropBomb();
-    // Habilidades (también se pueden practicar en el campamento)
-    if (Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.skillSystem.tryCast('embiste');
-    if (Phaser.Input.Keyboard.JustDown(this.keys.R)) this.skillSystem.tryCast('sierra');
-    if (Phaser.Input.Keyboard.JustDown(this.keys.X)) this.skillSystem.tryCast('juicio');
-    if (Phaser.Input.Keyboard.JustDown(this.keys.F)) {
-      this.shield.lower();
-      this.skillSystem.tryCast('tajo');
-    }
-    if (Phaser.Input.Keyboard.JustUp(this.keys.F) || (!this.keys.F.isDown && this.skillSystem.isChargingTajo())) {
-      this.skillSystem.releaseTajo();
-    }
+    // Habilidades de la clase en las ranuras Q R F X (también se practican en el campamento)
+    const classSkills = CLASS_BY_ID[this.run.classId].skills;
+    const skillKeys = [this.keys.Q, this.keys.R, this.keys.F, this.keys.X];
+    const heldSkills = new Set<SkillId>();
+    skillKeys.forEach((key, i) => {
+      if (Phaser.Input.Keyboard.JustDown(key)) this.kit.skillDown(classSkills[i]);
+      if (Phaser.Input.Keyboard.JustUp(key)) this.kit.skillUp(classSkills[i]);
+      if (key.isDown) heldSkills.add(classSkills[i]);
+    });
     if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F7)) {
       // Depuración: +150 XP para probar niveles y habilidades
       this.giveXp(150, this.player.x, this.player.y);
@@ -1460,23 +1481,20 @@ export class PlayScene extends Phaser.Scene {
     if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F8) && this.currentRoom.kind === 'BOSS' && !this.inHub) {
       this.bossSystem.debugForceNextLock((m) => this.showToast(m), () => this.onBossDefeated());
     }
-    if (this.shield.held && !this.input.activePointer.rightButtonDown()) this.shield.lower();
-
-    this.skillSystem.update(delta);
+    this.kit.update(delta, { secondary: this.input.activePointer.rightButtonDown(), skills: heldSkills });
 
     const body = this.player.body as Phaser.Physics.Arcade.Body;
-    const shieldFactor = this.shield.held ? BALANCE.shield.moveSpeedFactor : 1;
-    if (this.skillSystem.isEmbisteActive()) {
-      const v = this.skillSystem.embisteVelocity();
-      body.setVelocity(v.x, v.y);
-    } else if (this.skillSystem.isLockingMovement()) {
+    const move = this.kit.movement();
+    if (move.mode === 'forzado') {
+      body.setVelocity(move.vx, move.vy);
+    } else if (move.mode === 'bloqueado') {
       body.setVelocity(0, 0);
     } else if (this.pState.dashActiveMs > 0) {
       this.pState.dashActiveMs -= delta;
       const dashSpeed = PLAYER_TIMING.dashSpeed;
       body.setVelocity(this.pState.dashDirX * dashSpeed, this.pState.dashDirY * dashSpeed);
     } else if (this.pState.attackLungeMs <= 0) {
-      const moveSpeed = this.stats.moveSpeed * shieldFactor;
+      const moveSpeed = this.stats.moveSpeed * move.speedFactor;
       body.setVelocity(moveX, moveY);
       if (moveX !== 0 || moveY !== 0) {
         body.velocity.normalize().scale(moveSpeed);
@@ -1488,7 +1506,6 @@ export class PlayScene extends Phaser.Scene {
     const isMoving = body.velocity.lengthSq() > 1;
     this.playerLight.setPosition(this.player.x, this.player.y);
     this.updatePlayerFacing(isMoving);
-    this.shield.draw();
 
     // Bombas y recolectables
     this.consumables.update(delta);
@@ -1497,7 +1514,7 @@ export class PlayScene extends Phaser.Scene {
     const handler = ROOM_HANDLERS[this.currentRoom.kind];
     const inCombat = !this.inHub && Boolean(handler.isCombat?.(this.currentRoom));
     regenMana(this.run, delta, inCombat);
-    if (debugCheats.infiniteMana) this.run.mana = BALANCE.mana.max;
+    if (debugCheats.infiniteMana) this.run.mana = this.stats.maxMana;
 
     // En el campamento no hay enemigos ni puertas; en un piso, cada sala se actualiza sola.
     if (!this.inHub) handler.update?.(delta, this.currentRoom, this.roomCtx);
@@ -1542,9 +1559,9 @@ export class PlayScene extends Phaser.Scene {
 
     updatePlayerAnim(this.player, aim, isMoving);
     const sword = getEquipped(this.run, 'sword');
-    const shield = getEquipped(this.run, 'shield');
+    const shield = CLASS_BY_ID[this.run.classId].usesShield ? getEquipped(this.run, 'shield') : null;
     this.gearLayers.update({
-      sword: sword && !this.skillSystem.isSwordAway() ? sword.rarity : null,
+      sword: sword && this.kit.showsEquippedSword() ? sword.rarity : null,
       shield: shield ? shield.rarity : null
     });
   }
@@ -1568,10 +1585,12 @@ export class PlayScene extends Phaser.Scene {
     const header = this.getRoomHeader();
     const run = this.run;
     const xp = xpProgress(run);
-    const skills = SKILL_ORDER.map((id) => {
+    const cls = CLASS_BY_ID[run.classId];
+    const kitHud = this.kit.hud();
+    const skills = cls.skills.map((id, i) => {
       const def = SKILL_BY_ID[id];
       const st = computeSkillStats(run, id);
-      const cd = this.skillSystem.cooldownRemaining(id);
+      const cd = this.kit.cooldownRemaining(id);
       return {
         key: def.key,
         icon: def.icon,
@@ -1580,7 +1599,8 @@ export class PlayScene extends Phaser.Scene {
         tier: st.tier,
         cooldownRatio: def.cooldownMs > 0 ? Phaser.Math.Clamp(cd / def.cooldownMs, 0, 1) : 0,
         manaCost: st.manaCost,
-        affordable: def.requiresFullMana ? run.mana + 1e-6 >= BALANCE.mana.max : run.mana + 1e-6 >= st.manaCost
+        affordable: def.requiresFullMana ? run.mana + 1e-6 >= this.stats.maxMana : run.mana + 1e-6 >= st.manaCost,
+        badge: kitHud.slotBadges[i] ?? null
       };
     });
     const snap: HudSnapshot = {
@@ -1599,8 +1619,11 @@ export class PlayScene extends Phaser.Scene {
       bombs: run.consumables.bomb,
       codexPct: Math.round(globalCodexPct(run) * 100),
       skills,
-      tajoCharge: this.skillSystem.isChargingTajo() ? this.skillSystem.tajoChargeRatio() : 0,
+      charge: kitHud.charge,
+      ammo: kitHud.ammo,
       hasShield: Boolean(this.stats.shield),
+      usesShield: cls.usesShield,
+      controls: cls.controls,
       hintRoomId: this.hintRoomId,
       inHub: this.inHub,
       roomTitle: header.title,

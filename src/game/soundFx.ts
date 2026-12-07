@@ -130,6 +130,23 @@ class SoundEffects {
     this.tone(1040, 1560, 0.08, 'square', 0.05);
   }
 
+  /** v0.9.0: revólver del pistolero. */
+  gunShot(): void {
+    this.tone(980, 110, 0.07, 'square', 0.08);
+  }
+
+  reload(): void {
+    this.tone(700, 520, 0.05, 'square', 0.05);
+  }
+
+  lasso(): void {
+    this.tone(520, 180, 0.12, 'sine', 0.08);
+  }
+
+  ricochet(): void {
+    this.tone(1700, 2600, 0.07, 'triangle', 0.07);
+  }
+
   heal(): void {
     this.tone(440, 880, 0.24, 'sine', 0.1);
   }

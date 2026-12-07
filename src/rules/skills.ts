@@ -2,7 +2,7 @@ import { BALANCE } from '../data/balanceConfig';
 import { SKILL_BY_ID, type SkillBaseStats, type SkillId } from '../data/skillCatalog';
 import { affinityPageCount, affinityTierFromPages } from './codexBook';
 import { applyOrnnUpgrade } from './equipment';
-import { hasMana, isManaFull } from './mana';
+import { hasMana, isManaFull, maxManaOf } from './mana';
 import type { RunState } from './runState';
 import { levelGrowthMultiplier } from './stats';
 
@@ -36,7 +36,7 @@ export function computeSkillStats(run: RunState, id: SkillId): SkillRuntimeStats
 
   const dmgMult = (1 + BALANCE.codex.damagePerAffinityPage * pages) * levelGrowthMultiplier(run.level);
   stats.damage = Math.round(stats.damage * dmgMult);
-  if (def.requiresFullMana) stats.manaCost = BALANCE.mana.max;
+  if (def.requiresFullMana) stats.manaCost = maxManaOf(run);
 
   return {
     ...stats,

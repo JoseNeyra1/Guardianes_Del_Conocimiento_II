@@ -1084,3 +1084,107 @@ body {
   font-weight: 800;
   color: #7c2d12;
 }
+
+/* ==========================================================================
+ * v0.9.0 — ELECCIÓN DE PERSONAJE
+ * ========================================================================== */
+.class-select {
+  width: min(760px, 96vw);
+}
+.class-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+.class-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 12px;
+  background: #1a1220;
+  color: #e7dcc8;
+  border: 2px solid #5b4370;
+  border-radius: 10px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s, transform 0.12s;
+}
+.class-card:hover,
+.class-card:focus-visible {
+  outline: none;
+  border-color: #f59e0b;
+  transform: translateY(-2px);
+}
+.class-portrait {
+  align-self: center;
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+  background: radial-gradient(circle, #3b2a45 0%, #1a1220 70%);
+  border-radius: 50%;
+}
+.class-name {
+  font-family: Georgia, serif;
+  font-size: 18px;
+  font-weight: 800;
+  color: #fde68a;
+  text-align: center;
+}
+.class-tagline {
+  font-size: 12px;
+  color: #c4b5fd;
+  text-align: center;
+  font-weight: 700;
+}
+.class-desc {
+  font-size: 12.5px;
+  margin: 2px 0 4px;
+  color: #d6cbb6;
+}
+.class-stat {
+  display: grid;
+  grid-template-columns: 70px 1fr 34px;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+}
+.class-stat-bar {
+  height: 8px;
+  background: #0f0a14;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.class-stat-fill {
+  display: block;
+  height: 100%;
+}
+.class-stat-value {
+  text-align: right;
+  font-weight: 700;
+  color: #fef3c7;
+}
+.class-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.class-skill {
+  font-size: 11px;
+  background: #2b1e30;
+  border: 1px solid #5b4370;
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+.class-pick {
+  margin-top: 6px;
+  text-align: center;
+  font-weight: 800;
+  color: #0b0710;
+  background: #f59e0b;
+  border-radius: 6px;
+  padding: 7px;
+}

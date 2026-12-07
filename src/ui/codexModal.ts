@@ -143,7 +143,7 @@ function indexRight(spreads: CodexSpread[]): string {
   const rows = CODEX_SECTIONS.map((s) => {
     const prog = sectionProgress(run, s.id);
     const target = spreads.findIndex((sp) => sp.section === s.id);
-    const skill = SKILL_CATALOG.find((k) => k.affinity === s.id);
+    const skill = SKILL_CATALOG.find((k) => k.affinity === s.id && k.classId === run.classId);
     const tier = skill ? affinityTierFromPages(prog.owned) : null;
     const affinity = skill
       ? `<div style="font-size:11px;color:#3d2c1d">${skill.icon} ${skill.name} [${skill.key}] · Tier ${tier} · +${Math.round(

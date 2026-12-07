@@ -1,10 +1,23 @@
+import type { ClassId } from './classCatalog';
+
 /**
- * Las 4 habilidades de `mejoras/habilidades.md`, regidas por maná (100 máx.).
- * Tecla FIJA por habilidad. Cada una se vincula a una sección cultural del Códice (afinidad):
- * sus hojas dan +3% de daño cada una, Tier II al 50% de la sección y Tier III al 100%.
+ * Habilidades de cada clase, regidas por maná. Tecla FIJA por habilidad (ranuras Q R F X).
+ * Cada una se vincula a una sección cultural del Códice (afinidad): sus hojas dan +3% de daño
+ * cada una, Tier II al 50% de la sección y Tier III al 100%.
+ *  - Caballero (`mejoras/habilidades.md`): Embiste, Sierra, Tajo y Juicio.
+ *  - Pistolero morochuco (v0.9.0, `mejoras/Responder_Preguntas.md` §3): Full shot, Coin shot,
+ *    Fanning y Dead Eye.
  */
 
-export type SkillId = 'embiste' | 'sierra' | 'tajo' | 'juicio';
+export type SkillId =
+  | 'embiste'
+  | 'sierra'
+  | 'tajo'
+  | 'juicio'
+  | 'fullshot'
+  | 'coinshot'
+  | 'fanning'
+  | 'deadeye';
 export type CultureSectionId = 'chavin' | 'paracas' | 'mochica' | 'inca';
 
 export interface SkillBaseStats {
@@ -18,6 +31,8 @@ export interface SkillBaseStats {
 
 export interface SkillDef {
   id: SkillId;
+  /** Clase dueña de la habilidad (v0.9.0). */
+  classId: ClassId;
   key: 'Q' | 'R' | 'F' | 'X';
   name: string;
   icon: string;
@@ -36,6 +51,7 @@ export interface SkillDef {
 export const SKILL_CATALOG: SkillDef[] = [
   {
     id: 'embiste',
+    classId: 'caballero',
     key: 'Q',
     name: 'Embiste Lineal',
     icon: '💨',
@@ -51,6 +67,7 @@ export const SKILL_CATALOG: SkillDef[] = [
   },
   {
     id: 'sierra',
+    classId: 'caballero',
     key: 'R',
     name: 'Sierra Remota',
     icon: '🌀',
@@ -66,6 +83,7 @@ export const SKILL_CATALOG: SkillDef[] = [
   },
   {
     id: 'tajo',
+    classId: 'caballero',
     key: 'F',
     name: 'Tajo de Onda Cargada',
     icon: '🌊',
@@ -81,6 +99,7 @@ export const SKILL_CATALOG: SkillDef[] = [
   },
   {
     id: 'juicio',
+    classId: 'caballero',
     key: 'X',
     name: 'Juicio de Sobrecarga',
     icon: '⚡',
@@ -93,6 +112,76 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: true,
     base: { damage: 14, range: 170, durationMs: 1400, manaCost: 100 },
     tier3Text: 'Si mata a alguien, devuelve 30 de maná.'
+  },
+
+  // ----------------------------- Pistolero morochuco (v0.9.0) -----------------------------
+  {
+    id: 'fullshot',
+    classId: 'pistolero',
+    key: 'Q',
+    name: 'Full Shot',
+    icon: '💥',
+    role: 'Disparo cargado explosivo',
+    description:
+      'Mantén [Q] para canalizar maná en una bala y suelta para dispararla. Explota al impactar: carga 1 = una explosión, carga 2 = dos. Gasta 1 bala y su costo de maná completo; si sueltas antes de la carga 1, no se dispara ni gasta nada.',
+    affinity: 'chavin',
+    cooldownMs: 900,
+    choosable: true,
+    requiresFullMana: false,
+    // durationMs: tiempo hasta la carga 2 (la carga 1 llega a la mitad)
+    base: { damage: 38, range: 560, durationMs: 900, manaCost: 35 },
+    tier3Text: 'Pendiente: lo define el autor.'
+  },
+  {
+    id: 'fanning',
+    classId: 'pistolero',
+    key: 'R',
+    name: 'Fanning',
+    icon: '🔥',
+    role: 'Ráfaga en cono',
+    description:
+      'Mantén [R] para ver el cono y suelta para vaciar el revólver en abanico, como una escopeta. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
+    affinity: 'paracas',
+    cooldownMs: 1200,
+    choosable: true,
+    requiresFullMana: false,
+    // damage: por bala · range: alcance del cono · manaCost: por bala (se recalcula con el maná máximo)
+    base: { damage: 20, range: 300, durationMs: 0, manaCost: 20 },
+    tier3Text: 'Pendiente: lo define el autor.'
+  },
+  {
+    id: 'coinshot',
+    classId: 'pistolero',
+    key: 'F',
+    name: 'Coin Shot',
+    icon: '✨',
+    role: 'Rebote con reales españoles',
+    description:
+      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte y las mitades buscan a los enemigos cercanos. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla.',
+    affinity: 'mochica',
+    cooldownMs: 4000,
+    choosable: true,
+    requiresFullMana: false,
+    // range: distancia del lanzamiento · durationMs: vida de la moneda
+    base: { damage: 0, range: 230, durationMs: 1700, manaCost: 6 },
+    tier3Text: 'Pendiente: lo define el autor.'
+  },
+  {
+    id: 'deadeye',
+    classId: 'pistolero',
+    key: 'X',
+    name: 'Dead Eye',
+    icon: '🎯',
+    role: 'Definitiva: ejecución a distancia',
+    description:
+      'Pulsa [X] para canalizar: marcas hasta 3 enemigos y el daño asegurado sube hasta la vida del más fuerte. Pulsa [X] otra vez (o espera) y disparas de 1 a 3 tiros de 2 balas; cada tiro va al que más daño necesita. 1/3 del maná máximo por tiro; los tiros que sobran no se gastan.',
+    affinity: 'inca',
+    cooldownMs: 1500,
+    choosable: false,
+    requiresFullMana: false,
+    // damage: tope por tiro · durationMs: canalización máxima · manaCost: por tiro (1/3 del máximo)
+    base: { damage: 150, range: 760, durationMs: 2000, manaCost: 40 },
+    tier3Text: 'Sin Tier III (decisión de diseño).'
   }
 ];
 
@@ -101,6 +190,11 @@ export const SKILL_BY_ID: Record<SkillId, SkillDef> = Object.fromEntries(
 ) as Record<SkillId, SkillDef>;
 
 export const CHOOSABLE_SKILLS: SkillId[] = SKILL_CATALOG.filter((s) => s.choosable).map((s) => s.id);
+
+/** Habilidades elegibles de una clase (v0.9.0). */
+export function choosableSkillsOf(classId: ClassId): SkillId[] {
+  return SKILL_CATALOG.filter((s) => s.choosable && s.classId === classId).map((s) => s.id);
+}
 
 /** Tajo: multiplicadores de daño y maná a carga completa (escalan linealmente desde 1). */
 export const TAJO_FULL_CHARGE_DAMAGE_MULT = 1.8;

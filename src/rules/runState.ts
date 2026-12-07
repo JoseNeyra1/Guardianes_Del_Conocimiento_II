@@ -1,4 +1,5 @@
 import { BALANCE, type EquipSlot, type Rarity } from '../data/balanceConfig';
+import { CLASS_BY_ID, DEFAULT_CLASS, type ClassId } from '../data/classCatalog';
 import { STARTING_EQUIPMENT } from '../data/itemCatalog';
 import type { SkillId } from '../data/skillCatalog';
 
@@ -22,6 +23,8 @@ export interface ForgeResource {
 }
 
 export interface RunState {
+  /** v0.9.0: clase elegida para la partida (no cambia hasta la siguiente). */
+  classId: ClassId;
   level: number;
   xp: number;
   gold: number;
@@ -58,12 +61,14 @@ export function nextUid(run: RunState, prefix: string): string {
   return `${prefix}_${run.uidCounter}`;
 }
 
-export function createRunState(): RunState {
+export function createRunState(classId: ClassId = DEFAULT_CLASS): RunState {
+  const cls = CLASS_BY_ID[classId];
   const run: RunState = {
+    classId,
     level: 1,
     xp: 0,
     gold: BALANCE.player.startingGold,
-    hp: BALANCE.player.baseMaxHp,
+    hp: cls.base.maxHp,
     mana: BALANCE.mana.startingMana,
     inventory: [],
     equipped: { sword: null, armor: null, shield: null },
@@ -83,6 +88,8 @@ export function createRunState(): RunState {
   };
 
   for (const start of STARTING_EQUIPMENT) {
+    // Una clase sin escudo no empieza con uno
+    if (start.slot === 'shield' && !cls.usesShield) continue;
     const inst: ItemInstance = { uid: nextUid(run, 'item'), defId: start.defId, rarity: 'COMUN' };
     run.inventory.push(inst);
     run.equipped[start.slot] = inst.uid;

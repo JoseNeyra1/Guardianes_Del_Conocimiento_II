@@ -46,9 +46,8 @@ function makeChestRoom(isSecret: boolean): RoomHandler {
       ctx.setDoorsLocked(false);
     },
 
-    onInteract(room, ctx, by) {
-      const use = ctx.interact(by);
-      if (use?.kind !== 'chest') return;
+    onUsed(room, ctx, use) {
+      if (use.kind !== 'chest') return;
       sfx.puzzleSolved();
       ctx.spawnPixelSparks(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 0xfacc15, 10);
       (ctx.scene.children.getByName(CHEST_IMG) as Phaser.GameObjects.Image | null)?.setTexture('chest_open');

@@ -6,7 +6,7 @@ import { clearBoss } from '../boss/bossSim';
 import { BTN, wasPressed, type PlayerCommand } from '../commands';
 import { clearEnemies } from '../enemySim';
 import type { SimEvent } from '../events';
-import { enterMatchRoom, startFloor, stepMatch, type SimMatch } from '../match';
+import { clearKits, enterMatchRoom, startFloor, stepMatch, type SimMatch } from '../match';
 import { clearPickups } from '../pickups';
 import { teleportPlayer, type SimPlayer } from '../player/playerSim';
 import { setBushes } from '../room/bushes';
@@ -17,7 +17,7 @@ import { applyTerrain, buildRoomTerrain, doorReached } from '../room/terrain';
  * v0.12.4: EL FLUJO DE LA RUN en la simulación, para que el servidor juegue una run entera sin
  * navegador: el campamento entre pisos (portal al piso), las puertas entre salas, la trampilla
  * al piso siguiente, caer en combate (renaces en la sala de inicio) y la victoria final.
- * Hasta la 0.12.5 el navegador sigue haciendo lo mismo en `PlayScene`.
+ * v0.12.5: el navegador juega con este mismo flujo (`PlayScene` solo dibuja lo que pasa).
  */
 
 /** Lugares del campamento (tienda, forja, portal) y hasta dónde llega [E]. */
@@ -79,6 +79,7 @@ export function enterCamp(match: SimMatch): void {
   clearBombs(world);
   setBushes(world, [], true);
   match.puzzle.clear();
+  clearKits(match);
   world.room.playerSolids.length = 0;
   applyTerrain(world, buildRoomTerrain(campRoom(), () => undefined));
   for (const p of match.players) teleportPlayer(p, CAMP.spawn.x, CAMP.spawn.y);
@@ -148,10 +149,17 @@ export function descend(match: SimMatch): boolean {
 export function stepMatchFlow(match: SimMatch, flow: MatchFlow, cmds: readonly PlayerCommand[]): SimEvent[] {
   if (flow.over) return [];
   const p = match.players[0];
-  const cmd = cmds[0];
-  // En el campamento [E] usa el portal (la tienda y la forja son paneles: acciones de menú)
+  let cmd = cmds[0];
+  // En el campamento [E] usa el portal; la tienda y la forja abren su panel en el cliente
+  // (lo que se compra o forja llega después como acción de menú)
   if (p && cmd && match.roomId === null && cmd.seq !== p.lastSeq && wasPressed(cmd, BTN.interact)) {
-    if (campSpotNear(p) === 'portal') goToRoom(match, flow, match.dungeon.startRoomId, null);
+    const spot = campSpotNear(p);
+    if (spot) emit(match, { type: 'campUsed', playerId: p.id, spot });
+    // La [E] del portal ya se usó: no vuelve a usarse en la sala a la que llega (el atril)
+    if (spot === 'portal' && goToRoom(match, flow, match.dungeon.startRoomId, null)) {
+      cmd = { ...cmd, pressed: cmd.pressed & ~BTN.interact };
+      cmds = [cmd, ...cmds.slice(1)];
+    }
   }
 
   const deaths = match.run.counters.deaths;

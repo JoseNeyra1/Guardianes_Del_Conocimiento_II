@@ -49,10 +49,9 @@ export const SanctuaryRoom: RoomHandler = {
     ctx.setDoorsLocked(false);
   },
 
-  onInteract(room, ctx, by) {
+  onUsed(room, ctx, use, by) {
     // v0.12.0: la partida da la bendición (+daño como capa plana, cura y hoja clave)
-    const use = ctx.interact(by);
-    if (use?.kind !== 'shrine') return;
+    if (use.kind !== 'shrine') return;
     ctx.refreshStats();
     let pageMsg = '';
     const pid = use.pageId;

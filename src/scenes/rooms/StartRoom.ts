@@ -52,10 +52,9 @@ export const StartRoom: RoomHandler = {
     if (ctx.floor === 1 && ctx.takeFloorOneGuide()) showFloorOneGuide(ctx);
   },
 
-  onInteract(room, ctx, by) {
+  onUsed(room, ctx, use, by) {
     // Atril: la partida entrega las hojas clave de respaldo (último recurso de la garantía); aquí se abre el Códice
-    const use = ctx.interact(by);
-    if (use?.kind !== 'atril') return;
+    if (use.kind !== 'atril') return;
     const fresh = use.pages;
     if (fresh.length > 0) {
       sfx.pickup();

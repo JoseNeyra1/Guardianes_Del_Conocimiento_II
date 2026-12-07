@@ -87,6 +87,26 @@ export function playClassFx(host: ClassFxHost, by: PlayerId, fx: ClassFx): void 
     case 'playerSlash':
       playPlayerSlash(host.sprite, fx.angle);
       break;
+    case 'swordArc': {
+      // v0.12.5: estela del tajo (combo de 3; el golpe final es dorado y más grueso)
+      const { x, y } = host.sprite;
+      const { angle, radius, arcHalf, finisher } = fx;
+      const g = scene.add.graphics().setDepth(13);
+      g.lineStyle(finisher ? 8 : 6, 0x110c15, 0.9);
+      g.beginPath();
+      g.arc(x, y, radius, angle - arcHalf, angle + arcHalf, false);
+      g.strokePath();
+      g.lineStyle(finisher ? 6 : 4, finisher ? 0xfacc15 : 0xf97316, 0.98);
+      g.beginPath();
+      g.arc(x, y, radius - 2, angle - arcHalf, angle + arcHalf, false);
+      g.strokePath();
+      g.lineStyle(2, 0xfef9c3, 0.95);
+      g.beginPath();
+      g.arc(x, y, radius - 6, angle - arcHalf * 0.8, angle + arcHalf * 0.8, false);
+      g.strokePath();
+      scene.tweens.add({ targets: g, alpha: 0, duration: 155, onComplete: () => g.destroy() });
+      break;
+    }
     case 'floatText': {
       const t = scene.add
         .text(fx.x, fx.y, fx.text, { fontFamily: 'monospace', fontSize: '13px', color: fx.color, stroke: '#000000', strokeThickness: 3 })

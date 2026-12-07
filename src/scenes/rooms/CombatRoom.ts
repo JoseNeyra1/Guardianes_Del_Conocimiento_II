@@ -1,9 +1,9 @@
 import type Phaser from 'phaser';
 import { gameEvents } from '../../game/gameEvents';
 import type { DungeonRoom } from '../../rules/dungeonGenerator';
-import { rewardChestPos, stepCombatRoom } from '../../sim/room/rooms';
+import { rewardChestPos } from '../../sim/room/rooms';
 import { labelStyle } from './labelStyle';
-import { LOCAL_PLAYER, type RoomCtx, type RoomHandler } from './types';
+import type { RoomCtx, RoomHandler } from './types';
 
 const CHEST_GLOW = 'reward_chest_glow';
 const CHEST_IMG = 'reward_chest_img';
@@ -30,13 +30,8 @@ export const CombatRoom: RoomHandler = {
     }
   },
 
-  update(delta, room, ctx) {
-    const enemies = ctx.systems.enemies;
-    const p = ctx.playerPos(LOCAL_PLAYER);
-    enemies.update(delta, p.x, p.y, (dmg, sx, sy) => ctx.damagePlayer(LOCAL_PLAYER, dmg, sx, sy));
-    // v0.11.4: la simulación decide cuándo se limpia la sala (sin enemigos ni arbustos activos)
-    if (!stepCombatRoom(ctx.world, room)) return;
-    ctx.setDoorsLocked(false);
+  // v0.12.5: la partida decide cuándo se limpia la sala (sin enemigos ni arbustos activos)
+  onCleared(room, ctx) {
     gameEvents.emit('room-cleared', { roomId: room.id, kind: room.kind });
     if (room.rewardChest && !room.rewardChest.opened) {
       spawnRewardChest(room, ctx);
@@ -46,9 +41,8 @@ export const CombatRoom: RoomHandler = {
     }
   },
 
-  onInteract(room, ctx, by) {
-    const use = ctx.interact(by);
-    if (use?.kind !== 'chest') return;
+  onUsed(room, ctx, use) {
+    if (use.kind !== 'chest') return;
     const chest = rewardChestPos(room);
     ctx.spawnPixelSparks(chest.x, chest.y - 8, 0xfacc15, 10);
     const children = ctx.scene.children;

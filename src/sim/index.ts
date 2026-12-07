@@ -24,6 +24,7 @@ export * from './boss/minigames';
 export * from './boss/finalArena';
 export * from './boss/bossSim';
 export * from './player/swordSwing';
+export * from './player/playerKit';
 export * from './run/runRules';
 export * from './bombs';
 export * from './run/actions';

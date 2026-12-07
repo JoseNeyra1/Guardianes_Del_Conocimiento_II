@@ -5,6 +5,8 @@ import type { RoomFx } from './room/puzzle';
 import type { BossFx } from './boss/types';
 import type { RoomUse } from './room/roomUse';
 import type { Direction } from '../rules/dungeonGenerator';
+import type { XpGrantResult } from '../rules/progression';
+import type { ActionFail } from './run/actions';
 
 /**
  * v0.11.1: EVENTOS DE JUEGO que emite la simulación. Son datos planos (viajarán por la red en
@@ -54,7 +56,20 @@ export type SimEvent =
   /** Cayó en combate: renace en la sala de inicio con la vida llena. */
   | { type: 'playerDowned'; playerId: string }
   /** La run terminó (por ahora solo con la victoria sobre el jefe final). */
-  | { type: 'runOver'; victory: boolean };
+  | { type: 'runOver'; victory: boolean }
+  /**
+   * v0.12.5 (un solo paso de partida): un golpe le llegó al jugador (ya resuelto: escudo,
+   * defensa, inmunidades). `taken` 0 con `blockedPct` > 0 = lo bloqueó.
+   */
+  | { type: 'playerHit'; playerId: string; taken: number; blockedPct: number; perfect: boolean; downed: boolean }
+  /** XP de una baja (ya sumada a la run), para el número flotante y la subida de nivel. */
+  | { type: 'xpGained'; kind: EnemyKind; amount: number; grant: XpGrantResult; x: number; y: number }
+  /** La sala del jefe quedó limpia: su XP y si era el jefe final. */
+  | { type: 'bossCleared'; roomId: string; xp: number; grant: XpGrantResult; final: boolean }
+  /** Poción [1] o bomba [2]: si se pudo y, si no, por qué. */
+  | { type: 'consumableUsed'; playerId: string; kind: 'potion' | 'bomb'; ok: boolean; reason: ActionFail | null; heal: number }
+  /** [E] en el campamento: tienda o forja (el cliente abre su panel) o el portal. */
+  | { type: 'campUsed'; playerId: string; spot: 'shop' | 'forge' | 'portal' };
 
 export function emit(events: SimEvent[], ev: SimEvent): void {
   events.push(ev);

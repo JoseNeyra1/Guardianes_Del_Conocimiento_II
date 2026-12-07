@@ -1,4 +1,4 @@
-import { clearPickups, collectPickup, type PickupKind, type SimFrame, type SimWorld } from '../../sim';
+import type { PickupKind, SimFrame, SimWorld } from '../../sim';
 import { sfx } from '../soundFx';
 import type { PlayerHost } from './types';
 
@@ -21,8 +21,8 @@ export class Pickups {
   ) {}
 
   /** Lo recogió un jugador (evento \`pickupCollected\`). */
-  collected(kind: PickupKind, amount: number): void {
-    collectPickup(this.host.run(), kind, amount);
+  collected(kind: PickupKind): void {
+    // v0.12.5: la partida ya lo sumó a la run
     if (kind === 'gold') sfx.coin();
     else sfx.pickup();
   }
@@ -49,8 +49,8 @@ export class Pickups {
     }
   }
 
+  /** Borra el dibujo (la partida ya los quitó al cambiar de sala). */
   clear(): void {
-    clearPickups(this.world());
     for (const s of this.sprites.values()) s.destroy();
     this.sprites.clear();
   }

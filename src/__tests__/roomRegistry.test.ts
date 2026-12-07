@@ -13,6 +13,7 @@ const ALL_KINDS: RoomKind[] = ['START', 'COMBAT', 'CHEST', 'PUZZLE', 'SANCTUARY'
 /**
  * ctx falso: sin Phaser, el jugador está donde diga `pos`, en la sala `room`.
  * v0.12.0: [E] lo resuelve la simulación (`useRoom`), como en el juego.
+ * v0.12.5: la sala solo dibuja lo que pasó (`onUsed`); `use()` hace las dos cosas.
  */
 function fakeCtx(pos: { x: number; y: number }, room: DungeonRoom) {
   const dungeon = generateDungeon('ROOM-REGISTRY', { floor: 1 });
@@ -36,17 +37,18 @@ function fakeCtx(pos: { x: number; y: number }, room: DungeonRoom) {
     spawnInteriorProps: () => {},
     refreshStats: () => {},
     syncHud: () => {},
-    interact: () => {
-      const use = useRoom({ world, run, dungeon, floor: 1, puzzle }, room, player);
-      if (use) calls.uses.push(use);
-      return use;
-    },
     showChestLoot: (use: { chest: string }) => calls.chests.push(use.chest),
     clearHintFor: () => {},
     takeFloorOneGuide: () => false,
     later: () => {}
   } as unknown as RoomCtx;
-  return { ctx, calls, dungeon, run };
+  const use = () => {
+    const u = useRoom({ world, run, dungeon, floor: 1, puzzle }, room, player);
+    if (!u) return;
+    calls.uses.push(u);
+    ROOM_HANDLERS[room.kind].onUsed?.(room, ctx, u, LOCAL_PLAYER);
+  };
+  return { ctx, calls, dungeon, run, use };
 }
 
 function roomOf(kind: RoomKind): DungeonRoom {
@@ -75,12 +77,12 @@ describe('registro de salas (v0.8.2–0.8.3)', () => {
   ] as const)('%s abre el cofre solo una vez y solo de cerca', (kind, chestKind) => {
     const room = roomOf(kind);
     const far = fakeCtx(FAR, room);
-    ROOM_HANDLERS[kind].onInteract!(room, far.ctx, LOCAL_PLAYER);
+    far.use();
     expect(room.chestOpened).toBeFalsy();
 
     const near = fakeCtx(CENTER, room);
-    ROOM_HANDLERS[kind].onInteract!(room, near.ctx, LOCAL_PLAYER);
-    ROOM_HANDLERS[kind].onInteract!(room, near.ctx, LOCAL_PLAYER);
+    near.use();
+    near.use();
     expect(room.chestOpened).toBe(true);
     expect(near.calls.chests).toEqual([chestKind]);
   });
@@ -115,11 +117,11 @@ describe('registro de salas (v0.8.2–0.8.3)', () => {
 
   it('el santuario bendice una sola vez', () => {
     const room = roomOf('SANCTUARY');
-    const { ctx, calls, run } = fakeCtx(CENTER, room);
+    const { calls, run, use } = fakeCtx(CENTER, room);
     const before = run.blessings.damage;
     run.hp = 10;
-    ROOM_HANDLERS.SANCTUARY.onInteract!(room, ctx, LOCAL_PLAYER);
-    ROOM_HANDLERS.SANCTUARY.onInteract!(room, ctx, LOCAL_PLAYER);
+    use();
+    use();
     expect(room.sanctuaryUsed).toBe(true);
     expect(run.blessings.damage).toBe(before + 4);
     expect(calls.uses.map((u) => u.kind)).toEqual(['shrine']);

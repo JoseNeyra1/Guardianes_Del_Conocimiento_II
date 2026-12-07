@@ -24,37 +24,22 @@ import {
   SIM_STEP_MS_CLIENT,
   SKILL_BUTTONS,
   addMatchPlayer,
-  advanceTime,
   CAMP,
+  createFlow,
   createMatch,
+  descend,
+  enterCamp,
+  goToRoom,
+  kitOf,
   newRun,
-  rewardEnemyKill,
   startFloor,
-  isHeld,
   setPlayerVelocity,
-  stepPickups,
-  stepPlayer,
-  teleportPlayer,
-  wasPressed,
-  wasReleased,
-  applyTerrain,
-  buildRoomTerrain,
-  doorReached,
-  revealSecretDoor as simRevealSecretDoor,
-  secretWallNear,
   setDoorsLocked as simSetDoorsLocked,
-  stepBoss,
-  stepHazards,
+  stepMatchFlow,
   applyMatchAction,
-  matchInCombat,
-  enterMatchRoom,
-  stepBombs,
   type ActionResult,
+  type MatchFlow,
   type RunAction,
-  matchInteract,
-  refreshPlayerSolids as refreshMatchPlayerSolids,
-  type BossPort,
-  type ClassCtx,
   type PlayerCommand,
   type SimEvent,
   type SimFrame,
@@ -64,7 +49,6 @@ import {
 } from '../sim';
 import {
   revealEntireMap,
-  revealNeighbors,
   type Direction,
   type DungeonMap,
   type DungeonRoom,
@@ -92,17 +76,14 @@ import { PAGE_BY_ID } from '../data/codexPages';
 import { doorTextureKey } from '../data/roomKindStyle';
 import { cellTileOrigin, hasCell, roomCells, roomFootprint, type CellOffset } from '../rules/roomShape';
 import { ITEM_BY_ID } from '../data/itemCatalog';
-import { SKILL_BY_ID, type SkillId } from '../data/skillCatalog';
+import { SKILL_BY_ID } from '../data/skillCatalog';
 import { DIR_DELTAS, FINAL_FLOOR } from '../rules/dungeonGenerator';
 import { globalCodexPct, hasPage } from '../rules/codexBook';
-import { regenMana } from '../rules/mana';
 import { grantXp, xpProgress, type XpGrantResult } from '../rules/progression';
 import { computeSkillStats } from '../rules/skills';
 import { clampRunVitals, computePlayerStats, type PlayerStats } from '../rules/stats';
 import { gameEvents } from '../game/gameEvents';
 import { STATUS_TAG } from '../rules/status';
-import type { ActiveEnemy } from '../game/EnemySystem';
-import { SkillSystem } from '../game/SkillSystem';
 import {
   PLAYER_BODY,
   PLAYER_ORIGIN,
@@ -130,7 +111,7 @@ import {
   type PlayerHost,
   type PlayerState
 } from '../game/player';
-import { LOCAL_PLAYER, ROOM_HANDLERS, defeatBoss, roomHasPendingReward, type RoomCtx, type TerrainLayout } from './rooms';
+import { LOCAL_PLAYER, ROOM_HANDLERS, roomHasPendingReward, showBossCleared, type RoomCtx, type TerrainLayout } from './rooms';
 import type { ChestUse } from './rooms/types';
 import { closeGamePanel, currentGamePanelTitle, isGamePanelOpen } from '../ui/gamePanel';
 import {
@@ -138,7 +119,8 @@ import {
   openInventoryPanel,
   openShopPanel,
   openSkillChoicePanel,
-  openUltimateUnlockedPanel
+  openUltimateUnlockedPanel,
+  openVictoryPanel
 } from '../ui/runScreens';
 
 /** Colisión de las rocas (textura 64×64): igual al dibujo, casi la casilla entera (v0.8.1). */
@@ -179,7 +161,6 @@ export class PlayScene extends Phaser.Scene {
   private get run() {
     return this.match.run;
   }
-  private skillSystem!: SkillSystem;
   /** v0.9.0: kit de la clase (caballero o pistolero): ataque, acción secundaria y habilidades. */
   private kit!: ClassKit;
   private playerHost!: PlayerHost;
@@ -200,12 +181,24 @@ export class PlayScene extends Phaser.Scene {
   /** Reloj de pasos fijos: la escena lo avanza una vez por cuadro y todos dan esos pasos. */
   private readonly simClock = new FixedStepClock(SIM_STEP_MS_CLIENT);
   private readonly simFrame: SimFrame = { steps: 0, alpha: 0 };
-  /** v0.11.3: contexto de la lógica de clase (habilidades) en la simulación. */
-  private classCtx!: ClassCtx;
+  /** v0.12.5: el flujo de la run (campamento, puertas, pisos, caída, victoria) en la simulación. */
+  private flow: MatchFlow = createFlow();
+  /** Mundo que está dibujado (si la partida cambia de mundo, empezó otro piso). */
+  private viewWorld: SimWorld | null = null;
+  /** La próxima llegada al campamento es de una run nueva (telemetría). */
+  private pendingNewRun = false;
+  /** Al entrar por el portal se avisa el bioma y el jefe del piso. */
+  private portalToast = false;
   /** Comando de entrada: número y botones apretados con el mouse entre cuadros. */
   private cmdSeq = 0;
   private pendingPressed = 0;
   private pendingReleased = 0;
+  /**
+   * v0.12.5: botones apretados que aún no consumió ningún paso (un cuadro puede no dar pasos):
+   * van en el primer comando que llegue a la partida.
+   */
+  private carryPressed = 0;
+  private carryReleased = 0;
   /** Pilares y pedestales que frenan al jugador (acertijos). */
   private wasImmune = false;
   private combat!: PlayerCombat;
@@ -275,7 +268,6 @@ export class PlayScene extends Phaser.Scene {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
 
   // Estado de movilidad / combate estilo Hades
-  private roomTransitionGraceMs = 0;
   private toastMessage = '';
   private toastTimerMs = 0;
   /** El tutorial de flechas del Piso I solo se muestra la primera vez por run. */
@@ -293,6 +285,8 @@ export class PlayScene extends Phaser.Scene {
     this.pSim = addMatchPlayer(this.match, LOCAL_PLAYER, ROOM_CENTER_X, ROOM_CENTER_Y);
     this.pState = this.pSim.state;
     this.simClock.reset();
+    this.flow = createFlow();
+    this.viewWorld = null;
     this.doorsLocked = false;
     this.fullMapOpen = false;
   }
@@ -316,8 +310,7 @@ export class PlayScene extends Phaser.Scene {
     this.hazardsGroup = this.physics.add.staticGroup();
 
     // v0.11.1: los enemigos viven en la simulación (un SimWorld por piso)
-    this.enemySystem = new EnemySystem(this, this.simWorld, this.simFrame);
-    this.enemySystem.onOtherEvent = (ev) => this.handleSimEvent(ev);
+    this.enemySystem = new EnemySystem(this, this.simWorld);
     this.puzzleSystem = new PuzzleRoomSystem(this, () => this.match.puzzle, () => this.pSim);
     this.roomCtx = this.buildRoomCtx();
     this.bossSystem = new BossSystem(this, () => this.simWorld, () => this.pSim);
@@ -355,13 +348,6 @@ export class PlayScene extends Phaser.Scene {
     // Colisiones permanentes (v0.11.2: el jugador choca con muros y rocas en la simulación)
     // v0.11.1: enemigos y balas enemigas chocan con muros, rocas y puertas en la simulación
     // (syncSimGeometry); aquí solo se conecta el golpe de las balas al jugador.
-    this.enemySystem.playerHitbox = () => ({
-      x: this.pSim.body.x,
-      y: this.pSim.body.y,
-      r: PLAYER_BODY.radius,
-      dodging: this.pState.dashActiveMs > 0
-    });
-    this.enemySystem.onBulletHitPlayer = (dmg, srcX, srcY) => this.playerDamage.take(dmg, srcX, srcY);
     // v0.11.5: las balas del jefe son balas enemigas de la simulación (chocan y golpean allí)
 
     // v0.11.4: los pinchos se revisan en la simulación (`stepHazards` → evento `hazardTouched`)
@@ -380,23 +366,13 @@ export class PlayScene extends Phaser.Scene {
 
     // v0.6: sistemas de habilidades, escudo y botín
     this.createPlayerModules();
-    this.classCtx = this.buildClassCtx();
-    this.skillSystem = new SkillSystem({
-      scene: this,
-      player: this.player,
-      ctx: this.classCtx,
-      aimAngle: () => this.getAimAngle()
-    });
+    // v0.12.5: la lógica de la clase es del kit de la partida; este kit la dibuja
     this.kit = createClassKit(this.run.classId, {
       ...this.playerHost,
       state: this.pState,
-      combat: this.combat,
       shield: this.shield,
-      skillSystem: this.skillSystem,
-      classCtx: this.classCtx,
-      isBlocked: (x, y) => this.isPointBlocked(x, y)
+      simKit: kitOf(this.match, this.pSim)
     });
-    this.enemySystem.onEnemyKilled = (e) => this.onEnemyKilled(e);
 
     // Configurar controles
     const kb = this.input.keyboard!;
@@ -459,17 +435,6 @@ export class PlayScene extends Phaser.Scene {
     this.startNewDungeon(this.currentSeed, 1, 'STANDARD', true);
   }
 
-  /** v0.9.0: ¿el punto choca con una roca o un muro? (balas y monedas del pistolero) */
-  private isPointBlocked(x: number, y: number): boolean {
-    for (const group of [this.obstaclesGroup, this.wallsGroup]) {
-      for (const obj of group.getChildren()) {
-        const b = (obj as Phaser.Physics.Arcade.Sprite).body as Phaser.Physics.Arcade.StaticBody | null;
-        if (b && b.enable && x >= b.x && x <= b.right && y >= b.y && y <= b.bottom) return true;
-      }
-    }
-    return false;
-  }
-
   private isAnyModalOpen(): boolean {
     return isCodexOpen() || isGeneratorModalOpen() || isPuzzleNoteModalOpen() || isGamePanelOpen();
   }
@@ -508,42 +473,51 @@ export class PlayScene extends Phaser.Scene {
     resetPlayerStats: boolean = false
   ): void {
     this.currentSeed = seed;
-    this.currentFloor = floor;
     // v0.11.6: la partida arma el piso (mundo nuevo, mapa) y, en run nueva, la run desde cero
     if (resetPlayerStats) {
       announceNewRun(seed);
       newRun(this.match, seed);
       this.ultimateAnnounced = false;
       this.pendingLevelPanels = false;
+      this.flow = createFlow();
     } else {
       this.match.seed = seed;
     }
-    startFloor(this.match, floor, sizePreset);
-    this.enemySystem.setWorld(this.simWorld);
     this.mapSizePreset = sizePreset;
+    startFloor(this.match, floor, sizePreset);
+    this.pendingNewRun = resetPlayerStats;
+    // v0.6: cada piso (y el inicio de la run) empieza en el campamento: tienda + forja + portal.
+    // v0.12.5: lo arma la partida (`enterCamp`); la escena lo dibuja al ver `campEntered`.
+    enterCamp(this.match);
+    this.drainWorldEvents();
+  }
+
+  /** v0.12.5: la partida empezó otro piso (run nueva, trampilla o depuración): su vista. */
+  private onFloorStarted(): void {
+    const newRunStarted = this.pendingNewRun;
+    this.pendingNewRun = false;
+    this.viewWorld = this.simWorld;
+    this.currentFloor = this.match.floor;
+    this.enemySystem.setWorld(this.simWorld);
     this.fullMapOpen = false;
     this.refreshStats();
     this.hintRoomId = null;
-
-    if (this.revealAllMap) {
-      revealEntireMap(this.dungeon);
-    }
+    if (this.revealAllMap) revealEntireMap(this.dungeon);
     gameEvents.emit('floor-entered', {
-      floor,
+      floor: this.currentFloor,
       level: this.run.level,
       codexPct: Math.round(globalCodexPct(this.run) * 100),
-      newRun: resetPlayerStats
+      newRun: newRunStarted
     });
+    syncGeneratorModalFields(this.currentSeed, this.currentFloor, this.mapSizePreset, this.revealAllMap);
+  }
 
-    syncGeneratorModalFields(seed, floor, sizePreset, this.revealAllMap);
-    // v0.6: cada piso (y el inicio de la run) empieza en el Hub: tienda + forja + portal
-    this.enterHub();
-    const pages = this.grantCronicaPages();
-    this.showToast(
-      pages.length > 0
-        ? `📜 Nuevas hojas de la Crónica del Perú: ${pages.join(' · ')}. Léelas en el Códice [TAB].`
-        : `🏕️ Campamento antes del ${this.dungeon.biome.name}${DEBUG_MODE ? ` (Semilla: ${seed})` : ''}. Tienda, Forja y Portal [E].`
-    );
+  /** Eventos que la partida dejó en el mundo fuera de un paso (entrar al campamento, depuración). */
+  private drainWorldEvents(): void {
+    const events = this.simWorld.events;
+    if (events.length === 0) return;
+    this.simWorld.events = [];
+    for (const ev of events) this.onSimEvent(ev);
   }
 
   /** v0.5.0: al entrar a cada piso se ganan 2 hojas de la Crónica (temas activos de la clase). */
@@ -566,29 +540,24 @@ export class PlayScene extends Phaser.Scene {
 
   public debugOpenDoors(): void {
     if (this.inHub) return;
-    this.setDoorsLocked(false);
+    simSetDoorsLocked(this.simWorld, false);
     this.showToast('[DEBUG] Puertas abiertas.');
   }
 
   /** En el campamento entra al piso; en un piso baja al siguiente (pasa por el campamento). */
   public debugNextFloor(): void {
     if (this.inHub) {
-      this.enterRoom(this.dungeon.startRoomId, null);
+      goToRoom(this.match, this.flow, this.dungeon.startRoomId, null);
+      this.drainWorldEvents();
       return;
     }
     if (this.currentFloor >= FINAL_FLOOR) {
       this.showToast('[DEBUG] Ya estás en el último piso.');
       return;
     }
-    this.descendToNextFloor();
-  }
-
-  public descendToNextFloor(): void {
-    if (this.currentFloor >= FINAL_FLOOR) return;
-    const nextFloor = this.currentFloor + 1;
-    this.run.hp = Math.min(this.stats.maxHp, this.run.hp + 25);
     sfx.puzzleSolved();
-    this.startNewDungeon(this.currentSeed, nextFloor, this.mapSizePreset, false);
+    descend(this.match);
+    this.drainWorldEvents();
   }
 
   // ============================== HUB ENTRE PISOS ==============================
@@ -613,7 +582,6 @@ export class PlayScene extends Phaser.Scene {
     this.animatedTorches = [];
     this.pickups.clear();
     this.consumables.clear();
-    this.shield.lower();
     hideNoteBanner();
   }
 
@@ -622,10 +590,10 @@ export class PlayScene extends Phaser.Scene {
   private static readonly HUB_FORGE = CAMP.forge;
   private static readonly HUB_PORTAL = CAMP.portal;
 
-  private enterHub(): void {
+  /** v0.12.5: la partida ya llevó a los jugadores al campamento (`campEntered`); aquí su dibujo. */
+  private showHub(): void {
     this.clearRoomObjects();
     this.inHub = true;
-    this.match.roomId = null;
     const hubRoom = {
       id: 'hub',
       gx: -1,
@@ -645,9 +613,7 @@ export class PlayScene extends Phaser.Scene {
     } as unknown as DungeonRoom;
     this.currentRoom = hubRoom;
     this.drawRoomFloorAndWalls(hubRoom);
-    // v0.11.4: muros y puertas del campamento en la simulación (las salas las arma la partida)
-    applyTerrain(this.simWorld, buildRoomTerrain(hubRoom, () => undefined));
-    this.teleportPlayer(ROOM_CENTER_X, ROOM_CENTER_Y + 110);
+    this.player.setPosition(this.pSim.body.x, this.pSim.body.y);
     this.doorsLocked = false;
 
     const label = (x: number, y: number, text: string, color: string) =>
@@ -716,67 +682,48 @@ export class PlayScene extends Phaser.Scene {
     this.syncHud();
   }
 
-  private handleHubInteract(): void {
-    const H = PlayScene;
-    const near = (p: { x: number; y: number }, r: number) =>
-      Phaser.Math.Distance.Between(this.player.x, this.player.y, p.x, p.y) < r;
+  /** v0.12.5: [E] en el campamento (evento `campUsed`): la tienda y la forja abren su panel. */
+  private onCampUsed(spot: 'shop' | 'forge' | 'portal'): void {
     const after = () => {
       this.refreshStats();
       this.syncHud();
     };
-    if (near(H.HUB_SHOP, 100)) {
+    if (spot === 'shop') {
       openShopPanel(this.run, (a) => this.act(a), after, after);
-    } else if (near(H.HUB_FORGE, 100)) {
+    } else if (spot === 'forge') {
       openForgePanel(this.run, (a) => this.act(a), after, after);
-    } else if (near(H.HUB_PORTAL, 90)) {
-      this.inHub = false;
+    } else {
+      // La partida ya entra a la sala de inicio en este paso (`roomEntered`)
       sfx.bossVulnerable();
-      this.enterRoom(this.dungeon.startRoomId, null);
-      this.showToast(
-        `🎲 ${this.dungeon.biome.name} (${this.dungeon.roomList.length} salas) — Jefe: ${this.dungeon.bossProfile.name}`
-      );
+      this.portalToast = true;
     }
   }
 
-  public enterRoom(roomId: string, entryFromDir: Direction | null): void {
+  /**
+   * v0.12.5: la partida entró a una sala (`roomEntered`: terreno, arbustos, enemigos, jefe,
+   * acertijo, puertas y los jugadores en la entrada); aquí se dibuja lo que quedó.
+   */
+  private showRoom(roomId: string): void {
     const room = this.dungeon.rooms[roomId];
     if (!room) return;
     this.inHub = false;
     this.clearRoomObjects();
-    // v0.12.0: la partida arma la sala (terreno, arbustos, enemigos, jefe, acertijo, puertas);
-    // aquí se dibuja lo que quedó
-    enterMatchRoom(this.match, roomId);
-
     this.currentRoom = room;
     if (this.hintRoomId === room.id) this.hintRoomId = null;
-    revealNeighbors(this.dungeon.rooms, room);
 
     this.drawRoomFloorAndWalls(room);
-
-    // Las puertas están en la celda ancla (en salas normales, la única celda)
-    const a = this.cellRect(room, { dx: 0, dy: 0 });
-    const ax = a.x + ROOM_INNER_W / 2;
-    const ay = a.y + ROOM_INNER_H / 2;
-    if (entryFromDir === 'N') {
-      this.teleportPlayer(ax, a.y + 46);
-    } else if (entryFromDir === 'S') {
-      this.teleportPlayer(ax, a.y + ROOM_INNER_H - 46);
-    } else if (entryFromDir === 'W') {
-      this.teleportPlayer(a.x + 46, ay);
-    } else if (entryFromDir === 'E') {
-      this.teleportPlayer(a.x + ROOM_INNER_W - 46, ay);
-    } else {
-      this.teleportPlayer(ax, ay + 75);
-    }
-    this.stopPlayer();
+    this.player.setPosition(this.pSim.body.x, this.pSim.body.y);
     // v0.8.5: en las salas XL la cámara sigue al jugador
     if (room.xl) {
       this.cameras.main.startFollow(this.player, true, 0.15, 0.15);
       this.cameras.main.centerOn(this.player.x, this.player.y);
     }
-    this.roomTransitionGraceMs = 320;
 
     ROOM_HANDLERS[room.kind].setup(room, this.roomCtx);
+    if (this.portalToast) {
+      this.portalToast = false;
+      this.showToast(`🎲 ${this.dungeon.biome.name} (${this.dungeon.roomList.length} salas) — Jefe: ${this.dungeon.bossProfile.name}`);
+    }
 
     this.syncHud();
   }
@@ -787,77 +734,23 @@ export class PlayScene extends Phaser.Scene {
       playerId: LOCAL_PLAYER,
       scene: this,
       sprite: this.player,
-      setPlayerVelocity: (vx, vy) => setPlayerVelocity(this.pSim, vx, vy),
       simWorld: () => this.simWorld,
       simPlayer: () => this.pSim,
       run: () => this.run,
       stats: () => this.stats,
-      enemies: () => this.enemySystem,
-      boss: () => this.bossSystem,
-      puzzles: () => this.puzzleSystem,
-      skills: () => this.skillSystem,
       inHub: () => this.inHub,
       floor: () => this.currentFloor,
       currentRoom: () => this.currentRoom,
       aimAngle: () => this.getAimAngle(),
       toast: (m) => this.showToast(m),
       sparks: (x, y, c, n) => this.spawnPixelSparks(x, y, c, n),
-      onBossDefeated: () => this.onBossDefeated(),
-      syncHud: () => this.syncHud(),
-      act: (action) => this.act(action),
-      onDowned: () => this.enterRoom(this.dungeon.startRoomId, null)
+      syncHud: () => this.syncHud()
     });
     this.shield = new PlayerShield(host, this.pState, () => this.simWorld.timeMs);
-    this.combat = new PlayerCombat(host, this.pState, () => this.shield.held);
+    this.combat = new PlayerCombat(host);
     this.consumables = new PlayerConsumables(host);
     this.pickups = new Pickups(host, () => this.simWorld, this.simFrame);
-    this.playerDamage = new PlayerDamage(host, this.pState, this.shield);
-  }
-
-  /**
-   * v0.11.3: contexto de las habilidades en la simulación. El mundo y el jugador se leen en cada
-   * uso (cambian al empezar otra partida); desde la v0.11.5 el jefe también vive en la simulación (`sim/boss/`).
-   */
-  private buildClassCtx(): ClassCtx {
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
-    const self = this;
-    const boss: BossPort = {
-      alive: () => self.bossSystem.isAlive(),
-      overlaps: (x, y, r) => self.bossSystem.bossOverlaps(x, y, r),
-      damage: (amount) => {
-        self.bossSystem.damageBossDirect(amount);
-      },
-      position: () => {
-        const b = self.simWorld.boss;
-        return b && self.bossSystem.isAlive() ? { x: b.body.x, y: b.body.y } : null;
-      },
-      hp: () => {
-        const st = self.bossSystem.state;
-        return st ? { hp: st.hp, maxHp: st.maxHp } : null;
-      },
-      destroyBulletsInCircle: (x, y, r) => self.bossSystem.destroyBulletsInCircle(x, y, r),
-      carryingStone: () => self.bossSystem.isCarryingStone(),
-      throwStone: (x, y, a) => self.bossSystem.throwStone(x, y, a),
-      projectile: (x, y, r, damage) => {
-        const before = self.bossSystem.state?.hp ?? 0;
-        const hit = self.bossSystem.handlePlayerProjectile(x, y, r, damage);
-        return { hit, damaged: hit && (self.bossSystem.state?.hp ?? 0) < before };
-      }
-    };
-    return {
-      get world() {
-        return self.simWorld;
-      },
-      get player() {
-        return self.pSim;
-      },
-      run: () => this.run,
-      aim: () => this.getAimAngle(),
-      swordDamage: () => this.stats.swordDamage,
-      boss: () => (!this.inHub && this.currentRoom?.kind === 'BOSS' ? boss : null),
-      puzzleHit: (x, y, r) =>
-        !this.inHub && this.currentRoom?.kind === 'PUZZLE' && this.puzzleSystem.handleSwordHit(this.currentRoom, x, y, r)
-    };
+    this.playerDamage = new PlayerDamage(host);
   }
 
   /** API que reciben las salas de `scenes/rooms/` (ver `RoomCtx`). */
@@ -902,10 +795,6 @@ export class PlayScene extends Phaser.Scene {
       },
       refreshStats: () => this.refreshStats(),
       syncHud: () => this.syncHud(),
-      healPlayer: (_id, amount) => {
-        this.run.hp = Math.min(this.stats.maxHp, this.run.hp + amount);
-      },
-      interact: () => matchInteract(this.match, this.pSim, this.getAimAngle()),
       showChestLoot: (use) => this.showChestLoot(use),
       clearHintFor: (roomId) => {
         if (this.hintRoomId === roomId) this.hintRoomId = null;
@@ -915,16 +804,12 @@ export class PlayScene extends Phaser.Scene {
         this.floorOneGuideShown = true;
         return true;
       },
-      damagePlayer: (_id, amount, srcX, srcY) => this.playerDamage.take(amount, srcX, srcY),
-      giveXp: (amount, x, y) => this.giveXp(amount, x, y),
       showXpGain: (amount, grant, x, y) => this.showXpGain(amount, grant, x, y),
       missingPageHint: (pageId) => this.missingPageHint(pageId),
       simAlpha: () => this.simFrame.alpha,
       later: (ms, fn) => {
         this.time.delayedCall(ms, fn);
-      },
-      descendToNextFloor: () => this.descendToNextFloor(),
-      restartRun: () => this.startNewDungeon(makeIsaacStyleSeed(), 1, this.mapSizePreset, true)
+      }
     };
   }
 
@@ -1188,6 +1073,7 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
+  /** Dibujo de las puertas (v0.12.5: si están cerradas lo dice la partida: `terrain.doorsLocked`). */
   private setDoorsLocked(locked: boolean): void {
     this.doorsLocked = locked;
     for (const d of this.doors) {
@@ -1200,13 +1086,6 @@ export class PlayScene extends Phaser.Scene {
       const body = d.blocker.body as Phaser.Physics.Arcade.StaticBody;
       body.enable = locked;
     }
-    simSetDoorsLocked(this.simWorld, locked);
-  }
-
-  /** Pone al jugador en un punto (entrar a una sala, campamento, apartarlo de un pilar). */
-  private teleportPlayer(x: number, y: number): void {
-    teleportPlayer(this.pSim, x, y);
-    this.player.setPosition(x, y);
   }
 
   private stopPlayer(): void {
@@ -1241,7 +1120,8 @@ export class PlayScene extends Phaser.Scene {
       (k.D.isDown || this.cursors.right.isDown ? 1 : 0) - (k.A.isDown || this.cursors.left.isDown ? 1 : 0);
     const moveY =
       (k.S.isDown || this.cursors.down.isDown ? 1 : 0) - (k.W.isDown || this.cursors.up.isDown ? 1 : 0);
-    return { seq: ++this.cmdSeq, moveX, moveY, aim: this.getAimAngle(), held, pressed, released };
+    // El número lo pone cada paso (v0.12.5: un comando por paso de la partida)
+    return { seq: this.cmdSeq, moveX, moveY, aim: this.getAimAngle(), held, pressed, released };
   }
 
   /** Eventos de la simulación que no son de enemigos (jugador y recolectables). */
@@ -1250,13 +1130,29 @@ export class PlayScene extends Phaser.Scene {
     return applyMatchAction(this.match, this.pSim, action);
   }
 
-  private handleSimEvent(ev: SimEvent): void {
+  /**
+   * v0.12.5: lo que pasó en un paso de la partida, para dibujarlo: efectos, avisos, salas,
+   * campamento, golpes, XP y el final de la run. La escena ya no decide nada del juego.
+   */
+  private onSimEvent(ev: SimEvent): void {
+    this.enemySystem.handleEvent(ev);
     switch (ev.type) {
       case 'playerDashed':
         this.combat.dashEffects();
         break;
-      case 'hazardTouched':
-        this.playerDamage.take(ev.damage);
+      case 'playerHit':
+        this.playerDamage.onHit(ev);
+        break;
+      case 'xpGained':
+        gameEvents.emit('enemy-killed', {
+          by: LOCAL_PLAYER,
+          kind: ev.kind,
+          x: ev.x,
+          y: ev.y,
+          floor: this.currentFloor,
+          level: this.run.level - ev.grant.levelsGained.length
+        });
+        this.showXpGain(ev.amount, ev.grant, ev.x, ev.y);
         break;
       case 'bossFx':
         if (ev.fx.k === 'sfx') sfx[ev.fx.name]();
@@ -1264,12 +1160,11 @@ export class PlayScene extends Phaser.Scene {
         else if (ev.fx.k === 'shake') this.cameras.main.shake(ev.fx.ms, ev.fx.intensity);
         else this.bossSystem.handleFx(ev.fx);
         break;
-      case 'bossStrike':
-        this.playerDamage.take(ev.damage, ev.fromX, ev.fromY);
-        break;
       case 'bossDefeated':
         this.bossSystem.onDefeated();
-        this.onBossDefeated();
+        break;
+      case 'bossCleared':
+        showBossCleared(ev, this.roomCtx);
         break;
       case 'roomFx':
         if (ev.fx.k === 'sfx') sfx[ev.fx.name]();
@@ -1277,7 +1172,10 @@ export class PlayScene extends Phaser.Scene {
         else this.cameras.main.shake(ev.fx.ms, ev.fx.intensity);
         break;
       case 'pickupCollected':
-        this.pickups.collected(ev.kind, ev.amount);
+        this.pickups.collected(ev.kind);
+        break;
+      case 'consumableUsed':
+        this.consumables.onUsed(ev);
         break;
       case 'bombExploded':
         this.consumables.explosionFx(ev.x, ev.y, ev.r);
@@ -1294,15 +1192,43 @@ export class PlayScene extends Phaser.Scene {
           ev.fx
         );
         break;
-    }
-  }
-
-  private flushSimEvents(): void {
-    const events = this.simWorld.events;
-    if (events.length === 0) return;
-    this.simWorld.events = [];
-    for (const ev of events) {
-      if (!this.enemySystem.handleEvent(ev)) this.handleSimEvent(ev);
+      case 'roomUsed': {
+        if (ev.use.kind === 'trapdoor') {
+          // La partida baja al campamento del piso siguiente en este paso (`campEntered`)
+          sfx.puzzleSolved();
+          break;
+        }
+        const room = this.dungeon.rooms[ev.use.roomId];
+        if (room) ROOM_HANDLERS[room.kind].onUsed?.(room, this.roomCtx, ev.use, ev.playerId);
+        break;
+      }
+      case 'roomCleared': {
+        const room = this.dungeon.rooms[ev.roomId];
+        if (room) ROOM_HANDLERS[room.kind].onCleared?.(room, this.roomCtx);
+        break;
+      }
+      case 'campUsed':
+        this.onCampUsed(ev.spot);
+        break;
+      case 'campEntered': {
+        const fresh = this.viewWorld !== this.simWorld;
+        if (fresh) this.onFloorStarted();
+        this.showHub();
+        if (!fresh) break;
+        const pages = this.grantCronicaPages();
+        this.showToast(
+          pages.length > 0
+            ? `📜 Nuevas hojas de la Crónica del Perú: ${pages.join(' · ')}. Léelas en el Códice [TAB].`
+            : `🏕️ Campamento antes del ${this.dungeon.biome.name}${DEBUG_MODE ? ` (Semilla: ${this.currentSeed})` : ''}. Tienda, Forja y Portal [E].`
+        );
+        break;
+      }
+      case 'roomEntered':
+        this.showRoom(ev.roomId);
+        break;
+      case 'runOver':
+        this.time.delayedCall(1200, () => openVictoryPanel(this.run, () => this.startNewDungeon(makeIsaacStyleSeed(), 1, this.mapSizePreset, true)));
+        break;
     }
   }
 
@@ -1313,18 +1239,12 @@ export class PlayScene extends Phaser.Scene {
     this.player.setPosition(p.prevX + (p.body.x - p.prevX) * a, p.prevY + (p.body.y - p.prevY) * a);
   }
 
+  /** Una bomba derribó el muro agrietado (la partida ya abrió el paso, evento `secretRevealed`). */
   private revealSecretDoor(door: DoorVisual): void {
-    if (!door.isHiddenSecretWall || this.doorsLocked) return;
-    const targetRoom = this.dungeon.rooms[door.targetRoomId];
-    if (targetRoom) {
-      targetRoom.secretHidden = false;
-      targetRoom.discovered = true;
-    }
+    if (!door.isHiddenSecretWall) return;
     door.isHiddenSecretWall = false;
     door.sprite.setTexture('door_secret_open');
     (door.blocker.body as Phaser.Physics.Arcade.StaticBody).enable = false;
-    const simDoor = this.simWorld.terrain.doors.find((d) => d.targetRoomId === door.targetRoomId);
-    if (simDoor) simRevealSecretDoor(this.simWorld, simDoor);
 
     sfx.bossVulnerable();
     this.cameras.main.shake(200, 0.011);
@@ -1426,22 +1346,7 @@ export class PlayScene extends Phaser.Scene {
     return `📖 Te falta la hoja «${page?.title ?? pageId}» (puedes intentarlo igual).`;
   }
 
-  // ============================== BOTÍN DE ENEMIGOS ==============================
-  private onEnemyKilled(e: ActiveEnemy): void {
-    const level = this.run.level;
-    // v0.11.6: baja, XP y botín con la misma regla que la partida en Node (`sim/run/runRules.ts`)
-    const reward = rewardEnemyKill(this.simWorld, this.run, e.kind, e.body.x, e.body.y);
-    gameEvents.emit('enemy-killed', {
-      by: LOCAL_PLAYER,
-      kind: e.kind,
-      x: e.body.x,
-      y: e.body.y,
-      floor: this.currentFloor,
-      level
-    });
-    this.showXpGain(reward.xp, reward.grant, e.body.x, e.body.y);
-  }
-
+  // ============================== XP ==============================
   /** Suma XP (cofres, quiz, debug) con su número flotante y la subida de nivel. */
   private giveXp(amount: number, x: number, y: number): void {
     this.showXpGain(amount, grantXp(this.run, amount), x, y);
@@ -1492,11 +1397,6 @@ export class PlayScene extends Phaser.Scene {
   }
   private ultimateAnnounced = false;
 
-  /** El jefe cayó (espada, bomba, habilidad o debug): lo resuelve la sala del jefe. */
-  private onBossDefeated(): void {
-    defeatBoss(this.currentRoom, this.roomCtx);
-  }
-
   public showToast(msg: string): void {
     this.toastMessage = msg;
     this.toastTimerMs = 4400;
@@ -1517,14 +1417,14 @@ export class PlayScene extends Phaser.Scene {
       this.stopPlayer();
       const closeInv = Phaser.Input.Keyboard.JustDown(this.keys.I) && currentGamePanelTitle()?.includes('Inventario');
       this.drainKeys();
-      this.kit.cancelHeld();
+      kitOf(this.match, this.pSim).cancelHeld();
       if (closeInv) closeGamePanel();
       return;
     }
     if (isCodexOpen() || isGeneratorModalOpen()) {
       this.stopPlayer();
       this.drainKeys();
-      this.kit.cancelHeld();
+      kitOf(this.match, this.pSim).cancelHeld();
       return;
     }
 
@@ -1575,7 +1475,6 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
 
-    if (this.roomTransitionGraceMs > 0) this.roomTransitionGraceMs -= delta;
     if (this.toastTimerMs > 0) {
       this.toastTimerMs -= delta;
       if (this.toastTimerMs <= 0) {
@@ -1606,20 +1505,10 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
 
-    // v0.11.2: el teclado y el mouse se traducen a UN comando por cuadro. La simulación mueve al
-    // jugador con él (y empieza el dash); lo demás se despacha desde el mismo comando.
+    // v0.11.2: el teclado y el mouse se traducen a UN comando por cuadro.
     const cmd = this.buildCommand();
 
-    if (wasPressed(cmd, BTN.attack)) this.kit.primary(cmd.aim);
-    if (wasPressed(cmd, BTN.secondary)) this.kit.secondaryDown();
-    if (wasReleased(cmd, BTN.secondary)) this.kit.secondaryUp();
-
-    if (wasPressed(cmd, BTN.interact)) {
-      if (this.inHub) this.handleHubInteract();
-      else this.handleInteract();
-    }
-
-    // v0.6: inventario, consumibles, habilidades y depuración
+    // v0.6: inventario y depuración
     if (Phaser.Input.Keyboard.JustDown(this.keys.I)) {
       openInventoryPanel(
         this.run,
@@ -1632,16 +1521,6 @@ export class PlayScene extends Phaser.Scene {
       );
       return;
     }
-    if (wasPressed(cmd, BTN.potion)) this.consumables.usePotion();
-    if (wasPressed(cmd, BTN.bomb)) this.consumables.dropBomb();
-    // Habilidades de la clase en las ranuras Q R F X (también se practican en el campamento)
-    const classSkills = CLASS_BY_ID[this.run.classId].skills;
-    const heldSkills = new Set<SkillId>();
-    SKILL_BUTTONS.forEach((btn, i) => {
-      if (wasPressed(cmd, btn)) this.kit.skillDown(classSkills[i]);
-      if (wasReleased(cmd, btn)) this.kit.skillUp(classSkills[i]);
-      if (isHeld(cmd, btn)) heldSkills.add(classSkills[i]);
-    });
     if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F7)) {
       // Depuración: +150 XP para probar niveles y habilidades
       this.giveXp(150, this.player.x, this.player.y);
@@ -1649,31 +1528,22 @@ export class PlayScene extends Phaser.Scene {
     if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F8) && this.currentRoom.kind === 'BOSS' && !this.inHub) {
       this.bossSystem.debugForceNextLock();
     }
-    this.kit.update({ secondary: isHeld(cmd, BTN.secondary), skills: heldSkills });
+    this.match.cheats.infiniteHp = debugCheats.infiniteHp;
+    this.match.cheats.infiniteMana = debugCheats.infiniteMana;
 
-    // Pasos fijos de la simulación: el jugador con su comando y los recolectables.
-    // Los enemigos dan los mismos pasos en su sala (EnemySystem, con this.simFrame).
+    // v0.12.5: UN SOLO PASO DE PARTIDA, el mismo del servidor (`stepMatchFlow`): cada paso fijo
+    // recibe un comando (los botones apretados van en el primero) y lo que pasó vuelve como
+    // eventos, que aquí solo se dibujan.
+    this.carryPressed |= cmd.pressed;
+    this.carryReleased |= cmd.released;
     this.simFrame.steps = this.simClock.advance(delta);
     this.simFrame.alpha = this.simClock.alpha;
-    refreshMatchPlayerSolids(this.match);
-    for (let i = 0; i < this.simFrame.steps; i++) {
-      // v0.11.3: las habilidades de la clase dan su paso y deciden cómo se mueve el jugador
-      this.kit.step(this.simWorld.stepMs);
-      stepPlayer(this.simWorld, this.pSim, cmd, this.simWorld.stepMs, { moveSpeed: this.stats.moveSpeed, movement: this.kit.movement() });
-      stepPickups(this.simWorld, this.simWorld.stepMs);
-      if (!this.inHub) stepHazards(this.simWorld, this.pSim);
-      if (!this.inHub && this.currentRoom?.kind === 'PUZZLE' && this.currentRoom.puzzle) {
-        this.match.puzzle.step(this.currentRoom, this.pSim, this.simWorld.stepMs);
-      }
-      // v0.11.5: el jefe da su paso en la simulación
-      if (!this.inHub && this.currentRoom?.kind === 'BOSS') stepBoss(this.simWorld, this.pSim, this.simWorld.stepMs);
-      // v0.12.1: las bombas en el suelo (mecha y explosión)
-      stepBombs(this.simWorld, this.simWorld.stepMs);
-      // v0.12.1: el maná se regenera fuera de combate en los pasos de la partida
-      regenMana(this.run, this.simWorld.stepMs, matchInCombat(this.match));
-      advanceTime(this.simWorld);
+    for (let i = 0; i < this.simFrame.steps && !this.flow.over; i++) {
+      const c: PlayerCommand = { ...cmd, seq: ++this.cmdSeq, pressed: this.carryPressed, released: this.carryReleased };
+      this.carryPressed = 0;
+      this.carryReleased = 0;
+      for (const ev of stepMatchFlow(this.match, this.flow, [c])) this.onSimEvent(ev);
     }
-    this.flushSimEvents();
     this.renderPlayer();
     this.kit.render(delta);
 
@@ -1696,34 +1566,16 @@ export class PlayScene extends Phaser.Scene {
     this.consumables.update();
     this.pickups.render();
 
-    if (debugCheats.infiniteMana) this.run.mana = this.stats.maxMana;
-
-    // En el campamento no hay enemigos ni puertas; en un piso, cada sala se actualiza sola.
-    if (!this.inHub) ROOM_HANDLERS[this.currentRoom.kind].update?.(delta, this.currentRoom, this.roomCtx);
+    // En el campamento no hay enemigos ni puertas; en un piso, cada sala se dibuja sola.
+    if (!this.inHub) {
+      this.enemySystem.render(this.simFrame.alpha);
+      if (this.simWorld.terrain.doorsLocked !== this.doorsLocked) this.setDoorsLocked(this.simWorld.terrain.doorsLocked);
+      ROOM_HANDLERS[this.currentRoom.kind].update?.(delta, this.currentRoom, this.roomCtx);
+    }
 
     this.flushLevelPanels();
 
-    // v0.11.4: la simulación dice si el jugador llegó a una puerta abierta
-    if (this.roomTransitionGraceMs <= 0) {
-      const d = doorReached(this.simWorld, this.pSim.body.x, this.pSim.body.y);
-      if (d) {
-        const oppMap: Record<Direction, Direction> = { N: 'S', S: 'N', E: 'W', W: 'E' };
-        this.enterRoom(d.targetRoomId, oppMap[d.dir]);
-        return;
-      }
-    }
-
     if (time - this.lastHudSyncAt >= 50) this.syncHud();
-  }
-
-  private handleInteract(): void {
-    // El muro secreto solo se derriba con una bomba
-    if (secretWallNear(this.simWorld, this.pSim.body.x, this.pSim.body.y)) {
-      this.showToast('🧱 El muro está agrietado... Una bomba [2] podría derribarlo.');
-      return;
-    }
-
-    ROOM_HANDLERS[this.currentRoom.kind].onInteract?.(this.currentRoom, this.roomCtx, LOCAL_PLAYER);
   }
 
   /** Orienta al caballero hacia el cursor (o hacia donde camina) y sincroniza espada y escudo. */

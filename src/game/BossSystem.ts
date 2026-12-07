@@ -11,7 +11,6 @@ import {
   bossProjectile,
   bossSwordArc,
   bossThrowStone,
-  clearBoss,
   damageBoss,
   debugForceNextLock,
   isFinalMinigameActive,
@@ -64,9 +63,9 @@ export class BossSystem {
     return this.boss?.profile ?? null;
   }
 
+  /** Borra el dibujo (la partida ya quitó al jefe al cambiar de sala). */
   clear(): void {
     this.destroyVisuals();
-    clearBoss(this.world());
   }
 
   private destroyVisuals(): void {

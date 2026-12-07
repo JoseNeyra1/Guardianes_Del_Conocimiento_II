@@ -15,6 +15,51 @@ Reglas para versionar:
 
 ---
 
+## [0.12.5] — alpha 0.12.5 — 2026-12-07
+
+Red y lobby, fase 6: **un solo paso de partida** (`mejoras/Plan_Red_v0.12.md`). El navegador sigue jugando en local, pero ahora con **exactamente el mismo paso que el servidor** (`stepMatchFlow`): `PlayScene` manda un comando por paso y solo dibuja lo que pasó. Lo último que todavía decidía el navegador pasó a `src/sim/`. **No cambia cómo se juega.** En la 0.12.6 el navegador dejará de simular y dibujará las fotos del servidor.
+
+### Añadido
+- `src/sim/player/playerKit.ts`: el **kit de clase en la simulación**, uno por jugador (`match.kits`).
+  - Caballero (`KnightKitSim`): combo de espada (y la onda del atributo ONDA_FINAL), escudo con su bloqueo perfecto, y Embiste · Sierra · Tajo · Juicio.
+  - Pistolero (`GunslingerKitSim`): revólver, qorilazo, y Full shot · Fanning · Coin shot · Dead Eye.
+  - El jefe y los acertijos se ven desde la partida (antes pasaban por los sistemas de Phaser).
+- Eventos nuevos para que el navegador dibuje sin decidir:
+  - `playerHit`: golpe recibido, ya resuelto con escudo, defensa e inmunidades.
+  - `xpGained`: XP de una baja.
+  - `bossCleared`: la sala del jefe quedó limpia.
+  - `consumableUsed`: poción o bomba, y si no se pudo, por qué.
+  - `campUsed`: [E] en la tienda, la forja o el portal.
+  - Efecto `swordArc`: el arco del tajo.
+- `match.cheats`: los trucos del panel de depuración (vida y maná infinitos) los aplica la partida.
+- Tests (`matchStep.test.ts`):
+  - escudo que bloquea por delante;
+  - sin tajo con el escudo arriba;
+  - habilidades y revólver con los botones del comando;
+  - inmunidad por depuración;
+  - poción con la vida llena;
+  - tienda del campamento;
+  - XP de una baja;
+  - **los mismos comandos dan el mismo estado en el navegador y en el `MatchRunner` del servidor**.
+
+### Cambiado
+- `stepMatch` es el paso completo, en el orden de siempre:
+  1. Botones nuevos del comando (ataque, secundaria, [E] con el aviso del muro agrietado, poción, bomba, habilidades) y lo que sigue apretado.
+  2. Kit, jugador, recolectables, pinchos, acertijo, jefe, bombas, maná y tiempo.
+  3. Arbustos, enemigos y sala limpia.
+  4. Golpes al jugador con escudo e inmunidades, incluido el aturdimiento de la Guardia de Descarga.
+- `PlayScene` ya no simula:
+  - Junta los botones de cada cuadro y los manda en el primer comando que llegue a un paso.
+  - Llama a `stepMatchFlow` en cada paso fijo y reacciona a los eventos: dibuja la sala o el campamento al entrar, los golpes, la XP, los cofres, la sala limpia, el jefe vencido y la victoria.
+  - Las puertas se dibujan según `terrain.doorsLocked`.
+- Las salas del navegador (`scenes/rooms/`) solo dibujan: `onInteract` pasó a `onUsed` (con lo que resolvió la partida), y se suman `onCleared` y `showBossCleared`.
+- `EnemySystem`, `BossSystem`, `Pickups`, `PlayerConsumables`, `PlayerShield`, `PlayerDamage`, `SkillSystem`, `KnightKit` y `GunslingerKit` son **solo vistas**: ya no dan pasos ni cambian la partida. `PlayerCombat` quedó con los efectos del dash.
+
+### Corregido
+- La misma [E] que usa el portal del campamento ya no usa además el atril de la sala de inicio (abría el Códice al llegar). Pasaba también en el servidor.
+
+---
+
 ## [0.12.4] — alpha 0.12.4 — 2026-12-07
 
 Red y lobby, fase 5: bucle del servidor (`mejoras/Plan_Red_v0.12.md`). Al empezar una partida del lobby, **el servidor la corre**:

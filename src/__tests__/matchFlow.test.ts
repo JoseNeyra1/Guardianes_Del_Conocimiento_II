@@ -71,6 +71,8 @@ describe('flujo de la run (v0.12.4)', () => {
     expect(m.roomId).toBe(m.dungeon.startRoomId);
     expect(evs).toContainEqual({ type: 'roomEntered', roomId: m.dungeon.startRoomId, from: null });
     expect(m.dungeon.rooms[m.dungeon.startRoomId].visited).toBe(true);
+    // v0.12.5: la misma [E] no usa además el atril de la sala de inicio
+    expect(evs.some((ev) => ev.type === 'roomUsed')).toBe(false);
   });
 
   it('puertas: al llegar a una puerta abierta pasa a la sala de al lado, por el lado opuesto', () => {

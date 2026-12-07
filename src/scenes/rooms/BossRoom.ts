@@ -3,11 +3,10 @@ import { DEBUG_MODE } from '../../game/debugMode';
 import { ROOM_CENTER_X, ROOM_CENTER_Y } from '../../game/roomGeometry';
 import { gameEvents } from '../../game/gameEvents';
 import { globalCodexPct } from '../../rules/codexBook';
-import { FINAL_FLOOR, type DungeonRoom } from '../../rules/dungeonGenerator';
-import { openVictoryPanel } from '../../ui/runScreens';
+import { FINAL_FLOOR } from '../../rules/dungeonGenerator';
 import { TRAPDOOR } from '../../sim/room/rooms';
-import { defeatRoomBoss } from '../../sim/room/roomUse';
 import { labelStyle } from './labelStyle';
+import type { SimEvent } from '../../sim/events';
 import { LOCAL_PLAYER, type RoomCtx, type RoomHandler } from './types';
 
 const TRAP_X = TRAPDOOR.x;
@@ -36,15 +35,8 @@ export const BossRoom: RoomHandler = {
   },
 
   update(delta, room, ctx) {
-    // v0.11.5: el jefe da sus pasos en la simulación; aquí sus balas (balas enemigas) y el dibujo
-    const p = ctx.playerPos(LOCAL_PLAYER);
-    ctx.systems.enemies.update(delta, p.x, p.y, (dmg, sx, sy) => ctx.damagePlayer(LOCAL_PLAYER, dmg, sx, sy));
+    // v0.11.5: el jefe da sus pasos en la simulación; aquí su dibujo (sus balas las dibuja EnemySystem)
     ctx.systems.boss.render(ctx.simAlpha());
-  },
-
-  onInteract(room, ctx, by) {
-    // Con el jefe vivo, [E] agarra las piedras del Amaru; vencido, baja por la trampilla
-    if (ctx.interact(by)?.kind === 'trapdoor') ctx.descendToNextFloor();
   },
 
   header(room, ctx) {
@@ -57,29 +49,23 @@ export const BossRoom: RoomHandler = {
 };
 
 /**
- * El jefe cayó (por espada, bomba, habilidad o debug). Abre las puertas, da XP y deja la
- * trampilla; si era el jefe final, termina la run.
+ * El jefe cayó (por espada, bomba, habilidad o debug). v0.12.5: la partida ya limpió la sala,
+ * abrió las puertas y dio la XP (evento `bossCleared`); aquí los avisos y la trampilla. Si era el
+ * jefe final la run termina (el panel de victoria lo abre la escena con `runOver`).
  */
-export function defeatBoss(room: DungeonRoom, ctx: RoomCtx): void {
+export function showBossCleared(ev: Extract<SimEvent, { type: 'bossCleared' }>, ctx: RoomCtx): void {
   const { run, floor, dungeon } = ctx;
-  const isFinal = Boolean(dungeon.bossProfile.isFinal);
-  const level = run.level;
-  // v0.12.0: sala limpia, puertas, XP y fin de la run los decide la simulación
-  const res = defeatRoomBoss(ctx.world, run, room, floor, isFinal);
-  if (!res) return;
-  ctx.setDoorsLocked(false);
   gameEvents.emit('boss-defeated', {
     floor,
-    level,
+    level: run.level - ev.grant.levelsGained.length,
     codexPct: Math.round(globalCodexPct(run) * 100),
-    final: isFinal
+    final: ev.final
   });
   const p = ctx.playerPos(LOCAL_PLAYER);
-  ctx.showXpGain(res.xp, res.grant, p.x, p.y - 30);
+  ctx.showXpGain(ev.xp, ev.grant, p.x, p.y - 30);
 
-  if (isFinal) {
+  if (ev.final) {
     ctx.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');
-    ctx.later(1200, () => openVictoryPanel(ctx.run, () => ctx.restartRun()));
     ctx.syncHud();
     return;
   }

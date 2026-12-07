@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { BALANCE } from '../../data/balanceConfig';
-import { clearBombs } from '../../sim/bombs';
+import type { SimEvent } from '../../sim/events';
 import { gameEvents } from '../gameEvents';
 import { sfx } from '../soundFx';
 import type { PlayerHost } from './types';
@@ -16,24 +16,22 @@ export class PlayerConsumables {
 
   constructor(private readonly host: PlayerHost) {}
 
-  usePotion(): void {
+  /** v0.12.5: la partida usó (o no) la poción o la bomba (evento `consumableUsed`). */
+  onUsed(ev: Extract<SimEvent, { type: 'consumableUsed' }>): void {
     const { host } = this;
-    const res = host.act({ type: 'potion' });
-    if (!res.ok) {
-      if (res.reason === 'HP_FULL') host.toast('🧪 Ya tienes la vida completa.');
-      else host.toast('🧪 No te quedan pociones (cómpralas en la Tienda del campamento).');
+    if (ev.kind === 'potion') {
+      if (!ev.ok) {
+        if (ev.reason === 'HP_FULL') host.toast('🧪 Ya tienes la vida completa.');
+        else host.toast('🧪 No te quedan pociones (cómpralas en la Tienda del campamento).');
+        return;
+      }
+      host.sparks(host.sprite.x, host.sprite.y, 0x4ade80, 10);
+      gameEvents.emit('consumable-used', { by: host.playerId, kind: 'potion' });
+      host.toast(`🧪 +${BALANCE.economy.potionHeal} de vida.`);
       return;
     }
-    host.sparks(host.sprite.x, host.sprite.y, 0x4ade80, 10);
-    gameEvents.emit('consumable-used', { by: host.playerId, kind: 'potion' });
-    host.toast(`🧪 +${BALANCE.economy.potionHeal} de vida.`);
-  }
-
-  dropBomb(): void {
-    const { host } = this;
-    const res = host.act({ type: 'bomb' });
-    if (!res.ok) {
-      if (res.reason === 'NONE_LEFT') host.toast('💣 No te quedan bombas (cómpralas en la Tienda del campamento).');
+    if (!ev.ok) {
+      if (ev.reason === 'NONE_LEFT') host.toast('💣 No te quedan bombas (cómpralas en la Tienda del campamento).');
       return;
     }
     gameEvents.emit('consumable-used', { by: host.playerId, kind: 'bomb' });
@@ -60,9 +58,8 @@ export class PlayerConsumables {
     }
   }
 
-  /** Al cambiar de sala las bombas sin explotar desaparecen. */
+  /** Al cambiar de sala las bombas sin explotar desaparecen (la partida ya las quitó). */
   clear(): void {
-    clearBombs(this.host.simWorld());
     for (const s of this.sprites.values()) {
       this.host.scene.tweens.killTweensOf(s);
       s.destroy();

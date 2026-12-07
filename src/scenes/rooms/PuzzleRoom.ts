@@ -3,7 +3,7 @@ import { KEY_PAGE_FOR_PUZZLE } from '../../data/codexPages';
 import { DEBUG_MODE } from '../../game/debugMode';
 import { gameEvents } from '../../game/gameEvents';
 import type { DungeonRoom } from '../../rules/dungeonGenerator';
-import { LOCAL_PLAYER, type RoomCtx, type RoomHandler } from './types';
+import type { RoomCtx, RoomHandler } from './types';
 
 /**
  * Sala de acertijo: pilares/placas/antorchas (`room.puzzle`). La lógica vive en la partida
@@ -23,12 +23,11 @@ export const PuzzleRoom: RoomHandler = {
     ctx.systems.puzzles.update(room);
   },
 
-  onInteract(room, ctx, by) {
+  onUsed(room, ctx, use, by) {
     const puzzles = ctx.systems.puzzles;
-    const use = ctx.interact(by);
-    if (use?.kind === 'puzzleNote') puzzles.showNote(room);
-    else if (use?.kind === 'puzzleChest') {
-      gameEvents.emit('puzzle-solved', { by: LOCAL_PLAYER, kind: use.puzzleKind, mistakes: use.mistakes, quality: use.quality });
+    if (use.kind === 'puzzleNote') puzzles.showNote(room);
+    else if (use.kind === 'puzzleChest') {
+      gameEvents.emit('puzzle-solved', { by, kind: use.puzzleKind, mistakes: use.mistakes, quality: use.quality });
       ctx.showToast(`⚒️ Recurso de forja ${RARITY_LABEL[use.quality]} + 💰 ${use.gold} oro. Fórjalo en el campamento entre pisos.`);
       ctx.syncHud();
     }

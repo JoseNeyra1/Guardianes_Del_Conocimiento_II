@@ -15,6 +15,38 @@ Reglas para versionar:
 
 ---
 
+## [0.11.1] — alpha 0.11.1 — 2026-12-06
+
+Simulación sin Phaser, fase 2: los enemigos (`mejoras/Plan_Simulacion_v0.11.md`). Su estado, su IA y sus balas ahora corren en `src/sim/`, y Phaser solo los dibuja. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/enemySim.ts`: los enemigos en la simulación.
+  - Aparición, IA, movimiento con la física propia, daño, empuje, aturdido, muerte y balas enemigas.
+  - Todo vive en el `SimWorld` de la partida (`world.enemies` y `world.enemyBullets`).
+- `src/sim/enemies/`: el comportamiento de cada tipo (melee, ranged, lobo y cuervo). Cada uno deja una `pose` (cargando, apuntando, telegrafiando, embistiendo, recuperándose, descansando) que la vista usa para elegir textura y tinte.
+- `src/sim/events.ts`: eventos de juego (aparición, golpe, muerte, golpe al jugador, bala que alcanza al jugador, aullido, graznido, lobo estrellado). El cliente los convierte en sonido, destellos y sacudidas de cámara.
+- Tests (167 en total):
+  - Enemigos en Node, sin Phaser: persiguen y golpean, disparan, las balas mueren contra las rocas y atraviesan al jugador en dash.
+  - No atraviesan rocas, no se enciman, reciben daño, empuje y muerte, y se quedan quietos aturdidos.
+  - Con la misma semilla, la misma pelea da el mismo resultado.
+
+### Cambiado
+- `EnemySystem` ahora es la vista.
+  - Avanza la simulación en pasos fijos de 1000/60 ms e interpola el dibujo entre pasos.
+  - Dibuja sprites, barras de vida, tintes, el destello del golpe y las balas.
+  - Ya no hay cuerpos de Phaser para enemigos ni balas enemigas, ni sus colisiones en `PlayScene`.
+- `PlayScene` le pasa a la simulación la caja de la sala y los sólidos activos: muros, rocas y puertas cerradas. Lo hace al armar la sala y cada vez que cambia una puerta o el terreno.
+- Cada piso tiene su propio `SimWorld`. El azar de los enemigos (enfriamientos y aparición junto a los arbustos) sale del flujo de combate con semilla, ya no de `Math.random`.
+- `src/game/enemies/` quedó solo con la vista de cada tipo (texturas, tintes y color al morir).
+- El pipeline de daño (`applyHit`) pasó a `src/rules/applyHit.ts` para que lo use la simulación. `game/combat/applyHit.ts` lo re-exporta.
+- Habilidades, espada, bombas, escudo y pistolero leen la posición y el radio del enemigo desde la simulación (`e.body`).
+
+### Corregido
+- En las salas XL, las balas enemigas ya no desaparecen al pasar x = 1120 o y = 700: ahora mueren al salir de la sala.
+- El destello blanco del golpe ahora se ve también en el lobo mientras acecha.
+
+---
+
 ## [0.11.0] — alpha 0.11.0 — 2026-12-06
 
 Simulación sin Phaser, fase 1: el núcleo (`mejoras/Plan_Simulacion_v0.11.md`). Es la base donde se moverá la lógica del juego en las próximas fases. **No cambia cómo se juega:** el juego todavía no usa este núcleo.

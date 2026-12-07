@@ -79,7 +79,7 @@ export class PlayerConsumables {
 
     const enemies = host.enemies();
     for (const e of [...enemies.activeEnemies]) {
-      if (Phaser.Math.Distance.Between(x, y, e.sprite.x, e.sprite.y) <= r) {
+      if (Phaser.Math.Distance.Between(x, y, e.body.x, e.body.y) <= r) {
         enemies.damageEnemy(e, BALANCE.economy.bombDamage, x, y, 420);
       }
     }

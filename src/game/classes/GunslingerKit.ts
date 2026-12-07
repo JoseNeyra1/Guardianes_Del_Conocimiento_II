@@ -270,17 +270,16 @@ export class GunslingerKit implements ClassKit {
     const enemies = host.enemies();
     for (const e of [...enemies.activeEnemies]) {
       if (e.dead) continue;
-      const rx = e.sprite.x - p.x;
-      const ry = e.sprite.y - p.y;
+      const rx = e.body.x - p.x;
+      const ry = e.body.y - p.y;
       const along = rx * dirX + ry * dirY;
-      const body = e.sprite.body as Phaser.Physics.Arcade.Body;
-      const r = body.halfWidth;
+      const r = e.body.r;
       if (along < -r || along > len + r) continue;
       const perp = Math.abs(rx * dirY - ry * dirX);
       if (perp > GS.lasso.width / 2 + r) continue;
       const speed = lassoPushSpeed(e.maxHp);
       if (speed > 0) enemies.pullEnemyTowards(e, p.x, p.y, -speed);
-      host.sparks(e.sprite.x, e.sprite.y, 0xfbbf24, 4);
+      host.sparks(e.body.x, e.body.y, 0xfbbf24, 4);
       if (isLassoTip(along, len)) {
         this.delayed(170, () => {
           if (!e.dead) enemies.stunEnemy(e, GS.lasso.tipStunMs);
@@ -367,8 +366,8 @@ export class GunslingerKit implements ClassKit {
     const enemies = host.enemies();
     for (const e of [...enemies.activeEnemies]) {
       if (e.dead) continue;
-      const rr = (e.sprite.body as Phaser.Physics.Arcade.Body).halfWidth;
-      if (Phaser.Math.Distance.Between(x, y, e.sprite.x, e.sprite.y) <= r + rr) {
+      const rr = e.body.r;
+      if (Phaser.Math.Distance.Between(x, y, e.body.x, e.body.y) <= r + rr) {
         enemies.damageEnemy(e, damage, x, y, 300);
       }
     }
@@ -501,7 +500,7 @@ export class GunslingerKit implements ClassKit {
     const candidates: { target: BulletTarget; d: number }[] = [];
     for (const e of host.enemies().activeEnemies) {
       if (e.dead) continue;
-      const d = Phaser.Math.Distance.Between(c.x, c.y, e.sprite.x, e.sprite.y);
+      const d = Phaser.Math.Distance.Between(c.x, c.y, e.body.x, e.body.y);
       if (d <= GS.coin.seekRadius) candidates.push({ target: e, d });
     }
     const bossSprite = host.boss().sprite;
@@ -538,7 +537,7 @@ export class GunslingerKit implements ClassKit {
       const s = this.host.boss().sprite;
       return s && this.bossAlive() ? { x: s.x, y: s.y } : null;
     }
-    if (t && !t.dead) return { x: t.sprite.x, y: t.sprite.y };
+    if (t && !t.dead) return { x: t.body.x, y: t.body.y };
     return null;
   }
 
@@ -578,7 +577,7 @@ export class GunslingerKit implements ClassKit {
     const out: MarkedTarget[] = [];
     this.host.enemies().activeEnemies.forEach((e, i) => {
       if (e.dead || e.hp <= 0) return;
-      if (Phaser.Math.Distance.Between(p.x, p.y, e.sprite.x, e.sprite.y) > range) return;
+      if (Phaser.Math.Distance.Between(p.x, p.y, e.body.x, e.body.y) > range) return;
       out.push({ id: i, hp: e.hp, maxHp: e.maxHp, isBoss: false, enemy: e });
     });
     const boss = this.host.boss();
@@ -737,9 +736,9 @@ export class GunslingerKit implements ClassKit {
         let hitEnemy: ActiveEnemy | null = null;
         for (const e of enemies.activeEnemies) {
           if (e.dead) continue;
-          const r = (e.sprite.body as Phaser.Physics.Arcade.Body).halfWidth + GS.bulletRadius;
-          if (Math.abs(e.sprite.x - b.x) > r || Math.abs(e.sprite.y - b.y) > r) continue;
-          if (Phaser.Math.Distance.Between(b.x, b.y, e.sprite.x, e.sprite.y) <= r) {
+          const r = e.body.r + GS.bulletRadius;
+          if (Math.abs(e.body.x - b.x) > r || Math.abs(e.body.y - b.y) > r) continue;
+          if (Phaser.Math.Distance.Between(b.x, b.y, e.body.x, e.body.y) <= r) {
             hitEnemy = e;
             break;
           }

@@ -1,0 +1,20 @@
+import type { EnemyKind } from '../data/roomTemplates';
+
+/**
+ * v0.11.1: EVENTOS DE JUEGO que emite la simulación. Son datos planos (viajarán por la red en
+ * la 0.12): el cliente los convierte en sonido, partículas, destellos y sacudidas de cámara.
+ */
+export type SimEvent =
+  | { type: 'enemySpawned'; id: number }
+  | { type: 'enemyHit'; id: number }
+  | { type: 'enemyKilled'; id: number; kind: EnemyKind; x: number; y: number }
+  /** Golpe de contacto de un enemigo al jugador (el jugador decide si bloquea). */
+  | { type: 'enemyStrike'; id: number; damage: number; fromX: number; fromY: number }
+  /** Una bala enemiga alcanzó al jugador. `from` es un punto detrás de la bala (arco del escudo). */
+  | { type: 'bulletHitPlayer'; damage: number; fromX: number; fromY: number }
+  /** Señales cosméticas: aullido del lobo, graznido del cuervo, lobo estrellado. */
+  | { type: 'enemyCue'; id: number; cue: 'howl' | 'caw' | 'crash' };
+
+export function emit(events: SimEvent[], ev: SimEvent): void {
+  events.push(ev);
+}

@@ -280,9 +280,9 @@ export class SkillSystem {
 
     for (const e of [...this.host.enemies.activeEnemies]) {
       if (this.embisteHit.has(e)) continue;
-      if (Phaser.Math.Distance.Between(p.x, p.y, e.sprite.x, e.sprite.y) <= 50) {
+      if (Phaser.Math.Distance.Between(p.x, p.y, e.body.x, e.body.y) <= 50) {
         this.embisteHit.add(e);
-        this.host.sparks(e.sprite.x, e.sprite.y, 0xfde68a, 6);
+        this.host.sparks(e.body.x, e.body.y, 0xfde68a, 6);
         this.host.enemies.damageEnemy(e, this.embisteDamage, p.x, p.y, 430);
       }
     }
@@ -299,7 +299,7 @@ export class SkillSystem {
       this.host.scene.tweens.add({ targets: ring, scale: 3.4, alpha: 0, duration: 220, onComplete: () => ring.destroy() });
       for (const e of [...this.host.enemies.activeEnemies]) {
         if (this.embisteHit.has(e)) continue;
-        if (Phaser.Math.Distance.Between(fx, fy, e.sprite.x, e.sprite.y) <= 64) {
+        if (Phaser.Math.Distance.Between(fx, fy, e.body.x, e.body.y) <= 64) {
           this.host.enemies.damageEnemy(e, Math.round(this.embisteDamage * 0.6), p.x, p.y, 380);
         }
       }
@@ -346,10 +346,10 @@ export class SkillSystem {
 
     for (const e of [...this.host.enemies.activeEnemies]) {
       if (e.dead) continue;
-      const d = Phaser.Math.Distance.Between(p.x, p.y, e.sprite.x, e.sprite.y);
-      const diff = Math.abs(Phaser.Math.Angle.Wrap(Phaser.Math.Angle.Between(p.x, p.y, e.sprite.x, e.sprite.y) - this.stabAngle));
+      const d = Phaser.Math.Distance.Between(p.x, p.y, e.body.x, e.body.y);
+      const diff = Math.abs(Phaser.Math.Angle.Wrap(Phaser.Math.Angle.Between(p.x, p.y, e.body.x, e.body.y) - this.stabAngle));
       if (d <= t3.stabRange + 16 && diff <= t3.stabHalfArc + 0.25) {
-        this.host.sparks(e.sprite.x, e.sprite.y, 0xfef08a, 3);
+        this.host.sparks(e.body.x, e.body.y, 0xfef08a, 3);
         // Empuje mínimo: la ráfaga mantiene al enemigo delante
         this.host.enemies.damageEnemy(e, this.stabDamage, p.x, p.y, EMBISTE_TIER3.stabKnockback);
       }
@@ -396,8 +396,8 @@ export class SkillSystem {
   private sawTick(radius: number): void {
     if (!this.saw) return;
     for (const e of [...this.host.enemies.activeEnemies]) {
-      if (Phaser.Math.Distance.Between(this.saw.x, this.saw.y, e.sprite.x, e.sprite.y) <= radius) {
-        this.host.sparks(e.sprite.x, e.sprite.y, 0x5eead4, 3);
+      if (Phaser.Math.Distance.Between(this.saw.x, this.saw.y, e.body.x, e.body.y) <= radius) {
+        this.host.sparks(e.body.x, e.body.y, 0x5eead4, 3);
         this.host.enemies.damageEnemy(e, this.sawDamage, this.saw.x, this.saw.y, 0);
       }
     }
@@ -410,10 +410,10 @@ export class SkillSystem {
   private sawPull(x: number, y: number): void {
     for (const e of this.host.enemies.activeEnemies) {
       if (e.dead) continue;
-      const d = Phaser.Math.Distance.Between(x, y, e.sprite.x, e.sprite.y);
+      const d = Phaser.Math.Distance.Between(x, y, e.body.x, e.body.y);
       if (d > SIERRA_PULL.radius) continue;
       if (d <= SIERRA_PULL.minDist) {
-        (e.sprite.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+        this.host.enemies.setEnemyVelocity(e, 0, 0);
         continue;
       }
       this.host.enemies.pullEnemyTowards(e, x, y, SIERRA_PULL.speed);
@@ -432,7 +432,7 @@ export class SkillSystem {
       s.y += this.sawDir.y * step;
       this.sawTraveled += step;
       const hitEnemy = this.host.enemies.activeEnemies.some(
-        (e) => Phaser.Math.Distance.Between(s.x, s.y, e.sprite.x, e.sprite.y) <= 34
+        (e) => Phaser.Math.Distance.Between(s.x, s.y, e.body.x, e.body.y) <= 34
       );
       const hitBoss = this.host.isBossRoom() && this.host.boss.bossOverlaps(s.x, s.y, 10);
       const hitWall = s.x <= minX() || s.x >= maxX() || s.y <= minY() || s.y >= maxY();
@@ -617,18 +617,18 @@ export class SkillSystem {
         if (tick) w.tickTimer += w.tickMs;
         for (const e of [...this.host.enemies.activeEnemies]) {
           if (e.dead) continue;
-          if (Phaser.Math.Distance.Between(w.sprite.x, w.sprite.y, e.sprite.x, e.sprite.y) > w.radius) continue;
+          if (Phaser.Math.Distance.Between(w.sprite.x, w.sprite.y, e.body.x, e.body.y) > w.radius) continue;
           if (tick) {
-            this.host.sparks(e.sprite.x, e.sprite.y, 0x7dd3fc, 3);
+            this.host.sparks(e.body.x, e.body.y, 0x7dd3fc, 3);
             if (this.host.enemies.damageEnemy(e, w.tickDamage, w.sprite.x, w.sprite.y, 0)) continue;
           }
           if (w.push > 0) {
             // Lo lleva pegado al frente de la onda: corre a lo sumo `push` para alcanzarlo
             const fx = w.sprite.x + w.dirX * 22;
             const fy = w.sprite.y + w.dirY * 22;
-            const d = Phaser.Math.Distance.Between(e.sprite.x, e.sprite.y, fx, fy);
+            const d = Phaser.Math.Distance.Between(e.body.x, e.body.y, fx, fy);
             if (d > 4) this.host.enemies.pullEnemyTowards(e, fx, fy, Math.min(w.push, Math.max(w.speed, d * 8)));
-            else (e.sprite.body as Phaser.Physics.Arcade.Body).setVelocity(w.dirX * w.speed, w.dirY * w.speed);
+            else this.host.enemies.setEnemyVelocity(e, w.dirX * w.speed, w.dirY * w.speed);
           }
         }
         if (tick && this.host.isBossRoom() && this.host.boss.bossOverlaps(w.sprite.x, w.sprite.y, w.radius - 20)) {
@@ -638,9 +638,9 @@ export class SkillSystem {
 
       for (const e of w.tickMs > 0 ? [] : this.host.enemies.activeEnemies) {
         if (w.hit.has(e)) continue;
-        if (Phaser.Math.Distance.Between(w.sprite.x, w.sprite.y, e.sprite.x, e.sprite.y) <= 40) {
+        if (Phaser.Math.Distance.Between(w.sprite.x, w.sprite.y, e.body.x, e.body.y) <= 40) {
           w.hit.add(e);
-          this.host.sparks(e.sprite.x, e.sprite.y, 0x7dd3fc, 6);
+          this.host.sparks(e.body.x, e.body.y, 0x7dd3fc, 6);
           const killed = this.host.enemies.damageEnemy(e, w.damage, w.sprite.x - w.dirX * 40, w.sprite.y - w.dirY * 40, 360);
           if (!killed && w.stunMs > 0) this.host.enemies.stunEnemy(e, w.stunMs);
           if (!w.pierce) {
@@ -713,7 +713,7 @@ export class SkillSystem {
     this.juicioGfx.strokeCircle(c.x, c.y, this.juicioRange + Math.sin(this.host.scene.time.now * 0.02) * 6);
 
     for (const e of this.host.enemies.activeEnemies) {
-      const d = Phaser.Math.Distance.Between(c.x, c.y, e.sprite.x, e.sprite.y);
+      const d = Phaser.Math.Distance.Between(c.x, c.y, e.body.x, e.body.y);
       if (d <= pull && d > 26) this.host.enemies.pullEnemyTowards(e, c.x, c.y, 240);
     }
 
@@ -721,8 +721,8 @@ export class SkillSystem {
       this.juicioTickMs = 200;
       sfx.swordSlash();
       for (const e of [...this.host.enemies.activeEnemies]) {
-        if (Phaser.Math.Distance.Between(c.x, c.y, e.sprite.x, e.sprite.y) <= this.juicioRange) {
-          this.host.sparks(e.sprite.x, e.sprite.y, 0xfde047, 3);
+        if (Phaser.Math.Distance.Between(c.x, c.y, e.body.x, e.body.y) <= this.juicioRange) {
+          this.host.sparks(e.body.x, e.body.y, 0xfde047, 3);
           this.juicioHit(e, this.juicioDamage);
         }
       }
@@ -749,7 +749,7 @@ export class SkillSystem {
       const ring = this.host.scene.add.circle(c.x, c.y, this.juicioRange * 0.4, 0xfde047, 0.7).setDepth(13);
       this.host.scene.tweens.add({ targets: ring, scale: 2.8, alpha: 0, duration: 320, onComplete: () => ring.destroy() });
       for (const e of [...this.host.enemies.activeEnemies]) {
-        if (Phaser.Math.Distance.Between(c.x, c.y, e.sprite.x, e.sprite.y) <= this.juicioRange + 20) {
+        if (Phaser.Math.Distance.Between(c.x, c.y, e.body.x, e.body.y) <= this.juicioRange + 20) {
           const missing = e.maxHp - e.hp;
           this.juicioHit(e, Math.round(this.juicioDamage * 2.5 + missing * JUICIO_EXECUTE_MISSING_HP_RATIO));
         }

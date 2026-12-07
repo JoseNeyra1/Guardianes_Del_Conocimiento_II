@@ -94,13 +94,13 @@ export class PlayerCombat {
     let landedHit = false;
     for (const enemy of [...enemies.activeEnemies]) {
       if (enemy.hitThisSwing) continue;
-      const dist = Phaser.Math.Distance.Between(player.x, player.y, enemy.sprite.x, enemy.sprite.y);
-      const angToEnemy = Phaser.Math.Angle.Between(player.x, player.y, enemy.sprite.x, enemy.sprite.y);
+      const dist = Phaser.Math.Distance.Between(player.x, player.y, enemy.body.x, enemy.body.y);
+      const angToEnemy = Phaser.Math.Angle.Between(player.x, player.y, enemy.body.x, enemy.body.y);
       const diff = Math.abs(Phaser.Math.Angle.Wrap(angle - angToEnemy));
       if (dist <= slashRadius + 20 && diff <= arcHalf + 0.38) {
         enemy.hitThisSwing = true;
         landedHit = true;
-        host.sparks(enemy.sprite.x, enemy.sprite.y, 0xfef08a, 6);
+        host.sparks(enemy.body.x, enemy.body.y, 0xfef08a, 6);
         enemies.damageEnemy(enemy, dmg, player.x, player.y);
       }
     }

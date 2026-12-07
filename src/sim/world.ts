@@ -1,4 +1,6 @@
 import { SeededRng } from '../rules/prng';
+import type { SimEnemy, SimEnemyBullet } from './enemies/types';
+import type { SimEvent } from './events';
 import type { Bounds, Rect, SimGeometry } from './physics';
 
 /**
@@ -30,6 +32,11 @@ export interface SimWorld {
   rng: SimRngStreams;
   /** Próximo id numérico de entidad (los ids viajan por la red en la 0.12). */
   nextId: number;
+  /** v0.11.1: enemigos vivos de la sala activa. */
+  enemies: SimEnemy[];
+  enemyBullets: SimEnemyBullet[];
+  /** v0.11.1: eventos de juego pendientes; el cliente los consume y vacía. */
+  events: SimEvent[];
 }
 
 export interface CreateWorldOpts {
@@ -53,7 +60,10 @@ export function createWorld(opts: CreateWorldOpts): SimWorld {
       combat: new SeededRng(`${opts.seed}:combate`),
       drops: new SeededRng(`${opts.seed}:botin`)
     },
-    nextId: 1
+    nextId: 1,
+    enemies: [],
+    enemyBullets: [],
+    events: []
   };
 }
 

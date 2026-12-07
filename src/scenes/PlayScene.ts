@@ -18,6 +18,7 @@ import {
   tileToWorld
 } from '../game/roomGeometry';
 import { sfx } from '../game/soundFx';
+import { boundsFromBox, createWorld, type Rect } from '../sim';
 import {
   generateDungeon,
   revealEntireMap,
@@ -251,7 +252,8 @@ export class PlayScene extends Phaser.Scene {
     this.obstaclesGroup = this.physics.add.staticGroup();
     this.hazardsGroup = this.physics.add.staticGroup();
 
-    this.enemySystem = new EnemySystem(this);
+    // v0.11.1: los enemigos viven en la simulación (un SimWorld por piso)
+    this.enemySystem = new EnemySystem(this, createWorld({ seed: this.currentSeed }));
     this.puzzleSystem = new PuzzleRoomSystem(this);
     this.roomCtx = this.buildRoomCtx();
     this.quizSystem = new QuizRoomSystem(this);
@@ -288,33 +290,20 @@ export class PlayScene extends Phaser.Scene {
     // Colisiones permanentes
     this.physics.add.collider(this.player, this.wallsGroup);
     this.physics.add.collider(this.player, this.obstaclesGroup);
-    this.physics.add.collider(this.enemySystem.enemiesGroup, this.wallsGroup);
-    this.physics.add.collider(this.enemySystem.enemiesGroup, this.obstaclesGroup);
-    this.physics.add.collider(this.enemySystem.enemiesGroup, this.enemySystem.enemiesGroup);
-
-    this.physics.add.collider(this.enemySystem.bulletsGroup, this.obstaclesGroup, (b) => {
-      (b as Phaser.Physics.Arcade.Sprite).disableBody(true, true);
+    // v0.11.1: enemigos y balas enemigas chocan con muros, rocas y puertas en la simulación
+    // (syncSimGeometry); aquí solo se conecta el golpe de las balas al jugador.
+    this.enemySystem.playerHitbox = () => ({
+      x: this.player.x,
+      y: this.player.y,
+      r: PLAYER_BODY.radius,
+      dodging: this.pState.dashActiveMs > 0
     });
-    this.physics.add.collider(this.enemySystem.bulletsGroup, this.wallsGroup, (b) => {
-      (b as Phaser.Physics.Arcade.Sprite).disableBody(true, true);
-    });
+    this.enemySystem.onBulletHitPlayer = (dmg, srcX, srcY) => this.playerDamage.take(dmg, srcX, srcY);
     this.physics.add.collider(this.bossSystem.bulletsGroup, this.obstaclesGroup, (b) => {
       (b as Phaser.Physics.Arcade.Sprite).disableBody(true, true);
     });
     this.physics.add.collider(this.bossSystem.bulletsGroup, this.wallsGroup, (b) => {
       (b as Phaser.Physics.Arcade.Sprite).disableBody(true, true);
-    });
-
-    this.physics.add.overlap(this.player, this.enemySystem.bulletsGroup, (_p, b) => {
-      const bullet = b as Phaser.Physics.Arcade.Sprite;
-      if (!bullet.active) return;
-      if (this.pState.dashActiveMs > 0) return;
-      const body = bullet.body as Phaser.Physics.Arcade.Body;
-      // Origen aproximado del disparo (para el arco del escudo): detrás de la bala según su velocidad
-      const srcX = bullet.x - body.velocity.x;
-      const srcY = bullet.y - body.velocity.y;
-      bullet.disableBody(true, true);
-      this.playerDamage.take((bullet.getData('damage') as number | undefined) ?? 12, srcX, srcY);
     });
 
     this.physics.add.overlap(this.player, this.bossSystem.bulletsGroup, (_p, b) => {
@@ -484,6 +473,7 @@ export class PlayScene extends Phaser.Scene {
   ): void {
     this.currentSeed = seed;
     this.currentFloor = floor;
+    this.enemySystem.setWorld(createWorld({ seed: `${seed}:piso${floor}` }));
     this.mapSizePreset = sizePreset;
     this.fullMapOpen = false;
 
@@ -746,6 +736,7 @@ export class PlayScene extends Phaser.Scene {
     }
     this.roomTransitionGraceMs = 320;
 
+    this.syncSimGeometry();
     ROOM_HANDLERS[room.kind].setup(room, this.roomCtx);
 
     this.syncHud();
@@ -1097,11 +1088,7 @@ export class PlayScene extends Phaser.Scene {
     const body = blocker.body as Phaser.Physics.Arcade.StaticBody;
     body.enable = isHiddenSecretWall;
     const col = this.physics.add.collider(this.player, blocker);
-    const enemyCol = this.physics.add.collider(this.enemySystem.enemiesGroup, blocker);
-    this.roomDecorObjects.push(
-      col as unknown as Phaser.GameObjects.GameObject,
-      enemyCol as unknown as Phaser.GameObjects.GameObject
-    );
+    this.roomDecorObjects.push(col as unknown as Phaser.GameObjects.GameObject);
 
     this.doors.push({
       dir,
@@ -1127,6 +1114,23 @@ export class PlayScene extends Phaser.Scene {
       const body = d.blocker.body as Phaser.Physics.Arcade.StaticBody;
       body.enable = locked;
     }
+    this.syncSimGeometry();
+  }
+
+  /**
+   * v0.11.1: pasa a la simulación la caja de la sala y los sólidos activos (muros, rocas y
+   * puertas cerradas). Se llama al armar la sala y cuando cambia una puerta o el terreno.
+   */
+  private syncSimGeometry(): void {
+    const solids: Rect[] = [];
+    const add = (b: Phaser.Physics.Arcade.StaticBody | null) => {
+      if (b && b.enable) solids.push({ x: b.x, y: b.y, w: b.width, h: b.height });
+    };
+    for (const group of [this.wallsGroup, this.obstaclesGroup]) {
+      for (const obj of group.getChildren()) add((obj as Phaser.Physics.Arcade.Sprite).body as Phaser.Physics.Arcade.StaticBody | null);
+    }
+    for (const d of this.doors) add(d.blocker.body as Phaser.Physics.Arcade.StaticBody);
+    this.enemySystem.setRoomGeometry(boundsFromBox(ROOM_BOUNDS.x, ROOM_BOUNDS.y, ROOM_BOUNDS.w, ROOM_BOUNDS.h), solids);
   }
 
   private revealSecretDoor(door: DoorVisual): void {
@@ -1139,6 +1143,7 @@ export class PlayScene extends Phaser.Scene {
     door.isHiddenSecretWall = false;
     door.sprite.setTexture('door_secret_open');
     (door.blocker.body as Phaser.Physics.Arcade.StaticBody).enable = false;
+    this.syncSimGeometry();
 
     sfx.bossVulnerable();
     this.cameras.main.shake(200, 0.011);
@@ -1162,6 +1167,7 @@ export class PlayScene extends Phaser.Scene {
       body.setSize(ROCK_BODY.w, ROCK_BODY.h);
       body.setOffset(ROCK_BODY.offX, ROCK_BODY.offY);
     }
+    this.syncSimGeometry();
     for (const haz of interior.hazards) {
       const p = tileToWorld(haz.col, haz.row);
       const spike = this.hazardsGroup.create(
@@ -1248,19 +1254,19 @@ export class PlayScene extends Phaser.Scene {
     gameEvents.emit('enemy-killed', {
       by: LOCAL_PLAYER,
       kind: e.kind,
-      x: e.sprite.x,
-      y: e.sprite.y,
+      x: e.body.x,
+      y: e.body.y,
       floor: this.currentFloor,
       level: this.run.level
     });
-    this.giveXp(xp, e.sprite.x, e.sprite.y);
+    this.giveXp(xp, e.body.x, e.body.y);
 
     if (Math.random() < BALANCE.economy.enemyGoldChance) {
       const [gMin, gMax] = BALANCE.economy.enemyGold;
-      this.pickups.spawn('gold', Phaser.Math.Between(gMin, gMax), e.sprite.x - 8, e.sprite.y);
+      this.pickups.spawn('gold', Phaser.Math.Between(gMin, gMax), e.body.x - 8, e.body.y);
     }
     if (Math.random() < BALANCE.mana.orbDropChance) {
-      this.pickups.spawn('mana', BALANCE.mana.orbAmount, e.sprite.x + 8, e.sprite.y);
+      this.pickups.spawn('mana', BALANCE.mana.orbAmount, e.body.x + 8, e.body.y);
     }
   }
 

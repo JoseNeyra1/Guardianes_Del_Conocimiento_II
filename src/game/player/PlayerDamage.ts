@@ -68,7 +68,7 @@ export class PlayerDamage {
           scene.tweens.add({ targets: ring, scale: r / 20, alpha: 0, duration: 280, onComplete: () => ring.destroy() });
           const enemies = host.enemies();
           for (const e of enemies.activeEnemies) {
-            if (Phaser.Math.Distance.Between(player.x, player.y, e.sprite.x, e.sprite.y) <= r) {
+            if (Phaser.Math.Distance.Between(player.x, player.y, e.body.x, e.body.y) <= r) {
               enemies.stunEnemy(e, BALANCE.shield.perfectStunMs);
             }
           }

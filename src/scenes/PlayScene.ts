@@ -76,7 +76,7 @@ import {
 import type { HudScene, HudSnapshot } from './HudScene';
 import { BALANCE, RARITY_LABEL } from '../data/balanceConfig';
 import { PAGE_BY_ID } from '../data/codexPages';
-import { doorTextureKey } from '../data/roomKindStyle';
+import { doorTextureKey, ROOM_KIND_STYLE } from '../data/roomKindStyle';
 import { cellTileOrigin, hasCell, roomCells, roomFootprint, type CellOffset } from '../rules/roomShape';
 import { ITEM_BY_ID } from '../data/itemCatalog';
 import { SKILL_BY_ID } from '../data/skillCatalog';
@@ -968,6 +968,7 @@ export class PlayScene extends Phaser.Scene {
       hasCell(room, cell.dx + DIR_DELTAS[dir].dx, cell.dy + DIR_DELTAS[dir].dy);
 
     // 1. Suelo de losas Pixel Art 64x64 con variaciones orgánicas por celda
+    const floorStyle = ROOM_KIND_STYLE[room.kind].floor;
     this.floorRT.clear();
     this.floorRT.beginDraw();
     for (const cell of cells) {
@@ -975,16 +976,10 @@ export class PlayScene extends Phaser.Scene {
       for (let r = 0; r < GRID_ROWS; r++) {
         for (let c = 0; c < GRID_COLS; c++) {
           const p = tileToWorld(o.col + c, o.row + r);
-          let texKey = `floor_${bSuffix}_${tileRng.int(0, 3)}`;
-          if (room.kind === 'PUZZLE') {
-            texKey = `floor_puzzle_${tileRng.int(0, 1)}`;
-          } else if (room.kind === 'SANCTUARY') {
-            texKey = `floor_sanctuary_${tileRng.int(0, 1)}`;
-          } else if (room.kind === 'SECRET') {
-            texKey = `floor_secret_${tileRng.int(0, 1)}`;
-          } else if (room.kind === 'BOSS') {
-            texKey = `floor_boss_${tileRng.int(0, 1)}`;
-          }
+          // v0.14.2: el suelo propio de la sala sale de ROOM_KIND_STYLE (la losa del bioma se tira
+          // siempre, así las salas especiales se ven igual que antes)
+          const biomeKey = `floor_${bSuffix}_${tileRng.int(0, 3)}`;
+          const texKey = floorStyle ? `floor_${floorStyle.key}_${tileRng.int(0, floorStyle.variants - 1)}` : biomeKey;
 
           // Esquina superior izquierda de la celda, en coordenadas de la textura
           this.floorRT.batchDraw(texKey, p.x - TILE_SIZE / 2 - ROOM_INNER_X, p.y - TILE_SIZE / 2 - ROOM_INNER_Y);

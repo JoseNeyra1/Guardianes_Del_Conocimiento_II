@@ -15,6 +15,28 @@ Reglas para versionar:
 
 ---
 
+## [0.14.2] — alpha 0.14.2 — 2026-12-07
+
+Escalabilidad, fase 3: **registro de salas en la simulación** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo.
+
+### Añadido
+- `src/sim/room/logic/`: un archivo por tipo de sala (`start`, `combat`, `chest` para tesoro y secreta, `sanctuary`, `puzzle`, `boss`) con lo que hace en la simulación: rocas y pinchos, qué pasa al entrar, cada paso, al limpiarse, sólidos, [E], golpe de espada y si hay combate.
+- `SIM_ROOMS: Record<RoomKind, SimRoomLogic>`: si se agrega un tipo de sala y no tiene su lógica, TypeScript da error.
+- `ROOM_KIND_STYLE` tiene `floor`: el suelo propio de cada tipo de sala.
+
+### Cambiado
+- `match.ts` ya no pregunta `room.kind === ...`: `roomLayout`, `enterMatchRoom`, `refreshPlayerSolids`, `matchInteract`, `matchInCombat`, `stepMatch` y el golpe al acertijo piden a `SIM_ROOMS[room.kind]`.
+- `useRoom` ([E] en la sala) pasa de `roomUse.ts` a `room/logic/index.ts` y lo resuelve cada sala (antes era un `if` del acertijo y un `switch`). El [E] contra el jefe vivo también va por la sala del jefe.
+- `nearestPlayer` pasa de `match.ts` a `player/playerSim.ts` (lo usa la sala del jefe).
+- PlayScene elige el suelo con `ROOM_KIND_STYLE[kind].floor` en vez de una cadena de `if` (se ve igual que antes).
+- Ahora agregar un tipo de sala = un archivo en `room/logic/` + su fila en `SIM_ROOMS`, `ROOM_HANDLERS` y `ROOM_KIND_STYLE` + su lugar en el generador.
+
+### Tests
+- 5 tests nuevos en `simRoomRegistry.test.ts`: cada tipo de sala tiene lógica, vista y estilo; "hay combate" igual que antes; rocas y pinchos igual que antes; entrar a cada sala del piso (puertas, jefe, enemigos, secreta visible); [E] en el cofre del tesoro.
+- 371 tests en verde, `npm run build` correcto. Probado en el navegador en solitario: atril de inicio, acertijo (pedestales, suelo propio y nota del pilar), sala de combate y sala XL (enemigos, puertas cerradas, "¡Cuarto despejado!" al limpiarla). La sala del jefe solo se probó con tests.
+
+---
+
 ## [0.14.1] — alpha 0.14.1 — 2026-12-07
 
 Escalabilidad, fase 2: **la run de cada héroe es un `HeroRun`** con dos partes a la vista (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo.

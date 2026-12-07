@@ -1,28 +1,26 @@
 import { CLASS_BY_ID, type ClassId } from '../data/classCatalog';
 import type { SkillId } from '../data/skillCatalog';
 import { BALANCE } from '../data/balanceConfig';
-import type { GridPos } from '../data/roomTemplates';
 import { generateDungeon, type DungeonMap, type DungeonRoom, type MapSizePreset } from '../rules/dungeonGenerator';
 import { createHeroRun, createParty, equippedByOther, type HeroRun, type PartyState, type RunState } from '../rules/runState';
 import { GUEST_POOL } from '../rules/questionGen';
 import { regenMana } from '../rules/mana';
 import { computePlayerStats, type PlayerStats } from '../rules/stats';
-import { bossInteract, clearBoss, spawnBoss, stepBoss } from './boss/bossSim';
+import { clearBoss } from './boss/bossSim';
 import { BTN, SKILL_BUTTONS, isHeld, wasPressed, wasReleased, type PlayerCommand } from './commands';
 import { clearBombs, dropBomb, stepBombs } from './bombs';
 import { applyRunAction, type ActionResult, type RunAction } from './run/actions';
-import { clearEnemies, spawnEnemy, stepEnemies, stunEnemy, type EnemyTarget } from './enemySim';
+import { clearEnemies, stepEnemies, stunEnemy, type EnemyTarget } from './enemySim';
 import type { SimEvent } from './events';
 import { clearPickups, stepPickups } from './pickups';
-import { adoptPlayer, createPlayer, outOfPlay, stepPlayer, teleportPlayer, type SimPlayer } from './player/playerSim';
+import { adoptPlayer, createPlayer, nearestPlayer, outOfPlay, stepPlayer, teleportPlayer, type SimPlayer } from './player/playerSim';
 import { createPlayerKit, type KitEnv, type PlayerKitSim } from './player/playerKit';
 import { setBushes, stepBushes } from './room/bushes';
 import { PuzzleSim } from './room/puzzle';
-import { defeatRoomBoss, useRoom, type RoomUse } from './room/roomUse';
-import { ROOM_CENTER_X, ROOM_CENTER_Y, tileToWorld } from './room/layout';
-import { stepCombatRoom } from './room/rooms';
-import { coopExtraSpawns } from './room/coopSpawns';
-import { addTerrainLayout, applyTerrain, buildRoomTerrain, secretWallNear, setDoorsLocked, stepHazards } from './room/terrain';
+import { defeatRoomBoss, type RoomUse } from './room/roomUse';
+import { SIM_ROOMS, useRoom, type RoomLayout } from './room/logic';
+import { ROOM_CENTER_X, ROOM_CENTER_Y } from './room/layout';
+import { addTerrainLayout, applyTerrain, buildRoomTerrain, secretWallNear, stepHazards } from './room/terrain';
 import { applyPlayerHit, collectPickup, rewardEnemyKill } from './run/runRules';
 import { advanceTime, createWorld, type SimWorld } from './world';
 
@@ -218,7 +216,7 @@ function kitEnv(match: SimMatch, p: { id: string }): KitEnv {
     roomKind: () => currentRoom(match)?.kind ?? null,
     puzzleSwordHit: (x, y, r) => {
       const room = currentRoom(match);
-      return Boolean(room && room.kind === 'PUZZLE' && match.puzzle.swordHit(room, x, y, r));
+      return Boolean(room && SIM_ROOMS[room.kind].swordHit?.(match, room, x, y, r));
     }
   };
 }
@@ -245,12 +243,9 @@ export function currentRoom(match: SimMatch): DungeonRoom | null {
   return match.roomId ? (match.dungeon.rooms[match.roomId] ?? null) : null;
 }
 
-/** Rocas y pinchos de una sala según su tipo (combate, arena del jefe o interior especial). */
-export function roomLayout(room: DungeonRoom): { obstacles: readonly GridPos[]; hazards: readonly GridPos[] } | null {
-  if (room.kind === 'COMBAT') return room.combatTemplate ? { obstacles: room.combatTemplate.obstacles, hazards: room.combatTemplate.hazards } : null;
-  if (room.kind === 'BOSS') return room.bossArena ?? null;
-  if (room.kind === 'CHEST' || room.kind === 'SECRET' || room.kind === 'SANCTUARY') return room.specialInterior ?? null;
-  return null;
+/** Rocas y pinchos de una sala según su tipo (v0.14.2: lo dice su lógica en `SIM_ROOMS`). */
+export function roomLayout(room: DungeonRoom): RoomLayout | null {
+  return SIM_ROOMS[room.kind].layout?.(room) ?? null;
 }
 
 /**
@@ -262,7 +257,6 @@ export function enterMatchRoom(match: SimMatch, roomId: string): DungeonRoom | n
   if (!room) return null;
   const world = match.world;
   match.roomId = roomId;
-  if (room.kind === 'SECRET') room.secretHidden = false;
 
   clearEnemies(world);
   clearPickups(world);
@@ -281,26 +275,8 @@ export function enterMatchRoom(match: SimMatch, roomId: string): DungeonRoom | n
   if (layout) addTerrainLayout(terrain, layout);
   applyTerrain(world, terrain);
 
-  if (room.kind === 'COMBAT' && room.combatTemplate) {
-    setBushes(world, room.bushes, room.cleared);
-    if (!room.cleared) {
-      for (const sp of room.combatTemplate.initialEnemies) {
-        const p = tileToWorld(sp.col, sp.row);
-        spawnEnemy(world, p.x, p.y, sp.kind);
-      }
-      // v0.13.4: más jugadores, más enemigos
-      for (const ex of coopExtraSpawns(world, room.id, room.combatTemplate.initialEnemies, match.players.length)) {
-        spawnEnemy(world, ex.x, ex.y, ex.kind);
-      }
-    }
-    setDoorsLocked(world, !room.cleared);
-  } else if (room.kind === 'BOSS') {
-    if (!room.cleared) spawnBoss(world, match.dungeon.bossProfile);
-    setDoorsLocked(world, !room.cleared);
-  } else {
-    if (room.kind === 'PUZZLE' && room.puzzle) match.puzzle.build(room);
-    setDoorsLocked(world, false);
-  }
+  // v0.14.2: enemigos, jefe, acertijo y puertas los pone el tipo de sala
+  SIM_ROOMS[room.kind].enter(match, room);
   return room;
 }
 
@@ -309,7 +285,7 @@ export function refreshPlayerSolids(match: SimMatch): void {
   const out = match.world.room.playerSolids;
   out.length = 0;
   const room = currentRoom(match);
-  if (room?.kind === 'PUZZLE' && room.puzzle) for (const r of match.puzzle.solids(room)) out.push(r);
+  if (room) SIM_ROOMS[room.kind].solids?.(match, room, out);
 }
 
 /**
@@ -319,17 +295,13 @@ export function refreshPlayerSolids(match: SimMatch): void {
 export function matchInteract(match: SimMatch, p: SimPlayer, facing = Math.PI / 2): RoomUse | null {
   const room = currentRoom(match);
   if (!room) return null;
-  if (room.kind === 'BOSS' && !room.cleared) {
-    bossInteract(match.world, p);
-    return null;
-  }
   return useRoom({ world: match.world, run: runOf(match, p), dungeon: match.dungeon, floor: match.floor, puzzle: match.puzzle }, room, p, facing);
 }
 
 /** ¿Hay combate en la sala? (combate o jefe sin limpiar: sin regenerar maná) */
 export function matchInCombat(match: SimMatch): boolean {
   const room = currentRoom(match);
-  return Boolean(room && (room.kind === 'COMBAT' || room.kind === 'BOSS') && !room.cleared);
+  return Boolean(room && SIM_ROOMS[room.kind].inCombat(room));
 }
 
 /** ¿El jugador está en el campamento entre pisos? (sin sala activa) */
@@ -463,20 +435,6 @@ export function allDowned(match: SimMatch): boolean {
 }
 
 /** El jugador más cercano a un punto (a quién le llega el golpe de un enemigo o del jefe). */
-function nearestPlayer(match: SimMatch, x: number, y: number): SimPlayer | null {
-  let best: SimPlayer | null = null;
-  let bestD = Infinity;
-  for (const p of match.players) {
-    if (outOfPlay(p)) continue;
-    const d = (p.body.x - x) * (p.body.x - x) + (p.body.y - y) * (p.body.y - y);
-    if (d < bestD) {
-      bestD = d;
-      best = p;
-    }
-  }
-  return best;
-}
-
 const playerById = (match: SimMatch, id: string): SimPlayer | null => match.players.find((p) => p.id === id) ?? null;
 
 /**
@@ -491,7 +449,7 @@ export function applyMatchEvent(match: SimMatch, ev: SimEvent, out: SimEvent[] =
   switch (ev.type) {
     case 'enemyStrike':
     case 'bossStrike': {
-      const p = ev.type === 'bossStrike' && ev.playerId ? playerById(match, ev.playerId) : nearestPlayer(match, ev.fromX, ev.fromY);
+      const p = ev.type === 'bossStrike' && ev.playerId ? playerById(match, ev.playerId) : nearestPlayer(match.players, ev.fromX, ev.fromY);
       if (p) hitMatchPlayer(match, p, out, ev.damage, ev.fromX, ev.fromY);
       break;
     }
@@ -591,15 +549,9 @@ export function stepMatch(match: SimMatch, cmds: readonly (PlayerCommand | undef
   stepPickups(world, dtMs);
   if (room) {
     match.puzzle.tick(dtMs);
-    for (const p of match.players) {
-      if (outOfPlay(p)) continue;
-      stepHazards(world, p);
-      if (room.kind === 'PUZZLE' && room.puzzle) match.puzzle.step(room, p, dtMs);
-    }
-    // El jefe va por el jugador más cercano (en la 0.13.3 sus ataques alcanzan a todos)
-    const b = world.boss;
-    const focus = b ? nearestPlayer(match, b.body.x, b.body.y) : null;
-    if (room.kind === 'BOSS' && focus) stepBoss(world, focus, dtMs);
+    for (const p of match.players) if (!outOfPlay(p)) stepHazards(world, p);
+    // v0.14.2: lo propio de la sala (acertijo, jefe)
+    SIM_ROOMS[room.kind].step?.(match, room, dtMs);
   }
   stepBombs(world, dtMs);
   const inCombat = matchInCombat(match);
@@ -609,7 +561,7 @@ export function stepMatch(match: SimMatch, cmds: readonly (PlayerCommand | undef
   if (room) {
     stepBushes(world, dtMs);
     stepEnemies(world, enemyTargets(match), dtMs);
-    if (room.kind === 'COMBAT') stepCombatRoom(world, room);
+    SIM_ROOMS[room.kind].settle?.(match, room);
   }
   const events = world.events;
   world.events = [];

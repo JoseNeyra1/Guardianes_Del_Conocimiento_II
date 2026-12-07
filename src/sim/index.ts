@@ -20,6 +20,7 @@ export * from './room/rooms';
 export * from './room/puzzle';
 export * from './room/coopSpawns';
 export * from './room/roomUse';
+export * from './room/logic';
 export * from './boss/types';
 export * from './boss/minigames';
 export * from './boss/finalArena';

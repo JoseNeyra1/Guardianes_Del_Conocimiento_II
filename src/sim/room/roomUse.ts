@@ -139,7 +139,8 @@ export function useRoom(ctx: RoomUseCtx, room: DungeonRoom, p: SimPlayer, facing
 
 export interface BossDefeat {
   xp: number;
-  grant: XpGrantResult;
+  /** Lo que subió cada héroe (en el orden de las runs). */
+  grants: XpGrantResult[];
   final: boolean;
 }
 
@@ -147,12 +148,13 @@ export interface BossDefeat {
  * El jefe de la sala cayó: la sala queda limpia, se abren las puertas y da su XP. Si era el
  * jefe final, la run termina (`finalBossDefeated`). null si ya estaba limpia.
  */
-export function defeatRoomBoss(world: SimWorld, run: RunState, room: DungeonRoom, floor: number, final: boolean): BossDefeat | null {
+export function defeatRoomBoss(world: SimWorld, runs: readonly RunState[], room: DungeonRoom, floor: number, final: boolean): BossDefeat | null {
   if (room.cleared) return null;
   room.cleared = true;
   setDoorsLocked(world, false);
   const xp = xpForBoss(floor);
-  const grant = grantXp(run, xp);
-  if (final) run.finalBossDefeated = true;
-  return { xp, grant, final };
+  // v0.13.0: la XP del jefe va completa a cada héroe
+  const grants = runs.map((run) => grantXp(run, xp));
+  if (final && runs.length > 0) runs[0].finalBossDefeated = true;
+  return { xp, grants, final };
 }

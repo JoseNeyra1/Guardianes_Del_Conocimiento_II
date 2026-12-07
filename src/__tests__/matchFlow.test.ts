@@ -188,7 +188,10 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     expect(s.roomId).toBeNull();
     expect((s.ent.players as { id: string }[])[0]).toMatchObject({ id: 'g:a' });
     expect(s.full).toBe(true);
-    expect((s.run as { hp: number }).hp).toBe(r.match.stats.maxHp);
+    // v0.13.0: la bolsa del grupo y la run de cada héroe
+    const run = s.run as { party: { gold: number }; runs: Record<string, { hp: number }> };
+    expect(run.runs['g:a'].hp).toBe(r.match.stats.maxHp);
+    expect(run.party.gold).toBe(r.match.run.gold);
     expect(r.action('g:a', { type: 'bomb' })).toEqual({ ok: false, reason: 'IN_CAMP' });
     r.match.run.gold = 999;
     expect(r.action('g:a', { type: 'buy', kind: 'potion' }).ok).toBe(true);

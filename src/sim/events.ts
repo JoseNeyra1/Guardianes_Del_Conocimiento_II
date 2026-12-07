@@ -19,7 +19,7 @@ export type SimEvent =
   /** Golpe de contacto de un enemigo al jugador (el jugador decide si bloquea). */
   | { type: 'enemyStrike'; id: number; damage: number; fromX: number; fromY: number }
   /** Una bala enemiga alcanzó al jugador. `from` es un punto detrás de la bala (arco del escudo). */
-  | { type: 'bulletHitPlayer'; damage: number; fromX: number; fromY: number }
+  | { type: 'bulletHitPlayer'; playerId: string; damage: number; fromX: number; fromY: number }
   /** Señales cosméticas: aullido del lobo, graznido del cuervo, lobo estrellado. */
   | { type: 'enemyCue'; id: number; cue: 'howl' | 'caw' | 'crash' }
   /** v0.11.2: el jugador empezó un dash (sonido, chispas y estela). */
@@ -65,9 +65,9 @@ export type SimEvent =
    */
   | { type: 'playerHit'; playerId: string; taken: number; blockedPct: number; perfect: boolean; downed: boolean }
   /** XP de una baja (ya sumada a la run), para el número flotante y la subida de nivel. `kind` null: XP de depuración. */
-  | { type: 'xpGained'; kind: EnemyKind | null; amount: number; grant: XpGrantResult; x: number; y: number }
+  | { type: 'xpGained'; playerId: string; kind: EnemyKind | null; amount: number; grant: XpGrantResult; x: number; y: number }
   /** La sala del jefe quedó limpia: su XP y si era el jefe final. */
-  | { type: 'bossCleared'; roomId: string; xp: number; grant: XpGrantResult; final: boolean }
+  | { type: 'bossCleared'; roomId: string; xp: number; grants: Record<string, XpGrantResult>; final: boolean }
   /** Poción [1] o bomba [2]: si se pudo y, si no, por qué. */
   | { type: 'consumableUsed'; playerId: string; kind: 'potion' | 'bomb'; ok: boolean; reason: ActionFail | null; heal: number }
   /** [E] en el campamento: tienda o forja (el cliente abre su panel) o el portal. */

@@ -37,7 +37,9 @@ export type ActionFail =
   /** La espada no se quita, y lo equipado no se descarta. */
   | 'LOCKED'
   | 'HP_FULL'
-  | 'NONE_LEFT';
+  | 'NONE_LEFT'
+  /** v0.13.0: ese objeto de la mochila común lo lleva puesto un compañero. */
+  | 'ALLY_ITEM';
 
 export type ActionResult = { ok: true; item?: ItemInstance; heal?: number } | { ok: false; reason: ActionFail };
 

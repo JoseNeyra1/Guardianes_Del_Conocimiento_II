@@ -15,6 +15,47 @@ Reglas para versionar:
 
 ---
 
+## [0.13.0] — alpha 0.13.0 — 2026-12-07
+
+Cooperativo, fase 1: **varios héroes en la simulación** (`mejoras/Plan_Coop_v0.13.md`). La partida ya sabe jugar con 2 a 4 jugadores, cada uno con su clase. El navegador y el servidor todavía juegan con uno: todos juegan en la 0.13.1.
+
+### Añadido
+- **Bolsa del grupo y run de cada héroe** (`rules/runState.ts`: `createParty`, `createHeroRun`).
+  - Son del grupo: el oro, las pociones y bombas, la mochila (objetos y recursos de forja), las hojas, la bendición del santuario y los contadores.
+  - Son de cada héroe: la vida, el maná, el nivel, la XP, la clase, las habilidades y lo que lleva puesto.
+  - La run de un héroe sigue siendo una run completa para las reglas de siempre. Sus campos del grupo leen y escriben en la bolsa común.
+- `sim/match.ts`:
+  - `match.party` y `match.runs`, con `runOf`, `statsOf` y `classOf` por jugador.
+  - `addMatchPlayer` recibe la clase. Cada kit usa la run, las estadísticas y la clase de su jugador.
+  - El equipo inicial de cada héroe va a la mochila común, puesto en él.
+- **No se puede equipar ni descartar lo que lleva puesto un compañero** (motivo `ALLY_ITEM`).
+- Tests del cooperativo (`coop.test.ts`, 8 tests):
+  - Bolsa compartida, vida y nivel propios, equipo de un compañero, XP para todos.
+  - El oro va a la bolsa y el maná a quien lo recoge.
+  - Los enemigos van al más cercano.
+  - Dos bots limpian juntos una sala, y es determinista.
+  - 4 jugadores en el mismo paso.
+  - La foto de la red con la bolsa y los héroes.
+
+### Cambiado
+- **El paso de la partida recibe un comando por jugador** (`stepMatch` y `stepMatchFlow`).
+  - Sin comando, ese jugador se queda quieto.
+  - Cualquiera usa el portal o llega a una puerta, y el grupo pasa junto.
+  - La trampilla cura a todos.
+- **Enemigos:**
+  - Cada enemigo persigue al jugador más cercano y su golpe le llega a ese.
+  - Las balas enemigas alcanzan a cualquiera y dicen a quién (`bulletHitPlayer.playerId`).
+  - Pinchos y acertijo valen para cada jugador.
+  - El jefe sigue al más cercano. Que sus ataques alcancen a todos llega en la 0.13.3.
+- **Recompensas:** una baja o el jefe cuentan una sola vez y tiran botín una sola vez, pero **su XP completa va a cada héroe**.
+  - `xpGained` lleva `playerId` (uno por héroe) y `bossCleared` lleva `grants` por jugador.
+  - El navegador muestra solo los de su jugador.
+- **La foto de la red** manda en la sección `run` la bolsa una vez y la run propia de cada héroe.
+- Las hojas de la Crónica de cada piso van a la bolsa del grupo.
+- Caer, por ahora, sigue como en solitario: renaces en la sala de inicio y el grupo vuelve contigo. Caer y revivir del cooperativo llega en la 0.13.2.
+
+---
+
 ## [0.12.8] — alpha 0.12.8 — 2026-12-07
 
 Red y lobby, fase 8: **predicción y reconexión** (`mejoras/Plan_Red_v0.12.md`). El jugador local se mueve al instante aunque la partida corra en el servidor, se ve el ping, y al recargar la página se vuelve a la partida. Falta la prueba en Railway: hay que desplegar esta rama.

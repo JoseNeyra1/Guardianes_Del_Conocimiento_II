@@ -53,14 +53,18 @@ export function applyPlayerHit(
 
 export interface KillReward {
   xp: number;
-  grant: XpGrantResult;
+  /** Lo que subió cada héroe (en el orden de `runs`). */
+  grants: XpGrantResult[];
 }
 
-/** Un enemigo cayó: cuenta la baja, da su XP y tira botín del flujo de azar "botín". */
-export function rewardEnemyKill(world: SimWorld, run: RunState, kind: EnemyKind, x: number, y: number): KillReward {
-  run.counters.kills += 1;
+/**
+ * Un enemigo cayó: cuenta la baja, da su XP y tira botín del flujo de azar "botín".
+ * v0.13.0: la baja y el botín cuentan una vez (son del grupo); la XP completa va a cada héroe.
+ */
+export function rewardEnemyKill(world: SimWorld, runs: readonly RunState[], kind: EnemyKind, x: number, y: number): KillReward {
+  if (runs.length > 0) runs[0].counters.kills += 1;
   const xp = xpForEnemyKind(kind);
-  const grant = grantXp(run, xp);
+  const grants = runs.map((run) => grantXp(run, xp));
   const drops = world.rng.drops;
   if (drops.next() < BALANCE.economy.enemyGoldChance) {
     const [gMin, gMax] = BALANCE.economy.enemyGold;
@@ -69,7 +73,7 @@ export function rewardEnemyKill(world: SimWorld, run: RunState, kind: EnemyKind,
   if (drops.next() < BALANCE.mana.orbDropChance) {
     spawnPickup(world, 'mana', BALANCE.mana.orbAmount, x + 8, y);
   }
-  return { xp, grant };
+  return { xp, grants };
 }
 
 /** Un jugador recogió oro o maná. */

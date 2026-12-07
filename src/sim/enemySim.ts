@@ -24,8 +24,10 @@ const BODY_BOUNDS_INSET = 6;
 /** Las balas mueren al salir de la sala más allá del grosor de los muros. */
 const BULLET_BOUNDS_OUTSET = 64;
 
-/** A quién persiguen y a quién le pegan las balas (en la 0.13 serán varios jugadores). */
+/** A quién persiguen y a quién le pegan las balas (v0.13.0: cada jugador del grupo). */
 export interface EnemyTarget {
+  /** El jugador (las balas dicen a quién alcanzaron). */
+  id: string;
   x: number;
   y: number;
   /** Radio del cuerpo del jugador para las balas. */
@@ -203,8 +205,28 @@ function makeCtx(): EnemyStepCtx & { world: SimWorld } {
 }
 const ctx = makeCtx();
 
-/** Avanza enemigos y balas enemigas un paso de `dtMs`. */
-export function stepEnemies(world: SimWorld, target: EnemyTarget, dtMs: number): void {
+/** El jugador más cercano al punto (v0.13.0: cada enemigo persigue al suyo). */
+function nearestTarget(targets: readonly EnemyTarget[], x: number, y: number): EnemyTarget {
+  let best = targets[0];
+  let bestD = Infinity;
+  for (const t of targets) {
+    const d = (t.x - x) * (t.x - x) + (t.y - y) * (t.y - y);
+    if (d < bestD) {
+      bestD = d;
+      best = t;
+    }
+  }
+  return best;
+}
+
+/** Sin nadie a quien perseguir (todos caídos): miran al centro de la sala. */
+const NOBODY: EnemyTarget = { id: '', x: 0, y: 0, hitR: 0, dodging: true };
+
+/**
+ * Avanza enemigos y balas enemigas un paso de `dtMs`. v0.13.0: con varios jugadores, cada
+ * enemigo persigue y golpea al más cercano, y las balas alcanzan a cualquiera.
+ */
+export function stepEnemies(world: SimWorld, targets: readonly EnemyTarget[], dtMs: number): void {
   const room = world.room.bounds;
   enemyBoundsOf(room, enemyBounds);
   bodyGeo.bounds.minX = room.minX + BODY_BOUNDS_INSET;
@@ -215,9 +237,11 @@ export function stepEnemies(world: SimWorld, target: EnemyTarget, dtMs: number):
 
   ctx.world = world;
   ctx.dtMs = dtMs;
-  ctx.playerX = target.x;
-  ctx.playerY = target.y;
   ctx.rng = world.rng.combat;
+  if (targets.length === 0) {
+    NOBODY.x = (room.minX + room.maxX) / 2;
+    NOBODY.y = (room.minY + room.maxY) / 2;
+  }
 
   // killEnemy() reemplaza world.enemies: `list` no cambia bajo el bucle.
   const list = world.enemies;
@@ -239,6 +263,9 @@ export function stepEnemies(world: SimWorld, target: EnemyTarget, dtMs: number):
     const body = e.body;
     e.prevX = body.x;
     e.prevY = body.y;
+    const target = targets.length > 0 ? nearestTarget(targets, body.x, body.y) : NOBODY;
+    ctx.playerX = target.x;
+    ctx.playerY = target.y;
     const dx = target.x - body.x;
     const dy = target.y - body.y;
 
@@ -290,10 +317,10 @@ export function stepEnemies(world: SimWorld, target: EnemyTarget, dtMs: number):
     for (let j = i + 1; j < alive.length; j++) separateCircles(alive[i].body, alive[j].body);
   }
 
-  stepEnemyBullets(world, target, dtMs);
+  stepEnemyBullets(world, targets, dtMs);
 }
 
-function stepEnemyBullets(world: SimWorld, target: EnemyTarget, dtMs: number): void {
+function stepEnemyBullets(world: SimWorld, targets: readonly EnemyTarget[], dtMs: number): void {
   const bullets = world.enemyBullets;
   if (bullets.length === 0) return;
   const room = world.room.bounds;
@@ -313,16 +340,19 @@ function stepEnemyBullets(world: SimWorld, target: EnemyTarget, dtMs: number): v
     const vy = b.body.vy;
     const res = moveBody(b.body, dtMs, bulletGeo);
     if (res.hitSolid || res.hitBounds) continue;
-    if (!target.dodging) {
+    let hit = false;
+    for (const target of targets) {
+      if (target.dodging) continue;
       const dx = b.body.x - target.x;
       const dy = b.body.y - target.y;
       const rr = b.body.r + target.hitR;
       if (dx * dx + dy * dy <= rr * rr) {
-        emit(world.events, { type: 'bulletHitPlayer', damage: b.damage, fromX: b.body.x - vx, fromY: b.body.y - vy });
-        continue;
+        emit(world.events, { type: 'bulletHitPlayer', playerId: target.id, damage: b.damage, fromX: b.body.x - vx, fromY: b.body.y - vy });
+        hit = true;
+        break;
       }
     }
-    bullets[w++] = b;
+    if (!hit) bullets[w++] = b;
   }
   bullets.length = w;
 }

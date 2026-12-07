@@ -1209,6 +1209,8 @@ export class PlayScene extends Phaser.Scene {
         this.playerDamage.onHit(ev);
         break;
       case 'xpGained':
+        // v0.13.0: cada héroe recibe su XP; aquí solo la del jugador de este navegador
+        if (ev.playerId !== this.pSim.id) break;
         if (ev.kind) gameEvents.emit('enemy-killed', {
           by: LOCAL_PLAYER,
           kind: ev.kind,
@@ -1229,7 +1231,7 @@ export class PlayScene extends Phaser.Scene {
         this.bossSystem.onDefeated();
         break;
       case 'bossCleared':
-        showBossCleared(ev, this.roomCtx);
+        showBossCleared(ev, this.roomCtx, this.pSim.id);
         break;
       case 'roomFx':
         if (ev.fx.k === 'sfx') sfx[ev.fx.name]();

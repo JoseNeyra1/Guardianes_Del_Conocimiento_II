@@ -1,5 +1,5 @@
 import { BTN, type PlayerCommand } from '../sim/commands';
-import { kitOf, type SimMatch } from '../sim/match';
+import { kitOf, statsOf, type SimMatch } from '../sim/match';
 import { createPlayerState } from '../sim/player/state';
 import { stepPlayer, type SimPlayer } from '../sim/player/playerSim';
 
@@ -110,7 +110,7 @@ export class MovePredictor {
     const world = match.world;
     const events = world.events.length;
     const movement = kitOf(match, server).movement();
-    stepPlayer(world, this.player, cmd, world.stepMs, { moveSpeed: match.stats.moveSpeed, movement });
+    stepPlayer(world, this.player, cmd, world.stepMs, { moveSpeed: statsOf(match, server).moveSpeed, movement });
     // El dash y sus efectos los avisa el servidor: aquí no se emite nada
     world.events.length = events;
   }

@@ -53,16 +53,18 @@ export const BossRoom: RoomHandler = {
  * abrió las puertas y dio la XP (evento `bossCleared`); aquí los avisos y la trampilla. Si era el
  * jefe final la run termina (el panel de victoria lo abre la escena con `runOver`).
  */
-export function showBossCleared(ev: Extract<SimEvent, { type: 'bossCleared' }>, ctx: RoomCtx): void {
+export function showBossCleared(ev: Extract<SimEvent, { type: 'bossCleared' }>, ctx: RoomCtx, localId: string): void {
   const { run, floor, dungeon } = ctx;
+  // v0.13.0: cada héroe subió lo suyo; aquí se muestra lo del jugador de este navegador
+  const grant = ev.grants[localId] ?? { levelsGained: [], newSkillChoices: 0, ultimateUnlocked: false };
   gameEvents.emit('boss-defeated', {
     floor,
-    level: run.level - ev.grant.levelsGained.length,
+    level: run.level - grant.levelsGained.length,
     codexPct: Math.round(globalCodexPct(run) * 100),
     final: ev.final
   });
   const p = ctx.playerPos(LOCAL_PLAYER);
-  ctx.showXpGain(ev.xp, ev.grant, p.x, p.y - 30);
+  ctx.showXpGain(ev.xp, grant, p.x, p.y - 30);
 
   if (ev.final) {
     ctx.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');

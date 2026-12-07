@@ -2,7 +2,7 @@ import { FINAL_FLOOR, type MapSizePreset } from '../../rules/dungeonGenerator';
 import { grantXp } from '../../rules/progression';
 import { bossAlive, debugForceNextLock } from '../boss/bossSim';
 import { killEnemy } from '../enemySim';
-import { applyMatchEvent, currentRoom, newRun, startFloor, type SimMatch } from '../match';
+import { applyMatchEvent, currentRoom, newRun, runOf, startFloor, type SimMatch } from '../match';
 import type { SimEvent } from '../events';
 import { depleteBushes } from '../room/bushes';
 import { setDoorsLocked } from '../room/terrain';
@@ -33,7 +33,7 @@ export function applyDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp): voi
   const events = match.world.events;
   match.world.events = [];
   const extra: SimEvent[] = [];
-  for (const ev of events) applyMatchEvent(match, ev, match.stats, extra);
+  for (const ev of events) applyMatchEvent(match, ev, extra);
   match.world.events = [...events, ...extra, ...match.world.events];
 }
 
@@ -70,10 +70,12 @@ function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp): void {
       descend(match);
       return;
     case 'xp': {
-      const p = match.players[0];
+      // v0.13.0: a cada héroe del grupo
       const amount = Math.max(0, Math.min(5000, Math.round(op.amount)));
-      const grant = grantXp(match.run, amount);
-      world.events.push({ type: 'xpGained', kind: null, amount, grant, x: p?.body.x ?? 0, y: p?.body.y ?? 0 });
+      for (const p of match.players) {
+        const grant = grantXp(runOf(match, p), amount);
+        world.events.push({ type: 'xpGained', playerId: p.id, kind: null, amount, grant, x: p.body.x, y: p.body.y });
+      }
       return;
     }
     case 'cheats':

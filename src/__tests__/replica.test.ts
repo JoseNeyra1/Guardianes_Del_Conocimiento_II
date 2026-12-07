@@ -173,3 +173,23 @@ describe('pausa con un menú abierto (v0.12.6)', () => {
     expect(r.match.world.tick).toBe(t + SIM_STEPS_PER_TICK);
   });
 });
+
+describe('depuración en la sala del jefe (v0.12.6)', () => {
+  it('vencer al jefe con "matar a todos" limpia la sala, da la XP y deja la trampilla', () => {
+    const r = new MatchRunner({ seed: 'jefe-debug', classId: 'caballero', playerId: 'g:a' });
+    const m = r.match;
+    const bossId = Object.keys(m.dungeon.rooms).find((k) => m.dungeon.rooms[k].kind === 'BOSS')!;
+    goToRoom(m, r.flow, bossId, null);
+    r.tick();
+    const xp = m.run.xp;
+    const evs = [];
+    for (let i = 0; i < 40 && !m.dungeon.rooms[bossId].cleared; i++) {
+      r.debug('g:a', { op: 'killAll' });
+      evs.push(...r.tick());
+    }
+    expect(m.dungeon.rooms[bossId].cleared).toBe(true);
+    expect(evs.some((ev) => ev.type === 'bossCleared')).toBe(true);
+    expect(m.run.xp).toBeGreaterThan(xp);
+    expect(m.world.terrain.doorsLocked).toBe(false);
+  });
+});

@@ -15,6 +15,17 @@ Reglas para versionar:
 
 ---
 
+## [0.12.7] — alpha 0.12.7 — 2026-12-07
+
+Corrección de la 0.12.6. La predicción del movimiento y la prueba en Railway pasan a la **0.12.8**.
+
+### Corregido
+- Al vencer al jefe con **"matar a todos"** del panel de depuración no aparecía la trampilla.
+  - El jefe desaparecía, pero la sala no quedaba limpia: sin XP, con las puertas cerradas y sin trampilla para bajar.
+  - Causa: los eventos de las órdenes de depuración (`jefe vencido`, bajas) llegaban al navegador sin pasar por la partida.
+  - Ahora `applyDebugOp` los aplica como en un paso normal. "Matar a todos" en una sala de combate también da la XP de cada baja.
+- Test: vencer al jefe solo con la depuración limpia la sala, da la XP y abre las puertas.
+
 ## [0.12.6] — alpha 0.12.6 — 2026-12-07
 
 Red y lobby, fase 7: **el navegador deja de simular** (`mejoras/Plan_Red_v0.12.md`). La partida corre solo en el servidor, también la de un jugador. `PlayScene` manda los comandos y dibuja lo que le llega: las fotos del estado (snapshots, 20 por segundo) y los eventos de cada tick. En la 0.12.7 llegan la predicción del movimiento y la prueba en Railway.

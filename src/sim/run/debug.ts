@@ -2,7 +2,8 @@ import { FINAL_FLOOR, type MapSizePreset } from '../../rules/dungeonGenerator';
 import { grantXp } from '../../rules/progression';
 import { bossAlive, debugForceNextLock } from '../boss/bossSim';
 import { killEnemy } from '../enemySim';
-import { currentRoom, newRun, startFloor, type SimMatch } from '../match';
+import { applyMatchEvent, currentRoom, newRun, startFloor, type SimMatch } from '../match';
+import type { SimEvent } from '../events';
 import { depleteBushes } from '../room/bushes';
 import { setDoorsLocked } from '../room/terrain';
 import { createFlow, descend, enterCamp, goToRoom, type MatchFlow } from './matchFlow';
@@ -23,8 +24,20 @@ export const SIZE_PRESETS: readonly MapSizePreset[] = ['COMPACT', 'STANDARD', 'L
 
 const toast = (match: SimMatch, msg: string) => match.world.events.push({ type: 'roomFx', fx: { k: 'toast', msg } });
 
-/** Aplica una orden de depuración. Sus eventos quedan en `match.world.events`. */
+/**
+ * Aplica una orden de depuración. Sus eventos quedan en `match.world.events`, ya aplicados a la
+ * run como en un paso (v0.12.6: el jefe vencido limpia su sala y deja la trampilla; las bajas dan XP).
+ */
 export function applyDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp): void {
+  runDebugOp(match, flow, op);
+  const events = match.world.events;
+  match.world.events = [];
+  const extra: SimEvent[] = [];
+  for (const ev of events) applyMatchEvent(match, ev, match.stats, extra);
+  match.world.events = [...events, ...extra, ...match.world.events];
+}
+
+function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp): void {
   const world = match.world;
   switch (op.op) {
     case 'killAll': {

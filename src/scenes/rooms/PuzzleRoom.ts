@@ -1,14 +1,14 @@
 import { BALANCE, RARITY_LABEL } from '../../data/balanceConfig';
 import { KEY_PAGE_FOR_PUZZLE } from '../../data/codexPages';
 import { DEBUG_MODE } from '../../game/debugMode';
-import { reportAnswers, session } from '../../game/session';
+import { gameEvents } from '../../game/gameEvents';
+import { session } from '../../game/session';
 import { sfx } from '../../game/soundFx';
 import type { DungeonRoom } from '../../rules/dungeonGenerator';
 import { addForgeResource, addGold, qualityFromChestTier } from '../../rules/economy';
 import { SeededRng } from '../../rules/prng';
 import type { ChestTier } from '../../rules/puzzleRules';
 import { prepareQuiz } from '../../rules/quizRules';
-import { track } from '../../rules/telemetry';
 import { openQuizPanel } from '../../ui/quizPanel';
 import { LOCAL_PLAYER, type PlayerId, type RoomCtx, type RoomHandler } from './types';
 
@@ -86,8 +86,7 @@ function applyPuzzleReward(room: DungeonRoom, ctx: RoomCtx, tier: ChestTier): vo
   run.counters.puzzlesSolved += 1;
   const mistakes = room.puzzle?.mistakes ?? room.quiz?.mistakes ?? 0;
   run.counters.puzzleMistakes += mistakes;
-  track('puzzle_solved', { kind: room.puzzle?.kind ?? 'PREGUNTAS', mistakes, quality });
-  sfx.coin();
+  gameEvents.emit('puzzle-solved', { by: LOCAL_PLAYER, kind: room.puzzle?.kind ?? 'PREGUNTAS', mistakes, quality });
   ctx.showToast(`⚒️ Recurso de forja ${RARITY_LABEL[quality]} + 💰 ${gold} oro. Fórjalo en el campamento entre pisos.`);
   ctx.syncHud();
 }
@@ -111,8 +110,7 @@ function handleQuizInteract(room: DungeonRoom, ctx: RoomCtx, by: PlayerId): void
     (correct) => {
       const last = quiz.results[quiz.results.length - 1];
       ctx.run.answered.push(last.questionId);
-      reportAnswers([last]);
-      track('question_answered', { id: last.questionId, topic: last.topic, correct });
+      gameEvents.emit('question-answered', { by, answer: last, correct });
       if (correct) sfx.puzzleStepOk();
       else sfx.puzzleFail();
       quizSystem.refresh(room);

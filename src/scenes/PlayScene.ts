@@ -60,7 +60,7 @@ import { regenMana } from '../rules/mana';
 import { grantXp, xpForEnemyKind, xpProgress } from '../rules/progression';
 import { computeSkillStats } from '../rules/skills';
 import { clampRunVitals, computePlayerStats, type PlayerStats } from '../rules/stats';
-import { track } from '../rules/telemetry';
+import { gameEvents } from '../game/gameEvents';
 import type { ActiveEnemy } from '../game/EnemySystem';
 import { SkillSystem } from '../game/SkillSystem';
 import {
@@ -74,7 +74,7 @@ import {
 import { getEquipped } from '../rules/equipment';
 import { DEBUG_MODE } from '../game/debugMode';
 import { QuizRoomSystem } from '../game/QuizRoomSystem';
-import { reportCronica, reportFloor, session, startRunOnServer } from '../game/session';
+import { session } from '../game/session';
 import { TOPIC_BY_ID } from '../data/history';
 import { pickCronicaTopics } from '../rules/questionGen';
 import { resetRun, runCtx } from '../game/runContext';
@@ -467,9 +467,6 @@ export class PlayScene extends Phaser.Scene {
       resetRun(seed);
       this.ultimateAnnounced = false;
       this.pendingLevelPanels = false;
-      startRunOnServer();
-    } else {
-      reportFloor(floor);
     }
     this.run.floor = floor;
     this.refreshStats();
@@ -479,7 +476,12 @@ export class PlayScene extends Phaser.Scene {
     if (this.revealAllMap) {
       revealEntireMap(this.dungeon);
     }
-    track('floor_enter', { floor, level: this.run.level, codexPct: Math.round(globalCodexPct(this.run) * 100) });
+    gameEvents.emit('floor-entered', {
+      floor,
+      level: this.run.level,
+      codexPct: Math.round(globalCodexPct(this.run) * 100),
+      newRun: resetPlayerStats
+    });
 
     syncGeneratorModalFields(seed, floor, sizePreset, this.revealAllMap);
     // v0.6: cada piso (y el inicio de la run) empieza en el Hub: tienda + forja + portal
@@ -496,8 +498,7 @@ export class PlayScene extends Phaser.Scene {
   private grantCronicaPages(): string[] {
     const fresh = pickCronicaTopics(session.pool, this.run.cronica, session.seen, 2);
     this.run.cronica.push(...fresh);
-    reportCronica(fresh);
-    if (fresh.length > 0) track('cronica_pages', { topics: fresh, floor: this.currentFloor });
+    gameEvents.emit('cronica-pages', { topics: fresh, floor: this.currentFloor });
     return fresh.map((id) => TOPIC_BY_ID[id]?.title ?? `Tema ${id}`);
   }
 
@@ -729,6 +730,7 @@ export class PlayScene extends Phaser.Scene {
   /** v0.8.6: crea los módulos del jugador (`game/player/`) con lo que necesitan de la escena. */
   private createPlayerModules(): void {
     const host: PlayerHost = {
+      playerId: LOCAL_PLAYER,
       scene: this,
       sprite: this.player,
       run: () => this.run,
@@ -1174,7 +1176,6 @@ export class PlayScene extends Phaser.Scene {
     const rng = new SeededRng(`${this.dungeon.seed}::F${this.currentFloor}::${room.id}::${kind}`);
     const loot = rollChestLoot(this.run, kind, rng, room.keyPageId ?? null, this.currentFloor);
     const item = applyChestLoot(this.run, loot);
-    sfx.coin();
     const parts = [`💰 +${loot.gold} oro`];
     if (item) {
       const def = ITEM_BY_ID[item.defId];
@@ -1183,10 +1184,14 @@ export class PlayScene extends Phaser.Scene {
     if (loot.pageId) {
       const page = PAGE_BY_ID[loot.pageId];
       parts.push(`📜 Hoja «${page.title}»${page.isKey ? ' (CLAVE)' : ''}`);
-      track('page_found', { pageId: loot.pageId, codexPct: Math.round(globalCodexPct(this.run) * 100) });
+      gameEvents.emit('page-found', {
+        by: LOCAL_PLAYER,
+        pageId: loot.pageId,
+        codexPct: Math.round(globalCodexPct(this.run) * 100)
+      });
       if (this.hintRoomId === room.id) this.hintRoomId = null;
     }
-    track('chest_opened', { kind, gold: loot.gold, item: item?.defId ?? null, page: loot.pageId });
+    gameEvents.emit('chest-opened', { by: LOCAL_PLAYER, kind, gold: loot.gold, item: item?.defId ?? null, page: loot.pageId });
     this.showToast(parts.join(' · '));
     this.refreshStats();
     this.syncHud();
@@ -1216,7 +1221,14 @@ export class PlayScene extends Phaser.Scene {
   private onEnemyKilled(e: ActiveEnemy): void {
     this.run.counters.kills += 1;
     const xp = xpForEnemyKind(e.kind);
-    track('enemy_killed', { kind: e.kind, floor: this.currentFloor, level: this.run.level });
+    gameEvents.emit('enemy-killed', {
+      by: LOCAL_PLAYER,
+      kind: e.kind,
+      x: e.sprite.x,
+      y: e.sprite.y,
+      floor: this.currentFloor,
+      level: this.run.level
+    });
     this.giveXp(xp, e.sprite.x, e.sprite.y);
 
     if (Math.random() < BALANCE.economy.enemyGoldChance) {
@@ -1244,9 +1256,8 @@ export class PlayScene extends Phaser.Scene {
 
     if (res.levelsGained.length > 0) {
       this.refreshStats();
-      sfx.levelUp();
       this.spawnPixelSparks(this.player.x, this.player.y, 0xfde047, 16);
-      track('level_up', { level: this.run.level, floor: this.currentFloor });
+      gameEvents.emit('level-up', { by: LOCAL_PLAYER, level: this.run.level, floor: this.currentFloor });
       this.showToast(`⬆️ ¡NIVEL ${this.run.level}! Stats base +${Math.round(BALANCE.levels.growthPerLevelPct * 100)}%.`);
       if (res.newSkillChoices > 0 || res.ultimateUnlocked) {
         this.pendingLevelPanels = true;

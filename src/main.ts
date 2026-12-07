@@ -2,7 +2,10 @@ import { initCodexModal } from './ui/codexModal';
 import { initGamePanel } from './ui/gamePanel';
 import { runLoginFlow } from './ui/loginScreen';
 import './rules/telemetry';
+import { installGameListeners } from './game/listeners';
 
+// v0.8.7: telemetría, sonidos y reportes al servidor escuchan los eventos del juego
+installGameListeners();
 initCodexModal();
 initGamePanel();
 

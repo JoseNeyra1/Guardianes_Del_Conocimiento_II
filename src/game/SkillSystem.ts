@@ -10,7 +10,8 @@ import {
 } from '../data/skillCatalog';
 import { addMana, hasMana, isManaFull, trySpendMana } from '../rules/mana';
 import { computeSkillStats } from '../rules/skills';
-import { track } from '../rules/telemetry';
+import { LOCAL_PLAYER } from '../scenes/rooms/types';
+import { gameEvents } from './gameEvents';
 import type { BossSystem } from './BossSystem';
 import type { ActiveEnemy, EnemySystem } from './EnemySystem';
 import { ROOM_BOUNDS } from './roomGeometry';
@@ -208,8 +209,7 @@ export class SkillSystem {
       this.castJuicio(st.damage, st.range, st.durationMs, st.hasTier3);
     }
     this.cooldowns[id] = SKILL_BY_ID[id].cooldownMs;
-    sfx.skillCast();
-    track('skill_cast', { id, tier: st.tier, level: run.level });
+    gameEvents.emit('skill-cast', { by: LOCAL_PLAYER, id, tier: st.tier, level: run.level });
   }
 
   // ----------------------------- EMBISTE -----------------------------
@@ -410,9 +410,14 @@ export class SkillSystem {
       scale: 1 + ratio * 0.6
     });
     this.cooldowns.tajo = SKILL_BY_ID.tajo.cooldownMs;
-    sfx.skillCast();
     this.host.scene.cameras.main.shake(120, 0.006);
-    track('skill_cast', { id: 'tajo', tier: st.tier, level: run.level, charge: Math.round(ratio * 100) });
+    gameEvents.emit('skill-cast', {
+      by: LOCAL_PLAYER,
+      id: 'tajo',
+      tier: st.tier,
+      level: run.level,
+      charge: Math.round(ratio * 100)
+    });
   }
 
   private updateTajoCharge(delta: number): void {

@@ -1,5 +1,6 @@
 import { createRunState, type RunState } from '../rules/runState';
-import { clearTelemetry, track } from '../rules/telemetry';
+import { clearTelemetry } from '../rules/telemetry';
+import { gameEvents } from './gameEvents';
 
 /**
  * Contenedor ÚNICO del estado de la run en el navegador.
@@ -13,7 +14,7 @@ export const runCtx: { run: RunState } = {
 export function resetRun(seed: string): RunState {
   clearTelemetry();
   runCtx.run = createRunState();
-  track('run_start', { seed });
+  gameEvents.emit('run-started', { seed });
   return runCtx.run;
 }
 

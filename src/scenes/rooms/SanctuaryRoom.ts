@@ -1,9 +1,9 @@
 import type Phaser from 'phaser';
 import { ROOM_CENTER_X, ROOM_CENTER_Y } from '../../game/roomGeometry';
+import { gameEvents } from '../../game/gameEvents';
 import { sfx } from '../../game/soundFx';
 import { PAGE_BY_ID } from '../../data/codexPages';
 import { addPage } from '../../rules/codexBook';
-import { track } from '../../rules/telemetry';
 import { dist } from './geom';
 import { labelStyle } from './labelStyle';
 import type { RoomHandler } from './types';
@@ -65,7 +65,7 @@ export const SanctuaryRoom: RoomHandler = {
     const pid = room.keyPageId;
     if (pid && addPage(ctx.run, pid)) {
       pageMsg = ` · 📜 Hoja «${PAGE_BY_ID[pid]?.title ?? pid}»`;
-      track('page_found', { pageId: pid, source: 'santuario' });
+      gameEvents.emit('page-found', { by, pageId: pid, source: 'santuario' });
       ctx.clearHintFor(room.id);
     }
     sfx.puzzleSolved();

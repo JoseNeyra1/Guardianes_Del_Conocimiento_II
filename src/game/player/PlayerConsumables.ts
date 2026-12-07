@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { BALANCE } from '../../data/balanceConfig';
 import { useConsumable } from '../../rules/economy';
-import { track } from '../../rules/telemetry';
+import { gameEvents } from '../gameEvents';
 import { sfx } from '../soundFx';
 import type { PlayerHost } from './types';
 
@@ -29,9 +29,8 @@ export class PlayerConsumables {
       return;
     }
     run.hp = Math.min(maxHp, run.hp + BALANCE.economy.potionHeal);
-    sfx.heal();
     host.sparks(host.sprite.x, host.sprite.y, 0x4ade80, 10);
-    track('consumable_used', { kind: 'potion' });
+    gameEvents.emit('consumable-used', { by: host.playerId, kind: 'potion' });
     host.toast(`🧪 +${BALANCE.economy.potionHeal} de vida.`);
   }
 
@@ -46,7 +45,7 @@ export class PlayerConsumables {
     const sprite = scene.add.image(host.sprite.x, host.sprite.y + 8, 'item_bomb').setDepth(7);
     scene.tweens.add({ targets: sprite, scale: 1.25, yoyo: true, repeat: -1, duration: 180 });
     this.bombs.push({ sprite, fuseMs: BALANCE.economy.bombFuseMs });
-    track('consumable_used', { kind: 'bomb' });
+    gameEvents.emit('consumable-used', { by: host.playerId, kind: 'bomb' });
   }
 
   update(delta: number): void {

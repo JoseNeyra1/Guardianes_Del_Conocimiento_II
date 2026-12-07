@@ -2,9 +2,8 @@ import Phaser from 'phaser';
 import { BALANCE } from '../../data/balanceConfig';
 import { addMana } from '../../rules/mana';
 import { computeDamageTaken } from '../../rules/stats';
-import { track } from '../../rules/telemetry';
 import { debugCheats } from '../../ui/debugPanel';
-import { sfx } from '../soundFx';
+import { gameEvents } from '../gameEvents';
 import type { PlayerShield } from './PlayerShield';
 import { PLAYER_TIMING, isPlayerIntangible, type PlayerState } from './PlayerState';
 import type { PlayerHost } from './types';
@@ -36,9 +35,8 @@ export class PlayerDamage {
 
     const block = this.shield.blockFor(srcX, srcY);
     if (block.pct > 0) {
-      track('shield_block', { perfect: block.perfect, pct: block.pct });
+      gameEvents.emit('shield-block', { by: host.playerId, perfect: block.perfect, pct: block.pct });
       if (block.perfect) {
-        sfx.shieldPerfect();
         host.sparks(player.x, player.y, 0xfde047, 10);
         host.toast('🛡️ ¡BLOQUEO PERFECTO!');
         // Guardia de Descarga (escudo maestro Épico): aturde a los enemigos cercanos
@@ -56,14 +54,13 @@ export class PlayerDamage {
         state.invulnMs = PLAYER_TIMING.perfectBlockInvulnMs;
         return;
       }
-      sfx.shieldBlock();
     }
 
     const taken = computeDamageTaken(amount, stats.defense, block.pct);
     if (taken <= 0) return;
     run.hp = Math.max(0, run.hp - taken);
     state.invulnMs = PLAYER_TIMING.hurtInvulnMs;
-    sfx.playerHurt();
+    gameEvents.emit('player-damaged', { by: host.playerId, amount: taken });
     scene.cameras.main.shake(150, 0.009);
     player.setTint(0xf87171);
     host.sparks(player.x, player.y, 0xef4444, 7);
@@ -72,7 +69,7 @@ export class PlayerDamage {
 
     if (run.hp <= 0) {
       run.counters.deaths += 1;
-      track('player_death', { floor: host.floor(), room: host.currentRoom().kind, level: run.level });
+      gameEvents.emit('player-downed', { by: host.playerId, floor: host.floor(), room: host.currentRoom().kind, level: run.level });
       run.hp = stats.maxHp;
       host.toast('💀 Caíste en combate — Renaciendo en la Cámara de Inicio con salud completa.');
       host.onDowned();

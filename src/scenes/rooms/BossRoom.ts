@@ -1,11 +1,10 @@
 import { KEY_PAGE_FINAL, KEY_PAGE_SEALS } from '../../data/codexPages';
 import { DEBUG_MODE } from '../../game/debugMode';
 import { ROOM_CENTER_X, ROOM_CENTER_Y } from '../../game/roomGeometry';
-import { reportFloor } from '../../game/session';
+import { gameEvents } from '../../game/gameEvents';
 import { globalCodexPct } from '../../rules/codexBook';
 import { FINAL_FLOOR, type DungeonRoom } from '../../rules/dungeonGenerator';
 import { xpForBoss } from '../../rules/progression';
-import { track } from '../../rules/telemetry';
 import { openVictoryPanel } from '../../ui/runScreens';
 import { dist } from './geom';
 import { labelStyle } from './labelStyle';
@@ -77,17 +76,17 @@ export function defeatBoss(room: DungeonRoom, ctx: RoomCtx): void {
   ctx.setDoorsLocked(false);
   const { run, floor, dungeon } = ctx;
   const isFinal = Boolean(dungeon.bossProfile.isFinal);
-  track(isFinal ? 'final_boss_defeated' : 'boss_defeated', {
+  gameEvents.emit('boss-defeated', {
     floor,
     level: run.level,
-    codexPct: Math.round(globalCodexPct(run) * 100)
+    codexPct: Math.round(globalCodexPct(run) * 100),
+    final: isFinal
   });
   const p = ctx.playerPos(LOCAL_PLAYER);
   ctx.giveXp(xpForBoss(floor), p.x, p.y - 30);
 
   if (isFinal) {
     run.finalBossDefeated = true;
-    reportFloor(floor, true);
     ctx.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');
     ctx.later(1200, () => openVictoryPanel(() => ctx.restartRun()));
     ctx.syncHud();

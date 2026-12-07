@@ -18,7 +18,9 @@ import { chooseSkill, skillChoiceOptions } from '../rules/progression';
 import type { ItemInstance } from '../rules/runState';
 import { clampRunVitals, computePlayerStats } from '../rules/stats';
 import { computeSkillStats } from '../rules/skills';
-import { summarizeTelemetry, track } from '../rules/telemetry';
+import { summarizeTelemetry } from '../rules/telemetry';
+import { gameEvents } from '../game/gameEvents';
+import { LOCAL_PLAYER } from '../scenes/rooms/types';
 import { button, closeGamePanel, h, openGamePanel, refreshGamePanel } from './gamePanel';
 
 const STAT_LABEL: Record<keyof ItemStats, string> = {
@@ -96,7 +98,7 @@ export function openSkillChoicePanel(onDone: () => void): void {
         card.appendChild(
           button(`Elegir ${def.name}`, () => {
             if (chooseSkill(run, id)) {
-              track('skill_chosen', { id, level: run.level });
+              gameEvents.emit('skill-chosen', { by: LOCAL_PLAYER, id, level: run.level });
               if (run.pendingSkillChoices > 0) {
                 refreshGamePanel();
               } else {
@@ -186,7 +188,7 @@ export function openInventoryPanel(onChange: () => void, onClose: () => void): v
           button('Equipar', () => {
             equipItem(run, inst.uid);
             clampRunVitals(run);
-            track('item_equipped', { defId: inst.defId, rarity: inst.rarity });
+            gameEvents.emit('item-equipped', { by: LOCAL_PLAYER, defId: inst.defId, rarity: inst.rarity });
             onChange();
             refreshGamePanel();
           }, 'gp-btn gp-btn-small gp-btn-primary')
@@ -255,7 +257,7 @@ export function openShopPanel(onChange: () => void, onClose: () => void): void {
           button('Comprar', () => {
             const r = buyConsumable(run, it.kind);
             if (r.ok) {
-              track('purchase', { kind: it.kind, gold: run.gold });
+              gameEvents.emit('purchase', { by: LOCAL_PLAYER, kind: it.kind, gold: run.gold });
               msg = '✔ Compra realizada.';
             } else {
               msg = r.reason === 'FULL' ? '✖ Ya llevas el máximo.' : '✖ No tienes suficiente oro.';
@@ -305,7 +307,7 @@ export function openForgePanel(onChange: () => void, onClose: () => void): void 
             button(`${master.icon} ${master.name}`, () => {
               const r = forgeMasterPiece(run, slot, res.uid);
               if (r.ok && r.item) {
-                track('forge', { slot, rarity: r.item.rarity });
+                gameEvents.emit('forge', { by: LOCAL_PLAYER, slot, rarity: r.item.rarity });
                 msg = `✔ Forjaste ${master.name} (${RARITY_LABEL[r.item.rarity]}). Equípala desde el inventario [I].`;
               } else {
                 msg = r.reason === 'NO_GOLD' ? '✖ No tienes suficiente oro.' : '✖ Recurso no disponible.';

@@ -15,6 +15,30 @@ Reglas para versionar:
 
 ---
 
+## [0.8.7] — alpha 0.8.7 — 2026-12-06
+
+Modularidad, fase 6: eventos del juego. No cambia cómo se juega.
+
+### Añadido
+- **`game/gameEvents.ts`**: emisor de eventos tipado (`gameEvents.emit` / `gameEvents.on`).
+  - Entrega en orden de suscripción; `on` devuelve la función para desuscribirse.
+  - Si un oyente falla, los demás siguen y el juego no se rompe.
+  - Corta las cadenas de eventos que se llaman entre sí a partir de 8 niveles.
+  - 22 eventos (enemigo derrotado, subida de nivel, cofre abierto, jefe derrotado, etc.). Los que causa un jugador llevan `by` (su id), pensando en el cooperativo.
+  - Cada evento está marcado como **de juego** o **cosmético** (leer el Códice y su %); en el cooperativo, el servidor replicará solo los de juego.
+  - Regla: quien es dueño del estado lo cambia y luego avisa; los oyentes solo producen efectos (sonido, telemetría, reportes).
+- **`game/listeners/`**, oyentes que se instalan una vez al arrancar (`main.ts`):
+  - Telemetría: guarda los mismos nombres y datos que antes, así los análisis de balance no cambian.
+  - Sonidos: subir de nivel, lanzar habilidad, recibir daño, bloqueos del escudo, poción, cofre, acertijo resuelto y cuarto despejado.
+  - Servidor: inicio de la partida, progreso de piso, hojas de la Crónica, respuestas y victoria final.
+- Prueba `gameEvents.test.ts`: orden de entrega, desuscripción (también durante un emit), corte por profundidad, errores aislados y que la telemetría queda igual. En total, 88 pruebas.
+
+### Cambiado
+- PlayScene, las salas (jefe, acertijo, santuario, inicio, combate), los módulos del jugador, las habilidades y las pantallas del Códice, tienda, forja e inventario ya no llaman directamente a la telemetría, al servidor ni a esos sonidos: emiten un evento.
+- `PlayerHost` lleva el `playerId` del jugador.
+
+---
+
 ## [0.8.6] — alpha 0.8.6 — 2026-12-06
 
 Modularidad, fase 5: el jugador sale de PlayScene. No cambia cómo se juega.

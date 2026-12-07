@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { ROOM_CENTER_X, ROOM_CENTER_Y, tileToWorld } from '../../game/roomGeometry';
-import { sfx } from '../../game/soundFx';
+import { gameEvents } from '../../game/gameEvents';
 import { findChestTile } from '../../rules/chestPlacement';
 import type { DungeonRoom } from '../../rules/dungeonGenerator';
 import { CELL_COLS, CELL_ROWS, cellTileOrigin } from '../../rules/roomShape';
@@ -45,7 +45,7 @@ export const CombatRoom: RoomHandler = {
 
     room.cleared = true;
     ctx.setDoorsLocked(false);
-    sfx.puzzleSolved();
+    gameEvents.emit('room-cleared', { roomId: room.id, kind: room.kind });
     if (room.rewardChest && !room.rewardChest.opened) {
       spawnRewardChest(room, ctx);
       ctx.showToast('✔ ¡Cuarto despejado! Apareció un cofre de recompensa [E].');

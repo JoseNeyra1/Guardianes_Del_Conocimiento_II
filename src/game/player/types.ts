@@ -6,12 +6,15 @@ import type { BossSystem } from '../BossSystem';
 import type { EnemySystem } from '../EnemySystem';
 import type { PuzzleRoomSystem } from '../PuzzleRoomSystem';
 import type { SkillSystem } from '../SkillSystem';
+import type { PlayerId } from '../../scenes/rooms/types';
 
 /**
  * v0.8.6: lo que PlayScene le presta a los módulos de `game/player/`. Las funciones se leen
  * en cada uso (sala actual, stats, etc. cambian durante la partida).
  */
 export interface PlayerHost {
+  /** Id del jugador dueño de estos módulos (va en los eventos). */
+  playerId: PlayerId;
   scene: Phaser.Scene;
   sprite: Phaser.Physics.Arcade.Sprite;
   run(): RunState;

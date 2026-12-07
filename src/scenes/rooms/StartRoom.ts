@@ -1,11 +1,11 @@
 import type Phaser from 'phaser';
 import { ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_INNER_Y } from '../../game/roomGeometry';
 import { DEBUG_MODE } from '../../game/debugMode';
+import { gameEvents } from '../../game/gameEvents';
 import { sfx } from '../../game/soundFx';
 import { PAGE_BY_ID } from '../../data/codexPages';
 import { addPage } from '../../rules/codexBook';
 import { pathFromStart } from '../../rules/dungeonGenerator';
-import { track } from '../../rules/telemetry';
 import { toggleCodex } from '../../ui/codexModal';
 import { angleBetween, dist } from './geom';
 import { labelStyle } from './labelStyle';
@@ -60,7 +60,7 @@ export const StartRoom: RoomHandler = {
     const fresh = ctx.dungeon.startPageIds.filter((id) => addPage(ctx.run, id));
     if (fresh.length > 0) {
       sfx.pickup();
-      for (const id of fresh) track('page_found', { pageId: id, source: 'atril' });
+      for (const id of fresh) gameEvents.emit('page-found', { by, pageId: id, source: 'atril' });
       ctx.showToast(`📜 El atril te entrega: ${fresh.map((id) => `«${PAGE_BY_ID[id]?.title ?? id}»`).join(', ')}`);
       ctx.clearHintFor(room.id);
       ctx.refreshStats();

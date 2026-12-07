@@ -2,10 +2,12 @@ import type { ClassId } from '../data/classCatalog';
 import type { GridPos } from '../data/roomTemplates';
 import { generateDungeon, type DungeonMap, type DungeonRoom, type MapSizePreset } from '../rules/dungeonGenerator';
 import { createRunState, type RunState } from '../rules/runState';
-import { gainManaOnSwordHit } from '../rules/mana';
+import { gainManaOnSwordHit, regenMana } from '../rules/mana';
 import { computePlayerStats, type PlayerStats } from '../rules/stats';
 import { bossInteract, bossSwordArc, clearBoss, spawnBoss, stepBoss } from './boss/bossSim';
 import { BTN, wasPressed, type PlayerCommand } from './commands';
+import { clearBombs, dropBomb, stepBombs } from './bombs';
+import { applyRunAction, type ActionResult, type RunAction } from './run/actions';
 import { clearEnemies, spawnEnemy, stepEnemies, type EnemyTarget } from './enemySim';
 import type { SimEvent } from './events';
 import { clearPickups, stepPickups } from './pickups';
@@ -125,6 +127,7 @@ export function enterMatchRoom(match: SimMatch, roomId: string): DungeonRoom | n
   clearEnemies(world);
   clearPickups(world);
   clearBoss(world);
+  clearBombs(world);
   setBushes(world, [], true);
   match.puzzle.clear();
   world.room.playerSolids.length = 0;
@@ -178,6 +181,27 @@ export function matchInteract(match: SimMatch, p: SimPlayer, facing = Math.PI / 
   return useRoom({ world: match.world, run: match.run, dungeon: match.dungeon, floor: match.floor, puzzle: match.puzzle }, room, p, facing);
 }
 
+/** ¿Hay combate en la sala? (combate o jefe sin limpiar: sin regenerar maná) */
+export function matchInCombat(match: SimMatch): boolean {
+  const room = currentRoom(match);
+  return Boolean(room && (room.kind === 'COMBAT' || room.kind === 'BOSS') && !room.cleared);
+}
+
+/** ¿El jugador está en el campamento entre pisos? (sin sala activa) */
+export function inCamp(match: SimMatch): boolean {
+  return match.roomId === null;
+}
+
+/**
+ * v0.12.1: acción de menú o de consumible de un jugador (tienda, forja, equipo, habilidad,
+ * poción, bomba). La partida la valida; la bomba además queda en el suelo, a los pies del jugador.
+ */
+export function applyMatchAction(match: SimMatch, p: SimPlayer, action: RunAction): ActionResult {
+  const res = applyRunAction(match.run, action, { inCamp: inCamp(match) });
+  if (res.ok && action.type === 'bomb') dropBomb(match.world, p.id, p.body.x, p.body.y + 8);
+  return res;
+}
+
 /** Estadísticas del jugador (de la run). */
 export function matchStats(match: SimMatch): PlayerStats {
   return computePlayerStats(match.run);
@@ -223,6 +247,14 @@ export function applyMatchEvent(match: SimMatch, ev: SimEvent, stats: PlayerStat
     case 'pickupCollected':
       collectPickup(match.run, ev.kind, ev.amount);
       break;
+    case 'secretRevealed': {
+      const r = match.dungeon.rooms[ev.targetRoomId];
+      if (r) {
+        r.secretHidden = false;
+        r.discovered = true;
+      }
+      break;
+    }
     case 'bossDefeated': {
       const room = currentRoom(match);
       if (room) defeatRoomBoss(match.world, match.run, room, match.floor, Boolean(match.dungeon.bossProfile.isFinal));
@@ -249,6 +281,8 @@ export function stepMatch(match: SimMatch, cmds: readonly PlayerCommand[], dtMs 
     const fresh = cmd.seq !== p.lastSeq;
     if (fresh && wasPressed(cmd, BTN.attack)) matchSwordAttack(match, p, cmd.aim, stats);
     if (fresh && wasPressed(cmd, BTN.interact)) matchInteract(match, p, cmd.aim);
+    if (fresh && wasPressed(cmd, BTN.potion)) applyMatchAction(match, p, { type: 'potion' });
+    if (fresh && wasPressed(cmd, BTN.bomb)) applyMatchAction(match, p, { type: 'bomb' });
     stepPlayer(world, p, cmd, dtMs, { moveSpeed: stats.moveSpeed, movement: { mode: 'libre', speedFactor: 1 } });
   }
   stepPickups(world, dtMs);
@@ -257,6 +291,8 @@ export function stepMatch(match: SimMatch, cmds: readonly PlayerCommand[], dtMs 
     if (room.kind === 'PUZZLE' && room.puzzle) match.puzzle.step(room, p, dtMs);
     if (room.kind === 'BOSS') stepBoss(world, p, dtMs);
   }
+  stepBombs(world, dtMs);
+  regenMana(match.run, dtMs, matchInCombat(match));
   advanceTime(world);
   if (room) {
     stepBushes(world, dtMs);

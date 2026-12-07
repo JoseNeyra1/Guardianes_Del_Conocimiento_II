@@ -44,7 +44,12 @@ import {
   setDoorsLocked as simSetDoorsLocked,
   stepBoss,
   stepHazards,
+  applyMatchAction,
+  matchInCombat,
   enterMatchRoom,
+  stepBombs,
+  type ActionResult,
+  type RunAction,
   matchInteract,
   refreshPlayerSolids as refreshMatchPlayerSolids,
   type BossPort,
@@ -717,9 +722,9 @@ export class PlayScene extends Phaser.Scene {
       this.syncHud();
     };
     if (near(H.HUB_SHOP, 100)) {
-      openShopPanel(this.run, after, after);
+      openShopPanel(this.run, (a) => this.act(a), after, after);
     } else if (near(H.HUB_FORGE, 100)) {
-      openForgePanel(this.run, after, after);
+      openForgePanel(this.run, (a) => this.act(a), after, after);
     } else if (near(H.HUB_PORTAL, 90)) {
       this.inHub = false;
       sfx.bossVulnerable();
@@ -796,14 +801,7 @@ export class PlayScene extends Phaser.Scene {
       sparks: (x, y, c, n) => this.spawnPixelSparks(x, y, c, n),
       onBossDefeated: () => this.onBossDefeated(),
       syncHud: () => this.syncHud(),
-      blastSecretWalls: (x, y, r) => {
-        if (this.doorsLocked) return;
-        for (const d of this.doors) {
-          if (d.isHiddenSecretWall && Phaser.Math.Distance.Between(x, y, d.x, d.y) <= r + 40) {
-            this.revealSecretDoor(d);
-          }
-        }
-      },
+      act: (action) => this.act(action),
       onDowned: () => this.enterRoom(this.dungeon.startRoomId, null)
     });
     this.shield = new PlayerShield(host, this.pState, () => this.simWorld.timeMs);
@@ -1244,6 +1242,11 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** Eventos de la simulación que no son de enemigos (jugador y recolectables). */
+  /** v0.12.1: acción de menú o consumible del jugador local: la valida y aplica la partida. */
+  private act(action: RunAction): ActionResult {
+    return applyMatchAction(this.match, this.pSim, action);
+  }
+
   private handleSimEvent(ev: SimEvent): void {
     switch (ev.type) {
       case 'playerDashed':
@@ -1273,6 +1276,14 @@ export class PlayScene extends Phaser.Scene {
       case 'pickupCollected':
         this.pickups.collected(ev.kind, ev.amount);
         break;
+      case 'bombExploded':
+        this.consumables.explosionFx(ev.x, ev.y, ev.r);
+        break;
+      case 'secretRevealed': {
+        const door = this.doors.find((d) => d.targetRoomId === ev.targetRoomId);
+        if (door) this.revealSecretDoor(door);
+        break;
+      }
       case 'classFx':
         playClassFx(
           { scene: this, sprite: this.player, toast: (m) => this.showToast(m), sparks: (x, y, c, n) => this.spawnPixelSparks(x, y, c, n) },
@@ -1471,7 +1482,7 @@ export class PlayScene extends Phaser.Scene {
       this.syncHud();
     };
     if (this.run.pendingSkillChoices > 0) {
-      openSkillChoicePanel(this.run, afterChoice);
+      openSkillChoicePanel(this.run, (a) => this.act(a), afterChoice);
     } else {
       afterChoice();
     }
@@ -1609,6 +1620,7 @@ export class PlayScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.I)) {
       openInventoryPanel(
         this.run,
+        (a) => this.act(a),
         () => {
           this.refreshStats();
           this.syncHud();
@@ -1652,6 +1664,10 @@ export class PlayScene extends Phaser.Scene {
       }
       // v0.11.5: el jefe da su paso en la simulación
       if (!this.inHub && this.currentRoom?.kind === 'BOSS') stepBoss(this.simWorld, this.pSim, this.simWorld.stepMs);
+      // v0.12.1: las bombas en el suelo (mecha y explosión)
+      stepBombs(this.simWorld, this.simWorld.stepMs);
+      // v0.12.1: el maná se regenera fuera de combate en los pasos de la partida
+      regenMana(this.run, this.simWorld.stepMs, matchInCombat(this.match));
       advanceTime(this.simWorld);
     }
     this.flushSimEvents();
@@ -1674,16 +1690,13 @@ export class PlayScene extends Phaser.Scene {
     this.updatePlayerFacing(isMoving);
 
     // Bombas y recolectables
-    this.consumables.update(delta);
+    this.consumables.update();
     this.pickups.render();
 
-    const handler = ROOM_HANDLERS[this.currentRoom.kind];
-    const inCombat = !this.inHub && Boolean(handler.isCombat?.(this.currentRoom));
-    regenMana(this.run, delta, inCombat);
     if (debugCheats.infiniteMana) this.run.mana = this.stats.maxMana;
 
     // En el campamento no hay enemigos ni puertas; en un piso, cada sala se actualiza sola.
-    if (!this.inHub) handler.update?.(delta, this.currentRoom, this.roomCtx);
+    if (!this.inHub) ROOM_HANDLERS[this.currentRoom.kind].update?.(delta, this.currentRoom, this.roomCtx);
 
     this.flushLevelPanels();
 

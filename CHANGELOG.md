@@ -15,6 +15,45 @@ Reglas para versionar:
 
 ---
 
+## [0.12.1] — alpha 0.12.1 — 2026-12-07
+
+Red y lobby, fase 2: acciones de menú (`mejoras/Plan_Red_v0.12.md`). Los paneles y las teclas [1] y [2] ya no cambian la run. Piden una **acción** y la partida la valida con las reglas de siempre. En la red, esa acción es lo que el cliente manda al servidor. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/run/actions.ts`: las acciones (`RunAction`) y su validación (`applyRunAction`). Cubre:
+  - elegir habilidad;
+  - equipar, quitar y descartar;
+  - comprar y forjar, solo en el campamento;
+  - poción y bomba (la bomba no se usa en el campamento).
+  - Si la acción no se puede, devuelve el motivo: falta oro, ya llevas el máximo, la vida está llena, no quedan, no está en el campamento, la espada no se quita…
+- `src/sim/bombs.ts`: las **bombas** en la simulación. Tienen mecha y explotan dañando a enemigos y jefe; también borran balas enemigas y derriban muros agrietados.
+  - Nuevos eventos: `bombDropped`, `bombExploded` y `secretRevealed`.
+  - Antes las bombas eran objetos de Phaser con su temporizador.
+- `sim/match.ts`:
+  - `applyMatchAction`: la acción de un jugador; la bomba queda en el suelo, a sus pies.
+  - `matchInCombat` e `inCamp`.
+  - `stepMatch` procesa los botones de poción y bomba, da los pasos de las bombas y regenera el maná.
+- Tests (256 en total) en `simActions.test.ts`:
+  - tienda (solo en el campamento, con oro y hasta el máximo);
+  - forja;
+  - equipo;
+  - elección de habilidad;
+  - poción con el botón;
+  - bomba contra enemigos;
+  - bomba que derriba el muro de una sala secreta;
+  - maná fuera de combate.
+
+### Cambiado
+- La tienda, la forja, el inventario y la elección de habilidad reciben `act` y piden acciones. Los mensajes son los mismos.
+- `PlayerConsumables` solo dibuja: las bombas (aparecen al verlas en el mundo), la explosión y los avisos. Al explotar, los muros agrietados se abren con el evento `secretRevealed`.
+- La regeneración de maná fuera de combate pasa a los pasos de la simulación (antes iba por cuadro, en la escena).
+- `PlayerHost` cambia `blastSecretWalls` por `act`.
+
+### Pendiente para el servidor
+- Las hojas de la Crónica al entrar a cada piso siguen en el navegador. Dependen del banco de preguntas del alumno, y se moverán cuando exista la conexión con el servidor.
+
+---
+
 ## [0.12.0] — alpha 0.12.0 — 2026-12-07
 
 Red y lobby, fase 1: lo que faltaba de las salas pasa a la simulación (`mejoras/Plan_Red_v0.12.md`). Abrir cofres, el santuario, el atril, el cofre del acertijo, la trampilla y la caída del jefe ya los decide la partida. El navegador solo dibuja y avisa. Así, en la 0.12.4 el servidor podrá decidirlo todo. **No cambia cómo se juega.**

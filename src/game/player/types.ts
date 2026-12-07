@@ -7,7 +7,7 @@ import type { EnemySystem } from '../EnemySystem';
 import type { PuzzleRoomSystem } from '../PuzzleRoomSystem';
 import type { SkillSystem } from '../SkillSystem';
 import type { PlayerId } from '../../scenes/rooms/types';
-import type { SimPlayer, SimWorld } from '../../sim';
+import type { ActionResult, RunAction, SimPlayer, SimWorld } from '../../sim';
 
 /**
  * v0.8.6: lo que PlayScene le presta a los módulos de `game/player/`. Las funciones se leen
@@ -38,8 +38,8 @@ export interface PlayerHost {
   sparks(x: number, y: number, color: number, count?: number): void;
   onBossDefeated(): void;
   syncHud(): void;
-  /** Bomba: derriba los muros agrietados que alcance (si las puertas están abiertas). */
-  blastSecretWalls(x: number, y: number, radius: number): void;
+  /** v0.12.1: pide una acción a la partida (poción, bomba, tienda, forja, equipo, habilidad). */
+  act(action: RunAction): ActionResult;
   /** El jugador cayó: renace en la sala de inicio. */
   onDowned(): void;
 }

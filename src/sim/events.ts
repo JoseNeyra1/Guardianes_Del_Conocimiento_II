@@ -40,7 +40,12 @@ export type SimEvent =
   /** v0.11.5: el jefe cayó. */
   | { type: 'bossDefeated' }
   /** v0.12.0: un jugador usó algo de la sala con [E] (cofre, santuario, atril, acertijo, trampilla). */
-  | { type: 'roomUsed'; playerId: string; use: RoomUse };
+  | { type: 'roomUsed'; playerId: string; use: RoomUse }
+  /** v0.12.1: bomba en el suelo y su explosión. */
+  | { type: 'bombDropped'; id: number; by: string; x: number; y: number }
+  | { type: 'bombExploded'; id: number; by: string; x: number; y: number; r: number }
+  /** Una explosión derribó el muro agrietado hacia una sala secreta. */
+  | { type: 'secretRevealed'; targetRoomId: string };
 
 export function emit(events: SimEvent[], ev: SimEvent): void {
   events.push(ev);

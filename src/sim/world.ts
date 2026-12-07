@@ -7,6 +7,7 @@ import type { Bounds, Rect, SimGeometry } from './physics';
 import type { BushRuntimeState } from '../rules/dungeonGenerator';
 import { emptyTerrain, type SimTerrain } from './room/terrain';
 import type { SimBoss } from './boss/types';
+import type { SimBomb } from './bombs';
 
 /**
  * v0.11.0: MUNDO DE LA SIMULACIÓN. Todo el estado de UNA partida vive aquí (nada global):
@@ -53,6 +54,8 @@ export interface SimWorld {
   bushes: BushRuntimeState[];
   /** v0.11.5: el jefe de la sala activa (null fuera de la sala del jefe). */
   boss: SimBoss | null;
+  /** v0.12.1: bombas en el suelo con su mecha. */
+  bombs: SimBomb[];
 }
 
 /**
@@ -94,7 +97,8 @@ export function createWorld(opts: CreateWorldOpts): SimWorld {
     events: [],
     terrain: emptyTerrain(),
     bushes: [],
-    boss: null
+    boss: null,
+    bombs: []
   };
 }
 

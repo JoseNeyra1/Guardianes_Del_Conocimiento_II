@@ -1,5 +1,6 @@
 import type { EnemyKind } from '../data/roomTemplates';
 import type { PickupKind } from './pickups';
+import type { ClassFx } from './classes/types';
 
 /**
  * v0.11.1: EVENTOS DE JUEGO que emite la simulación. Son datos planos (viajarán por la red en
@@ -18,7 +19,9 @@ export type SimEvent =
   /** v0.11.2: el jugador empezó un dash (sonido, chispas y estela). */
   | { type: 'playerDashed'; id: string; x: number; y: number }
   /** v0.11.2: un jugador recogió oro o maná. */
-  | { type: 'pickupCollected'; id: number; playerId: string; kind: PickupKind; amount: number; x: number; y: number };
+  | { type: 'pickupCollected'; id: number; playerId: string; kind: PickupKind; amount: number; x: number; y: number }
+  /** v0.11.3: efecto cosmético de una habilidad o arma de clase. */
+  | { type: 'classFx'; by: string; fx: ClassFx };
 
 export function emit(events: SimEvent[], ev: SimEvent): void {
   events.push(ev);

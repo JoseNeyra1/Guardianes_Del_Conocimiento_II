@@ -10,3 +10,6 @@ export * from './player/state';
 export * from './player/playerSim';
 export * from './player/swing';
 export * from './player/hit';
+export * from './classes/types';
+export * from './classes/knight';
+export * from './classes/gunslinger';

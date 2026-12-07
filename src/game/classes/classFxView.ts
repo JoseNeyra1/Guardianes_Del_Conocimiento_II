@@ -1,0 +1,102 @@
+import type Phaser from 'phaser';
+import type { ClassFx } from '../../sim/classes/types';
+import type { PlayerId } from '../../sim/player/state';
+import { gameEvents } from '../gameEvents';
+import { playPlayerSlash, playerGhost } from '../playerSprite';
+import { sfx } from '../soundFx';
+
+/** Lo que la vista de efectos necesita de la escena. */
+export interface ClassFxHost {
+  scene: Phaser.Scene;
+  sprite: Phaser.Physics.Arcade.Sprite;
+  toast(msg: string): void;
+  sparks(x: number, y: number, color: number, n: number): void;
+}
+
+/**
+ * v0.11.3: convierte un efecto cosmético de clase (evento `classFx` de la simulación) en
+ * partículas, sonidos, tweens y sacudidas. El azar de aquí es solo visual.
+ */
+export function playClassFx(host: ClassFxHost, by: PlayerId, fx: ClassFx): void {
+  const { scene } = host;
+  switch (fx.k) {
+    case 'sparks':
+      host.sparks(fx.x, fx.y, fx.color, fx.n);
+      break;
+    case 'sfx':
+      sfx[fx.name]();
+      break;
+    case 'toast':
+      host.toast(fx.msg);
+      break;
+    case 'shake':
+      scene.cameras.main.shake(fx.ms, fx.intensity);
+      break;
+    case 'flash':
+      scene.cameras.main.flash(fx.ms, fx.r, fx.g, fx.b);
+      break;
+    case 'ring': {
+      const ring = scene.add.circle(fx.x, fx.y, fx.radius, fx.color, fx.alpha).setDepth(13);
+      scene.tweens.add({ targets: ring, scale: fx.scale, alpha: 0, duration: fx.ms, onComplete: () => ring.destroy() });
+      break;
+    }
+    case 'line': {
+      const g = scene.add.graphics().setDepth(14);
+      g.lineStyle(fx.width, fx.color, 0.95);
+      g.lineBetween(fx.x0, fx.y0, fx.x1, fx.y1);
+      scene.tweens.add({ targets: g, alpha: 0, duration: fx.ms, onComplete: () => g.destroy() });
+      break;
+    }
+    case 'ghost': {
+      // Estela del embiste: no en cada paso
+      if (Math.random() >= 0.6) break;
+      const ghost = playerGhost(scene, host.sprite).setAlpha(0.5).setTintFill(fx.color).setDepth(9);
+      scene.tweens.add({ targets: ghost, alpha: 0, duration: 200, onComplete: () => ghost.destroy() });
+      break;
+    }
+    case 'stab': {
+      // Estocada: línea corta que sale disparada y se apaga
+      const p = host.sprite;
+      const a = fx.angle + (Math.random() - 0.5) * fx.halfArc * 1.2;
+      const g = scene.add.graphics().setDepth(13);
+      const x0 = p.x + Math.cos(a) * 16;
+      const y0 = p.y + Math.sin(a) * 16;
+      const x1 = p.x + Math.cos(a) * fx.range;
+      const y1 = p.y + Math.sin(a) * fx.range;
+      g.lineStyle(5, 0x110c15, 0.8);
+      g.lineBetween(x0, y0, x1, y1);
+      g.lineStyle(3, 0xfde68a, 1);
+      g.lineBetween(x0, y0, x1, y1);
+      scene.tweens.add({ targets: g, alpha: 0, duration: 110, onComplete: () => g.destroy() });
+      break;
+    }
+    case 'juicioSlash': {
+      const a = Math.random() * Math.PI * 2;
+      const r = fx.radius * 0.8;
+      const slash = scene.add.graphics().setDepth(13);
+      slash.lineStyle(4, 0xfef08a, 0.95);
+      slash.lineBetween(fx.x + Math.cos(a) * r, fx.y + Math.sin(a) * r, fx.x - Math.cos(a) * r, fx.y - Math.sin(a) * r);
+      scene.tweens.add({ targets: slash, alpha: 0, duration: 160, onComplete: () => slash.destroy() });
+      break;
+    }
+    case 'muzzle': {
+      const f = scene.add.circle(fx.x, fx.y, 7, fx.color, 0.95).setDepth(14);
+      scene.tweens.add({ targets: f, scale: 1.8, alpha: 0, duration: 90, onComplete: () => f.destroy() });
+      break;
+    }
+    case 'playerSlash':
+      playPlayerSlash(host.sprite, fx.angle);
+      break;
+    case 'floatText': {
+      const t = scene.add
+        .text(fx.x, fx.y, fx.text, { fontFamily: 'monospace', fontSize: '13px', color: fx.color, stroke: '#000000', strokeThickness: 3 })
+        .setOrigin(0.5)
+        .setDepth(16);
+      scene.tweens.add({ targets: t, y: fx.y - 22, alpha: 0, duration: 650, onComplete: () => t.destroy() });
+      break;
+    }
+    case 'skillCast':
+      gameEvents.emit('skill-cast', { by, id: fx.id, tier: fx.tier, level: fx.level, charge: fx.charge });
+      break;
+  }
+}

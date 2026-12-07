@@ -36,6 +36,8 @@ import {
   teleportPlayer,
   wasPressed,
   wasReleased,
+  type BossPort,
+  type ClassCtx,
   type PlayerCommand,
   type Rect,
   type SimEvent,
@@ -99,6 +101,7 @@ import {
 } from '../game/playerSprite';
 import { CLASS_BY_ID } from '../data/classCatalog';
 import { createClassKit, type ClassKit } from '../game/classes';
+import { playClassFx } from '../game/classes/classFxView';
 import { getEquipped } from '../rules/equipment';
 import { DEBUG_MODE } from '../game/debugMode';
 import { QuizRoomSystem } from '../game/QuizRoomSystem';
@@ -178,6 +181,8 @@ export class PlayScene extends Phaser.Scene {
   /** Reloj de pasos fijos: la escena lo avanza una vez por cuadro y todos dan esos pasos. */
   private readonly simClock = new FixedStepClock(SIM_STEP_MS_CLIENT);
   private readonly simFrame: SimFrame = { steps: 0, alpha: 0 };
+  /** v0.11.3: contexto de la lógica de clase (habilidades) en la simulación. */
+  private classCtx!: ClassCtx;
   /** Comando de entrada: número y botones apretados con el mouse entre cuadros. */
   private cmdSeq = 0;
   private pendingPressed = 0;
@@ -384,17 +389,12 @@ export class PlayScene extends Phaser.Scene {
 
     // v0.6: sistemas de habilidades, escudo y botín
     this.createPlayerModules();
+    this.classCtx = this.buildClassCtx();
     this.skillSystem = new SkillSystem({
       scene: this,
       player: this.player,
-      stopPlayer: () => this.stopPlayer(),
-      enemies: this.enemySystem,
-      boss: this.bossSystem,
-      isBossRoom: () => !this.inHub && this.currentRoom?.kind === 'BOSS',
-      aimAngle: () => this.getAimAngle(),
-      toast: (m) => this.showToast(m),
-      sparks: (x, y, c, n) => this.spawnPixelSparks(x, y, c, n),
-      onBossDefeated: () => this.onBossDefeated()
+      ctx: this.classCtx,
+      aimAngle: () => this.getAimAngle()
     });
     this.kit = createClassKit(this.run.classId, {
       ...this.playerHost,
@@ -402,6 +402,7 @@ export class PlayScene extends Phaser.Scene {
       combat: this.combat,
       shield: this.shield,
       skillSystem: this.skillSystem,
+      classCtx: this.classCtx,
       isBlocked: (x, y) => this.isPointBlocked(x, y)
     });
     this.enemySystem.onEnemyKilled = (e) => this.onEnemyKilled(e);
@@ -817,11 +818,62 @@ export class PlayScene extends Phaser.Scene {
       },
       onDowned: () => this.enterRoom(this.dungeon.startRoomId, null)
     });
-    this.shield = new PlayerShield(host, this.pState);
+    this.shield = new PlayerShield(host, this.pState, () => this.simWorld.timeMs);
     this.combat = new PlayerCombat(host, this.pState, () => this.shield.held);
     this.consumables = new PlayerConsumables(host);
     this.pickups = new Pickups(host, () => this.simWorld, this.simFrame);
     this.playerDamage = new PlayerDamage(host, this.pState, this.shield);
+  }
+
+  /**
+   * v0.11.3: contexto de las habilidades en la simulación. El mundo y el jugador se leen en cada
+   * uso (cambian al empezar otra partida); el jefe y los acertijos siguen en Phaser (fases 5 y 6).
+   */
+  private buildClassCtx(): ClassCtx {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const self = this;
+    const toast = (m: string) => this.showToast(m);
+    const defeated = () => this.onBossDefeated();
+    const boss: BossPort = {
+      alive: () => {
+        const st = self.bossSystem.state;
+        return Boolean(st && self.bossSystem.sprite && st.phase !== 'DEFEATED');
+      },
+      overlaps: (x, y, r) => self.bossSystem.bossOverlaps(x, y, r),
+      damage: (amount) => {
+        self.bossSystem.damageBossDirect(amount, toast, defeated);
+      },
+      position: () => {
+        const s = self.bossSystem.sprite;
+        return s ? { x: s.x, y: s.y } : null;
+      },
+      hp: () => {
+        const st = self.bossSystem.state;
+        return st ? { hp: st.hp, maxHp: st.maxHp } : null;
+      },
+      destroyBulletsInCircle: (x, y, r) => self.bossSystem.destroyBulletsInCircle(x, y, r),
+      carryingStone: () => self.bossSystem.isCarryingStone(),
+      throwStone: (x, y, a) => self.bossSystem.throwStone(x, y, a),
+      projectile: (x, y, r, damage) => {
+        const before = self.bossSystem.state?.hp ?? 0;
+        const hit = self.bossSystem.handlePlayerProjectile(x, y, r, damage, toast, defeated);
+        return { hit, damaged: hit && (self.bossSystem.state?.hp ?? 0) < before };
+      }
+    };
+    return {
+      get world() {
+        return self.simWorld;
+      },
+      get player() {
+        return self.pSim;
+      },
+      run: () => this.run,
+      aim: () => this.getAimAngle(),
+      swordDamage: () => this.stats.swordDamage,
+      boss: () => (!this.inHub && this.currentRoom?.kind === 'BOSS' ? boss : null),
+      puzzleHit: (x, y, r) =>
+        !this.inHub && this.currentRoom?.kind === 'PUZZLE' && this.puzzleSystem.handleSwordHit(this.currentRoom, x, y, r, toast)
+    };
   }
 
   /** API que reciben las salas de `scenes/rooms/` (ver `RoomCtx`). */
@@ -1241,6 +1293,13 @@ export class PlayScene extends Phaser.Scene {
       case 'pickupCollected':
         this.pickups.collected(ev.kind, ev.amount);
         break;
+      case 'classFx':
+        playClassFx(
+          { scene: this, sprite: this.player, toast: (m) => this.showToast(m), sparks: (x, y, c, n) => this.spawnPixelSparks(x, y, c, n) },
+          ev.by,
+          ev.fx
+        );
+        break;
     }
   }
 
@@ -1600,21 +1659,23 @@ export class PlayScene extends Phaser.Scene {
     if (DEBUG_MODE && Phaser.Input.Keyboard.JustDown(this.keys.F8) && this.currentRoom.kind === 'BOSS' && !this.inHub) {
       this.bossSystem.debugForceNextLock((m) => this.showToast(m), () => this.onBossDefeated());
     }
-    this.kit.update(delta, { secondary: isHeld(cmd, BTN.secondary), skills: heldSkills });
+    this.kit.update({ secondary: isHeld(cmd, BTN.secondary), skills: heldSkills });
 
     // Pasos fijos de la simulación: el jugador con su comando y los recolectables.
     // Los enemigos dan los mismos pasos en su sala (EnemySystem, con this.simFrame).
     this.simFrame.steps = this.simClock.advance(delta);
     this.simFrame.alpha = this.simClock.alpha;
-    const stepOpts = { moveSpeed: this.stats.moveSpeed, movement: this.kit.movement() };
     this.refreshPlayerSolids();
     for (let i = 0; i < this.simFrame.steps; i++) {
-      stepPlayer(this.simWorld, this.pSim, cmd, this.simWorld.stepMs, stepOpts);
+      // v0.11.3: las habilidades de la clase dan su paso y deciden cómo se mueve el jugador
+      this.kit.step(this.simWorld.stepMs);
+      stepPlayer(this.simWorld, this.pSim, cmd, this.simWorld.stepMs, { moveSpeed: this.stats.moveSpeed, movement: this.kit.movement() });
       stepPickups(this.simWorld, this.simWorld.stepMs);
       advanceTime(this.simWorld);
     }
     this.flushSimEvents();
     this.renderPlayer();
+    this.kit.render(delta);
 
     // Parpadeo mientras es invulnerable (tras un golpe o un bloqueo perfecto)
     const immune = this.pState.status.has(STATUS_TAG.immune);

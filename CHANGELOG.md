@@ -15,6 +15,30 @@ Reglas para versionar:
 
 ---
 
+## [0.11.3] — alpha 0.11.3 — 2026-12-07
+
+Simulación sin Phaser, fase 4: habilidades y clases (`mejoras/Plan_Simulacion_v0.11.md`). La lógica del caballero y del pistolero corre en `src/sim/`; Phaser solo dibuja y hace sonar los efectos. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/classes/knight.ts` (`KnightSim`): las 4 habilidades del caballero (Embiste con las estocadas del Tier III, Sierra, Tajo cargado y su onda, Juicio). Antes vivían en `game/SkillSystem.ts`.
+- `src/sim/classes/gunslinger.ts` (`GunslingerSim`): el revólver, el qorilazo, Full shot, Fanning, Coin shot y Dead Eye. Antes vivían en `game/classes/GunslingerKit.ts`.
+  - Lo que antes era un `delayedCall` de Phaser es una **acción pendiente** con su hora en el reloj de la simulación: el aturdimiento de la punta del lazo, la segunda explosión, los tiros del abanico y los del Dead Eye. Al limpiar la sala se descartan.
+  - El ángulo de las mitades de moneda sin objetivo sale del flujo de azar de combate (antes `Math.random`).
+- `src/sim/classes/types.ts`:
+  - `ClassCtx`: lo que la lógica de una clase necesita del exterior.
+  - `BossPort`: el jefe sigue en Phaser hasta la fase 6 y se ve a través de este puerto. Los mecanismos de acertijo se ven con `puzzleHit`.
+  - `ClassFx`: los efectos cosméticos de un instante (chispas, sonidos, anillos, trazadoras, sacudidas, destellos, textos flotantes y el aviso `skill-cast`). Viajan como el evento nuevo `classFx`.
+- `game/classes/classFxView.ts`: convierte cada `classFx` en partículas, sonido y tweens. El azar de ahí (estela del embiste, ángulo de las estocadas y de los cortes del Juicio) es solo visual.
+- Tests (205 en total): las habilidades de las dos clases corren en Node, sin Phaser, más un test de determinismo con la misma semilla.
+
+### Cambiado
+- `SkillSystem` y `GunslingerKit` pasan a ser **vistas**: dibujan la sierra, las ondas, la carga del Tajo, el área del Juicio, las balas, las monedas, la cuerda, el revólver y las marcas del Dead Eye leyendo el estado de la simulación.
+- Las habilidades dan sus **pasos fijos** junto al jugador (`ClassKit.step`). En cada paso la clase decide cómo se mueve el jugador (libre, bloqueado o forzado por el embiste). El dibujo va aparte (`ClassKit.render`).
+- La ventana del bloqueo perfecto del escudo se mide con el reloj de la simulación.
+- Las balas y las monedas del pistolero chocan con los sólidos de la sala de la simulación (muros, rocas y puertas cerradas).
+
+---
+
 ## [0.11.2] — alpha 0.11.2 — 2026-12-07
 
 Simulación sin Phaser, fase 3: el jugador (`mejoras/Plan_Simulacion_v0.11.md`). El jugador se mueve en `src/sim/` a partir de **comandos de entrada**, el germen del protocolo de la 0.12. **No cambia cómo se juega.**

@@ -9,7 +9,9 @@ export class PlayerShield {
 
   constructor(
     private readonly host: PlayerHost,
-    private readonly state: PlayerState
+    private readonly state: PlayerState,
+    /** v0.11.3: reloj de la simulación (la ventana del bloqueo perfecto se mide con él). */
+    private readonly now: () => number
   ) {
     this.gfx = host.scene.add.graphics().setDepth(12);
   }
@@ -22,7 +24,7 @@ export class PlayerShield {
     if (!this.host.stats().shield || this.state.shieldHeld) return;
     if (this.host.skills().isLockingMovement()) return;
     this.state.shieldHeld = true;
-    this.state.shieldRaisedAt = this.host.scene.time.now;
+    this.state.shieldRaisedAt = this.now();
   }
 
   lower(): void {
@@ -31,7 +33,7 @@ export class PlayerShield {
   }
 
   private isPerfect(): boolean {
-    return this.host.scene.time.now - this.state.shieldRaisedAt <= BALANCE.shield.perfectWindowMs;
+    return this.now() - this.state.shieldRaisedAt <= BALANCE.shield.perfectWindowMs;
   }
 
   draw(): void {

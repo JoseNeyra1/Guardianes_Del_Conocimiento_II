@@ -1,20 +1,19 @@
 import Phaser from 'phaser';
 import { BALANCE } from '../../data/balanceConfig';
-import { addMana } from '../../rules/mana';
-import type { HitIntent, HitResult, Team } from '../../rules/damage';
-import { playerDamageModifiers } from '../../rules/stats';
-import { statusDamageModifiers } from '../../rules/status';
-import { STATUS } from '../../data/statusCatalog';
-import { applyHit, type Damageable } from '../combat/applyHit';
+import type { Team } from '../../rules/damage';
 import { debugCheats } from '../../ui/debugPanel';
+import { applyPlayerHit, type PlayerHitOutcome } from '../../sim/run/runRules';
 import { gameEvents } from '../gameEvents';
 import type { PlayerShield } from './PlayerShield';
-import { PLAYER_TIMING, isPlayerIntangible, type PlayerState } from './PlayerState';
+import { isPlayerIntangible, type PlayerState } from './PlayerState';
 import type { PlayerHost } from './types';
 
 /**
  * Daño al jugador. Si se conoce el origen (srcX/srcY) el escudo puede bloquearlo dentro de su arco.
  * v0.8.8: pasa por el pipeline único (rules/damage.ts). Orden: inmune → escudo → defensa.
+ * v0.11.2: la resolución y la invulnerabilidad son de la simulación (`sim/player/hit.ts`);
+ * v0.11.6: lo que el golpe le hace a la run (vida, maná, caída) es la regla compartida
+ * `applyPlayerHit`; aquí van los efectos.
  */
 export class PlayerDamage {
   constructor(
@@ -28,28 +27,26 @@ export class PlayerDamage {
     return isPlayerIntangible(this.state) || this.host.skills().isInvulnerable();
   }
 
-  /** El jugador como objetivo del pipeline de daño. */
-  private readonly damageable: Damageable<PlayerState> = {
-    team: 'jugador',
-    modifiers: (_state, intent, out) => {
-      // Estados con la etiqueta inmune.dano (tras un golpe o un bloqueo perfecto)
-      statusDamageModifiers(this.state.status, out);
-      if (debugCheats.infiniteHp) out.push({ kind: 'inmune', id: 'depuracion' });
-      if (this.state.dashActiveMs > 0) out.push({ kind: 'inmune', id: 'dash' });
-      if (this.host.skills().isInvulnerable()) out.push({ kind: 'inmune', id: 'habilidad' });
-      if (out.length > 0) return;
-      const block = this.shield.blockFor(intent.fromX, intent.fromY);
-      out.push(...playerDamageModifiers(this.host.stats().defense, block.pct, block.perfect));
-    },
-    receive: (_state, result) => this.receive(result)
-  };
+  private readonly immuneIds: string[] = [];
 
   take(amount: number, srcX?: number, srcY?: number, sourceTeam: Team = 'hostil'): void {
-    const intent: HitIntent = { amount, sourceTeam, fromX: srcX, fromY: srcY };
-    applyHit(this.damageable, this.state, intent);
+    const ids = this.immuneIds;
+    ids.length = 0;
+    if (debugCheats.infiniteHp) ids.push('depuracion');
+    if (this.host.skills().isInvulnerable()) ids.push('habilidad');
+    const stats = this.host.stats();
+    const out = applyPlayerHit(
+      this.host.run(),
+      this.state,
+      { amount, sourceTeam, fromX: srcX, fromY: srcY },
+      { defense: stats.defense, block: this.shield.blockFor(srcX, srcY), immuneIds: ids },
+      stats
+    );
+    if (out.result.applied !== 'ignorado') this.receive(out);
   }
 
-  private receive(result: HitResult): void {
+  private receive(out: PlayerHitOutcome): void {
+    const result = out.result;
     const { host, state } = this;
     const scene = host.scene;
     const player = host.sprite;
@@ -68,31 +65,23 @@ export class PlayerDamage {
           scene.tweens.add({ targets: ring, scale: r / 20, alpha: 0, duration: 280, onComplete: () => ring.destroy() });
           const enemies = host.enemies();
           for (const e of enemies.activeEnemies) {
-            if (Phaser.Math.Distance.Between(player.x, player.y, e.sprite.x, e.sprite.y) <= r) {
+            if (Phaser.Math.Distance.Between(player.x, player.y, e.body.x, e.body.y) <= r) {
               enemies.stunEnemy(e, BALANCE.shield.perfectStunMs);
             }
           }
         }
-        state.status.add(STATUS.invulnerable, PLAYER_TIMING.perfectBlockInvulnMs);
         return;
       }
     }
 
-    const taken = result.finalAmount;
+    const taken = out.taken;
     if (taken <= 0) return;
-    run.hp = Math.max(0, run.hp - taken);
-    state.status.add(STATUS.invulnerable, PLAYER_TIMING.hurtInvulnMs);
     gameEvents.emit('player-damaged', { by: host.playerId, amount: taken });
     scene.cameras.main.shake(150, 0.009);
     player.setTint(0xf87171);
     host.sparks(player.x, player.y, 0xef4444, 7);
-    // Armadura maestra Épica: recuperas maná al recibir golpes
-    if (stats.attributes.includes('MANA_AL_GOLPE')) addMana(run, 10);
-
-    if (run.hp <= 0) {
-      run.counters.deaths += 1;
+    if (out.downed) {
       gameEvents.emit('player-downed', { by: host.playerId, floor: host.floor(), room: host.currentRoom().kind, level: run.level });
-      run.hp = stats.maxHp;
       host.toast('💀 Caíste en combate — Renaciendo en la Cámara de Inicio con salud completa.');
       host.onDowned();
     }

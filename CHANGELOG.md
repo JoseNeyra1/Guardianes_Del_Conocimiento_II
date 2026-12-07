@@ -15,6 +15,193 @@ Reglas para versionar:
 
 ---
 
+## [0.11.6] — alpha 0.11.6 — 2026-12-07
+
+Simulación sin Phaser, fase 7 y última de la etapa: partida completa en Node (`mejoras/Plan_Simulacion_v0.11.md`). El estado de la run deja de ser global: es parte de la **partida**. Un test juega una sala de combate entera en Node, sin Phaser ni navegador. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/match.ts`: la **partida** (`SimMatch`). Junta la run, el mapa del piso, el mundo de la simulación y los jugadores.
+  - `createMatch` y `newRun` crean la partida y la run.
+  - `startFloor` arma un piso nuevo: su mundo y su mapa.
+  - `enterMatchRoom` arma una sala: terreno, arbustos, enemigos, jefe y puertas cerradas.
+  - `stepMatch` da un paso de juego completo con el comando del jugador.
+- `src/sim/run/runRules.ts`: lo que le hacen a la run un golpe recibido, una baja y un recolectable.
+  - Golpe recibido: vida y maná de la armadura épica; si el jugador cae, se cuenta la muerte y vuelve con la vida llena.
+  - Baja: se cuenta, da XP y suelta botín del azar "botín".
+  - Recolectable: oro o maná.
+  - El navegador y la partida en Node usan las mismas funciones.
+- `src/sim/player/swordSwing.ts`: el tajo básico de espada. Combo, impulso, alcance, daño (+25% en el golpe final) y maná por acierto.
+- Tests (240 en total) en `simMatch.test.ts`:
+  - Un bot limpia una sala de combate en Node: bajas, XP, botín recogido y puertas que se abren.
+  - Determinismo: la misma semilla da la misma partida.
+  - El daño baja la vida de la run, y al caer el jugador vuelve con la vida llena.
+  - Cada piso trae un mundo y un mapa nuevos, y la run sigue.
+
+### Cambiado
+- `PlayScene` es dueña de la partida. `run`, el mundo y `dungeon` se leen de ella, y la partida arma la run y cada piso.
+- La run llega por parámetro a la tienda, la forja, el inventario, la elección de habilidad, la definitiva y la victoria (antes la leían del global). El Códice lee la run de la partida en curso (`bindCodexRun`).
+- `PlayerDamage`, `Pickups`, `PlayerCombat` y la baja de enemigos usan las reglas compartidas (`runRules`, `swordSwing`).
+- Los recolectables los crea la simulación, y su dibujo aparece al verlos.
+- `runContext.ts` solo guarda la clase elegida (`chooseClass` / `chosenClass`) y anuncia la run nueva.
+
+### Eliminado
+- El global `runCtx` (y `window.runCtx`).
+
+---
+
+## [0.11.5] — alpha 0.11.5 — 2026-12-07
+
+Simulación sin Phaser, fase 6: jefes (`mejoras/Plan_Simulacion_v0.11.md`). Los jefes, sus minijuegos y la arena del Amaru corren en `src/sim/boss/`; Phaser dibuja el sprite del jefe, el anillo del escudo, lo telegrafiado, las zonas, los orbes, los tótems y la barra de vida. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/boss/bossSim.ts`: el jefe en pasos fijos.
+  - Patrones de ataque de los jefes normales y del Amaru, zonas de peligro (marcas, barridos y estelas), escudo de bloqueo, fase vulnerable y el deslizamiento al centro al empezar un minijuego (antes un tween de Phaser).
+  - Golpes del jugador: tajo, balas, bombas y habilidades, con un golpe por tajo como antes.
+  - Eventos nuevos: `bossFx` (sonidos, avisos, sacudidas, número de daño, tajo y explosiones), `bossStrike` (el jefe golpea al jugador) y `bossDefeated`.
+- `src/sim/boss/minigames.ts`: el registro de minijuegos (4 Orbes, zonas seguras en 3 pasos y la presión de los 5 sellos del Amaru). Antes en `game/bossMinigames/`.
+- `src/sim/boss/finalArena.ts`: los 5 minijuegos del Amaru (tótems, cuadrantes, reliquias a pilares, polaridad y piedra Chavín). Antes en `game/FinalBossArena.ts`.
+- Tests (233 en total): el jefe persigue y dispara, se escuda al 75%, el orbe correcto lo deja vulnerable, un golpe por tajo, la derrota, el tajo del jefe, el arranque de la arena del Amaru y un test de determinismo con la misma semilla.
+
+### Cambiado
+- Las balas del jefe son **balas enemigas de la simulación** (con el color del jefe y radio 8). Chocan con muros y rocas y golpean al jugador allí. Las dibuja `EnemySystem`. El tope de balas enemigas sube de 80 a 160.
+- `BossSystem` y `FinalBossArena` pasan a ser **vistas**: dibujan leyendo la simulación (el jefe interpolado entre pasos).
+- El azar del jefe (puntos de las marcas, estelas, Orbe de Ruptura, orbes de polaridad y la semilla del Amaru) sale del flujo de combate de la partida (antes `Math.random`, `Phaser.Math` y `Date.now`).
+- `BossRoom` ya no conecta el jefe con los muros de Phaser: el jefe se queda dentro de la sala en la simulación.
+
+### Eliminado
+- `game/bossMinigames/` (su lógica pasó a `sim/boss/minigames.ts` y su dibujo a `BossSystem`).
+
+---
+
+## [0.11.4] — alpha 0.11.4 — 2026-12-07
+
+Simulación sin Phaser, fase 5: salas (`mejoras/Plan_Simulacion_v0.11.md`). El terreno, la lógica de cada sala y la de los acertijos corren en `src/sim/`; Phaser dibuja pisos, muros, puertas, antorchas, decoración e iconos. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/room/layout.ts`: las medidas de la sala (cuadrícula, caja interior, centro, posición de las bases I–IV). `game/roomGeometry.ts` las reexporta.
+- `src/sim/room/terrain.ts`: muros, rocas, pinchos y puertas calculados desde la sala, con las mismas medidas que tenían los cuerpos de Phaser (también en las salas XL).
+  - Cerrar y abrir puertas, derribar el muro agrietado, llegar a una puerta y ver un muro agrietado con [E].
+  - Los pinchos emiten el evento nuevo `hazardTouched` (no dañan durante el dash).
+- `src/sim/room/bushes.ts`: los arbustos sueltan criaturillas en la simulación (evento `bushSpawned`). El desvío de la criaturilla sale del azar de combate.
+- `src/sim/room/rooms.ts`: cuándo se limpia una sala de combate (evento `roomCleared`) y qué objeto alcanza [E] en cada tipo de sala (cofres, atril, santuario, trampilla).
+- `src/sim/room/puzzle.ts` (`PuzzleSim`): el pilar del problema y los pedestales frenan al jugador; botones, antorchas, validación, pedestales que se agarran, se llevan, se encajan o se sueltan en un sitio libre. Los sonidos, avisos y sacudidas viajan como el evento nuevo `roomFx`.
+- Tests (221 en total): terreno, puertas, pinchos, limpieza de sala, interacciones y los tres tipos de acertijo, en Node.
+
+### Cambiado
+- La física de la sala usa el terreno de la simulación (antes copiaba los rectángulos de los cuerpos de Phaser). Se comprobó en el navegador que son iguales en todas las salas de un piso.
+- Pasar por una puerta, el daño de los pinchos y el [E] junto al muro agrietado se deciden en la simulación.
+- `CombatRoom`, `ChestRoom`, `StartRoom`, `SanctuaryRoom` y `BossRoom` usan la lógica de `sim/room/rooms.ts`. `RoomCtx` da acceso al mundo de la simulación.
+- `PuzzleRoomSystem` pasa a ser una **vista**: dibuja leyendo `PuzzleSim` y repinta cuando cambia el estado. Pisar los botones y llevar el pedestal van en los pasos fijos.
+
+---
+
+## [0.11.3] — alpha 0.11.3 — 2026-12-07
+
+Simulación sin Phaser, fase 4: habilidades y clases (`mejoras/Plan_Simulacion_v0.11.md`). La lógica del caballero y del pistolero corre en `src/sim/`; Phaser solo dibuja y hace sonar los efectos. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/classes/knight.ts` (`KnightSim`): las 4 habilidades del caballero (Embiste con las estocadas del Tier III, Sierra, Tajo cargado y su onda, Juicio). Antes vivían en `game/SkillSystem.ts`.
+- `src/sim/classes/gunslinger.ts` (`GunslingerSim`): el revólver, el qorilazo, Full shot, Fanning, Coin shot y Dead Eye. Antes vivían en `game/classes/GunslingerKit.ts`.
+  - Lo que antes era un `delayedCall` de Phaser es una **acción pendiente** con su hora en el reloj de la simulación: el aturdimiento de la punta del lazo, la segunda explosión, los tiros del abanico y los del Dead Eye. Al limpiar la sala se descartan.
+  - El ángulo de las mitades de moneda sin objetivo sale del flujo de azar de combate (antes `Math.random`).
+- `src/sim/classes/types.ts`:
+  - `ClassCtx`: lo que la lógica de una clase necesita del exterior.
+  - `BossPort`: el jefe sigue en Phaser hasta la fase 6 y se ve a través de este puerto. Los mecanismos de acertijo se ven con `puzzleHit`.
+  - `ClassFx`: los efectos cosméticos de un instante (chispas, sonidos, anillos, trazadoras, sacudidas, destellos, textos flotantes y el aviso `skill-cast`). Viajan como el evento nuevo `classFx`.
+- `game/classes/classFxView.ts`: convierte cada `classFx` en partículas, sonido y tweens. El azar de ahí (estela del embiste, ángulo de las estocadas y de los cortes del Juicio) es solo visual.
+- Tests (205 en total): las habilidades de las dos clases corren en Node, sin Phaser, más un test de determinismo con la misma semilla.
+
+### Cambiado
+- `SkillSystem` y `GunslingerKit` pasan a ser **vistas**: dibujan la sierra, las ondas, la carga del Tajo, el área del Juicio, las balas, las monedas, la cuerda, el revólver y las marcas del Dead Eye leyendo el estado de la simulación.
+- Las habilidades dan sus **pasos fijos** junto al jugador (`ClassKit.step`). En cada paso la clase decide cómo se mueve el jugador (libre, bloqueado o forzado por el embiste). El dibujo va aparte (`ClassKit.render`).
+- La ventana del bloqueo perfecto del escudo se mide con el reloj de la simulación.
+- Las balas y las monedas del pistolero chocan con los sólidos de la sala de la simulación (muros, rocas y puertas cerradas).
+
+---
+
+## [0.11.2] — alpha 0.11.2 — 2026-12-07
+
+Simulación sin Phaser, fase 3: el jugador (`mejoras/Plan_Simulacion_v0.11.md`). El jugador se mueve en `src/sim/` a partir de **comandos de entrada**, el germen del protocolo de la 0.12. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/commands.ts`: el comando de entrada (`PlayerCommand`).
+  - Lleva un número (`seq`), la dirección, el ángulo de apuntado y los botones como bits: mantenidos, apretados y soltados.
+  - Es lo único que el jugador le da a la simulación. En la 0.12 el cliente se lo enviará al servidor.
+- `src/sim/player/`: el jugador en la simulación.
+  - `playerSim.ts`: cuerpo, movimiento con choques contra muros, rocas, puertas cerradas y pilares, y el dash. Los botones apretados se aplican una sola vez por comando, aunque el cuadro tenga varios pasos.
+  - `state.ts` (antes `game/player/PlayerState.ts`): temporizadores del combo, del dash y de los estados.
+  - `swing.ts`: a qué enemigos alcanza un tajo de espada.
+  - `hit.ts`: el daño recibido (inmune → escudo → defensa) y la invulnerabilidad tras un golpe o un bloqueo perfecto.
+- `src/sim/pickups.ts`: oro y orbes de maná. Se dispersan, vuelan hacia el jugador cercano y se recogen con un evento.
+- Eventos nuevos: `playerDashed` y `pickupCollected`.
+- Tests (187 en total):
+  - Caminar (también en diagonal), choques con rocas y pilares, y dash una sola vez por comando.
+  - Modos bloqueado y forzado, y teletransporte.
+  - Golpes recibidos (invulnerabilidad, dash, bloqueo perfecto), tajo de espada y recolectables.
+
+### Cambiado
+- `PlayScene` traduce teclado y mouse a un comando por cuadro, y desde ese comando despacha el ataque, la acción secundaria, las habilidades, los objetos y la interacción. El clic del mouse también entra al comando.
+- **Un solo reloj de pasos fijos** (60 por segundo) en la escena: el jugador, los recolectables y los enemigos dan los mismos pasos (`SimFrame`). El sprite del jugador se dibuja interpolado.
+- El cuerpo de Phaser del jugador ya no se mueve ni choca: solo sigue al sprite para lo que aún es de Phaser (pinchos y balas del jefe, fases 5 y 6).
+- Los pilares y pedestales de los acertijos, y el pilar de las preguntas, frenan al jugador en la simulación.
+- Entrar a una sala, ir al campamento o apartarse de un pilar mueven al jugador con `teleportPlayer`. Las habilidades lo frenan con `stopPlayer`.
+- El botín de los enemigos (si cae oro o maná, y cuánto oro) sale del flujo de azar "botín" con semilla, ya no de `Math.random`.
+
+---
+
+## [0.11.1] — alpha 0.11.1 — 2026-12-06
+
+Simulación sin Phaser, fase 2: los enemigos (`mejoras/Plan_Simulacion_v0.11.md`). Su estado, su IA y sus balas ahora corren en `src/sim/`, y Phaser solo los dibuja. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/enemySim.ts`: los enemigos en la simulación.
+  - Aparición, IA, movimiento con la física propia, daño, empuje, aturdido, muerte y balas enemigas.
+  - Todo vive en el `SimWorld` de la partida (`world.enemies` y `world.enemyBullets`).
+- `src/sim/enemies/`: el comportamiento de cada tipo (melee, ranged, lobo y cuervo). Cada uno deja una `pose` (cargando, apuntando, telegrafiando, embistiendo, recuperándose, descansando) que la vista usa para elegir textura y tinte.
+- `src/sim/events.ts`: eventos de juego (aparición, golpe, muerte, golpe al jugador, bala que alcanza al jugador, aullido, graznido, lobo estrellado). El cliente los convierte en sonido, destellos y sacudidas de cámara.
+- Tests (167 en total):
+  - Enemigos en Node, sin Phaser: persiguen y golpean, disparan, las balas mueren contra las rocas y atraviesan al jugador en dash.
+  - No atraviesan rocas, no se enciman, reciben daño, empuje y muerte, y se quedan quietos aturdidos.
+  - Con la misma semilla, la misma pelea da el mismo resultado.
+
+### Cambiado
+- `EnemySystem` ahora es la vista.
+  - Avanza la simulación en pasos fijos de 1000/60 ms e interpola el dibujo entre pasos.
+  - Dibuja sprites, barras de vida, tintes, el destello del golpe y las balas.
+  - Ya no hay cuerpos de Phaser para enemigos ni balas enemigas, ni sus colisiones en `PlayScene`.
+- `PlayScene` le pasa a la simulación la caja de la sala y los sólidos activos: muros, rocas y puertas cerradas. Lo hace al armar la sala y cada vez que cambia una puerta o el terreno.
+- Cada piso tiene su propio `SimWorld`. El azar de los enemigos (enfriamientos y aparición junto a los arbustos) sale del flujo de combate con semilla, ya no de `Math.random`.
+- `src/game/enemies/` quedó solo con la vista de cada tipo (texturas, tintes y color al morir).
+- El pipeline de daño (`applyHit`) pasó a `src/rules/applyHit.ts` para que lo use la simulación. `game/combat/applyHit.ts` lo re-exporta.
+- Habilidades, espada, bombas, escudo y pistolero leen la posición y el radio del enemigo desde la simulación (`e.body`).
+
+### Corregido
+- En las salas XL, las balas enemigas ya no desaparecen al pasar x = 1120 o y = 700: ahora mueren al salir de la sala.
+- El destello blanco del golpe ahora se ve también en el lobo mientras acecha.
+
+---
+
+## [0.11.0] — alpha 0.11.0 — 2026-12-06
+
+Simulación sin Phaser, fase 1: el núcleo (`mejoras/Plan_Simulacion_v0.11.md`). Es la base donde se moverá la lógica del juego en las próximas fases. **No cambia cómo se juega:** el juego todavía no usa este núcleo.
+
+### Añadido
+- `src/sim/physics.ts`: física propia y simple.
+  - Círculos con velocidad (`SimBody`) contra rectángulos (muros y rocas) y contra los bordes de la sala.
+  - Al chocar, el cuerpo se desliza por la pared.
+  - Sub-pasos para que algo muy rápido no atraviese una pared.
+  - Separación entre círculos; un cuerpo inmóvil (como un jefe) no se mueve.
+- `src/sim/world.ts`: `SimWorld`, el estado de cada partida.
+  - Tick y tiempo propios, ids numéricos y la geometría de la sala (ya no es global).
+  - Flujos de azar con semilla separados para el combate y el botín.
+  - El paso es de 1000/60 ms en el navegador y será de 1000/20 ms en el servidor.
+- `src/sim/clock.ts`: `FixedStepClock`. Dice cuántos pasos fijos tocan en cada cuadro, con un tope para que un tirón no congele el juego, y da el `alpha` para interpolar el dibujo.
+- Tests (146 en total):
+  - Física, reloj y determinismo: con la misma semilla, la misma simulación da el mismo resultado.
+  - Pureza: `src/sim/` no puede importar Phaser, el DOM, `node:*` ni la vista, ni usar `Math.random`, `Date.now` o `performance.now`.
+
+---
+
 ## [0.10.0] — alpha 0.10.0 — 2026-12-06
 
 Tier III del caballero (`mejoras/Responder_Preguntas.md` §4). Reemplaza el Tier III que tenían Embiste, Sierra y Tajo, con los mismos nombres. Juicio no cambia.

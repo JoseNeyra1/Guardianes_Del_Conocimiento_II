@@ -5,6 +5,8 @@ import type { ClassKit, ClassKitHost, ClassKitHud, KitMovement } from './types';
 /**
  * v0.9.0: el caballero como kit. No cambia nada de su juego: envuelve la espada
  * (`PlayerCombat`), el escudo (`PlayerShield`) y sus 4 habilidades (`SkillSystem`).
+ * v0.11.3: las habilidades corren en la simulación (`KnightSim`); el kit las pasa por los pasos
+ * fijos (`step`) y las dibuja (`render`).
  */
 export class KnightKit implements ClassKit {
   readonly classId = 'caballero' as const;
@@ -32,22 +34,23 @@ export class KnightKit implements ClassKit {
     if (id === 'tajo') this.host.skillSystem.releaseTajo();
   }
 
-  update(delta: number, held: { secondary: boolean; skills: ReadonlySet<SkillId> }): void {
+  update(held: { secondary: boolean; skills: ReadonlySet<SkillId> }): void {
     const skills = this.host.skillSystem;
     if (!held.skills.has('tajo') && skills.isChargingTajo()) skills.releaseTajo();
     if (this.host.shield.held && !held.secondary) this.host.shield.lower();
-    skills.update(delta);
+  }
+
+  step(dtMs: number): void {
+    this.host.skillSystem.step(dtMs);
+  }
+
+  render(delta: number): void {
+    this.host.skillSystem.render(delta);
     this.host.shield.draw();
   }
 
   movement(): KitMovement {
-    const skills = this.host.skillSystem;
-    if (skills.isEmbisteActive()) {
-      const v = skills.embisteVelocity();
-      return { mode: 'forzado', vx: v.x, vy: v.y };
-    }
-    if (skills.isLockingMovement()) return { mode: 'bloqueado' };
-    return { mode: 'libre', speedFactor: this.host.shield.held ? BALANCE.shield.moveSpeedFactor : 1 };
+    return this.host.skillSystem.sim.movement(this.host.shield.held ? BALANCE.shield.moveSpeedFactor : 1);
   }
 
   cancelHeld(): void {

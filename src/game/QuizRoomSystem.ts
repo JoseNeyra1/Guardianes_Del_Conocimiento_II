@@ -22,6 +22,9 @@ export class QuizRoomSystem {
   private chestGlow: Phaser.GameObjects.Image | null = null;
   private pillarLabel: Phaser.GameObjects.Text | null = null;
 
+  /** v0.11.2: el pilar frena al jugador en la simulación (la escena lo registra). */
+  public blockPlayer: (obj: Phaser.GameObjects.GameObject) => void = () => {};
+
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
   }
@@ -50,7 +53,7 @@ export class QuizRoomSystem {
     const body = pillar.body as Phaser.Physics.Arcade.StaticBody;
     body.setSize(38, 26);
     body.setOffset(9, 36);
-    const collider = this.scene.physics.add.collider(player, pillar);
+    this.blockPlayer(pillar);
     this.pillarLabel = this.scene.add
       .text(PILLAR_X, PILLAR_Y - 38, '', {
         fontFamily: 'Segoe UI, sans-serif',
@@ -86,7 +89,6 @@ export class QuizRoomSystem {
     this.objects.push(
       glow,
       pillar,
-      collider as unknown as Phaser.GameObjects.GameObject,
       this.pillarLabel,
       rug,
       dais,

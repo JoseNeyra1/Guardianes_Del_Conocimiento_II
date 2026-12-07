@@ -1,62 +1,57 @@
-import Phaser from 'phaser';
-import { addGold } from '../../rules/economy';
-import { addMana } from '../../rules/mana';
+import { clearPickups, collectPickup, type PickupKind, type SimFrame, type SimWorld } from '../../sim';
 import { sfx } from '../soundFx';
 import type { PlayerHost } from './types';
 
-export type PickupKind = 'gold' | 'mana';
+export type { PickupKind } from '../../sim';
 
-interface Pickup {
-  sprite: Phaser.GameObjects.Image;
-  kind: PickupKind;
-  amount: number;
-}
-
-/** Oro y orbes de maná que sueltan los enemigos; vuelan hacia el jugador cuando está cerca. */
+/**
+ * Oro y orbes de maná que sueltan los enemigos.
+ * v0.11.2: viven en la simulación (\`sim/pickups.ts\`: dispersión, imán y recogida); aquí se
+ * dibujan y, al recogerlos (evento), se suman a la run con su sonido.
+ * v0.11.6: los crea la simulación (el botín de una baja); el dibujo aparece al verlos.
+ */
 export class Pickups {
-  private list: Pickup[] = [];
+  private sprites = new Map<number, Phaser.GameObjects.Image>();
+  private readonly seen = new Set<number>();
 
-  constructor(private readonly host: PlayerHost) {}
+  constructor(
+    private readonly host: PlayerHost,
+    private readonly world: () => SimWorld,
+    private readonly frame: SimFrame
+  ) {}
 
-  spawn(kind: PickupKind, amount: number, x: number, y: number): void {
-    const scene = this.host.scene;
-    const sprite = scene.add.image(x, y, kind === 'gold' ? 'pickup_gold' : 'pickup_mana').setDepth(6);
-    scene.tweens.add({
-      targets: sprite,
-      x: x + Phaser.Math.Between(-24, 24),
-      y: y + Phaser.Math.Between(-24, 24),
-      duration: 260,
-      ease: 'Cubic.Out'
-    });
-    this.list.push({ sprite, kind, amount });
+  /** Lo recogió un jugador (evento \`pickupCollected\`). */
+  collected(kind: PickupKind, amount: number): void {
+    collectPickup(this.host.run(), kind, amount);
+    if (kind === 'gold') sfx.coin();
+    else sfx.pickup();
   }
 
-  update(delta: number): void {
-    const player = this.host.sprite;
-    for (const p of [...this.list]) {
-      const d = Phaser.Math.Distance.Between(player.x, player.y, p.sprite.x, p.sprite.y);
-      if (d < 130) {
-        const a = Phaser.Math.Angle.Between(p.sprite.x, p.sprite.y, player.x, player.y);
-        const speed = (420 * delta) / 1000;
-        p.sprite.x += Math.cos(a) * speed;
-        p.sprite.y += Math.sin(a) * speed;
+  /** Dibuja los recolectables (interpolados) y quita los que ya no están. */
+  render(): void {
+    const a = this.frame.alpha;
+    const seen = this.seen;
+    seen.clear();
+    for (const p of this.world().pickups) {
+      seen.add(p.id);
+      let s = this.sprites.get(p.id);
+      if (!s) {
+        s = this.host.scene.add.image(p.x, p.y, p.kind === 'gold' ? 'pickup_gold' : 'pickup_mana').setDepth(6);
+        this.sprites.set(p.id, s);
       }
-      if (d < 24) {
-        if (p.kind === 'gold') {
-          addGold(this.host.run(), p.amount);
-          sfx.coin();
-        } else {
-          addMana(this.host.run(), p.amount);
-          sfx.pickup();
-        }
-        p.sprite.destroy();
-        this.list = this.list.filter((x) => x !== p);
-      }
+      s.setPosition(p.prevX + (p.x - p.prevX) * a, p.prevY + (p.y - p.prevY) * a);
+    }
+    if (seen.size === this.sprites.size) return;
+    for (const [id, s] of this.sprites) {
+      if (seen.has(id)) continue;
+      s.destroy();
+      this.sprites.delete(id);
     }
   }
 
   clear(): void {
-    for (const p of this.list) p.sprite.destroy();
-    this.list = [];
+    clearPickups(this.world());
+    for (const s of this.sprites.values()) s.destroy();
+    this.sprites.clear();
   }
 }

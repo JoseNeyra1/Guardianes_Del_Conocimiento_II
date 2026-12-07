@@ -5,6 +5,7 @@ import type { PlayerShield } from '../player/PlayerShield';
 import type { PlayerState } from '../player/PlayerState';
 import type { PlayerHost } from '../player/types';
 import type { SkillSystem } from '../SkillSystem';
+import type { ClassCtx } from '../../sim/classes/types';
 
 /**
  * v0.9.0: KIT DE CLASE. Todo lo que cambia entre clases (ataque principal, acción secundaria,
@@ -18,15 +19,15 @@ export interface ClassKitHost extends PlayerHost {
   combat: PlayerCombat;
   shield: PlayerShield;
   skillSystem: SkillSystem;
+  /** v0.11.3: contexto de la lógica de la clase en la simulación. */
+  classCtx: ClassCtx;
   /** ¿Ese punto choca con una roca o un muro de la sala? */
   isBlocked(x: number, y: number): boolean;
 }
 
-/** Movimiento que el kit impone este frame. */
-export type KitMovement =
-  | { mode: 'libre'; speedFactor: number }
-  | { mode: 'bloqueado' }
-  | { mode: 'forzado'; vx: number; vy: number };
+/** Movimiento que el kit impone este paso (v0.11.3: lo calcula la simulación). */
+export type { PlayerMovement as KitMovement } from '../../sim/player/playerSim';
+import type { PlayerMovement as KitMovement } from '../../sim/player/playerSim';
 
 export interface ClassKitHud {
   /** Barra de carga bajo una ranura (0..3); ratio 0..1. */
@@ -48,10 +49,14 @@ export interface ClassKit {
   skillDown(id: SkillId): void;
   skillUp(id: SkillId): void;
   /**
-   * Una vez por frame. `held` dice qué sigue apretado (para soltar cargas si la tecla se
-   * soltó con un modal abierto).
+   * Una vez por frame, antes de los pasos. `held` dice qué sigue apretado (para soltar cargas si
+   * la tecla se soltó con un modal abierto).
    */
-  update(delta: number, held: { secondary: boolean; skills: ReadonlySet<SkillId> }): void;
+  update(held: { secondary: boolean; skills: ReadonlySet<SkillId> }): void;
+  /** v0.11.3: un paso fijo de la simulación de la clase. */
+  step(dtMs: number): void;
+  /** v0.11.3: dibuja lo que dura (proyectiles, cargas, marcas) tras los pasos del frame. */
+  render(delta: number): void;
   movement(): KitMovement;
   /** Suelta todo lo que se mantiene (al abrir un modal). */
   cancelHeld(): void;

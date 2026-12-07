@@ -7,12 +7,14 @@ import type { QuizRoomSystem } from '../../game/QuizRoomSystem';
 import type { DungeonMap, DungeonRoom } from '../../rules/dungeonGenerator';
 import type { RunState } from '../../rules/runState';
 import type { ChestKind } from '../../rules/economy';
+import type { SimWorld } from '../../sim/world';
 
 /**
  * Id del jugador que causa una acción. Hoy siempre es LOCAL_PLAYER; en el cooperativo
  * (v0.11) cada jugador tendrá el suyo y las salas sabrán quién pulsó [E].
  */
-export type PlayerId = string;
+export type { PlayerId } from '../../sim/player/state';
+import type { PlayerId } from '../../sim/player/state';
 export const LOCAL_PLAYER: PlayerId = 'local';
 
 export interface RoomHeader {
@@ -46,6 +48,8 @@ export interface RoomCtx {
   readonly floor: number;
   readonly run: RunState;
   readonly systems: RoomSystems;
+  /** v0.11.4: la simulación de la partida (terreno, enemigos y lógica de la sala). */
+  readonly world: SimWorld;
   playerPos(id: PlayerId): { x: number; y: number };
   /** Sprite del jugador (para los sistemas que crean colisiones con él). */
   playerSprite(id: PlayerId): Phaser.Physics.Arcade.Sprite;
@@ -78,6 +82,8 @@ export interface RoomCtx {
   takeFloorOneGuide(): boolean;
   /** Ejecuta `fn` dentro de `ms` milisegundos (se cancela si la escena se reinicia). */
   later(ms: number, fn: () => void): void;
+  /** v0.11.5: cuánto va del paso anterior al actual (para dibujar interpolado). */
+  simAlpha(): number;
   descendToNextFloor(): void;
   /** Nueva run desde el piso 1 con otra semilla (tras derrotar al jefe final). */
   restartRun(): void;

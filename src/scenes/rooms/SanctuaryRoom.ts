@@ -4,7 +4,7 @@ import { gameEvents } from '../../game/gameEvents';
 import { sfx } from '../../game/soundFx';
 import { PAGE_BY_ID } from '../../data/codexPages';
 import { addPage } from '../../rules/codexBook';
-import { dist } from './geom';
+import { roomInteractionAt } from '../../sim/room/rooms';
 import { labelStyle } from './labelStyle';
 import type { RoomHandler } from './types';
 
@@ -53,9 +53,8 @@ export const SanctuaryRoom: RoomHandler = {
   },
 
   onInteract(room, ctx, by) {
-    if (room.sanctuaryUsed) return;
     const p = ctx.playerPos(by);
-    if (dist(p.x, p.y, ROOM_CENTER_X, ROOM_CENTER_Y) >= 90) return;
+    if (roomInteractionAt(room, p.x, p.y) !== 'shrine') return;
     room.sanctuaryUsed = true;
     // La bendición pasa por el pipeline como capa plana (+4 daño)
     ctx.run.blessings.damage += BLESSING_DAMAGE;

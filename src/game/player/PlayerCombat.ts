@@ -1,11 +1,16 @@
 import Phaser from 'phaser';
 import { gainManaOnSwordHit } from '../../rules/mana';
+import { swordSwing } from '../../sim/player/swordSwing';
 import { playPlayerSlash, playerGhost } from '../playerSprite';
 import { sfx } from '../soundFx';
-import { startComboSwing, startDash, type PlayerState } from './PlayerState';
+import type { PlayerState } from './PlayerState';
 import type { PlayerHost } from './types';
 
-/** Combo de espada de 3 golpes y dash del jugador. */
+/**
+ * Combo de espada de 3 golpes y efectos del dash.
+ * v0.11.2: los temporizadores del combo y del dash, y a qué enemigos alcanza el tajo, son de la
+ * simulación; el dash lo empieza la simulación con el comando y aquí solo se dibuja la estela.
+ */
 export class PlayerCombat {
   constructor(
     private readonly host: PlayerHost,
@@ -32,20 +37,18 @@ export class PlayerCombat {
     // Sin arma (Sierra lanzada), con escudo levantado o durante una habilidad no hay ataque básico
     if (skills.isSwordAway() || this.shieldHeld() || skills.isLockingMovement()) return;
 
-    const swing = startComboSwing(state, angle);
+    // v0.11.6: el tajo (combo, impulso, alcance, daño y maná) es la regla de la simulación
+    const stats = host.stats();
+    const swing = swordSwing(host.simWorld(), host.simPlayer(), host.run(), angle, stats.swordDamage);
     if (!swing) return;
     playPlayerSlash(player, angle);
 
     sfx.swordSlash();
-    enemies.resetSwingFlags();
     boss.resetSwingFlags();
 
-    const body = player.body as Phaser.Physics.Arcade.Body;
-    body.setVelocity(Math.cos(angle) * 240, Math.sin(angle) * 240);
-
     const isFinisher = swing.isFinisher;
-    const slashRadius = isFinisher ? 82 : 70;
-    const arcHalf = isFinisher ? 1.15 : 0.92;
+    const slashRadius = swing.radius;
+    const arcHalf = swing.arcHalf;
     const slashColor = isFinisher ? 0xfacc15 : 0xf97316;
 
     // Estela de espada escalonada estilo Pixel Art + chispas cuadradas
@@ -72,10 +75,9 @@ export class PlayerCombat {
       onComplete: () => slashGfx.destroy()
     });
 
-    const stats = host.stats();
-    const hitCenterX = player.x + Math.cos(angle) * (slashRadius * 0.55);
-    const hitCenterY = player.y + Math.sin(angle) * (slashRadius * 0.55);
-    const dmg = isFinisher ? Math.round(stats.swordDamage * 1.25) : stats.swordDamage;
+    const hitCenterX = swing.hitX;
+    const hitCenterY = swing.hitY;
+    const dmg = swing.damage;
 
     // Atributo Tier III de la espada maestra: el golpe final lanza una onda corta
     if (isFinisher && stats.attributes.includes('ONDA_FINAL')) {
@@ -90,47 +92,27 @@ export class PlayerCombat {
       });
     }
 
-    // 1. Impactar enemigos comunes
-    let landedHit = false;
-    for (const enemy of [...enemies.activeEnemies]) {
-      if (enemy.hitThisSwing) continue;
-      const dist = Phaser.Math.Distance.Between(player.x, player.y, enemy.sprite.x, enemy.sprite.y);
-      const angToEnemy = Phaser.Math.Angle.Between(player.x, player.y, enemy.sprite.x, enemy.sprite.y);
-      const diff = Math.abs(Phaser.Math.Angle.Wrap(angle - angToEnemy));
-      if (dist <= slashRadius + 20 && diff <= arcHalf + 0.38) {
-        enemy.hitThisSwing = true;
-        landedHit = true;
-        host.sparks(enemy.sprite.x, enemy.sprite.y, 0xfef08a, 6);
-        enemies.damageEnemy(enemy, dmg, player.x, player.y);
-      }
-    }
-    // Maná por golpe acertado (potenciado por el % del Códice); un golpe por tajo
-    if (landedHit) gainManaOnSwordHit(host.run());
+    // 1. Enemigos comunes: ya recibieron el golpe en la simulación; aquí las chispas y sus bajas
+    for (const enemy of swing.hits) host.sparks(enemy.body.x, enemy.body.y, 0xfef08a, 6);
+    enemies.flushEvents();
 
     // 2. Impactar mecanismos de sala de acertijo
     if (room.kind === 'PUZZLE') {
-      host.puzzles().handleSwordHit(room, hitCenterX, hitCenterY, 46, (msg) => host.toast(msg));
+      host.puzzles().handleSwordHit(room, hitCenterX, hitCenterY, 46);
     }
 
     // 3. Impactar Jefe u Orbes del Jefe
     if (room.kind === 'BOSS' && !host.inHub()) {
       const hpBefore = boss.state?.hp ?? 0;
-      boss.handlePlayerSwordArc(
-        hitCenterX,
-        hitCenterY,
-        slashRadius * 0.75,
-        dmg,
-        (msg) => host.toast(msg),
-        () => host.onBossDefeated()
-      );
+      boss.handlePlayerSwordArc(hitCenterX, hitCenterY, slashRadius * 0.75, dmg);
       const hpAfter = boss.state?.hp ?? 0;
       if (hpAfter < hpBefore) gainManaOnSwordHit(host.run());
     }
   }
 
-  dash(moveX: number, moveY: number): void {
-    const { host, state } = this;
-    if (!startDash(state, moveX, moveY)) return;
+  /** El dash empezó en la simulación (evento `playerDashed`): sonido, chispas y estela. */
+  dashEffects(): void {
+    const { host } = this;
     const scene = host.scene;
     const player = host.sprite;
     sfx.dash();

@@ -5,13 +5,15 @@ import {
   finalQuadrantsMinigame,
   finalStoneMinigame,
   finalTotemsMinigame
-} from '../game/bossMinigames/finalMinigames';
-import type { MinigameHost } from '../game/bossMinigames/types';
+} from '../sim/boss/minigames';
+import type { MinigameHost } from '../sim/boss/types';
 
 function fakeHost() {
   const calls = { bullets: [] as number[][], marks: [] as number[][], spiral: 0 };
   const host = {
-    bossSprite: { x: 600, y: 200 },
+    bossBody: { x: 600, y: 200 },
+    random: () => 0.5,
+    fx: () => {},
     fireBullet: (x: number, y: number, a: number, speed: number) => calls.bullets.push([x, y, a, speed]),
     spawnImpactMarks: (px: number, py: number, count: number, delayMs?: number) =>
       calls.marks.push([px, py, count, delayMs ?? 950]),

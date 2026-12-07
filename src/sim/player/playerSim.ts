@@ -1,0 +1,138 @@
+import { BTN, wasPressed, type PlayerCommand } from '../commands';
+import { emit } from '../events';
+import { moveBody, type Bounds, type Rect, type SimBody, type SimGeometry } from '../physics';
+import type { SimWorld } from '../world';
+import { PLAYER_TIMING, createPlayerState, startDash, tickPlayerTimers, type PlayerId, type PlayerState } from './state';
+
+/**
+ * v0.11.2: el JUGADOR en la simulación: cuerpo, estado de combate y su paso a partir de un
+ * comando de entrada. El sprite LPC, las capas de espada y escudo y la cámara son la vista.
+ */
+
+/** Radio del cuerpo del jugador (el mismo círculo de colisión de siempre). */
+export const PLAYER_RADIUS = 13;
+
+export interface SimPlayer {
+  id: PlayerId;
+  body: SimBody;
+  /** Posición al empezar el último paso (la vista interpola). */
+  prevX: number;
+  prevY: number;
+  state: PlayerState;
+  /** ¿Se movió en el último paso? (animación de caminar) */
+  moving: boolean;
+  /** Último `seq` cuyos botones apretados ya se aplicaron. */
+  lastSeq: number;
+}
+
+/**
+ * Cómo se mueve este paso. Lo decide la clase (habilidades que bloquean o empujan al jugador);
+ * en la fase 4 (v0.11.3) lo calculará la simulación.
+ */
+export type PlayerMovement =
+  | { mode: 'libre'; speedFactor: number }
+  | { mode: 'bloqueado' }
+  | { mode: 'forzado'; vx: number; vy: number };
+
+export interface PlayerStepOpts {
+  /** Velocidad al caminar (px/s), de las estadísticas del jugador. */
+  moveSpeed: number;
+  movement: PlayerMovement;
+}
+
+export function createPlayer(world: SimWorld, id: PlayerId, x: number, y: number): SimPlayer {
+  const p: SimPlayer = {
+    id,
+    body: { x, y, r: PLAYER_RADIUS, vx: 0, vy: 0 },
+    prevX: x,
+    prevY: y,
+    state: createPlayerState(id),
+    moving: false,
+    lastSeq: -1
+  };
+  world.players.push(p);
+  return p;
+}
+
+/** Lleva un jugador a otro mundo (nuevo piso) conservando su estado. */
+export function adoptPlayer(world: SimWorld, p: SimPlayer): void {
+  if (!world.players.includes(p)) world.players.push(p);
+}
+
+/** Lo pone en un punto sin interpolar (entrar a una sala, renacer, apartarlo de un pilar). */
+export function teleportPlayer(p: SimPlayer, x: number, y: number): void {
+  p.body.x = x;
+  p.body.y = y;
+  p.prevX = x;
+  p.prevY = y;
+  p.body.vx = 0;
+  p.body.vy = 0;
+}
+
+export function setPlayerVelocity(p: SimPlayer, vx: number, vy: number): void {
+  p.body.vx = vx;
+  p.body.vy = vy;
+}
+
+const geo: SimGeometry = { bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 }, solids: [] };
+const solidsScratch: Rect[] = [];
+
+/** Avanza un jugador un paso de `dtMs` con su comando. */
+export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dtMs: number, opts: PlayerStepOpts): void {
+  const s = p.state;
+  const body = p.body;
+  p.prevX = body.x;
+  p.prevY = body.y;
+
+  tickPlayerTimers(s, dtMs);
+
+  // Botones apretados: una sola vez por comando aunque el cuadro tenga varios pasos
+  const fresh = cmd.seq !== p.lastSeq;
+  p.lastSeq = cmd.seq;
+  if (fresh && wasPressed(cmd, BTN.dash) && startDash(s, cmd.moveX, cmd.moveY)) {
+    emit(world.events, { type: 'playerDashed', id: p.id, x: body.x, y: body.y });
+  }
+
+  const move = opts.movement;
+  if (move.mode === 'forzado') {
+    body.vx = move.vx;
+    body.vy = move.vy;
+  } else if (move.mode === 'bloqueado') {
+    body.vx = 0;
+    body.vy = 0;
+  } else if (s.dashActiveMs > 0) {
+    s.dashActiveMs -= dtMs;
+    body.vx = s.dashDirX * PLAYER_TIMING.dashSpeed;
+    body.vy = s.dashDirY * PLAYER_TIMING.dashSpeed;
+  } else if (s.attackLungeMs <= 0) {
+    // Mientras dura el impulso del golpe, manda la velocidad del golpe
+    const len = Math.hypot(cmd.moveX, cmd.moveY);
+    if (len > 0) {
+      const speed = opts.moveSpeed * move.speedFactor;
+      body.vx = (cmd.moveX / len) * speed;
+      body.vy = (cmd.moveY / len) * speed;
+      s.facingAngle = Math.atan2(body.vy, body.vx);
+    } else {
+      body.vx = 0;
+      body.vy = 0;
+    }
+  }
+  p.moving = body.vx * body.vx + body.vy * body.vy > 1;
+
+  geo.bounds = world.playerBounds;
+  const extra = world.room.playerSolids;
+  if (extra.length === 0) {
+    geo.solids = world.room.solids;
+  } else {
+    solidsScratch.length = 0;
+    for (const r of world.room.solids) solidsScratch.push(r);
+    for (const r of extra) solidsScratch.push(r);
+    geo.solids = solidsScratch;
+  }
+  moveBody(body, dtMs, geo);
+}
+
+/** Bordes del mundo para el jugador (puede pasar por las puertas abiertas). */
+export function setPlayerBounds(world: SimWorld, bounds: Bounds): void {
+  world.playerBounds = { ...bounds };
+}

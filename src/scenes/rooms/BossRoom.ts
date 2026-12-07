@@ -6,12 +6,12 @@ import { globalCodexPct } from '../../rules/codexBook';
 import { FINAL_FLOOR, type DungeonRoom } from '../../rules/dungeonGenerator';
 import { xpForBoss } from '../../rules/progression';
 import { openVictoryPanel } from '../../ui/runScreens';
-import { dist } from './geom';
+import { TRAPDOOR, roomInteractionAt } from '../../sim/room/rooms';
 import { labelStyle } from './labelStyle';
 import { LOCAL_PLAYER, type RoomCtx, type RoomHandler } from './types';
 
-const TRAP_X = ROOM_CENTER_X;
-const TRAP_Y = ROOM_CENTER_Y + 34;
+const TRAP_X = TRAPDOOR.x;
+const TRAP_Y = TRAPDOOR.y;
 
 /** Sala del jefe: arena, jefe con sus sellos y, al vencerlo, la trampilla al siguiente piso. */
 export const BossRoom: RoomHandler = {
@@ -25,7 +25,6 @@ export const BossRoom: RoomHandler = {
 
     const boss = ctx.systems.boss;
     boss.spawnBoss(room.cleared, ctx.dungeon.bossProfile);
-    if (boss.sprite) ctx.collideWithWalls(boss.sprite);
 
     if (!room.cleared) {
       ctx.setDoorsLocked(true);
@@ -37,24 +36,19 @@ export const BossRoom: RoomHandler = {
   },
 
   update(delta, room, ctx) {
-    const boss = ctx.systems.boss;
+    // v0.11.5: el jefe da sus pasos en la simulación; aquí sus balas (balas enemigas) y el dibujo
     const p = ctx.playerPos(LOCAL_PLAYER);
-    boss.update(
-      delta,
-      p.x,
-      p.y,
-      (amt) => ctx.damagePlayer(LOCAL_PLAYER, amt, boss.sprite?.x, boss.sprite?.y),
-      (msg) => ctx.showToast(msg)
-    );
+    ctx.systems.enemies.update(delta, p.x, p.y, (dmg, sx, sy) => ctx.damagePlayer(LOCAL_PLAYER, dmg, sx, sy));
+    ctx.systems.boss.render(ctx.simAlpha());
   },
 
   onInteract(room, ctx, by) {
     const p = ctx.playerPos(by);
     if (!room.cleared) {
-      ctx.systems.boss.handleInteract(p.x, p.y, (m) => ctx.showToast(m));
+      ctx.systems.boss.handleInteract();
       return;
     }
-    if (dist(p.x, p.y, TRAP_X, TRAP_Y) < 84) ctx.descendToNextFloor();
+    if (roomInteractionAt(room, p.x, p.y) === 'trapdoor') ctx.descendToNextFloor();
   },
 
   header(room, ctx) {
@@ -88,7 +82,7 @@ export function defeatBoss(room: DungeonRoom, ctx: RoomCtx): void {
   if (isFinal) {
     run.finalBossDefeated = true;
     ctx.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');
-    ctx.later(1200, () => openVictoryPanel(() => ctx.restartRun()));
+    ctx.later(1200, () => openVictoryPanel(ctx.run, () => ctx.restartRun()));
     ctx.syncHud();
     return;
   }

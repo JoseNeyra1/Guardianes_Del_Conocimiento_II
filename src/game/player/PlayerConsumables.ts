@@ -79,14 +79,14 @@ export class PlayerConsumables {
 
     const enemies = host.enemies();
     for (const e of [...enemies.activeEnemies]) {
-      if (Phaser.Math.Distance.Between(x, y, e.sprite.x, e.sprite.y) <= r) {
+      if (Phaser.Math.Distance.Between(x, y, e.body.x, e.body.y) <= r) {
         enemies.damageEnemy(e, BALANCE.economy.bombDamage, x, y, 420);
       }
     }
     enemies.destroyBulletsInCircle(x, y, r);
     const boss = host.boss();
     if (host.currentRoom().kind === 'BOSS' && boss.bossOverlaps(x, y, r - 30)) {
-      boss.damageBossDirect(BALANCE.economy.bombDamage, (m) => host.toast(m), () => host.onBossDefeated());
+      boss.damageBossDirect(BALANCE.economy.bombDamage);
     }
     // Las bombas también derriban muros agrietados
     host.blastSecretWalls(x, y, r);

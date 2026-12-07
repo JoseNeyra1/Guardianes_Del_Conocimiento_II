@@ -6,15 +6,8 @@ import type { EnemyDef } from './types';
 import { wolfEnemy } from './wolf';
 
 /**
- * v0.8.0: registro de enemigos.
- *
- * Para agregar un enemigo nuevo:
- * 1. Añade su nombre a `EnemyKind` y a `ENEMY_TAGS` (`src/data/roomTemplates.ts`).
- * 2. Crea `src/game/enemies/<nombre>.ts` exportando un `EnemyDef`.
- * 3. Regístralo aquí abajo.
- * 4. Pon su vida en `BALANCE.enemies` y su XP en `BALANCE.xp.enemy` (`balanceConfig.ts`).
- * 5. Genera sus texturas (`textures*.ts`) con las claves de `textures`.
- * TypeScript avisa en los pasos 3 y 4 si falta algo; `enemyRegistry.test.ts` lo revisa también.
+ * v0.8.0 / v0.11.1: registro de la VISTA de cada enemigo (texturas, tintes, destello).
+ * El comportamiento está en `src/sim/enemies/` (`ENEMY_BEHAVIORS`); ver allí cómo agregar uno.
  */
 export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   melee: meleeEnemy,
@@ -23,4 +16,4 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   crow: crowEnemy
 };
 
-export type { ActiveEnemy, EnemyDef, EnemyFrame, EnemyStrikeFn } from './types';
+export type { ActiveEnemy, EnemyDef, EnemyLook, EnemyStrikeFn } from './types';

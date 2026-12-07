@@ -6,7 +6,7 @@
  * Espada, habilidades, bombas, balas y peligros del jefe arman un HitIntent; el objetivo
  * (enemigo, jefe o jugador) aporta su equipo y sus modificadores. Aquí NO hay "si es el jefe"
  * ni "si es el jugador": las diferencias van como modificadores.
- * Aplicar el resultado (restar vida, empujar, efectos) lo hace `game/combat/applyHit.ts`.
+ * Aplicar el resultado (restar vida, empujar, efectos) lo hace `rules/applyHit.ts`.
  */
 
 export type Team = 'jugador' | 'hostil' | 'neutral';

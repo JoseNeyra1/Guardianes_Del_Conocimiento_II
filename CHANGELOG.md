@@ -15,6 +15,21 @@ Reglas para versionar:
 
 ---
 
+## [0.13.3] — alpha 0.13.3 — 2026-12-07
+
+Corrección del cooperativo: **el que se une a la partida veía la pantalla en negro**.
+
+### Corregido
+- **Pantalla negra para quien no es el anfitrión.**
+  - El navegador tomaba la run del primer jugador (el anfitrión) como si fuera la suya.
+  - Por eso armaba el kit de la clase equivocada y el HUD fallaba en el primer dibujo (`reloadMs` de un revólver que no existía).
+  - Ahora `PlayScene` usa la run de su propio héroe: su clase, su vida, su maná y su nivel.
+
+### Añadido
+- `tools/coopBot.mjs host`: el bot de prueba también puede crear la sala, para probar el navegador como invitado.
+
+---
+
 ## [0.13.2] — alpha 0.13.2 — 2026-12-07
 
 Cooperativo, fase 3: **caer y revivir** (`mejoras/Plan_Coop_v0.13.md`).

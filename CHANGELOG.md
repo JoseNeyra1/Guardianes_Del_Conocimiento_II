@@ -15,6 +15,28 @@ Reglas para versionar:
 
 ---
 
+## [0.11.4] — alpha 0.11.4 — 2026-12-07
+
+Simulación sin Phaser, fase 5: salas (`mejoras/Plan_Simulacion_v0.11.md`). El terreno, la lógica de cada sala y la de los acertijos corren en `src/sim/`; Phaser dibuja pisos, muros, puertas, antorchas, decoración e iconos. **No cambia cómo se juega.**
+
+### Añadido
+- `src/sim/room/layout.ts`: las medidas de la sala (cuadrícula, caja interior, centro, posición de las bases I–IV). `game/roomGeometry.ts` las reexporta.
+- `src/sim/room/terrain.ts`: muros, rocas, pinchos y puertas calculados desde la sala, con las mismas medidas que tenían los cuerpos de Phaser (también en las salas XL).
+  - Cerrar y abrir puertas, derribar el muro agrietado, llegar a una puerta y ver un muro agrietado con [E].
+  - Los pinchos emiten el evento nuevo `hazardTouched` (no dañan durante el dash).
+- `src/sim/room/bushes.ts`: los arbustos sueltan criaturillas en la simulación (evento `bushSpawned`). El desvío de la criaturilla sale del azar de combate.
+- `src/sim/room/rooms.ts`: cuándo se limpia una sala de combate (evento `roomCleared`) y qué objeto alcanza [E] en cada tipo de sala (cofres, atril, santuario, trampilla).
+- `src/sim/room/puzzle.ts` (`PuzzleSim`): el pilar del problema y los pedestales frenan al jugador; botones, antorchas, validación, pedestales que se agarran, se llevan, se encajan o se sueltan en un sitio libre. Los sonidos, avisos y sacudidas viajan como el evento nuevo `roomFx`.
+- Tests (221 en total): terreno, puertas, pinchos, limpieza de sala, interacciones y los tres tipos de acertijo, en Node.
+
+### Cambiado
+- La física de la sala usa el terreno de la simulación (antes copiaba los rectángulos de los cuerpos de Phaser). Se comprobó en el navegador que son iguales en todas las salas de un piso.
+- Pasar por una puerta, el daño de los pinchos y el [E] junto al muro agrietado se deciden en la simulación.
+- `CombatRoom`, `ChestRoom`, `StartRoom`, `SanctuaryRoom` y `BossRoom` usan la lógica de `sim/room/rooms.ts`. `RoomCtx` da acceso al mundo de la simulación.
+- `PuzzleRoomSystem` pasa a ser una **vista**: dibuja leyendo `PuzzleSim` y repinta cuando cambia el estado. Pisar los botones y llevar el pedestal van en los pasos fijos.
+
+---
+
 ## [0.11.3] — alpha 0.11.3 — 2026-12-07
 
 Simulación sin Phaser, fase 4: habilidades y clases (`mejoras/Plan_Simulacion_v0.11.md`). La lógica del caballero y del pistolero corre en `src/sim/`; Phaser solo dibuja y hace sonar los efectos. **No cambia cómo se juega.**

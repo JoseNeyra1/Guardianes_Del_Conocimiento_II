@@ -1,6 +1,7 @@
 import type { EnemyKind } from '../data/roomTemplates';
 import type { PickupKind } from './pickups';
 import type { ClassFx } from './classes/types';
+import type { RoomFx } from './room/puzzle';
 
 /**
  * v0.11.1: EVENTOS DE JUEGO que emite la simulación. Son datos planos (viajarán por la red en
@@ -21,7 +22,15 @@ export type SimEvent =
   /** v0.11.2: un jugador recogió oro o maná. */
   | { type: 'pickupCollected'; id: number; playerId: string; kind: PickupKind; amount: number; x: number; y: number }
   /** v0.11.3: efecto cosmético de una habilidad o arma de clase. */
-  | { type: 'classFx'; by: string; fx: ClassFx };
+  | { type: 'classFx'; by: string; fx: ClassFx }
+  /** v0.11.4: el jugador pisa pinchos (el daño lo decide quien recibe el golpe). */
+  | { type: 'hazardTouched'; playerId: string; damage: number }
+  /** v0.11.4: un arbusto soltó una criaturilla. */
+  | { type: 'bushSpawned'; bushId: string }
+  /** v0.11.4: una sala de combate quedó limpia (se abren las puertas). */
+  | { type: 'roomCleared'; roomId: string; kind: string }
+  /** v0.11.4: sonido, aviso o sacudida de un mecanismo de sala (acertijos). */
+  | { type: 'roomFx'; fx: RoomFx };
 
 export function emit(events: SimEvent[], ev: SimEvent): void {
   events.push(ev);

@@ -6,12 +6,12 @@ import { globalCodexPct } from '../../rules/codexBook';
 import { FINAL_FLOOR, type DungeonRoom } from '../../rules/dungeonGenerator';
 import { xpForBoss } from '../../rules/progression';
 import { openVictoryPanel } from '../../ui/runScreens';
-import { dist } from './geom';
+import { TRAPDOOR, roomInteractionAt } from '../../sim/room/rooms';
 import { labelStyle } from './labelStyle';
 import { LOCAL_PLAYER, type RoomCtx, type RoomHandler } from './types';
 
-const TRAP_X = ROOM_CENTER_X;
-const TRAP_Y = ROOM_CENTER_Y + 34;
+const TRAP_X = TRAPDOOR.x;
+const TRAP_Y = TRAPDOOR.y;
 
 /** Sala del jefe: arena, jefe con sus sellos y, al vencerlo, la trampilla al siguiente piso. */
 export const BossRoom: RoomHandler = {
@@ -54,7 +54,7 @@ export const BossRoom: RoomHandler = {
       ctx.systems.boss.handleInteract(p.x, p.y, (m) => ctx.showToast(m));
       return;
     }
-    if (dist(p.x, p.y, TRAP_X, TRAP_Y) < 84) ctx.descendToNextFloor();
+    if (roomInteractionAt(room, p.x, p.y) === 'trapdoor') ctx.descendToNextFloor();
   },
 
   header(room, ctx) {

@@ -4,6 +4,8 @@ import type { SimEvent } from './events';
 import type { SimPickup } from './pickups';
 import type { SimPlayer } from './player/playerSim';
 import type { Bounds, Rect, SimGeometry } from './physics';
+import type { BushRuntimeState } from '../rules/dungeonGenerator';
+import { emptyTerrain, type SimTerrain } from './room/terrain';
 
 /**
  * v0.11.0: MUNDO DE LA SIMULACIÓN. Todo el estado de UNA partida vive aquí (nada global):
@@ -44,6 +46,10 @@ export interface SimWorld {
   enemyBullets: SimEnemyBullet[];
   /** v0.11.1: eventos de juego pendientes; el cliente los consume y vacía. */
   events: SimEvent[];
+  /** v0.11.4: terreno de la sala activa (muros, rocas, pinchos y puertas). */
+  terrain: SimTerrain;
+  /** v0.11.4: arbustos de la sala activa (los mismos objetos que `room.bushes`). */
+  bushes: BushRuntimeState[];
 }
 
 /**
@@ -82,7 +88,9 @@ export function createWorld(opts: CreateWorldOpts): SimWorld {
     nextId: 1,
     enemies: [],
     enemyBullets: [],
-    events: []
+    events: [],
+    terrain: emptyTerrain(),
+    bushes: []
   };
 }
 

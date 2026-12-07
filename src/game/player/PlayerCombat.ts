@@ -105,7 +105,7 @@ export class PlayerCombat {
 
     // 2. Impactar mecanismos de sala de acertijo
     if (room.kind === 'PUZZLE') {
-      host.puzzles().handleSwordHit(room, hitCenterX, hitCenterY, 46, (msg) => host.toast(msg));
+      host.puzzles().handleSwordHit(room, hitCenterX, hitCenterY, 46);
     }
 
     // 3. Impactar Jefe u Orbes del Jefe

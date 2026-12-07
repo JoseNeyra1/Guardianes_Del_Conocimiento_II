@@ -13,3 +13,8 @@ export * from './player/hit';
 export * from './classes/types';
 export * from './classes/knight';
 export * from './classes/gunslinger';
+export * from './room/layout';
+export * from './room/terrain';
+export * from './room/bushes';
+export * from './room/rooms';
+export * from './room/puzzle';

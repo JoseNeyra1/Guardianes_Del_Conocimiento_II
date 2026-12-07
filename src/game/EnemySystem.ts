@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { EnemyKind } from '../data/roomTemplates';
-import { stepBushSpawner, type BushRuntimeState } from '../rules/dungeonGenerator';
+import type { BushRuntimeState } from '../rules/dungeonGenerator';
+import { bushAboutToSpawn, clearBushes, depleteBushes, hasPendingThreat, setBushes, stepBushes } from '../sim/room/bushes';
 import { STATUS_TAG } from '../rules/status';
 import {
   clearEnemies,
@@ -122,13 +123,13 @@ export class EnemySystem {
       bv.label.destroy();
     }
     this.bushes = [];
+    clearBushes(this.world);
   }
 
+  /** v0.11.4: los arbustos sueltan criaturillas en la simulación (`sim/room/bushes.ts`); aquí se dibujan. */
   setupBushes(bushStates: BushRuntimeState[], roomAlreadyCleared: boolean): void {
+    setBushes(this.world, bushStates, roomAlreadyCleared);
     for (const b of bushStates) {
-      if (roomAlreadyCleared) {
-        b.depleted = true;
-      }
       const pos = tileToWorld(b.col, b.row);
       const tex = b.depleted ? 'bush_dead' : 'bush_alive';
       const sprite = this.scene.add.image(pos.x, pos.y, tex).setDepth(4);
@@ -175,14 +176,13 @@ export class EnemySystem {
 
   /** Debug: mata a todos los enemigos (dan XP como siempre) y seca los arbustos. */
   debugKillAll(): void {
-    for (const bv of this.bushes) bv.state.depleted = true;
+    depleteBushes(this.world);
     for (const e of [...this.world.enemies]) killEnemy(this.world, e);
     this.flushEvents();
   }
 
   hasPendingThreat(): boolean {
-    if (this.world.enemies.length > 0) return true;
-    return this.bushes.some((b) => !b.state.depleted);
+    return hasPendingThreat(this.world);
   }
 
   resetSwingFlags(): void {
@@ -224,31 +224,9 @@ export class EnemySystem {
 
   update(deltaMs: number, playerX: number, playerY: number, onStrikePlayer: EnemyStrikeFn): void {
     // 1. Arbustos spawners: solo generan "criaturillas" (melee/ranged)
+    // (v0.11.4: los arbustos dan su paso en la simulación; aquí solo tiemblan antes de soltar)
     for (const bv of this.bushes) {
-      if (!bv.state.depleted) {
-        if (bv.state.elapsedMs > bv.state.intervalMs - 650) {
-          bv.sprite.setAngle(Math.sin(this.scene.time.now * 0.04) * 6);
-        } else {
-          bv.sprite.setAngle(0);
-        }
-
-        const shouldSpawn = stepBushSpawner(bv.state, deltaMs);
-        if (shouldSpawn) {
-          bv.sprite.setAngle(0);
-          const pos = tileToWorld(bv.state.col, bv.state.row);
-          const rng = this.world.rng.combat;
-          this.spawnEnemy(pos.x + rng.int(-18, 18), pos.y + rng.int(-18, 18), bv.state.spawnKind);
-          sfx.bushSpawn();
-
-          const remaining = Math.max(0, bv.state.maxSpawns - bv.state.spawnedCount);
-          if (bv.state.depleted) {
-            bv.sprite.setTexture('bush_dead');
-            bv.label.setText(`Arbusto apagado (0/${bv.state.maxSpawns})`).setColor('#9ca3af');
-          } else {
-            bv.label.setText(`Arbusto (${remaining}/${bv.state.maxSpawns})`);
-          }
-        }
-      }
+      bv.sprite.setAngle(bushAboutToSpawn(bv.state) ? Math.sin(this.scene.time.now * 0.04) * 6 : 0);
     }
 
     // 2. Simulación en pasos fijos
@@ -262,6 +240,7 @@ export class EnemySystem {
     }
     this.strikeFn = onStrikePlayer;
     for (let i = 0; i < this.frame.steps; i++) {
+      stepBushes(this.world, this.world.stepMs);
       stepEnemies(this.world, t, this.world.stepMs);
       this.flushEvents();
     }
@@ -315,6 +294,20 @@ export class EnemySystem {
           break;
         case 'enemySpawned':
           break;
+        case 'bushSpawned': {
+          const bv = this.bushes.find((b) => b.state.id === ev.bushId);
+          if (!bv) break;
+          sfx.bushSpawn();
+          bv.sprite.setAngle(0);
+          const remaining = Math.max(0, bv.state.maxSpawns - bv.state.spawnedCount);
+          if (bv.state.depleted) {
+            bv.sprite.setTexture('bush_dead');
+            bv.label.setText(`Arbusto apagado (0/${bv.state.maxSpawns})`).setColor('#9ca3af');
+          } else {
+            bv.label.setText(`Arbusto (${remaining}/${bv.state.maxSpawns})`);
+          }
+          break;
+        }
         default:
           return false;
       }

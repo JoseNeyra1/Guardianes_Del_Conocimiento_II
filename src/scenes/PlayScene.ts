@@ -25,21 +25,27 @@ import {
   SKILL_BUTTONS,
   adoptPlayer,
   advanceTime,
-  boundsFromBox,
   createPlayer,
   createWorld,
   isHeld,
-  setPlayerBounds,
   setPlayerVelocity,
   stepPickups,
   stepPlayer,
   teleportPlayer,
   wasPressed,
   wasReleased,
+  addTerrainLayout,
+  applyTerrain,
+  buildRoomTerrain,
+  doorReached,
+  revealSecretDoor as simRevealSecretDoor,
+  secretWallNear,
+  setDoorsLocked as simSetDoorsLocked,
+  stepHazards,
+  syncTerrainSolids,
   type BossPort,
   type ClassCtx,
   type PlayerCommand,
-  type Rect,
   type SimEvent,
   type SimFrame,
   type SimPlayer,
@@ -300,15 +306,13 @@ export class PlayScene extends Phaser.Scene {
     // v0.11.1: los enemigos viven en la simulación (un SimWorld por piso)
     this.enemySystem = new EnemySystem(this, this.simWorld, this.simFrame);
     this.enemySystem.onOtherEvent = (ev) => this.handleSimEvent(ev);
-    this.puzzleSystem = new PuzzleRoomSystem(this);
+    this.puzzleSystem = new PuzzleRoomSystem(this, () => this.simWorld, () => this.pSim);
     this.roomCtx = this.buildRoomCtx();
     this.quizSystem = new QuizRoomSystem(this);
     // v0.11.2: pilares y pedestales frenan al jugador en la simulación
     const blockPlayer = (o: Phaser.GameObjects.GameObject) => {
       this.playerBlockers.push(o);
     };
-    this.puzzleSystem.blockPlayer = blockPlayer;
-    this.puzzleSystem.movePlayer = (x, y) => this.teleportPlayer(x, y);
     this.quizSystem.blockPlayer = blockPlayer;
     this.bossSystem = new BossSystem(this);
 
@@ -370,10 +374,7 @@ export class PlayScene extends Phaser.Scene {
       this.playerDamage.take(14, srcX, srcY);
     });
 
-    this.physics.add.overlap(this.player, this.hazardsGroup, () => {
-      if (this.pState.dashActiveMs > 0) return;
-      this.playerDamage.take(10);
-    });
+    // v0.11.4: los pinchos se revisan en la simulación (`stepHazards` → evento `hazardTouched`)
 
     // v0.6.0 (optimización): un solo emisor reutilizable para todas las chispas
     this.sparkEmitter = this.add
@@ -781,7 +782,6 @@ export class PlayScene extends Phaser.Scene {
     }
     this.roomTransitionGraceMs = 320;
 
-    this.syncSimGeometry();
     ROOM_HANDLERS[room.kind].setup(room, this.roomCtx);
 
     this.syncHud();
@@ -872,7 +872,7 @@ export class PlayScene extends Phaser.Scene {
       swordDamage: () => this.stats.swordDamage,
       boss: () => (!this.inHub && this.currentRoom?.kind === 'BOSS' ? boss : null),
       puzzleHit: (x, y, r) =>
-        !this.inHub && this.currentRoom?.kind === 'PUZZLE' && this.puzzleSystem.handleSwordHit(this.currentRoom, x, y, r, toast)
+        !this.inHub && this.currentRoom?.kind === 'PUZZLE' && this.puzzleSystem.handleSwordHit(this.currentRoom, x, y, r)
     };
   }
 
@@ -890,6 +890,9 @@ export class PlayScene extends Phaser.Scene {
       },
       get run() {
         return self.run;
+      },
+      get world() {
+        return self.simWorld;
       },
       get systems() {
         return { enemies: self.enemySystem, puzzles: self.puzzleSystem, quiz: self.quizSystem, boss: self.bossSystem };
@@ -1147,8 +1150,14 @@ export class PlayScene extends Phaser.Scene {
         });
       }
     }
-    // v0.11.2: muros y puertas nuevos para la simulación (también en el campamento)
-    this.syncSimGeometry();
+    // v0.11.4: muros y puertas de la sala en la simulación (también en el campamento)
+    applyTerrain(
+      this.simWorld,
+      buildRoomTerrain(room, (id) => {
+        const r = this.dungeon.rooms[id];
+        return r ? { kind: r.kind, secretHidden: Boolean(r.secretHidden) } : undefined;
+      })
+    );
   }
 
   private spawnDecorativeCornerPots(): void {
@@ -1212,25 +1221,7 @@ export class PlayScene extends Phaser.Scene {
       const body = d.blocker.body as Phaser.Physics.Arcade.StaticBody;
       body.enable = locked;
     }
-    this.syncSimGeometry();
-  }
-
-  /**
-   * v0.11.1: pasa a la simulación la caja de la sala y los sólidos activos (muros, rocas y
-   * puertas cerradas). Se llama al armar la sala y cuando cambia una puerta o el terreno.
-   */
-  private syncSimGeometry(): void {
-    const solids: Rect[] = [];
-    const add = (b: Phaser.Physics.Arcade.StaticBody | null) => {
-      if (b && b.enable) solids.push({ x: b.x, y: b.y, w: b.width, h: b.height });
-    };
-    for (const group of [this.wallsGroup, this.obstaclesGroup]) {
-      for (const obj of group.getChildren()) add((obj as Phaser.Physics.Arcade.Sprite).body as Phaser.Physics.Arcade.StaticBody | null);
-    }
-    for (const d of this.doors) add(d.blocker.body as Phaser.Physics.Arcade.StaticBody);
-    this.enemySystem.setRoomGeometry(boundsFromBox(ROOM_BOUNDS.x, ROOM_BOUNDS.y, ROOM_BOUNDS.w, ROOM_BOUNDS.h), solids);
-    const wb = this.physics.world.bounds;
-    setPlayerBounds(this.simWorld, boundsFromBox(wb.x, wb.y, wb.width, wb.height));
+    simSetDoorsLocked(this.simWorld, locked);
   }
 
   /** v0.11.2: sólidos que solo frenan al jugador (pilares y pedestales, que se mueven). */
@@ -1241,6 +1232,8 @@ export class PlayScene extends Phaser.Scene {
       const b = (o as Phaser.Physics.Arcade.Sprite).body as Phaser.Physics.Arcade.Body | Phaser.Physics.Arcade.StaticBody | null;
       if (o.active && b && b.enable) out.push({ x: b.x, y: b.y, w: b.width, h: b.height });
     }
+    // v0.11.4: el pilar del problema y los pedestales salen de la simulación
+    if (!this.inHub) for (const r of this.puzzleSystem.solids(this.currentRoom)) out.push(r);
   }
 
   /** Pone al jugador en un punto (entrar a una sala, campamento, apartarlo de un pilar). */
@@ -1290,6 +1283,14 @@ export class PlayScene extends Phaser.Scene {
       case 'playerDashed':
         this.combat.dashEffects();
         break;
+      case 'hazardTouched':
+        this.playerDamage.take(ev.damage);
+        break;
+      case 'roomFx':
+        if (ev.fx.k === 'sfx') sfx[ev.fx.name]();
+        else if (ev.fx.k === 'toast') this.showToast(ev.fx.msg);
+        else this.cameras.main.shake(ev.fx.ms, ev.fx.intensity);
+        break;
       case 'pickupCollected':
         this.pickups.collected(ev.kind, ev.amount);
         break;
@@ -1329,7 +1330,8 @@ export class PlayScene extends Phaser.Scene {
     door.isHiddenSecretWall = false;
     door.sprite.setTexture('door_secret_open');
     (door.blocker.body as Phaser.Physics.Arcade.StaticBody).enable = false;
-    this.syncSimGeometry();
+    const simDoor = this.simWorld.terrain.doors.find((d) => d.targetRoomId === door.targetRoomId);
+    if (simDoor) simRevealSecretDoor(this.simWorld, simDoor);
 
     sfx.bossVulnerable();
     this.cameras.main.shake(200, 0.011);
@@ -1353,7 +1355,9 @@ export class PlayScene extends Phaser.Scene {
       body.setSize(ROCK_BODY.w, ROCK_BODY.h);
       body.setOffset(ROCK_BODY.offX, ROCK_BODY.offY);
     }
-    this.syncSimGeometry();
+    // v0.11.4: rocas y pinchos en el terreno de la simulación (las mismas medidas)
+    addTerrainLayout(this.simWorld.terrain, interior);
+    syncTerrainSolids(this.simWorld);
     for (const haz of interior.hazards) {
       const p = tileToWorld(haz.col, haz.row);
       const spike = this.hazardsGroup.create(
@@ -1613,7 +1617,7 @@ export class PlayScene extends Phaser.Scene {
         nextKind,
         `${this.dungeon.seed}_manual_${Date.now()}`
       );
-      this.puzzleSystem.buildPuzzleRoom(this.currentRoom, this.player, (m) => this.showToast(m));
+      this.puzzleSystem.buildPuzzleRoom(this.currentRoom, (m) => this.showToast(m));
       this.syncHud();
       return;
     }
@@ -1671,6 +1675,10 @@ export class PlayScene extends Phaser.Scene {
       this.kit.step(this.simWorld.stepMs);
       stepPlayer(this.simWorld, this.pSim, cmd, this.simWorld.stepMs, { moveSpeed: this.stats.moveSpeed, movement: this.kit.movement() });
       stepPickups(this.simWorld, this.simWorld.stepMs);
+      if (!this.inHub) stepHazards(this.simWorld, this.pSim);
+      if (!this.inHub && this.currentRoom?.kind === 'PUZZLE' && this.currentRoom.puzzle) {
+        this.puzzleSystem.sim.step(this.currentRoom, this.pSim, this.simWorld.stepMs);
+      }
       advanceTime(this.simWorld);
     }
     this.flushSimEvents();
@@ -1706,15 +1714,13 @@ export class PlayScene extends Phaser.Scene {
 
     this.flushLevelPanels();
 
-    if (!this.doorsLocked && this.roomTransitionGraceMs <= 0) {
-      for (const d of this.doors) {
-        if (d.isHiddenSecretWall) continue;
-        const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, d.x, d.y);
-        if (dist < 38) {
-          const oppMap: Record<Direction, Direction> = { N: 'S', S: 'N', E: 'W', W: 'E' };
-          this.enterRoom(d.targetRoomId, oppMap[d.dir]);
-          return;
-        }
+    // v0.11.4: la simulación dice si el jugador llegó a una puerta abierta
+    if (this.roomTransitionGraceMs <= 0) {
+      const d = doorReached(this.simWorld, this.pSim.body.x, this.pSim.body.y);
+      if (d) {
+        const oppMap: Record<Direction, Direction> = { N: 'S', S: 'N', E: 'W', W: 'E' };
+        this.enterRoom(d.targetRoomId, oppMap[d.dir]);
+        return;
       }
     }
 
@@ -1722,17 +1728,10 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private handleInteract(): void {
-    if (!this.doorsLocked) {
-      for (const d of this.doors) {
-        if (d.isHiddenSecretWall) {
-          const distWall = Phaser.Math.Distance.Between(this.player.x, this.player.y, d.x, d.y);
-          if (distWall < 78) {
-            // El muro secreto solo se derriba con una bomba
-            this.showToast('🧱 El muro está agrietado... Una bomba [2] podría derribarlo.');
-            return;
-          }
-        }
-      }
+    // El muro secreto solo se derriba con una bomba
+    if (secretWallNear(this.simWorld, this.pSim.body.x, this.pSim.body.y)) {
+      this.showToast('🧱 El muro está agrietado... Una bomba [2] podría derribarlo.');
+      return;
     }
 
     ROOM_HANDLERS[this.currentRoom.kind].onInteract?.(this.currentRoom, this.roomCtx, LOCAL_PLAYER);

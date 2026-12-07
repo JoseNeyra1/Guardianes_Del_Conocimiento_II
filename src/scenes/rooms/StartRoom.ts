@@ -8,6 +8,7 @@ import { addPage } from '../../rules/codexBook';
 import { pathFromStart } from '../../rules/dungeonGenerator';
 import { toggleCodex } from '../../ui/codexModal';
 import { angleBetween, dist } from './geom';
+import { roomInteractionAt } from '../../sim/room/rooms';
 import { labelStyle } from './labelStyle';
 import type { RoomCtx, RoomHandler } from './types';
 
@@ -55,7 +56,7 @@ export const StartRoom: RoomHandler = {
 
   onInteract(room, ctx, by) {
     const p = ctx.playerPos(by);
-    if (dist(p.x, p.y, ROOM_CENTER_X, ROOM_CENTER_Y - 12) >= 92) return;
+    if (roomInteractionAt(room, p.x, p.y) !== 'atril') return;
     // Atril: entrega las hojas clave de respaldo (último recurso de la garantía) y abre el Códice
     const fresh = ctx.dungeon.startPageIds.filter((id) => addPage(ctx.run, id));
     if (fresh.length > 0) {

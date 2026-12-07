@@ -25,15 +25,14 @@ export const PuzzleRoom: RoomHandler = {
       quiz.build(room, sprite);
     } else {
       puzzles.pillarExtraHint = (r) => missingPageHintForPuzzle(r, ctx);
-      puzzles.buildPuzzleRoom(room, sprite, (msg) => ctx.showToast(msg));
+      puzzles.buildPuzzleRoom(room, (msg) => ctx.showToast(msg));
     }
     ctx.spawnDecorativeCornerPots();
     ctx.setDoorsLocked(false);
   },
 
   update(delta, room, ctx) {
-    const p = ctx.playerPos(LOCAL_PLAYER);
-    ctx.systems.puzzles.update(delta, room, p.x, p.y, (m) => ctx.showToast(m));
+    ctx.systems.puzzles.update(room);
   },
 
   onInteract(room, ctx, by) {
@@ -41,15 +40,7 @@ export const PuzzleRoom: RoomHandler = {
       handleQuizInteract(room, ctx, by);
       return;
     }
-    const p = ctx.playerPos(by);
-    ctx.systems.puzzles.handleInteractKey(
-      room,
-      p.x,
-      p.y,
-      (msg) => ctx.showToast(msg),
-      (tier) => applyPuzzleReward(room, ctx, tier),
-      ctx.aimAngle(by)
-    );
+    ctx.systems.puzzles.handleInteractKey(room, (tier) => applyPuzzleReward(room, ctx, tier), ctx.aimAngle(by));
   },
 
   header(room) {

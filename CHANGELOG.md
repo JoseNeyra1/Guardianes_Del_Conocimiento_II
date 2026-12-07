@@ -15,6 +15,23 @@ Reglas para versionar:
 
 ---
 
+## [0.8.1] — alpha 0.8.1 — 2026-12-06
+
+Correcciones de mejoras3 y mejoras4. La modularidad sigue en la 0.8.2 (las fases de `Plan_Modularidad_v0.8.md` corren un número).
+
+### Añadido
+- **Panel `⚙ DEBUG`** (solo con `?debug=1`, arriba a la derecha, plegado al inicio): interruptores de **vida infinita** y **maná infinito**, y botones **matar enemigos** (dan XP como siempre; en el jefe fuerza el siguiente sello), **abrir puertas** y **siguiente piso** (en el campamento entra al piso). Archivo `src/ui/debugPanel.ts`; para agregar otro se suma un campo o una acción ahí.
+
+### Cambiado
+- **Rocas del tamaño de la casilla:** el dibujo pasó de ~40×22 px a 60×52 px y la colisión ahora mide lo mismo que el dibujo (antes era 48×44 y no coincidía). Ya no parece que se atraviesan, y las balas dejan de chocar contra una parte invisible de la roca.
+- **Salas de acertijo:** las 3 salas de cada piso vuelven a ser de pilares, placas y antorchas. Ya no se generan salas de preguntas de historia (verdadero/falso ni de 4 opciones). El código de las preguntas queda sin uso.
+- Se quitaron los textos que decían que el Pilar de la Crónica haría preguntas (aviso del campamento y Códice).
+
+### Corregido
+- **Pilar (PARES):** al soltarlo queda **delante del personaje, hacia donde mira**. Si ahí no cabe (alfombra, cofre, puerta u otro pilar), se aleja en esa misma dirección y solo después prueba direcciones cercanas. Antes caía debajo del personaje.
+
+---
+
 ## [0.8.0] — alpha 0.8 — 2026-12-06
 
 Modularidad, fase 1: registro de enemigos. No cambia cómo se juega.

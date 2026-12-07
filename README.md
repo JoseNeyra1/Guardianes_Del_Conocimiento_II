@@ -34,7 +34,7 @@ En Railway, el servicio del juego necesita las variables `DATABASE_URL` (referen
 
 - **Alumnos**: al abrir el juego escriben el **código de clase** (por ejemplo `HIST-4K7P`), su **nombre** y un **PIN de 4 números** que eligen la primera vez. También pueden **jugar como invitado** (todos los temas, sin guardar resultados).
 - **Crónica del Perú**: al llegar a cada piso se ganan 2 hojas con temas del curso (los 78 temas del temario, en `src/data/history/`). Se leen en el Códice (`TAB`), sección «Crónica del Perú».
-- **Salas de preguntas** (❓ en ámbar en el mapa): alternan con los acertijos lógicos. El **Pilar de la Crónica** hace 3 preguntas de tus hojas recientes: opción múltiple, verdadero/falso u ordenar en el tiempo. Cada error baja la calidad del cofre (0 errores: Épico, 1: Raro, 2 o más: Común).
+- **Salas de preguntas**: desde la v0.8.1 ya no aparecen; las 3 salas de acertijo de cada piso vuelven a ser de pilares, placas y antorchas. El código de las preguntas (`QuizRoomSystem`, `quizPanel`) sigue en el proyecto, sin usarse.
 - **Generador de variantes**: además de las preguntas del banco, crea preguntas de «¿en qué año…?» y de ordenar hechos con las fechas de cada tema, distintas en cada partida.
 - **Panel del profesor** (`/profesor`): cuenta con correo y contraseña; crear clases (genera el código); marcar los temas ya avanzados; resultados por alumno (aciertos, partidas, piso máximo, última conexión), reiniciar PIN, estadísticas por tema, preguntas más falladas, exportar a Excel (CSV) y editar, añadir o desactivar preguntas.
 
@@ -56,6 +56,7 @@ Abre el juego con `?debug=1` al final de la URL (por ejemplo `http://localhost:5
 - **`N`**: Nueva run con semilla aleatoria.
 - **`T`** *(en sala de acertijo)*: cambiar el tipo de acertijo (`SECUENCIAL`, `BOOLEANO`, `PARES`).
 - **`F7`**: +150 de XP. **`F8`**: en la sala del jefe, fuerza el siguiente sello o resuelve el minijuego activo.
+- **Panel `⚙ DEBUG`** (arriba a la derecha, clic para abrirlo): interruptores de **vida infinita** y **maná infinito**, y botones para **matar enemigos** (en el jefe fuerza el siguiente sello), **abrir puertas** y **siguiente piso**.
 
 ## Sprites del jugador (LPC)
 

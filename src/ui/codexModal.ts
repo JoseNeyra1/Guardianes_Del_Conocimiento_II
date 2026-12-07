@@ -114,7 +114,7 @@ function cronicaEmptyHtml(): string {
     <div class="codex-missing">
       <div class="codex-missing-icon">📜</div>
       <h3 class="codex-entry-title" style="font-size:18px">Crónica del Perú</h3>
-      <p class="codex-p">Al llegar a cada piso recibes <strong>2 hojas nuevas</strong> con temas de la historia del Perú. Léelas: el <strong>Pilar de la Crónica</strong> (salas ❓ en ámbar) te preguntará sobre ellas.</p>
+      <p class="codex-p">Al llegar a cada piso recibes <strong>2 hojas nuevas</strong> con temas de la historia del Perú. Léelas en esta sección del Códice.</p>
     </div>`;
 }
 

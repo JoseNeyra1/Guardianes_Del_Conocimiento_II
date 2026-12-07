@@ -165,6 +165,12 @@ export class EnemySystem {
     return enemy;
   }
 
+  /** Debug: mata a todos los enemigos (dan XP como siempre) y seca los arbustos. */
+  debugKillAll(): void {
+    for (const bv of this.bushes) bv.state.depleted = true;
+    for (const e of [...this.activeEnemies]) this.killEnemy(e);
+  }
+
   hasPendingThreat(): boolean {
     if (this.activeEnemies.length > 0) return true;
     return this.bushes.some((b) => !b.state.depleted);

@@ -15,6 +15,27 @@ Reglas para versionar:
 
 ---
 
+## [0.8.2] — alpha 0.8.2 — 2026-12-06
+
+Modularidad, fase 2: interfaz de salas y salas simples. No cambia cómo se juega.
+
+### Añadido
+- **Carpeta `src/scenes/rooms/`:** cada tipo de sala es un `RoomHandler` con `setup` (armar la sala), `onInteract` (tecla E) y `header` (título del HUD).
+  - `StartRoom.ts`: alfombra, atril del Códice y flechas del piso 1.
+  - `ChestRoom.ts`: Cámara del Tesoro y Sala Secreta (el mismo código, con `isSecret`).
+  - `SanctuaryRoom.ts`: bendición del santuario.
+  - `LegacyRoom.ts` (temporal): COMBAT, PUZZLE y BOSS siguen armándose en PlayScene hasta la fase 3.
+- **Registro `ROOM_HANDLERS`** (`rooms/index.ts`), con los pasos para agregar un tipo de sala. Si falta registrar uno, TypeScript da error.
+- **`RoomCtx`:** lo único que las salas pueden pedirle a PlayScene (mostrar avisos, abrir puertas, curar, abrir cofres…). Las salas ya no tocan los campos privados de la escena.
+- **`PlayerId`:** `onInteract` recibe qué jugador pulsó E (hoy siempre `local`), preparado para el cooperativo.
+- **Test `roomRegistry.test.ts`:** todos los tipos registrados, títulos de las salas reales, cofres que se abren una sola vez y solo de cerca, y santuario que bendice una sola vez. Corre sin Phaser.
+
+### Cambiado
+- **`PlayScene.ts`** pasa de 2456 a 2196 líneas: `enterRoom`, la tecla E y el título del HUD llaman al registro en vez de preguntar `room.kind === '...'`.
+- Las salas nuevas calculan distancias sin Phaser (`rooms/geom.ts`), para poder moverlas a la simulación de la v0.9.
+
+---
+
 ## [0.8.1] — alpha 0.8.1 — 2026-12-06
 
 Correcciones de mejoras3 y mejoras4. La modularidad sigue en la 0.8.2 (las fases de `Plan_Modularidad_v0.8.md` corren un número).

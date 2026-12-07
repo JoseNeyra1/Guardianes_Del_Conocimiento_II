@@ -18,7 +18,6 @@ import { sfx } from '../game/soundFx';
 import type { SpecialRoomInterior } from '../data/roomTemplates';
 import {
   generateDungeon,
-  pathFromStart,
   revealEntireMap,
   revealNeighbors,
   type Direction,
@@ -33,8 +32,7 @@ import {
   closePuzzleNoteModal,
   hideNoteBanner,
   isCodexOpen,
-  isPuzzleNoteModalOpen,
-  toggleCodex
+  isPuzzleNoteModalOpen
 } from '../ui/codexModal';
 import {
   isGeneratorModalOpen,
@@ -48,7 +46,7 @@ import { KEY_PAGE_FOR_PUZZLE, KEY_PAGE_SEALS, KEY_PAGE_FINAL, PAGE_BY_ID } from 
 import { ITEM_BY_ID } from '../data/itemCatalog';
 import { SKILL_BY_ID, type SkillId } from '../data/skillCatalog';
 import { FINAL_FLOOR } from '../rules/dungeonGenerator';
-import { addPage, globalCodexPct, hasPage } from '../rules/codexBook';
+import { globalCodexPct, hasPage } from '../rules/codexBook';
 import {
   addForgeResource,
   addGold,
@@ -86,6 +84,7 @@ import { prepareQuiz } from '../rules/quizRules';
 import { openQuizPanel } from '../ui/quizPanel';
 import { resetRun, runCtx } from '../game/runContext';
 import { debugCheats } from '../ui/debugPanel';
+import { LOCAL_PLAYER, ROOM_HANDLERS, type RoomCtx } from './rooms';
 import { closeGamePanel, currentGamePanelTitle, isGamePanelOpen } from '../ui/gamePanel';
 import {
   openForgePanel,
@@ -170,6 +169,7 @@ export class PlayScene extends Phaser.Scene {
   private obstaclesGroup!: Phaser.Physics.Arcade.StaticGroup;
   private hazardsGroup!: Phaser.Physics.Arcade.StaticGroup;
   private roomDecorObjects: Phaser.GameObjects.GameObject[] = [];
+  private roomCtx!: RoomCtx;
   private animatedTorches: AnimatedTorch[] = [];
   private doors: DoorVisual[] = [];
   private doorsLocked = false;
@@ -268,6 +268,7 @@ export class PlayScene extends Phaser.Scene {
 
     this.enemySystem = new EnemySystem(this);
     this.puzzleSystem = new PuzzleRoomSystem(this);
+    this.roomCtx = this.buildRoomCtx();
     this.quizSystem = new QuizRoomSystem(this);
     this.bossSystem = new BossSystem(this);
 
@@ -723,19 +724,63 @@ export class PlayScene extends Phaser.Scene {
     (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
     this.roomTransitionGraceMs = 320;
 
-    if (room.kind === 'START') {
-      this.setupStartRoom();
-      if (this.currentFloor === 1 && !this.floorOneGuideShown) {
+    ROOM_HANDLERS[room.kind].setup(room, this.roomCtx);
+
+    this.syncHud();
+  }
+
+  /** API que reciben las salas de `scenes/rooms/` (ver `RoomCtx`). */
+  private buildRoomCtx(): RoomCtx {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const self = this;
+    return {
+      scene: this,
+      get dungeon() {
+        return self.dungeon;
+      },
+      get floor() {
+        return self.currentFloor;
+      },
+      get run() {
+        return self.run;
+      },
+      playerPos: () => ({ x: this.player.x, y: this.player.y }),
+      addDecor: (...objs) => {
+        this.roomDecorObjects.push(...objs);
+      },
+      doorTo: (roomId) => {
+        const d = this.doors.find((door) => door.targetRoomId === roomId);
+        return d ? { x: d.x, y: d.y } : undefined;
+      },
+      showToast: (msg) => this.showToast(msg),
+      setDoorsLocked: (locked) => this.setDoorsLocked(locked),
+      spawnPixelSparks: (x, y, color, count) => this.spawnPixelSparks(x, y, color, count),
+      spawnDecorativeCornerPots: () => this.spawnDecorativeCornerPots(),
+      spawnInteriorProps: (room) => this.spawnInteriorProps(room.specialInterior),
+      refreshStats: () => this.refreshStats(),
+      syncHud: () => this.syncHud(),
+      healPlayer: (_id, amount) => {
+        this.run.hp = Math.min(this.stats.maxHp, this.run.hp + amount);
+      },
+      openNormalChest: (kind, room) => this.openNormalChest(kind, room),
+      clearHintFor: (roomId) => {
+        if (this.hintRoomId === roomId) this.hintRoomId = null;
+      },
+      takeFloorOneGuide: () => {
+        if (this.floorOneGuideShown) return false;
         this.floorOneGuideShown = true;
-        this.showFloorOneGuide();
+        return true;
+      },
+      legacy: {
+        setup: (room) => this.legacySetupRoom(room),
+        interact: (room) => this.legacyInteract(room)
       }
-    } else if (room.kind === 'CHEST') {
-      this.setupChestRoom(room, false);
-    } else if (room.kind === 'SECRET') {
-      this.setupChestRoom(room, true);
-    } else if (room.kind === 'SANCTUARY') {
-      this.setupSanctuaryRoom(room);
-    } else if (room.kind === 'COMBAT') {
+    };
+  }
+
+  /** COMBAT, PUZZLE y BOSS siguen aquí hasta la fase 3 (v0.8.3). */
+  private legacySetupRoom(room: DungeonRoom): void {
+    if (room.kind === 'COMBAT') {
       this.setupCombatRoom(room);
     } else if (room.kind === 'PUZZLE') {
       if (room.quiz) this.quizSystem.build(room, this.player);
@@ -745,8 +790,6 @@ export class PlayScene extends Phaser.Scene {
     } else if (room.kind === 'BOSS') {
       this.setupBossRoom(room);
     }
-
-    this.syncHud();
   }
 
   private getBiomeSuffix(): 'b1' | 'b2' | 'b3' {
@@ -1028,185 +1071,6 @@ export class PlayScene extends Phaser.Scene {
    * lleva por el camino más corto hacia el jefe. Solo en la primera sala y la
    * primera vez; desaparecen al salir (son objetos de la sala).
    */
-  private showFloorOneGuide(): void {
-    const path = pathFromStart(this.dungeon.rooms, this.dungeon.startRoomId, this.dungeon.bossRoomId, ['SECRET']);
-    const door = path.length > 1 ? this.doors.find((d) => d.targetRoomId === path[1].id) : undefined;
-    if (!door) return;
-
-    // Empiezan fuera de la alfombra central (≈ 120 px) y terminan antes de la puerta
-    const fromX = ROOM_CENTER_X;
-    const fromY = ROOM_CENTER_Y;
-    const angle = Phaser.Math.Angle.Between(fromX, fromY, door.x, door.y);
-    const dist = Phaser.Math.Distance.Between(fromX, fromY, door.x, door.y) - 70;
-    const step = 46;
-    for (let i = 0, d = 125; d < dist; i++, d += step) {
-      const x = fromX + Math.cos(angle) * d;
-      const y = fromY + Math.sin(angle) * d;
-      const g = this.add.graphics().setDepth(2).setPosition(x, y).setRotation(angle);
-      // Chevrón ">" a ras del suelo
-      g.lineStyle(5, 0xfde68a, 1);
-      g.beginPath();
-      g.moveTo(-9, -12);
-      g.lineTo(5, 0);
-      g.lineTo(-9, 12);
-      g.strokePath();
-      g.setAlpha(0.25);
-      this.tweens.add({ targets: g, alpha: 0.95, duration: 420, delay: i * 140, yoyo: true, repeat: -1, repeatDelay: 600 });
-      this.roomDecorObjects.push(g);
-    }
-
-    const hint = this.add
-      .text(ROOM_CENTER_X, ROOM_INNER_Y + 22, '➜ Sigue las flechas: ese camino lleva al Guardián. Explora las demás salas para encontrar hojas del Códice.', {
-        fontFamily: 'Consolas, "Segoe UI", monospace',
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color: '#fde68a',
-        backgroundColor: '#110c15ee',
-        padding: { x: 8, y: 3 },
-        wordWrap: { width: 760 },
-        align: 'center'
-      })
-      .setOrigin(0.5, 0)
-      .setDepth(7);
-    this.roomDecorObjects.push(hint);
-  }
-
-  private setupStartRoom(): void {
-    const rug = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y - 2, 'rug_ceremonial').setDepth(1);
-    const dais = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y - 4, 'dais_stone').setDepth(2);
-    const warmGlow = this.add
-      .image(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 'light_glow_soft')
-      .setTint(0xfbbf24)
-      .setAlpha(0.32)
-      .setScale(1.7)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(3);
-
-    const homeTxt = this.add
-      .text(
-        ROOM_CENTER_X,
-        ROOM_CENTER_Y - 68,
-        `🏠 ${this.dungeon.biome.name.toUpperCase()}`,
-        {
-          fontFamily: 'Consolas, "Segoe UI", monospace',
-          fontSize: '13px',
-          fontStyle: 'bold',
-          color: '#86efac',
-          backgroundColor: '#110c15dd',
-          padding: { x: 8, y: 2 }
-        }
-      )
-      .setOrigin(0.5)
-      .setDepth(6);
-
-    const stand = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y - 12, 'codex_stand').setDepth(5);
-    const standLbl = this.add
-      .text(
-        ROOM_CENTER_X,
-        ROOM_CENTER_Y + 34,
-        DEBUG_MODE ? '📖 Códice [E / TAB]  ·  🗺️ Mapa [M]  ·  🎲 Semilla [G]' : '📖 Códice [E / TAB]  ·  🗺️ Mapa [M]',
-        {
-          fontFamily: 'Consolas, "Segoe UI", monospace',
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: '#fef08a',
-          backgroundColor: '#110c15ee',
-          padding: { x: 8, y: 3 }
-        }
-      )
-      .setOrigin(0.5)
-      .setDepth(6);
-
-    this.spawnDecorativeCornerPots();
-    this.roomDecorObjects.push(rug, dais, warmGlow, homeTxt, stand, standLbl);
-    this.setDoorsLocked(false);
-  }
-
-  private setupChestRoom(room: DungeonRoom, isSecret: boolean): void {
-    this.spawnInteriorProps(room.specialInterior);
-    this.spawnDecorativeCornerPots();
-
-    const rug = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y, 'rug_ceremonial').setDepth(1);
-    const dais = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y, 'dais_stone').setDepth(2);
-    const chestGlow = this.add
-      .image(ROOM_CENTER_X, ROOM_CENTER_Y - 4, 'light_glow_soft')
-      .setTint(isSecret ? 0xc084fc : 0xfacc15)
-      .setAlpha(room.chestOpened ? 0.16 : 0.42)
-      .setScale(1.6)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(3);
-
-    const chestImg = this.add
-      .image(ROOM_CENTER_X, ROOM_CENTER_Y - 6, room.chestOpened ? 'chest_open' : 'chest_unlocked')
-      .setDepth(6)
-      .setName('free_chest_img');
-
-    const labelStr = room.chestOpened
-      ? 'Cofre Abierto'
-      : isSecret
-        ? `🕯️ Abrir Cofre Secreto (${room.chestRewardTier}) [E]`
-        : `🎁 Abrir Cofre ${room.chestRewardTier} [E]`;
-
-    const chestLbl = this.add
-      .text(ROOM_CENTER_X, ROOM_CENTER_Y + 40, labelStr, {
-        fontFamily: 'Consolas, "Segoe UI", monospace',
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color: isSecret ? '#f5d0fe' : '#fde68a',
-        backgroundColor: '#110c15ee',
-        padding: { x: 6, y: 2 }
-      })
-      .setOrigin(0.5)
-      .setDepth(7)
-      .setName('free_chest_lbl');
-
-    this.roomDecorObjects.push(rug, dais, chestGlow, chestImg, chestLbl);
-    this.setDoorsLocked(false);
-  }
-
-  private setupSanctuaryRoom(room: DungeonRoom): void {
-    this.spawnInteriorProps(room.specialInterior);
-
-    const rug = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y, 'rug_ceremonial').setDepth(1);
-    const dais = this.add.image(ROOM_CENTER_X, ROOM_CENTER_Y, 'dais_stone').setDepth(2);
-    const sanctGlow = this.add
-      .image(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 'light_glow_soft')
-      .setTint(0x34d399)
-      .setAlpha(room.sanctuaryUsed ? 0.14 : 0.45)
-      .setScale(1.7)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(3);
-
-    const fountain = this.add
-      .image(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 'sanctuary_fountain')
-      .setDepth(6)
-      .setAlpha(room.sanctuaryUsed ? 0.55 : 1)
-      .setName('sanctuary_fountain_img');
-
-    const lbl = this.add
-      .text(
-        ROOM_CENTER_X,
-        ROOM_CENTER_Y + 40,
-        room.sanctuaryUsed
-          ? 'Santuario Consumido'
-          : '✦ Recibir Bendición Ancestral (+45 Vida y +4 Espada) [E]',
-        {
-          fontFamily: 'Consolas, "Segoe UI", monospace',
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: '#a7f3d0',
-          backgroundColor: '#110c15ee',
-          padding: { x: 6, y: 2 }
-        }
-      )
-      .setOrigin(0.5)
-      .setDepth(7)
-      .setName('sanctuary_fountain_lbl');
-
-    this.roomDecorObjects.push(rug, dais, sanctGlow, fountain, lbl);
-    this.setDoorsLocked(false);
-  }
-
   private setupCombatRoom(room: DungeonRoom): void {
     const tpl = room.combatTemplate;
     if (!tpl) return;
@@ -2191,108 +2055,32 @@ export class PlayScene extends Phaser.Scene {
       }
     }
 
-    if (this.currentRoom.kind === 'START') {
-      const d = Phaser.Math.Distance.Between(
-        this.player.x,
-        this.player.y,
-        ROOM_CENTER_X,
-        ROOM_CENTER_Y - 12
-      );
-      if (d < 92) {
-        // Atril: entrega las hojas clave de respaldo (último recurso de la garantía) y abre el Códice
-        const fresh = this.dungeon.startPageIds.filter((id) => addPage(this.run, id));
-        if (fresh.length > 0) {
-          sfx.pickup();
-          for (const id of fresh) track('page_found', { pageId: id, source: 'atril' });
-          this.showToast(`📜 El atril te entrega: ${fresh.map((id) => `«${PAGE_BY_ID[id]?.title ?? id}»`).join(', ')}`);
-          if (this.hintRoomId === this.currentRoom.id) this.hintRoomId = null;
-          this.refreshStats();
-        }
-        toggleCodex();
-      }
-      return;
-    }
+    ROOM_HANDLERS[this.currentRoom.kind].onInteract?.(this.currentRoom, this.roomCtx, LOCAL_PLAYER);
+  }
 
+  /** [E] en COMBAT, PUZZLE y BOSS: sigue aquí hasta la fase 3 (v0.8.3). */
+  private legacyInteract(room: DungeonRoom): void {
     // Cofre de recompensa de sala de combate
-    if (this.currentRoom.kind === 'COMBAT' && this.currentRoom.cleared && this.currentRoom.rewardChest && !this.currentRoom.rewardChest.opened) {
+    if (room.kind === 'COMBAT' && room.cleared && room.rewardChest && !room.rewardChest.opened) {
       const chest = this.rewardChestPos();
       const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, chest.x, chest.y);
       if (d < 80) {
-        this.currentRoom.rewardChest.opened = true;
+        room.rewardChest.opened = true;
         this.spawnPixelSparks(chest.x, chest.y - 8, 0xfacc15, 10);
         (this.children.getByName('reward_chest_img') as Phaser.GameObjects.Image | null)?.setTexture('chest_open').setScale(0.7);
         (this.children.getByName('reward_chest_lbl') as Phaser.GameObjects.Text | null)?.setText('Cofre Abierto');
         (this.children.getByName('reward_chest_glow') as Phaser.GameObjects.Image | null)?.setAlpha(0.1);
-        this.openNormalChest('combat', this.currentRoom);
+        this.openNormalChest('combat', room);
       }
       return;
     }
 
-    if (
-      (this.currentRoom.kind === 'CHEST' || this.currentRoom.kind === 'SECRET') &&
-      !this.currentRoom.chestOpened
-    ) {
-      const d = Phaser.Math.Distance.Between(
-        this.player.x,
-        this.player.y,
-        ROOM_CENTER_X,
-        ROOM_CENTER_Y
-      );
-      if (d < 88) {
-        this.currentRoom.chestOpened = true;
-        sfx.puzzleSolved();
-        this.spawnPixelSparks(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 0xfacc15, 10);
-        const img = this.children.getByName('free_chest_img') as Phaser.GameObjects.Image | null;
-        const lbl = this.children.getByName('free_chest_lbl') as Phaser.GameObjects.Text | null;
-        img?.setTexture('chest_open');
-        lbl?.setText('Cofre Abierto');
-        this.openNormalChest(this.currentRoom.kind === 'SECRET' ? 'secret' : 'treasure', this.currentRoom);
-      }
-      return;
-    }
-
-    if (this.currentRoom.kind === 'SANCTUARY' && !this.currentRoom.sanctuaryUsed) {
-      const d = Phaser.Math.Distance.Between(
-        this.player.x,
-        this.player.y,
-        ROOM_CENTER_X,
-        ROOM_CENTER_Y
-      );
-      if (d < 90) {
-        this.currentRoom.sanctuaryUsed = true;
-        // La bendición pasa por el pipeline como capa plana (+4 daño)
-        this.run.blessings.damage += 4;
-        this.refreshStats();
-        this.run.hp = Math.min(this.stats.maxHp, this.run.hp + 45);
-        let pageMsg = '';
-        const pid = this.currentRoom.keyPageId;
-        if (pid && addPage(this.run, pid)) {
-          pageMsg = ` · 📜 Hoja «${PAGE_BY_ID[pid]?.title ?? pid}»`;
-          track('page_found', { pageId: pid, source: 'santuario' });
-          if (this.hintRoomId === this.currentRoom.id) this.hintRoomId = null;
-        }
-        sfx.puzzleSolved();
-        this.spawnPixelSparks(ROOM_CENTER_X, ROOM_CENTER_Y - 8, 0x4ade80, 10);
-        const img = this.children.getByName(
-          'sanctuary_fountain_img'
-        ) as Phaser.GameObjects.Image | null;
-        const lbl = this.children.getByName(
-          'sanctuary_fountain_lbl'
-        ) as Phaser.GameObjects.Text | null;
-        img?.setAlpha(0.55);
-        lbl?.setText('Santuario Consumido');
-        this.showToast(`✦ ¡Bendición Ancestral! +45 Vida y +4 Daño de Espada${pageMsg}`);
-        this.syncHud();
-      }
-      return;
-    }
-
-    if (this.currentRoom.kind === 'BOSS' && !this.currentRoom.cleared) {
+    if (room.kind === 'BOSS' && !room.cleared) {
       this.bossSystem.handleInteract(this.player.x, this.player.y, (m) => this.showToast(m));
       return;
     }
 
-    if (this.currentRoom.kind === 'BOSS' && this.currentRoom.cleared) {
+    if (room.kind === 'BOSS' && room.cleared) {
       const d = Phaser.Math.Distance.Between(
         this.player.x,
         this.player.y,
@@ -2305,14 +2093,14 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
 
-    if (this.currentRoom.kind === 'PUZZLE' && this.currentRoom.quiz) {
-      this.handleQuizInteract(this.currentRoom);
+    if (room.kind === 'PUZZLE' && room.quiz) {
+      this.handleQuizInteract(room);
       return;
     }
 
-    if (this.currentRoom.kind === 'PUZZLE') {
+    if (room.kind === 'PUZZLE') {
       this.puzzleSystem.handleInteractKey(
-        this.currentRoom,
+        room,
         this.player.x,
         this.player.y,
         (msg) => this.showToast(msg),
@@ -2347,55 +2135,7 @@ export class PlayScene extends Phaser.Scene {
         subtitle: 'Tienda (pociones y bombas) · Forja (piezas maestras) · Portal al piso [E]'
       };
     }
-    if (r.kind === 'START') {
-      return {
-        title: `🏠 ${this.dungeon.biome.name}`,
-        subtitle: `${this.dungeon.biome.subtitle}${DEBUG_MODE ? ' · [G] Semilla' : ''} · [M] Mapa`
-      };
-    }
-    if (r.kind === 'CHEST') {
-      return {
-        title: `🎁 Cámara del Tesoro (${r.chestRewardTier})`,
-        subtitle: 'Callejón dorado estilo Isaac — Abre el cofre [E]: oro, equipo y una hoja del Códice'
-      };
-    }
-    if (r.kind === 'SECRET') {
-      return {
-        title: '🕯️ Sala Secreta Ancestral',
-        subtitle: 'Cámara oculta tras muros agrietados entre salas adyacentes — Cofre con mejor botín'
-      };
-    }
-    if (r.kind === 'SANCTUARY') {
-      return {
-        title: '✦ Santuario de Restauración',
-        subtitle: 'Descanso previo al clímax — Cura, templa tu espada y guarda una hoja clave [E]'
-      };
-    }
-    if (r.kind === 'PUZZLE' && r.quiz) {
-      return {
-        title: '📜 Sala de la Crónica — Preguntas de Historia',
-        subtitle: 'Pilar de la Crónica [E] · 3 preguntas de tus hojas de la Crónica · cada error baja la calidad del cofre'
-      };
-    }
-    if (r.kind === 'PUZZLE' && r.puzzle) {
-      return {
-        title: `❓ Sala de Acertijo — ${r.puzzle.kind}`,
-        subtitle: `4 espacios (I–IV) + Pilar del problema [E] + Cofre central${DEBUG_MODE ? ' ([T] cambiar tipo)' : ''}`
-      };
-    }
-    if (r.kind === 'BOSS') {
-      return {
-        title: `💀 ${this.dungeon.bossProfile.name} — ${r.bossArena?.name ?? 'Santuario'}`,
-        subtitle: `${this.dungeon.bossProfile.title} · ${this.dungeon.bossProfile.isFinal ? "5 bloqueos (83·66·50·33·16%)" : "Bloqueos en 75%, 50% y 25%"}`
-      };
-    }
-    if (r.combatTemplate) {
-      return {
-        title: `⚔️ ${r.combatTemplate.name} (Dist. ${r.distanceFromStart})`,
-        subtitle: r.combatTemplate.description
-      };
-    }
-    return { title: 'Cuarto', subtitle: '' };
+    return ROOM_HANDLERS[r.kind].header(r, this.roomCtx);
   }
 
   private syncHud(): void {

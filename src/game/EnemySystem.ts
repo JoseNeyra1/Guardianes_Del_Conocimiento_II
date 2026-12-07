@@ -10,6 +10,7 @@ import {
   tileToWorld
 } from './roomGeometry';
 import { sfx } from './soundFx';
+import { applyHit, type Damageable } from './combat/applyHit';
 
 // v0.8.0: los tipos viven en ./enemies; se re-exportan para no romper los imports existentes.
 export type { ActiveEnemy, EnemyStrikeFn } from './enemies/types';
@@ -180,11 +181,14 @@ export class EnemySystem {
     }
   }
 
-  /** Multiplicador de daño recibido por el enemigo (el cuervo descansando recibe más). */
-  damageTakenMultiplier(enemy: ActiveEnemy): number {
-    return ENEMY_DEFS[enemy.kind].damageTakenMultiplier?.(enemy) ?? 1;
-  }
+  /** v0.8.8: los enemigos como objetivo del pipeline de daño. */
+  private readonly damageable: Damageable<ActiveEnemy> = {
+    team: 'hostil',
+    modifiers: (enemy, _intent, out) => ENEMY_DEFS[enemy.kind].damageModifiers?.(enemy, out),
+    receive: (enemy, result, intent) => this.receiveHit(enemy, result.finalAmount, intent.fromX ?? enemy.sprite.x, intent.fromY ?? enemy.sprite.y, intent.knockback ?? 0)
+  };
 
+  /** Golpe del jugador a un enemigo (espada, habilidades, bombas). Devuelve true si lo mató. */
   damageEnemy(
     enemy: ActiveEnemy,
     damage: number,
@@ -193,8 +197,12 @@ export class EnemySystem {
     knockback: number = 290
   ): boolean {
     if (enemy.dead) return false;
-    const finalDamage = Math.round(damage * this.damageTakenMultiplier(enemy));
-    enemy.hp -= finalDamage;
+    applyHit(this.damageable, enemy, { amount: damage, sourceTeam: 'jugador', fromX, fromY, knockback });
+    return enemy.hp <= 0; // receiveHit lo mató en este golpe
+  }
+
+  private receiveHit(enemy: ActiveEnemy, amount: number, fromX: number, fromY: number, knockback: number): void {
+    enemy.hp -= amount;
     sfx.enemyHit();
 
     // Flash blanco + knockback estilo Hades
@@ -211,11 +219,7 @@ export class EnemySystem {
       enemy.windupMs = 0;
     }
 
-    if (enemy.hp <= 0) {
-      this.killEnemy(enemy);
-      return true;
-    }
-    return false;
+    if (enemy.hp <= 0) this.killEnemy(enemy);
   }
 
   /** Aturde (sin moverse ni atacar) durante `ms`. Interrumpe embestidas y telegrafías. */

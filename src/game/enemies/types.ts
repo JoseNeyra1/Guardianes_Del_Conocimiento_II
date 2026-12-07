@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { EnemyKind } from '../../data/roomTemplates';
+import type { DamageModifier } from '../../rules/damage';
 
 /**
  * v0.8.0: contrato de un tipo de enemigo.
@@ -77,8 +78,8 @@ export interface EnemyDef {
   /** IA del frame (no se llama si está aturdido o empujado). */
   update(e: ActiveEnemy, f: EnemyFrame): void;
 
-  /** Multiplicador del daño que recibe (por defecto 1). */
-  damageTakenMultiplier?(e: ActiveEnemy): number;
+  /** v0.8.8: modificadores del daño que recibe (p. ej. el cuervo en descanso recibe ×1.5). */
+  damageModifiers?(e: ActiveEnemy, out: DamageModifier[]): void;
   /** true = un golpe normal no lo empuja (p. ej. lobo embistiendo). */
   ignoresKnockback?(e: ActiveEnemy): boolean;
   /** true = no girar el sprite hacia el jugador este frame. */

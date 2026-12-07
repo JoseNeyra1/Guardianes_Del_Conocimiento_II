@@ -15,6 +15,35 @@ Reglas para versionar:
 
 ---
 
+## [0.8.8] — alpha 0.8.8 — 2026-12-06
+
+Modularidad, fase 7: un solo camino para el daño. No cambia el balance: todos los números son los mismos.
+
+### Añadido
+- **`rules/damage.ts`** (puro, sin Phaser): el pipeline único de daño.
+  - Un golpe es un `HitIntent` (cantidad, equipo que ataca, etiquetas como `espada`, origen, empuje).
+  - Primero se mira la relación entre equipos (`TEAM_RELATION`): jugador, hostil y neutral. Nadie daña a su propio equipo, y las trampas (neutral) dañan a todos.
+  - Después se aplican los modificadores del objetivo, siempre en el mismo orden sin importar cómo vengan: inmune → escudado → bloqueo → multiplicador → defensa.
+  - `resolveHit` devuelve si el golpe hizo daño, fue bloqueado o se ignoró, cuánto daño quedó y si fue bloqueo perfecto.
+  - Dentro no hay "si es el jefe" ni "si es el jugador": las diferencias son modificadores.
+- **`game/combat/applyHit.ts`**: `Damageable` (enemigos, jefe y jugador) y `applyHit`, que junta los modificadores, resuelve el golpe y lo aplica. Reutiliza una sola lista, así no reserva memoria nueva por golpe.
+- Prueba `damage.test.ts` con los números de siempre:
+  - espada contra enemigos y cuervo en descanso (×1.5);
+  - defensa con mínimo, escudo normal y perfecto;
+  - invulnerabilidad;
+  - jefe escudado y vulnerable (×2.25), comparado contra el cálculo anterior;
+  - equipos y orden de los modificadores.
+  En total, 95 pruebas.
+
+### Cambiado
+- `EnemySystem.damageEnemy`, `BossSystem.damageBossDirect` y `PlayerDamage.take` ahora solo arman el objetivo y llaman al pipeline. Conservan sus parámetros, así que la espada, las habilidades, las bombas, las balas y los peligros del jefe no cambiaron.
+- Cuervo en descanso: en vez de `EnemyDef.damageTakenMultiplier` usa `EnemyDef.damageModifiers` (un modificador ×1.5).
+- Jefe: el Escudo de Bloqueo y la fase vulnerable son modificadores. La nueva `applyBossHpLoss` resta la vida respetando los umbrales, y `applyDamageToBoss` la sigue usando.
+- `computeDamageTaken` usa el pipeline con los modificadores del jugador (`playerDamageModifiers`): escudo y defensa.
+- Los eventos `enemy-killed`, `player-damaged` y `boss-defeated` se siguen emitiendo desde el mismo lugar que en la 0.8.7.
+
+---
+
 ## [0.8.7] — alpha 0.8.7 — 2026-12-06
 
 Modularidad, fase 6: eventos del juego. No cambia cómo se juega.

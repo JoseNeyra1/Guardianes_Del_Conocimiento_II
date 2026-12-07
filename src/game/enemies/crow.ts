@@ -54,5 +54,8 @@ export const crowEnemy: EnemyDef = {
     }
   },
 
-  damageTakenMultiplier: (e) => crowDamageTakenMultiplier(brainOf(e))
+  damageModifiers: (e, out) => {
+    const mult = crowDamageTakenMultiplier(brainOf(e));
+    if (mult !== 1) out.push({ kind: 'multiplicador', id: 'cuervo-descanso', value: mult });
+  }
 };

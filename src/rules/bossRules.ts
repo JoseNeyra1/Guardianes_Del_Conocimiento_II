@@ -111,7 +111,25 @@ export function applyDamageToBoss(
   }
 
   const mult = state.phase === 'VULNERABLE' ? state.vulnerableDamageMultiplier : 1;
-  const effectiveDamage = Math.round(rawDamage * mult);
+  return applyBossHpLoss(state, Math.round(rawDamage * mult));
+}
+
+/**
+ * v0.8.8: resta vida ya calculada (por el pipeline de daño) respetando los umbrales de bloqueo.
+ * No mira escudos ni multiplicadores: eso lo hacen los modificadores del jefe.
+ */
+export function applyBossHpLoss(
+  state: BossState,
+  effectiveDamage: number
+): {
+  dealtDamage: number;
+  blockedByShield: boolean;
+  triggeredLockIndex: number | null;
+  defeatedNow: boolean;
+} {
+  if (state.phase === 'DEFEATED' || state.phase === 'SHIELDED_MINIGAME') {
+    return { dealtDamage: 0, blockedByShield: state.phase === 'SHIELDED_MINIGAME', triggeredLockIndex: null, defeatedNow: false };
+  }
   let nextHp = Math.max(0, state.hp - effectiveDamage);
 
   // Verificar si cruza el siguiente bloqueo sin activar (solo el umbral más alto pendiente)

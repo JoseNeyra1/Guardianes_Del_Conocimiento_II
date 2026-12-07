@@ -4,7 +4,7 @@ import { BALANCE } from '../data/balanceConfig';
 import { FINAL_MINIGAME_PLAN, type FinalResolution } from '../rules/finalBossRules';
 import { FinalBossArena, type FinalArenaCallbacks } from './FinalBossArena';
 import {
-  applyDamageToBoss,
+  applyBossHpLoss,
   brokenLockCount,
   enterBossVulnerable,
   createBossState,
@@ -25,6 +25,9 @@ import {
   getRomanSlotWorldPos
 } from './roomGeometry';
 import { sfx } from './soundFx';
+import { applyHit, type Damageable } from './combat/applyHit';
+
+const SWORD_TAGS: readonly string[] = ['espada'];
 
 interface MinigameOrbVisual {
   slot: RomanSlot | 'RUPTURE';
@@ -359,15 +362,46 @@ export class BossSystem {
     announceShield = false
   ): boolean {
     if (!this.state || !this.sprite || this.state.phase === 'DEFEATED') return false;
-    const dmgRes = applyDamageToBoss(this.state, amount);
+    this.hitToast = onToast;
+    this.hitDefeated = onBossDefeated;
+    this.hitLanded = false;
+    applyHit(this.damageable, this.state, {
+      amount,
+      sourceTeam: 'jugador',
+      tags: announceShield ? SWORD_TAGS : undefined
+    });
+    return this.hitLanded;
+  }
 
-    if (dmgRes.blockedByShield) {
+  // v0.8.8: el jefe como objetivo del pipeline de daño. El escudo de bloqueo y la fase
+  // vulnerable son modificadores; los umbrales los resuelve applyBossHpLoss.
+  private hitToast: (msg: string) => void = () => {};
+  private hitDefeated: () => void = () => {};
+  private hitLanded = false;
+  private readonly damageable: Damageable<BossState> = {
+    team: 'hostil',
+    modifiers: (st, _intent, out) => {
+      if (st.phase === 'DEFEATED') out.push({ kind: 'inmune', id: 'derrotado' });
+      else if (st.phase === 'SHIELDED_MINIGAME') out.push({ kind: 'escudado', id: 'escudo-de-bloqueo' });
+      else if (st.phase === 'VULNERABLE') {
+        out.push({ kind: 'multiplicador', id: 'vulnerable', value: st.vulnerableDamageMultiplier });
+      }
+    },
+    receive: (st, result, intent) => this.receiveHit(st, result.finalAmount, intent.tags?.includes('espada') ?? false)
+  };
+
+  private receiveHit(st: BossState, amount: number, announceShield: boolean): void {
+    const onToast = this.hitToast;
+    const onBossDefeated = this.hitDefeated;
+    if (st.phase === 'SHIELDED_MINIGAME' || !this.sprite) {
       if (announceShield) {
         sfx.puzzleStepOk();
         onToast('🛡️ ¡El Jefe tiene Escudo de Bloqueo! Completa el minijuego para dañarlo.');
       }
-      return false;
+      return;
     }
+    const dmgRes = applyBossHpLoss(st, amount);
+    this.hitLanded = true;
 
     sfx.enemyHit();
     this.sprite.setTintFill(0xffffff);
@@ -375,7 +409,7 @@ export class BossSystem {
       if (this.sprite?.active) this.sprite.clearTint();
     });
 
-    const isVuln = this.state.phase === 'VULNERABLE';
+    const isVuln = st.phase === 'VULNERABLE';
     const pop = this.scene.add
       .text(this.sprite.x + Phaser.Math.Between(-20, 20), this.sprite.y - 42, `-${dmgRes.dealtDamage}`, {
         fontFamily: 'Segoe UI, sans-serif',
@@ -400,7 +434,6 @@ export class BossSystem {
       this.clear();
       onBossDefeated();
     }
-    return true;
   }
 
   private enterMinigamePresentation(onToast: (msg: string) => void): void {

@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { BALANCE } from '../../data/balanceConfig';
 import { addMana } from '../../rules/mana';
-import { computeDamageTaken } from '../../rules/stats';
+import type { HitIntent, HitResult, Team } from '../../rules/damage';
+import { playerDamageModifiers } from '../../rules/stats';
+import { applyHit, type Damageable } from '../combat/applyHit';
 import { debugCheats } from '../../ui/debugPanel';
 import { gameEvents } from '../gameEvents';
 import type { PlayerShield } from './PlayerShield';
@@ -10,7 +12,7 @@ import type { PlayerHost } from './types';
 
 /**
  * Daño al jugador. Si se conoce el origen (srcX/srcY) el escudo puede bloquearlo dentro de su arco.
- * Orden: inmunidades → escudo (% bloqueado o bloqueo perfecto) → defensa del pipeline.
+ * v0.8.8: pasa por el pipeline único (rules/damage.ts). Orden: inmune → escudo → defensa.
  */
 export class PlayerDamage {
   constructor(
@@ -24,19 +26,35 @@ export class PlayerDamage {
     return isPlayerIntangible(this.state) || this.host.skills().isInvulnerable();
   }
 
-  take(amount: number, srcX?: number, srcY?: number): void {
+  /** El jugador como objetivo del pipeline de daño. */
+  private readonly damageable: Damageable<PlayerState> = {
+    team: 'jugador',
+    modifiers: (_state, intent, out) => {
+      if (debugCheats.infiniteHp || this.isImmune()) {
+        out.push({ kind: 'inmune', id: debugCheats.infiniteHp ? 'depuracion' : 'invulnerable' });
+        return;
+      }
+      const block = this.shield.blockFor(intent.fromX, intent.fromY);
+      out.push(...playerDamageModifiers(this.host.stats().defense, block.pct, block.perfect));
+    },
+    receive: (_state, result) => this.receive(result)
+  };
+
+  take(amount: number, srcX?: number, srcY?: number, sourceTeam: Team = 'hostil'): void {
+    const intent: HitIntent = { amount, sourceTeam, fromX: srcX, fromY: srcY };
+    applyHit(this.damageable, this.state, intent);
+  }
+
+  private receive(result: HitResult): void {
     const { host, state } = this;
-    if (debugCheats.infiniteHp) return;
-    if (this.isImmune()) return;
     const scene = host.scene;
     const player = host.sprite;
     const stats = host.stats();
     const run = host.run();
 
-    const block = this.shield.blockFor(srcX, srcY);
-    if (block.pct > 0) {
-      gameEvents.emit('shield-block', { by: host.playerId, perfect: block.perfect, pct: block.pct });
-      if (block.perfect) {
+    if (result.blockedPct > 0) {
+      gameEvents.emit('shield-block', { by: host.playerId, perfect: result.perfect, pct: result.blockedPct });
+      if (result.perfect) {
         host.sparks(player.x, player.y, 0xfde047, 10);
         host.toast('🛡️ ¡BLOQUEO PERFECTO!');
         // Guardia de Descarga (escudo maestro Épico): aturde a los enemigos cercanos
@@ -56,7 +74,7 @@ export class PlayerDamage {
       }
     }
 
-    const taken = computeDamageTaken(amount, stats.defense, block.pct);
+    const taken = result.finalAmount;
     if (taken <= 0) return;
     run.hp = Math.max(0, run.hp - taken);
     state.invulnMs = PLAYER_TIMING.hurtInvulnMs;

@@ -1,4 +1,5 @@
 import { BALANCE } from '../data/balanceConfig';
+import { resolveHit, type DamageModifier } from './damage';
 import type { Tier3AttributeId } from '../data/itemCatalog';
 import { getEquipped, getItemAttribute, getItemEffectiveStats } from './equipment';
 import type { RunState } from './runState';
@@ -84,9 +85,19 @@ export function computePlayerStats(run: RunState): PlayerStats {
 
 /** Daño final que recibe el jugador tras defensa y (si aplica) bloqueo del escudo. */
 export function computeDamageTaken(rawDamage: number, defense: number, blockedPct: number = 0): number {
-  const afterBlock = rawDamage * (1 - Math.min(100, Math.max(0, blockedPct)) / 100);
-  if (afterBlock <= 0) return 0;
-  return Math.max(BALANCE.player.minDamageTaken, Math.round(afterBlock - defense));
+  // v0.8.8: usa el pipeline único con los mismos modificadores que el jugador
+  return resolveHit(
+    { amount: rawDamage, sourceTeam: 'hostil' },
+    { team: 'jugador', modifiers: playerDamageModifiers(defense, blockedPct, false) }
+  ).finalAmount;
+}
+
+/** Modificadores del jugador: escudo (si bloquea) y defensa con su mínimo. */
+export function playerDamageModifiers(defense: number, blockedPct: number, perfect: boolean): DamageModifier[] {
+  const mods: DamageModifier[] = [];
+  if (blockedPct > 0 || perfect) mods.push({ kind: 'bloqueo', id: 'escudo', pct: blockedPct, perfect });
+  mods.push({ kind: 'defensa', id: 'defensa', value: defense, min: BALANCE.player.minDamageTaken });
+  return mods;
 }
 
 /** Mantiene la vida dentro de [0, maxHp] tras cambios de equipo o nivel. */

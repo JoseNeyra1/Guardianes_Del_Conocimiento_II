@@ -4,6 +4,7 @@ import type { DungeonMap, DungeonRoom } from '../rules/dungeonGenerator';
 import { toggleCodex } from '../ui/codexModal';
 import { toggleGeneratorModal } from '../ui/generatorModal';
 import { DEBUG_MODE } from '../game/debugMode';
+import { ROOM_KIND_STYLE } from '../data/roomKindStyle';
 
 export interface HudSkillSlot {
   key: string;
@@ -686,18 +687,7 @@ export class HudScene extends Phaser.Scene {
         ? 0x475569
         : 0x1e2533;
 
-    const strokeByKind =
-      room.kind === 'BOSS'
-        ? 0xf43f5e
-        : room.kind === 'CHEST'
-          ? 0xf59e0b
-          : room.kind === 'PUZZLE'
-            ? 0x38bdf8
-            : room.kind === 'SANCTUARY'
-              ? 0x4ade80
-              : room.kind === 'SECRET'
-                ? 0xc084fc
-                : 0xcbd5e1;
+    const strokeByKind = ROOM_KIND_STYLE[room.kind].minimapColor;
 
     gfx.fillStyle(fill, isCurrent ? 0.42 : 0.95);
     gfx.fillRect(rx, ry, cellW, cellH);

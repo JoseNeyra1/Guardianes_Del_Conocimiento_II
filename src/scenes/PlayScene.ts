@@ -42,6 +42,7 @@ import {
 import type { HudScene, HudSnapshot } from './HudScene';
 import { BALANCE, RARITY_LABEL } from '../data/balanceConfig';
 import { PAGE_BY_ID } from '../data/codexPages';
+import { doorTextureKey } from '../data/roomKindStyle';
 import { ITEM_BY_ID } from '../data/itemCatalog';
 import { SKILL_BY_ID, type SkillId } from '../data/skillCatalog';
 import { FINAL_FLOOR } from '../rules/dungeonGenerator';
@@ -925,23 +926,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private resolveDoorTexture(neighborKind: RoomKind, locked: boolean): string {
-    const k = this.currentRoom.kind;
-    if (k === 'BOSS' || neighborKind === 'BOSS') {
-      return locked ? 'door_boss_closed' : 'door_boss_open';
-    }
-    if (k === 'SECRET' || neighborKind === 'SECRET') {
-      return locked ? 'door_closed' : 'door_secret_open';
-    }
-    if (k === 'CHEST' || neighborKind === 'CHEST') {
-      return locked ? 'door_treasure_closed' : 'door_treasure_open';
-    }
-    if (k === 'PUZZLE' || neighborKind === 'PUZZLE') {
-      return locked ? 'door_puzzle_closed' : 'door_puzzle_open';
-    }
-    if (k === 'SANCTUARY' || neighborKind === 'SANCTUARY') {
-      return locked ? 'door_sanctuary_closed' : 'door_sanctuary_open';
-    }
-    return locked ? 'door_closed' : 'door_open';
+    return doorTextureKey(this.currentRoom.kind, neighborKind, locked);
   }
 
   private createDoor(dir: Direction, targetRoomId: string, x: number, y: number): void {

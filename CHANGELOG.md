@@ -15,6 +15,22 @@ Reglas para versionar:
 
 ---
 
+## [0.8.4] — alpha 0.8.4 — 2026-12-06
+
+Modularidad, fase 4: el aspecto de cada tipo de sala vive en una sola tabla. No cambia cómo se ve ni cómo se juega.
+
+### Añadido
+- **`data/roomKindStyle.ts`:** `ROOM_KIND_STYLE` guarda, por cada tipo de sala, su ícono del minimapa, el color de su borde en el minimapa y su puerta especial (colores, adorno, si tiene versión cerrada y prioridad). TypeScript avisa si un tipo de sala nuevo no tiene su fila.
+- **`doorTextureKey`:** elige la puerta entre dos salas vecinas. Gana la de mayor prioridad (jefe > secreta > tesoro > acertijo > santuario).
+- **Pruebas** (`roomKindStyle.test.ts`): todos los tipos tienen estilo; la puerta elegida es igual a la de antes en las 98 combinaciones posibles; íconos y colores del minimapa sin cambios.
+
+### Cambiado
+- **Puertas** (`game/textures.ts`): se generan recorriendo la tabla. Los adornos (cráneo del jefe, corona del tesoro, gemas del acertijo, hoja del santuario, boquete secreto) quedan como funciones aparte.
+- **`PlayScene.resolveDoorTexture`**, **`iconForRoomKind`** y el **color del minimapa** en `HudScene` leen la tabla en vez de cadenas de `if`/`switch`.
+- Agregar un tipo de sala nuevo (por ejemplo las salas XL) ahora es añadir una fila a la tabla y un handler en `scenes/rooms/`.
+
+---
+
 ## [0.8.3] — alpha 0.8.3 — 2026-12-06
 
 Modularidad, fase 3: salas complejas. No cambia cómo se juega (salvo un detalle del oro, abajo).

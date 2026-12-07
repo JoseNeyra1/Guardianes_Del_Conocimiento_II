@@ -10,6 +10,7 @@ import {
   type SpecialRoomInterior
 } from '../data/roomTemplates';
 import { BALANCE } from '../data/balanceConfig';
+import { ROOM_KIND_STYLE } from '../data/roomKindStyle';
 import { KEY_PAGE_FINAL, KEY_PAGE_FOR_PUZZLE, KEY_PAGE_SEALS } from '../data/codexPages';
 import { createPuzzleInstance, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzleRules';
 import type { QuizRoomState } from './quizRules';
@@ -258,23 +259,7 @@ export function coordKey(gx: number, gy: number): string {
 }
 
 export function iconForRoomKind(kind: RoomKind): MinimapIcon {
-  switch (kind) {
-    case 'START':
-      return 'CASA';
-    case 'CHEST':
-      return 'COFRE';
-    case 'PUZZLE':
-      return 'INTERROGACION';
-    case 'SANCTUARY':
-      return 'SANTUARIO';
-    case 'SECRET':
-      return 'SECRETO';
-    case 'BOSS':
-      return 'CRANEO';
-    case 'COMBAT':
-    default:
-      return 'NONE';
-  }
+  return ROOM_KIND_STYLE[kind].icon;
 }
 
 /**

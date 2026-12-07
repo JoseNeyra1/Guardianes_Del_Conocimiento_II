@@ -15,6 +15,27 @@ Reglas para versionar:
 
 ---
 
+## [0.8.10] — alpha 0.8.10 — 2026-12-06
+
+Modularidad, fase 9: los minijuegos del jefe pasan a un registro. No cambia cómo se juega.
+
+### Añadido
+- **`game/bossMinigames/`**: un archivo por minijuego, con `build` (crea orbes y etiquetas), `update` (lógica de cada frame) y `pressure` (el "bajo fuego" del Amaru).
+  - `orbs4.ts`: los 4 Orbes.
+  - `safeZones.ts`: las zonas seguras en 3 pasos y el Orbe de Ruptura.
+  - `finalMinigames.ts`: la presión de los 5 sellos del Amaru (Tótems, Cuadrantes, Orbes-pilares, Polaridad y Piedra). Su lógica sigue en `FinalBossArena`.
+  - `index.ts`: el registro `BOSS_MINIGAMES`. Si falta un minijuego, TypeScript avisa.
+  - `types.ts`: `MinigameHost`, lo que el jefe les presta (escena, estado, orbes, balas, marcas de impacto).
+- Prueba `bossMinigames.test.ts`: la presión de cada sello del Amaru (balas, marcas y tiempos de siempre). En total, 106 pruebas.
+
+### Cambiado
+- `BossSystem` ya no tiene ramas `mg.kind === …`: crear objetos, el paso de cada frame, la presión y "¿es del jefe final?" se le preguntan al registro.
+  - El cuadro de cada frame se reutiliza, así que no reserva memoria nueva.
+  - Bajó de 1123 a 1003 líneas.
+- Un minijuego nuevo = un archivo en `game/bossMinigames/`, su `kind` en las reglas y una línea en el registro.
+
+---
+
 ## [0.8.9] — alpha 0.8.9 — 2026-12-06
 
 Modularidad, fase 8: estados con etiquetas. No cambia cómo se juega: duraciones y efectos son los mismos.

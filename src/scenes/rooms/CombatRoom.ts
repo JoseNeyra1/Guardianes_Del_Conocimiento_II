@@ -3,6 +3,7 @@ import { ROOM_CENTER_X, ROOM_CENTER_Y, tileToWorld } from '../../game/roomGeomet
 import { sfx } from '../../game/soundFx';
 import { findChestTile } from '../../rules/chestPlacement';
 import type { DungeonRoom } from '../../rules/dungeonGenerator';
+import { CELL_COLS, CELL_ROWS, cellTileOrigin } from '../../rules/roomShape';
 import { dist } from './geom';
 import { labelStyle } from './labelStyle';
 import { LOCAL_PLAYER, type RoomCtx, type RoomHandler } from './types';
@@ -76,12 +77,19 @@ export const CombatRoom: RoomHandler = {
   }
 };
 
-/** Posición del cofre de recompensa: el centro, o la celda libre más cercana si hay roca, pinchos o arbusto. */
+/**
+ * Posición del cofre de recompensa: el centro, o la celda libre más cercana si hay roca, pinchos o arbusto.
+ * v0.8.5: en las salas XL se busca en la celda ancla (la de las puertas).
+ */
 function rewardChestPos(room: DungeonRoom): { x: number; y: number } {
   const tpl = room.combatTemplate;
   if (!tpl) return { x: ROOM_CENTER_X, y: ROOM_CENTER_Y };
-  const tile = findChestTile([...tpl.obstacles, ...tpl.hazards, ...room.bushes]);
-  return tileToWorld(tile.col, tile.row);
+  const o = cellTileOrigin(room, { dx: 0, dy: 0 });
+  const local = [...tpl.obstacles, ...tpl.hazards, ...room.bushes]
+    .map((p) => ({ col: p.col - o.col, row: p.row - o.row }))
+    .filter((p) => p.col >= 0 && p.col < CELL_COLS && p.row >= 0 && p.row < CELL_ROWS);
+  const tile = findChestTile(local);
+  return tileToWorld(tile.col + o.col, tile.row + o.row);
 }
 
 /** Cofre de recompensa de sala de combate (aparece al limpiarla, si la semilla lo decidió). */

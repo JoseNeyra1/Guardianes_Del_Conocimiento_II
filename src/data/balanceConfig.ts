@@ -120,6 +120,12 @@ export const BALANCE = {
     combatRewardChestChance: 0.4
   },
 
+  /** v0.8.5: generación del mapa. */
+  dungeon: {
+    /** Probabilidad de que una sala de combate (no callejón) sea XL. 0.15 da ~1 de cada 20 salas del mapa. */
+    xlRoomChance: 0.15
+  },
+
   enemies: {
     melee: { hp: 68, contactDamage: 14 },
     ranged: { hp: 52, bulletDamage: 12 },

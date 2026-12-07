@@ -5,6 +5,7 @@ import { toggleCodex } from '../ui/codexModal';
 import { toggleGeneratorModal } from '../ui/generatorModal';
 import { DEBUG_MODE } from '../game/debugMode';
 import { ROOM_KIND_STYLE } from '../data/roomKindStyle';
+import { hasCell, roomCells, roomGridCells } from '../rules/roomShape';
 
 export interface HudSkillSlot {
   key: string;
@@ -536,7 +537,9 @@ export class HudScene extends Phaser.Scene {
         ry,
         cellW,
         cellH,
-        false
+        false,
+        gap,
+        inBounds
       );
     }
   }
@@ -616,10 +619,12 @@ export class HudScene extends Phaser.Scene {
     );
     if (visibleRooms.length === 0) return;
 
-    const minX = Math.min(...visibleRooms.map((r) => r.gx));
-    const maxX = Math.max(...visibleRooms.map((r) => r.gx));
-    const minY = Math.min(...visibleRooms.map((r) => r.gy));
-    const maxY = Math.max(...visibleRooms.map((r) => r.gy));
+    // v0.8.5: las salas XL ocupan varias casillas
+    const allCells = visibleRooms.flatMap((r) => roomGridCells(r));
+    const minX = Math.min(...allCells.map((c) => c.gx));
+    const maxX = Math.max(...allCells.map((c) => c.gx));
+    const minY = Math.min(...allCells.map((c) => c.gy));
+    const maxY = Math.max(...allCells.map((c) => c.gy));
 
     const colsSpan = Math.max(1, maxX - minX + 1);
     const rowsSpan = Math.max(1, maxY - minY + 1);
@@ -665,8 +670,58 @@ export class HudScene extends Phaser.Scene {
         ry,
         cellW,
         cellH,
-        true
+        true,
+        gap
       );
+    }
+  }
+
+  /**
+   * v0.8.5: dibuja la sala con todas sus casillas como una sola pieza (relleno y contorno
+   * con el estilo ya puesto en `gfx`). (rx, ry) es la casilla ancla.
+   */
+  private drawRoomShape(
+    gfx: Phaser.GameObjects.Graphics,
+    room: DungeonRoom,
+    rx: number,
+    ry: number,
+    cellW: number,
+    cellH: number,
+    gap: number,
+    inBounds: (x: number, y: number) => boolean
+  ): void {
+    if (!room.xl) {
+      gfx.fillRect(rx, ry, cellW, cellH);
+      gfx.strokeRect(rx, ry, cellW, cellH);
+      return;
+    }
+    const has = (dx: number, dy: number) => hasCell(room, dx, dy);
+    const cells = roomCells(room)
+      .map((c) => ({ ...c, x: rx + c.dx * (cellW + gap), y: ry + c.dy * (cellH + gap) }))
+      .filter((c) => inBounds(c.x, c.y));
+    // Relleno: cada casilla y los huecos que la unen con sus vecinas de la misma sala
+    for (const c of cells) {
+      gfx.fillRect(c.x, c.y, cellW, cellH);
+      const e = has(c.dx + 1, c.dy);
+      const s = has(c.dx, c.dy + 1);
+      if (e) gfx.fillRect(c.x + cellW, c.y, gap, cellH);
+      if (s) gfx.fillRect(c.x, c.y + cellH, cellW, gap);
+      if (e && s && has(c.dx + 1, c.dy + 1)) gfx.fillRect(c.x + cellW, c.y + cellH, gap, gap);
+    }
+    // Contorno: solo los lados que no tocan otra casilla de la sala
+    for (const c of cells) {
+      const x0 = c.x;
+      const y0 = c.y;
+      const x1 = c.x + cellW;
+      const y1 = c.y + cellH;
+      const extW = has(c.dx - 1, c.dy) ? gap : 0;
+      const extE = has(c.dx + 1, c.dy) ? gap : 0;
+      const extN = has(c.dx, c.dy - 1) ? gap : 0;
+      const extS = has(c.dx, c.dy + 1) ? gap : 0;
+      if (!extN) gfx.lineBetween(x0 - extW, y0, x1 + extE, y0);
+      if (!extS) gfx.lineBetween(x0 - extW, y1, x1 + extE, y1);
+      if (!extW) gfx.lineBetween(x0, y0 - extN, x0, y1 + extS);
+      if (!extE) gfx.lineBetween(x1, y0 - extN, x1, y1 + extS);
     }
   }
 
@@ -679,7 +734,9 @@ export class HudScene extends Phaser.Scene {
     ry: number,
     cellW: number,
     cellH: number,
-    isLarge: boolean
+    isLarge: boolean,
+    gap: number,
+    inBounds: (x: number, y: number) => boolean = () => true
   ): void {
     const fill = isCurrent
       ? 0xfde047
@@ -690,9 +747,8 @@ export class HudScene extends Phaser.Scene {
     const strokeByKind = ROOM_KIND_STYLE[room.kind].minimapColor;
 
     gfx.fillStyle(fill, isCurrent ? 0.42 : 0.95);
-    gfx.fillRect(rx, ry, cellW, cellH);
     gfx.lineStyle(isCurrent ? 2 : 1.5, isCurrent ? 0xfacc15 : strokeByKind, 1);
-    gfx.strokeRect(rx, ry, cellW, cellH);
+    this.drawRoomShape(gfx, room, rx, ry, cellW, cellH, gap, inBounds);
 
     const mx = rx + cellW / 2;
     const my = ry + cellH / 2;

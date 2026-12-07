@@ -11,6 +11,9 @@ import {
   ROOM_INNER_W,
   ROOM_INNER_X,
   ROOM_INNER_Y,
+  ROOM_BOUNDS,
+  setRoomBounds,
+  worldSize,
   TILE_SIZE,
   tileToWorld
 } from '../game/roomGeometry';
@@ -43,9 +46,10 @@ import type { HudScene, HudSnapshot } from './HudScene';
 import { BALANCE, RARITY_LABEL } from '../data/balanceConfig';
 import { PAGE_BY_ID } from '../data/codexPages';
 import { doorTextureKey } from '../data/roomKindStyle';
+import { cellTileOrigin, hasCell, roomCells, roomFootprint, type CellOffset } from '../rules/roomShape';
 import { ITEM_BY_ID } from '../data/itemCatalog';
 import { SKILL_BY_ID, type SkillId } from '../data/skillCatalog';
-import { FINAL_FLOOR } from '../rules/dungeonGenerator';
+import { DIR_DELTAS, FINAL_FLOOR } from '../rules/dungeonGenerator';
 import { globalCodexPct, hasPage } from '../rules/codexBook';
 import {
   addGold,
@@ -285,12 +289,14 @@ export class PlayScene extends Phaser.Scene {
     // Espada y escudo LPC: siguen la mano y el brazo del caballero en cada frame
     this.gearLayers = new PlayerGearLayers(this, this.player);
 
-    // Viñeta atmosférica sobre los bordes de la mazmorra
+    // Viñeta atmosférica sobre los bordes de la mazmorra.
+    // v0.8.5: fija a la pantalla (en las salas XL la cámara se mueve).
     this.roomVignette = this.add
       .image(600, 380, 'room_vignette')
       .setScale(2)
       .setDepth(17)
-      .setAlpha(0.85);
+      .setAlpha(0.85)
+      .setScrollFactor(0);
 
     // Colisiones permanentes
     this.physics.add.collider(this.player, this.wallsGroup);
@@ -437,11 +443,20 @@ export class PlayScene extends Phaser.Scene {
     return isCodexOpen() || isGeneratorModalOpen() || isPuzzleNoteModalOpen() || isGamePanelOpen();
   }
 
-  private getAimAngle(): number {
+  /**
+   * Cursor en coordenadas del mundo. v0.8.5: se recalcula con la cámara, porque en las salas XL
+   * la cámara se mueve aunque el mouse esté quieto.
+   */
+  private pointerWorld(): { x: number; y: number } | null {
     const ptr = this.input.activePointer;
-    return ptr && (ptr.worldX !== 0 || ptr.worldY !== 0)
-      ? Phaser.Math.Angle.Between(this.player.x, this.player.y, ptr.worldX, ptr.worldY)
-      : this.facingAngle;
+    if (!ptr || (ptr.x === 0 && ptr.y === 0)) return null;
+    const w = ptr.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+    return { x: w.x, y: w.y };
+  }
+
+  private getAimAngle(): number {
+    const w = this.pointerWorld();
+    return w ? Phaser.Math.Angle.Between(this.player.x, this.player.y, w.x, w.y) : this.facingAngle;
   }
 
   /** Recalcula las stats del pipeline (tras nivel, equipo o bendición). */
@@ -703,18 +718,27 @@ export class PlayScene extends Phaser.Scene {
 
     this.drawRoomFloorAndWalls(room);
 
+    // Las puertas están en la celda ancla (en salas normales, la única celda)
+    const a = this.cellRect(room, { dx: 0, dy: 0 });
+    const ax = a.x + ROOM_INNER_W / 2;
+    const ay = a.y + ROOM_INNER_H / 2;
     if (entryFromDir === 'N') {
-      this.player.setPosition(ROOM_CENTER_X, ROOM_INNER_Y + 46);
+      this.player.setPosition(ax, a.y + 46);
     } else if (entryFromDir === 'S') {
-      this.player.setPosition(ROOM_CENTER_X, ROOM_INNER_Y + ROOM_INNER_H - 46);
+      this.player.setPosition(ax, a.y + ROOM_INNER_H - 46);
     } else if (entryFromDir === 'W') {
-      this.player.setPosition(ROOM_INNER_X + 46, ROOM_CENTER_Y);
+      this.player.setPosition(a.x + 46, ay);
     } else if (entryFromDir === 'E') {
-      this.player.setPosition(ROOM_INNER_X + ROOM_INNER_W - 46, ROOM_CENTER_Y);
+      this.player.setPosition(a.x + ROOM_INNER_W - 46, ay);
     } else {
-      this.player.setPosition(ROOM_CENTER_X, ROOM_CENTER_Y + 75);
+      this.player.setPosition(ax, ay + 75);
     }
     (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    // v0.8.5: en las salas XL la cámara sigue al jugador
+    if (room.xl) {
+      this.cameras.main.startFollow(this.player, true, 0.15, 0.15);
+      this.cameras.main.centerOn(this.player.x, this.player.y);
+    }
     this.roomTransitionGraceMs = 320;
 
     ROOM_HANDLERS[room.kind].setup(room, this.roomCtx);
@@ -793,118 +817,205 @@ export class PlayScene extends Phaser.Scene {
    * Construye piso de losas Pixel Art con grietas/musgo, muros 3/4 con murales prehispánicos
    * y antorchas de pared norte con iluminación dinámica cálida.
    */
+  /** Esquina superior izquierda (en píxeles) de una celda de la sala. */
+  private cellRect(room: DungeonRoom, cell: CellOffset): { x: number; y: number } {
+    const o = cellTileOrigin(room, cell);
+    return { x: ROOM_INNER_X + o.col * TILE_SIZE, y: ROOM_INNER_Y + o.row * TILE_SIZE };
+  }
+
+  /**
+   * v0.8.5: ajusta medidas, física y cámara a la sala. Las salas de una celda se ven igual que
+   * siempre (cámara quieta); las XL agrandan el mundo y la cámara sigue al jugador.
+   */
+  private applyRoomBounds(room: DungeonRoom): void {
+    const fp = roomFootprint(room);
+    setRoomBounds(fp.w, fp.h);
+    const b = ROOM_BOUNDS;
+    this.physics.world.setBounds(b.x - 36, b.y - 36, b.w + 72, b.h + 72);
+    if (this.floorRT.width !== b.w || this.floorRT.height !== b.h) {
+      // Se crea de nuevo: `resize` deja mal las coordenadas de dibujo de la textura
+      this.floorRT.destroy();
+      this.floorRT = this.add.renderTexture(b.x, b.y, b.w, b.h).setOrigin(0, 0).setDepth(0);
+    }
+    const ws = worldSize();
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, ws.w, ws.h);
+    if (!room.xl) {
+      cam.stopFollow();
+      cam.setScroll(0, 0);
+    }
+  }
+
+  /**
+   * Construye piso de losas Pixel Art con grietas/musgo, muros 3/4 con murales prehispánicos
+   * y antorchas de pared norte con iluminación dinámica cálida.
+   * v0.8.5: recorre las celdas de la sala. Entre dos celdas de la misma sala XL no hay muro;
+   * las puertas van todas en la celda ancla.
+   */
   private drawRoomFloorAndWalls(room: DungeonRoom): void {
     this.floorGfx.clear();
+    this.applyRoomBounds(room);
 
     const bSuffix = this.getBiomeSuffix();
     const tileRng = new SeededRng(`tiles_${this.dungeon.seed}_${room.id}`);
+    const cells = roomCells(room);
+    const W = ROOM_INNER_W;
+    const H = ROOM_INNER_H;
+    /** ¿La celda vecina en esa dirección es parte de la misma sala? */
+    const open = (cell: CellOffset, dir: Direction) =>
+      hasCell(room, cell.dx + DIR_DELTAS[dir].dx, cell.dy + DIR_DELTAS[dir].dy);
 
     // 1. Suelo de losas Pixel Art 64x64 con variaciones orgánicas por celda
     this.floorRT.clear();
     this.floorRT.beginDraw();
-    for (let r = 0; r < GRID_ROWS; r++) {
-      for (let c = 0; c < GRID_COLS; c++) {
-        const p = tileToWorld(c, r);
-        let texKey = `floor_${bSuffix}_${tileRng.int(0, 3)}`;
-        if (room.kind === 'PUZZLE') {
-          texKey = `floor_puzzle_${tileRng.int(0, 1)}`;
-        } else if (room.kind === 'SANCTUARY') {
-          texKey = `floor_sanctuary_${tileRng.int(0, 1)}`;
-        } else if (room.kind === 'SECRET') {
-          texKey = `floor_secret_${tileRng.int(0, 1)}`;
-        } else if (room.kind === 'BOSS') {
-          texKey = `floor_boss_${tileRng.int(0, 1)}`;
-        }
+    for (const cell of cells) {
+      const o = cellTileOrigin(room, cell);
+      for (let r = 0; r < GRID_ROWS; r++) {
+        for (let c = 0; c < GRID_COLS; c++) {
+          const p = tileToWorld(o.col + c, o.row + r);
+          let texKey = `floor_${bSuffix}_${tileRng.int(0, 3)}`;
+          if (room.kind === 'PUZZLE') {
+            texKey = `floor_puzzle_${tileRng.int(0, 1)}`;
+          } else if (room.kind === 'SANCTUARY') {
+            texKey = `floor_sanctuary_${tileRng.int(0, 1)}`;
+          } else if (room.kind === 'SECRET') {
+            texKey = `floor_secret_${tileRng.int(0, 1)}`;
+          } else if (room.kind === 'BOSS') {
+            texKey = `floor_boss_${tileRng.int(0, 1)}`;
+          }
 
-        // Esquina superior izquierda de la celda, en coordenadas de la textura
-        this.floorRT.batchDraw(texKey, p.x - TILE_SIZE / 2 - ROOM_INNER_X, p.y - TILE_SIZE / 2 - ROOM_INNER_Y);
+          // Esquina superior izquierda de la celda, en coordenadas de la textura
+          this.floorRT.batchDraw(texKey, p.x - TILE_SIZE / 2 - ROOM_INNER_X, p.y - TILE_SIZE / 2 - ROOM_INNER_Y);
+        }
       }
     }
     this.floorRT.endDraw();
 
-    // Sombra perimetral proyectada por las 4 murallas sobre los bordes del suelo caminable
+    // Hueco de las salas en L: se rellena oscuro para que se lea como fuera de la sala
+    // (debajo de los muros, que lo tapan en el borde).
+    const fp = roomFootprint(room);
+    for (let dy = fp.minDy; dy < fp.minDy + fp.h; dy++) {
+      for (let dx = fp.minDx; dx < fp.minDx + fp.w; dx++) {
+        if (hasCell(room, dx, dy)) continue;
+        const { x, y } = this.cellRect(room, { dx, dy });
+        this.roomDecorObjects.push(this.add.rectangle(x, y, W, H, 0x0b0810).setOrigin(0, 0).setDepth(-1));
+      }
+    }
+
+    // Sombra perimetral proyectada por las murallas sobre los bordes del suelo caminable
     this.floorGfx.setDepth(2);
     this.floorGfx.fillStyle(0x09060d, 0.44);
-    this.floorGfx.fillRect(ROOM_INNER_X, ROOM_INNER_Y, ROOM_INNER_W, 18); // Norte
+    for (const cell of cells) {
+      const { x, y } = this.cellRect(room, cell);
+      if (!open(cell, 'N')) this.floorGfx.fillRect(x, y, W, 18); // Norte
+    }
     this.floorGfx.fillStyle(0x09060d, 0.28);
-    this.floorGfx.fillRect(ROOM_INNER_X, ROOM_INNER_Y + ROOM_INNER_H - 10, ROOM_INNER_W, 10); // Sur
-    this.floorGfx.fillRect(ROOM_INNER_X, ROOM_INNER_Y, 10, ROOM_INNER_H); // Oeste
-    this.floorGfx.fillRect(ROOM_INNER_X + ROOM_INNER_W - 10, ROOM_INNER_Y, 10, ROOM_INNER_H); // Este
+    for (const cell of cells) {
+      const { x, y } = this.cellRect(room, cell);
+      if (!open(cell, 'S')) this.floorGfx.fillRect(x, y + H - 10, W, 10); // Sur
+      if (!open(cell, 'W')) this.floorGfx.fillRect(x, y, 10, H); // Oeste
+      if (!open(cell, 'E')) this.floorGfx.fillRect(x + W - 10, y, 10, H); // Este
+    }
 
     // Marco interior nítido que delimita el área exacta donde el jugador puede pisar
     this.floorGfx.lineStyle(2, 0x0d0911, 0.85);
-    this.floorGfx.strokeRect(ROOM_INNER_X, ROOM_INNER_Y, ROOM_INNER_W, ROOM_INNER_H);
+    for (const cell of cells) {
+      const { x, y } = this.cellRect(room, cell);
+      if (!open(cell, 'N')) this.floorGfx.lineBetween(x, y, x + W, y);
+      if (!open(cell, 'S')) this.floorGfx.lineBetween(x, y + H, x + W, y + H);
+      if (!open(cell, 'W')) this.floorGfx.lineBetween(x, y, x, y + H);
+      if (!open(cell, 'E')) this.floorGfx.lineBetween(x + W, y, x + W, y + H);
+    }
 
     const midCol = Math.floor(GRID_COLS / 2); // 6
     const midRow = Math.floor(GRID_ROWS / 2); // 3
     const muralCols = new Set([2, 4, 8, 10]);
 
-    // 2. Muro Norte 3/4 (con esquinas NW/NE y murales tallados) y Muro Sur (con esquinas SW/SE)
-    for (let c = -1; c <= GRID_COLS; c++) {
-      const wx = ROOM_INNER_X + c * TILE_SIZE + 32;
-      if (c === midCol && room.doors.N) {
-        this.createDoor('N', room.doors.N, wx, ROOM_INNER_Y - 32);
-      } else {
-        const northTex =
-          c === -1
-            ? `wall_nw_${bSuffix}`
-            : c === GRID_COLS
-              ? `wall_ne_${bSuffix}`
-              : muralCols.has(c)
-                ? `wall_mural_${bSuffix}`
-                : `wall_top_${bSuffix}`;
-        this.wallsGroup.create(wx, ROOM_INNER_Y - 32, northTex);
+    for (const cell of cells) {
+      const { x: x0, y: y0 } = this.cellRect(room, cell);
+      const isAnchor = cell.dx === 0 && cell.dy === 0;
+      const wallN = !open(cell, 'N');
+      const wallS = !open(cell, 'S');
+
+      // 2. Muro Norte 3/4 (con esquinas NW/NE y murales tallados) y Muro Sur (con esquinas SW/SE).
+      // Las esquinas solo se ponen si la celda de al lado no es de la misma sala.
+      const cFrom = open(cell, 'W') ? 0 : -1;
+      const cTo = open(cell, 'E') ? GRID_COLS - 1 : GRID_COLS;
+      for (let c = cFrom; c <= cTo; c++) {
+        const wx = x0 + c * TILE_SIZE + 32;
+        if (wallN) {
+          if (isAnchor && c === midCol && room.doors.N) {
+            this.createDoor('N', room.doors.N, wx, y0 - 32);
+          } else {
+            const northTex =
+              c === -1
+                ? `wall_nw_${bSuffix}`
+                : c === GRID_COLS
+                  ? `wall_ne_${bSuffix}`
+                  : muralCols.has(c)
+                    ? `wall_mural_${bSuffix}`
+                    : `wall_top_${bSuffix}`;
+            this.wallsGroup.create(wx, y0 - 32, northTex);
+          }
+        }
+
+        if (wallS) {
+          if (isAnchor && c === midCol && room.doors.S) {
+            this.createDoor('S', room.doors.S, wx, y0 + H + 32);
+          } else {
+            const southTex =
+              c === -1
+                ? `wall_sw_${bSuffix}`
+                : c === GRID_COLS
+                  ? `wall_se_${bSuffix}`
+                  : `wall_south_${bSuffix}`;
+            this.wallsGroup.create(wx, y0 + H + 32, southTex);
+          }
+        }
       }
 
-      if (c === midCol && room.doors.S) {
-        this.createDoor('S', room.doors.S, wx, ROOM_INNER_Y + ROOM_INNER_H + 32);
-      } else {
-        const southTex =
-          c === -1
-            ? `wall_sw_${bSuffix}`
-            : c === GRID_COLS
-              ? `wall_se_${bSuffix}`
-              : `wall_south_${bSuffix}`;
-        this.wallsGroup.create(wx, ROOM_INNER_Y + ROOM_INNER_H + 32, southTex);
-      }
-    }
+      // 3. Muros Oeste y Este con bordillo brillante hacia el interior caminable
+      for (let r = 0; r < GRID_ROWS; r++) {
+        const wy = y0 + r * TILE_SIZE + 32;
+        if (!open(cell, 'W')) {
+          if (isAnchor && r === midRow && room.doors.W) {
+            this.createDoor('W', room.doors.W, x0 - 32, wy);
+          } else {
+            this.wallsGroup.create(x0 - 32, wy, `wall_west_${bSuffix}`);
+          }
+        }
 
-    // 3. Muros Oeste y Este con bordillo brillante hacia el interior caminable
-    for (let r = 0; r < GRID_ROWS; r++) {
-      const wy = ROOM_INNER_Y + r * TILE_SIZE + 32;
-      if (r === midRow && room.doors.W) {
-        this.createDoor('W', room.doors.W, ROOM_INNER_X - 32, wy);
-      } else {
-        this.wallsGroup.create(ROOM_INNER_X - 32, wy, `wall_west_${bSuffix}`);
+        if (!open(cell, 'E')) {
+          if (isAnchor && r === midRow && room.doors.E) {
+            this.createDoor('E', room.doors.E, x0 + W + 32, wy);
+          } else {
+            this.wallsGroup.create(x0 + W + 32, wy, `wall_east_${bSuffix}`);
+          }
+        }
       }
 
-      if (r === midRow && room.doors.E) {
-        this.createDoor('E', room.doors.E, ROOM_INNER_X + ROOM_INNER_W + 32, wy);
-      } else {
-        this.wallsGroup.create(ROOM_INNER_X + ROOM_INNER_W + 32, wy, `wall_east_${bSuffix}`);
+      // 4. Antorchas murales animadas en el muro norte proyectando luz cálida 2D
+      if (!wallN) continue;
+      for (const tc of [3, 9]) {
+        const tx = x0 + tc * TILE_SIZE + 32;
+        const ty = y0 - 22;
+        const sconce = this.add.image(tx, ty, 'wall_torch_0').setDepth(4);
+        const glow = this.add
+          .image(tx, ty + 18, 'light_glow_soft')
+          .setTint(0xf97316)
+          .setAlpha(0.32)
+          .setScale(1.45)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(3);
+        this.roomDecorObjects.push(sconce, glow);
+        this.animatedTorches.push({
+          sprite: sconce,
+          texA: 'wall_torch_0',
+          texB: 'wall_torch_1',
+          glow,
+          phaseOffset: tc * 190 + (x0 - ROOM_INNER_X)
+        });
       }
-    }
-
-    // 4. Antorchas murales animadas en el muro norte proyectando luz cálida 2D
-    for (const tc of [3, 9]) {
-      const tx = ROOM_INNER_X + tc * TILE_SIZE + 32;
-      const ty = ROOM_INNER_Y - 22;
-      const sconce = this.add.image(tx, ty, 'wall_torch_0').setDepth(4);
-      const glow = this.add
-        .image(tx, ty + 18, 'light_glow_soft')
-        .setTint(0xf97316)
-        .setAlpha(0.32)
-        .setScale(1.45)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(3);
-      this.roomDecorObjects.push(sconce, glow);
-      this.animatedTorches.push({
-        sprite: sconce,
-        texA: 'wall_torch_0',
-        texB: 'wall_torch_1',
-        glow,
-        phaseOffset: tc * 190
-      });
     }
   }
 
@@ -1762,11 +1873,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** Orienta al caballero hacia el cursor (o hacia donde camina) y sincroniza espada y escudo. */
   private updatePlayerFacing(isMoving: boolean): void {
-    const ptr = this.input.activePointer;
-    const aim =
-      ptr && (ptr.worldX !== 0 || ptr.worldY !== 0)
-        ? Phaser.Math.Angle.Between(this.player.x, this.player.y, ptr.worldX, ptr.worldY)
-        : this.facingAngle;
+    const aim = this.getAimAngle();
 
     updatePlayerAnim(this.player, aim, isMoving);
     const sword = getEquipped(this.run, 'sword');

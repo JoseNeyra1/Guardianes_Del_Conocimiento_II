@@ -9,6 +9,8 @@ import {
   strikeThirdWaveRuptureOrb
 } from '../rules/bossRules';
 import { coordKey, generateDungeon, stepBushSpawner } from '../rules/dungeonGenerator';
+// v0.8.5: en salas XL cada celda tiene sus zonas de puerta
+import { CELL_COLS, CELL_ROWS } from '../rules/roomShape';
 import {
   createPuzzleInstance,
   placePedestalOnBase,
@@ -83,10 +85,10 @@ describe('Isaac-Style Procedural Dungeon Generator & Multi-Floor Bosses', () => 
       for (const cr of combatRooms) {
         expect(cr.combatTemplate).toBeDefined();
         for (const obs of cr.combatTemplate!.obstacles) {
-          expect(isDoorwaySafeZone(obs.col, obs.row)).toBe(false);
+          expect(isDoorwaySafeZone(obs.col % CELL_COLS, obs.row % CELL_ROWS)).toBe(false);
         }
         for (const haz of cr.combatTemplate!.hazards) {
-          expect(isDoorwaySafeZone(haz.col, haz.row)).toBe(false);
+          expect(isDoorwaySafeZone(haz.col % CELL_COLS, haz.row % CELL_ROWS)).toBe(false);
         }
       }
 

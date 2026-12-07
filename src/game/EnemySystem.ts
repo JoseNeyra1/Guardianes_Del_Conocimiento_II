@@ -3,13 +3,10 @@ import { BALANCE } from '../data/balanceConfig';
 import type { EnemyKind } from '../data/roomTemplates';
 import { stepBushSpawner, type BushRuntimeState } from '../rules/dungeonGenerator';
 import { ENEMY_DEFS } from './enemies';
-import { ENEMY_MAX_X, ENEMY_MAX_Y, ENEMY_MIN_X, ENEMY_MIN_Y } from './enemies/movement';
+import { enemyBounds } from './enemies/movement';
 import type { ActiveEnemy, EnemyFrame, EnemyProjectileOpts, EnemyStrikeFn } from './enemies/types';
 import {
-  ROOM_INNER_H,
-  ROOM_INNER_W,
-  ROOM_INNER_X,
-  ROOM_INNER_Y,
+  ROOM_BOUNDS,
   tileToWorld
 } from './roomGeometry';
 import { sfx } from './soundFx';
@@ -116,8 +113,9 @@ export class EnemySystem {
 
   spawnEnemy(x: number, y: number, kind: EnemyKind): ActiveEnemy {
     const def = ENEMY_DEFS[kind];
-    const safeX = Phaser.Math.Clamp(x, ENEMY_MIN_X, ENEMY_MAX_X);
-    const safeY = Phaser.Math.Clamp(y, ENEMY_MIN_Y, ENEMY_MAX_Y);
+    const eb = enemyBounds();
+    const safeX = Phaser.Math.Clamp(x, eb.minX, eb.maxX);
+    const safeY = Phaser.Math.Clamp(y, eb.minY, eb.maxY);
     const sprite = this.scene.physics.add.sprite(safeX, safeY, def.textures[0]);
     sprite.setDepth(8);
     this.enemiesGroup.add(sprite);
@@ -127,7 +125,7 @@ export class EnemySystem {
     sprite.setCircle(radius, sprite.width / 2 - radius, sprite.height / 2 - radius);
     const body = sprite.body as Phaser.Physics.Arcade.Body;
     body.setBoundsRectangle(
-      new Phaser.Geom.Rectangle(ROOM_INNER_X + 6, ROOM_INNER_Y + 6, ROOM_INNER_W - 12, ROOM_INNER_H - 12)
+      new Phaser.Geom.Rectangle(ROOM_BOUNDS.x + 6, ROOM_BOUNDS.y + 6, ROOM_BOUNDS.w - 12, ROOM_BOUNDS.h - 12)
     );
     body.setCollideWorldBounds(true);
 
@@ -368,21 +366,22 @@ export class EnemySystem {
 
       // Garantía dura de confinamiento dentro de las 4 paredes del cuarto
       let hitWall = false;
-      if (e.sprite.x < ENEMY_MIN_X) {
-        e.sprite.x = ENEMY_MIN_X;
+      const eb = enemyBounds();
+      if (e.sprite.x < eb.minX) {
+        e.sprite.x = eb.minX;
         if (body.velocity.x < 0) body.setVelocityX(0);
         hitWall = true;
-      } else if (e.sprite.x > ENEMY_MAX_X) {
-        e.sprite.x = ENEMY_MAX_X;
+      } else if (e.sprite.x > eb.maxX) {
+        e.sprite.x = eb.maxX;
         if (body.velocity.x > 0) body.setVelocityX(0);
         hitWall = true;
       }
-      if (e.sprite.y < ENEMY_MIN_Y) {
-        e.sprite.y = ENEMY_MIN_Y;
+      if (e.sprite.y < eb.minY) {
+        e.sprite.y = eb.minY;
         if (body.velocity.y < 0) body.setVelocityY(0);
         hitWall = true;
-      } else if (e.sprite.y > ENEMY_MAX_Y) {
-        e.sprite.y = ENEMY_MAX_Y;
+      } else if (e.sprite.y > eb.maxY) {
+        e.sprite.y = eb.maxY;
         if (body.velocity.y > 0) body.setVelocityY(0);
         hitWall = true;
       }

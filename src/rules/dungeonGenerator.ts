@@ -4,6 +4,7 @@ import {
   SANCTUARY_ROOM_INTERIORS,
   TREASURE_ROOM_INTERIORS,
   buildProceduralCombatLayout,
+  isCriaturilla,
   type BossArenaTemplate,
   type CombatRoomTemplate,
   type CriaturillaKind,
@@ -15,6 +16,7 @@ import { KEY_PAGE_FINAL, KEY_PAGE_FOR_PUZZLE, KEY_PAGE_SEALS } from '../data/cod
 import { createPuzzleInstance, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzleRules';
 import type { QuizRoomState } from './quizRules';
 import { SeededRng } from './prng';
+import { XL_SHAPES, cellTileOrigin, roomCells, type CellOffset, type RoomXl, type XlShape } from './roomShape';
 
 /** Piso del jefe final (Amaru). Tras vencerlo termina la run. */
 export const FINAL_FLOOR = 4;
@@ -112,6 +114,8 @@ export interface DungeonRoom {
   keyPageId?: string | null;
   /** v0.6: hoja clave que pide esta sala (acertijo o jefe). */
   requiredPageId?: string;
+  /** v0.8.5: sala XL (varias celdas). Sin esto la sala ocupa una sola celda. */
+  xl?: RoomXl;
 }
 
 export type MapSizePreset = 'COMPACT' | 'STANDARD' | 'LARGE';
@@ -119,6 +123,8 @@ export type MapSizePreset = 'COMPACT' | 'STANDARD' | 'LARGE';
 export interface DungeonGenOptions {
   floor?: number;
   sizePreset?: MapSizePreset;
+  /** Probabilidad de sala XL por sala candidata (por defecto `BALANCE.dungeon.xlRoomChance`). */
+  xlChance?: number;
 }
 
 export interface DungeonMap {
@@ -351,10 +357,23 @@ export function generateDungeon(
   const rawBossCell = rawDeadEnds[0];
   const rawBossKey = coordKey(rawBossCell.gx, rawBossCell.gy);
 
-  const secretCandidate = findSecretRoomCell(chosenCells, rawBossKey, GRID_SIZE, masterRng);
+  // v0.8.5: salas XL. Usan su propio generador para no cambiar el resto del mapa de cada semilla.
+  const xl = placeXlRooms(
+    chosenCells,
+    startRawKey,
+    GRID_SIZE,
+    new SeededRng(`${seedInput}::F${floorNumber}::xl`),
+    options.xlChance ?? BALANCE.dungeon.xlRoomChance
+  );
+
+  const secretCandidate = findSecretRoomCell(chosenCells, rawBossKey, GRID_SIZE, masterRng, xl.extraCells);
 
   // Normalizar coordenadas para que el bounding box empiece en (0, 0) limpiamente
   const allCoords: { gx: number; gy: number }[] = [...chosenCells.values()];
+  for (const k of xl.extraCells) {
+    const [gx, gy] = k.split(',').map(Number);
+    allCoords.push({ gx, gy });
+  }
   if (secretCandidate) {
     allCoords.push(secretCandidate);
   }
@@ -389,6 +408,8 @@ export function generateDungeon(
       secretHidden: false,
       bushes: []
     };
+    const roomXl = xl.groups.get(coordKey(raw.gx, raw.gy));
+    if (roomXl) rooms[id].xl = roomXl;
   }
 
   // Conectar todas las salas vecinas del árbol principal
@@ -463,7 +484,7 @@ export function generateDungeon(
   // Si quedara faltando alguna (por ej. en mapa ultra compacto), usar sala no-crítica
   if (puzzleRooms.length < 3) {
     const fallbackPuz = Object.values(rooms).filter(
-      (r) => r.kind === 'COMBAT' && !Object.values(r.doors).includes(bossRoom.id)
+      (r) => r.kind === 'COMBAT' && !r.xl && !Object.values(r.doors).includes(bossRoom.id)
     );
     while (puzzleRooms.length < 3 && fallbackPuz.length > 0) {
       const r = fallbackPuz.pop()!;
@@ -492,14 +513,16 @@ export function generateDungeon(
   // 5. CUARTOS NORMALES DE COMBATE: garantizar mínimo 5 moldes distintos + variaciones procedurales
   const combatRooms = Object.values(rooms).filter((r) => r.kind === 'COMBAT');
   const shuffledCombatTemplates = masterRng.shuffle(COMBAT_ROOM_TEMPLATES);
+  const xlLayoutRng = new SeededRng(`${seedInput}::F${floorNumber}::xl-layout`);
   combatRooms.forEach((room, idx) => {
     const baseTpl = shuffledCombatTemplates[idx % shuffledCombatTemplates.length];
-    const layout = buildProceduralCombatLayout(
+    let layout = buildProceduralCombatLayout(
       baseTpl,
       masterRng,
       floorNumber,
       room.distanceFromStart
     );
+    if (room.xl) layout = buildXlCombatLayout(room, layout, xlLayoutRng, floorNumber);
     room.combatTemplate = layout;
     room.bushes = layout.bushes.map((b, bIdx) => ({
       id: `${room.id}_bush_${bIdx}`,
@@ -806,23 +829,126 @@ function getTreeDeadEnds(cells: Map<string, RawCell>, startKey: string): RawCell
   return deadEnds.sort((a, b) => b.dist - a.dist);
 }
 
+/**
+ * v0.8.5: elige salas XL. Solo salas de combate que no sean callejón (los callejones son
+ * jefe, tesoro, acertijo y santuario). Las celdas extra van a huecos vacíos; pueden tocar
+ * otras salas (como en Isaac, ahí solo hay pared). Las puertas siguen todas en la celda ancla.
+ */
+function placeXlRooms(
+  cells: Map<string, RawCell>,
+  startKey: string,
+  gridSize: number,
+  rng: SeededRng,
+  chance: number
+): { groups: Map<string, RoomXl>; extraCells: Set<string> } {
+  const groups = new Map<string, RoomXl>();
+  const extraCells = new Set<string>();
+  if (chance <= 0) return { groups, extraCells };
+
+  const candidates = [...cells.entries()]
+    .filter(([k, c]) => k !== startKey && countOccupiedNeighbors(cells, c.gx, c.gy) >= 2)
+    .map(([, c]) => c);
+
+  const fits = (anchor: RawCell, offsets: CellOffset[]): boolean => {
+    const group = new Set(offsets.map((o) => coordKey(anchor.gx + o.dx, anchor.gy + o.dy)));
+    for (const o of offsets) {
+      if (o.dx === 0 && o.dy === 0) continue;
+      const gx = anchor.gx + o.dx;
+      const gy = anchor.gy + o.dy;
+      if (gx < 0 || gx >= gridSize || gy < 0 || gy >= gridSize) return false;
+      const k = coordKey(gx, gy);
+      if (cells.has(k) || extraCells.has(k)) return false;
+    }
+    return true;
+  };
+
+  for (const anchor of rng.shuffle(candidates)) {
+    if (rng.next() >= chance) continue;
+    const shapes = rng.shuffle<XlShape>(['2x1', '1x2', 'L', '2x2']);
+    let placed = false;
+    for (const shape of shapes) {
+      for (const variant of rng.shuffle(XL_SHAPES[shape])) {
+        // La ancla puede ser cualquiera de las celdas de la forma
+        for (const a of rng.shuffle(variant)) {
+          const offsets = variant.map((v) => ({ dx: v.dx - a.dx, dy: v.dy - a.dy }));
+          if (!fits(anchor, offsets)) continue;
+          groups.set(coordKey(anchor.gx, anchor.gy), { shape, cells: offsets });
+          for (const o of offsets) {
+            if (o.dx !== 0 || o.dy !== 0) extraCells.add(coordKey(anchor.gx + o.dx, anchor.gy + o.dy));
+          }
+          placed = true;
+          break;
+        }
+        if (placed) break;
+      }
+      if (placed) break;
+    }
+  }
+  return { groups, extraCells };
+}
+
+/**
+ * Interior de una sala XL: un molde de combate por celda, unidos. El molde de la celda
+ * ancla es el que ya tocaba; las demás celdas sacan el suyo de `rng`. Los moldes dejan
+ * libre el centro de cada borde (zona de puertas), así las celdas quedan comunicadas.
+ */
+function buildXlCombatLayout(
+  room: DungeonRoom,
+  anchorLayout: CombatRoomTemplate,
+  rng: SeededRng,
+  floorNumber: number
+): CombatRoomTemplate {
+  const parts = roomCells(room).map((cell) => {
+    const isAnchor = cell.dx === 0 && cell.dy === 0;
+    let layout = anchorLayout;
+    if (!isAnchor) {
+      const extra = buildProceduralCombatLayout(rng.pick(COMBAT_ROOM_TEMPLATES), rng, floorNumber, room.distanceFromStart);
+      // Celdas extra: solo criaturillas (lobos y cuervos salen de la ancla) y la mitad de
+      // enemigos, sin arbustos, para que una sala XL no dé mucha más experiencia.
+      const critters = extra.initialEnemies.filter((e) => isCriaturilla(e.kind));
+      layout = {
+        ...extra,
+        initialEnemies: critters.slice(0, Math.ceil(critters.length / 2)),
+        bushes: []
+      };
+    }
+    return { layout, o: cellTileOrigin(room, cell) };
+  });
+  const shift = <T extends { col: number; row: number }>(key: 'obstacles' | 'hazards' | 'bushes' | 'initialEnemies') =>
+    parts.flatMap(({ layout, o }) =>
+      (layout[key] as T[]).map((p) => ({ ...p, col: p.col + o.col, row: p.row + o.row }))
+    );
+  return {
+    ...anchorLayout,
+    id: `${anchorLayout.id}_xl`,
+    name: `${anchorLayout.name} · XL`,
+    description: `Sala grande (${room.xl!.shape}). ${anchorLayout.description}`,
+    obstacles: shift('obstacles'),
+    hazards: shift('hazards'),
+    bushes: shift('bushes') as CombatRoomTemplate['bushes'],
+    initialEnemies: shift('initialEnemies') as CombatRoomTemplate['initialEnemies']
+  };
+}
+
 function findSecretRoomCell(
   cells: Map<string, RawCell>,
   rawBossKey: string,
   gridSize: number,
-  rng: SeededRng
+  rng: SeededRng,
+  /** v0.8.5: celdas extra de salas XL (no pueden tener puertas). */
+  blocked: Set<string> = new Set()
 ): { gx: number; gy: number; adjCount: number } | null {
   const candidates: { gx: number; gy: number; adjCount: number }[] = [];
 
   for (let gx = 0; gx < gridSize; gx++) {
     for (let gy = 0; gy < gridSize; gy++) {
-      if (cells.has(coordKey(gx, gy))) continue;
+      if (cells.has(coordKey(gx, gy)) || blocked.has(coordKey(gx, gy))) continue;
 
       let adj = 0;
       let touchesBoss = false;
       for (const dir of ALL_DIRS) {
         const nk = coordKey(gx + DIR_DELTAS[dir].dx, gy + DIR_DELTAS[dir].dy);
-        if (nk === rawBossKey) {
+        if (nk === rawBossKey || blocked.has(nk)) {
           touchesBoss = true;
           break;
         }

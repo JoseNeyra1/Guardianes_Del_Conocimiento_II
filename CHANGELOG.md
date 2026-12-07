@@ -15,6 +15,31 @@ Reglas para versionar:
 
 ---
 
+## [0.8.5] — alpha 0.8.5 — 2026-12-06
+
+Salas XL, como las de Isaac (pedido de mejoras3). Las fases de modularidad que seguían se corren una versión (jugador fuera de PlayScene pasa a la 0.8.6).
+
+### Añadido
+- **Salas XL** de 3 formas: **2×1** (horizontal o vertical), **L de 3 celdas** y **2×2**. Salen en cerca de 1 de cada 20 salas (`BALANCE.dungeon.xlRoomChance = 0.15` por sala candidata).
+  - Solo salas de combate que no son callejón; jefe, tesoro, acertijo y santuario no cambian.
+  - Las celdas extra ocupan huecos vacíos del mapa. Pueden tocar otras salas, pero ahí solo hay pared. Todas las puertas siguen en la celda original, así que el recorrido del mapa es el mismo que sin XL.
+  - Usan su propio generador aleatorio: cada semilla conserva sus salas, sus tipos y sus puertas.
+  - Cada celda trae su propio molde de combate. Las celdas extra traen la mitad de criaturillas y no tienen arbustos, para que la experiencia total del piso casi no cambie (la curva de niveles sigue igual).
+  - El cofre de recompensa aparece en la celda de las puertas.
+- **Cámara** que sigue al jugador en las salas XL. En las salas normales sigue quieta.
+- **Minimapa y mapa completo [M]:** las salas XL se dibujan como una sola pieza con su forma.
+- **`rules/roomShape.ts`:** formas, celdas y medidas de las salas XL.
+- **`ROOM_BOUNDS`** (`game/roomGeometry.ts`): medidas de la sala actual. Enemigos y habilidades (sierra, onda del tajo) las usan para chocar con las paredes.
+- **Pruebas** (`xlRooms.test.ts`): solo salas de combate con 2+ puertas, las celdas no se pisan, las XL no cambian las puertas del mapa, el interior cae dentro de la sala, misma semilla = mismas XL, frecuencia ~1/20 y salen las 3 formas.
+- **README:** sección de salas XL con la semilla de ejemplo `ISAAC1861` (las 3 formas al lado del inicio).
+
+### Cambiado
+- **Muros, sombras y antorchas** (`drawRoomFloorAndWalls`) se dibujan celda por celda. Entre celdas de la misma sala no hay muro. El hueco de las salas en L se ve oscuro.
+- La **viñeta** de los bordes queda fija a la pantalla.
+- El **apuntado** con el mouse se calcula con la posición actual de la cámara.
+
+---
+
 ## [0.8.4] — alpha 0.8.4 — 2026-12-06
 
 Modularidad, fase 4: el aspecto de cada tipo de sala vive en una sola tabla. No cambia cómo se ve ni cómo se juega.

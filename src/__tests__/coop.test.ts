@@ -51,7 +51,6 @@ describe('cooperativo: varios héroes en la simulación (v0.13.0)', () => {
     expect(kitOf(m, a)).not.toBe(kitOf(m, b));
     const ra = runOf(m, a);
     const rb = runOf(m, b);
-    expect(ra).toBe(m.run);
     expect(ra).not.toBe(rb);
     // Vida propia
     rb.hp -= 10;
@@ -180,7 +179,7 @@ describe('cooperativo: varios héroes en la simulación (v0.13.0)', () => {
     applySnapshot(c, snap);
     expect(runOf(c, cb).gold).toBe(321);
     expect(runOf(c, cb).hp).toBe(17);
-    expect(c.run.gold).toBe(321);
+    expect(c.party.gold).toBe(321);
   });
 });
 

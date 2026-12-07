@@ -155,6 +155,7 @@ export function defeatRoomBoss(world: SimWorld, runs: readonly RunState[], room:
   const xp = xpForBoss(floor);
   // v0.13.0: la XP del jefe va completa a cada héroe
   const grants = runs.map((run) => grantXp(run, xp));
-  if (final && runs.length > 0) runs[0].finalBossDefeated = true;
+  // `finalBossDefeated` es del grupo (vive en la bolsa común): marcarlo en cualquier héroe lo marca para todos
+  if (final) for (const run of runs) run.finalBossDefeated = true;
   return { xp, grants, final };
 }

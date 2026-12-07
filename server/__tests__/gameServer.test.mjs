@@ -242,7 +242,7 @@ describe('servidor de partidas (v0.12.2)', () => {
     expect(watched.s.roomId).toBe(snap.roomId);
 
     // La run termina (jefe final): resultados para los dos; solo el anfitrión vuelve a la sala
-    gs.runners.get(room.code).match.run.finalBossDefeated = true;
+    gs.runners.get(room.code).match.party.finalBossDefeated = true;
     expect(await a.until((m) => m.t === MSG.events && m.events.some((ev) => ev.type === 'runOver'))).toBeTruthy();
     await a.until((m) => m.t === MSG.room && m.room?.state === 'results');
     await b.until((m) => m.t === MSG.room && m.room?.state === 'results');
@@ -327,7 +327,7 @@ describe('servidor de partidas (v0.12.2)', () => {
     expect(left.events.find((e) => e.type === 'playerLeft').playerId).toBe('g:sevaa000001');
     expect(runner.has('g:sevaa000001')).toBe(false);
     expect(runner.match.players.map((p) => p.id)).toEqual(['g:sequeda0002']);
-    expect(runner.match.run.classId).toBe(runner.match.runs['g:sequeda0002'].classId);
+    expect(runner.match.runs['g:sevaa000001']).toBeUndefined();
     const tick = runner.match.world.tick;
     await b.until((m) => m.t === MSG.snapshot && m.s.ent.tick > tick);
     expect(gs.runners.get(room.code)).toBe(runner);

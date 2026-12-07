@@ -172,7 +172,7 @@ export class PlayScene extends Phaser.Scene {
   /** v0.11.6: la run vive en la partida (antes en el `runCtx` global). */
   /** La run del héroe de ESTE navegador. v0.13.3: en cooperativo, la suya (no la del anfitrión). */
   private get run() {
-    return this.pSim ? runOf(this.match, this.pSim) : this.match.run;
+    return runOf(this.match, this.pSim);
   }
   /** v0.9.0: kit de la clase (caballero o pistolero): ataque, acción secundaria y habilidades. */
   private kit!: ClassKit;

@@ -38,16 +38,20 @@ import { advanceTime, createWorld, type SimWorld } from './world';
  */
 export interface SimMatch {
   seed: string;
-  /** Clase del primer jugador (con un jugador: la de la partida). */
-  classId: ClassId;
+  /**
+   * v0.14.0: clase de quien entra sin elegir una (`addMatchPlayer` sin `classId`). No es el estado
+   * de ningún héroe: la clase de cada uno está en su run (`classOf`).
+   */
+  defaultClassId: ClassId;
   sizePreset: MapSizePreset;
   floor: number;
-  /** v0.13.0: lo que es del grupo. */
+  /** v0.13.0: lo que es del grupo (incluye el piso y si se venció al jefe final). */
   party: PartyState;
-  /** v0.13.0: la run de cada héroe (por id de jugador). */
+  /**
+   * v0.13.0: la run de cada héroe (por id de jugador). v0.14.0: no hay run "del primer jugador":
+   * se usa siempre `runOf` / `statsOf` / `classOf` con el jugador.
+   */
   runs: Record<string, RunState>;
-  /** La run del primer jugador (antes de que haya jugadores: la que tendrá). */
-  run: RunState;
   dungeon: DungeonMap;
   world: SimWorld;
   players: SimPlayer[];
@@ -57,9 +61,7 @@ export interface SimMatch {
   roomId: string | null;
   /** v0.12.5: el kit de clase de cada jugador (espada, escudo, habilidades, revólver). */
   kits: Record<string, PlayerKitSim>;
-  /** Estadísticas del primer jugador, recalculadas al empezar cada paso. */
-  stats: PlayerStats;
-  /** v0.13.0: las de cada héroe. */
+  /** v0.13.0: las estadísticas de cada héroe, recalculadas al empezar cada paso. */
   statsBy: Record<string, PlayerStats>;
   /** Trucos del panel de depuración (solo en la partida local). */
   cheats: { infiniteHp: boolean; infiniteMana: boolean };
@@ -92,29 +94,26 @@ export function createMatch(opts: CreateMatchOpts): SimMatch {
   const floor = opts.floor ?? 1;
   const sizePreset = opts.sizePreset ?? 'STANDARD';
   const party = createParty();
+  party.floor = floor;
   const match: SimMatch = {
     seed: opts.seed,
-    classId: opts.classId,
+    defaultClassId: opts.classId,
     sizePreset,
     floor,
     party,
     runs: {},
-    run: createHeroRun(party, opts.classId),
     dungeon: generateDungeon(opts.seed, { floor, sizePreset }),
     world: createWorld({ seed: `${opts.seed}:piso${floor}` }),
     players: [],
     puzzle: null as unknown as PuzzleSim,
     roomId: null,
     kits: {},
-    stats: null as unknown as PlayerStats,
     statsBy: {},
     cheats: { infiniteHp: false, infiniteMana: false },
     pvp: false,
     cronica: opts.cronica ?? { topics: GUEST_POOL.topics, seen: {} }
   };
   match.puzzle = new PuzzleSim(() => match.world);
-  match.run.floor = floor;
-  match.stats = computePlayerStats(match.run);
   return match;
 }
 
@@ -125,9 +124,8 @@ export function newRun(match: SimMatch, seed: string): void {
   const classes = match.players.map((p) => classOf(match, p));
   match.party = party;
   match.runs = {};
-  match.run = createHeroRun(party, match.classId);
   match.players.forEach((p, i) => {
-    match.runs[p.id] = i === 0 ? match.run : createHeroRun(party, classes[i]);
+    match.runs[p.id] = createHeroRun(party, classes[i]);
   });
   refreshStats(match);
 }
@@ -136,7 +134,7 @@ export function newRun(match: SimMatch, seed: string): void {
 export function startFloor(match: SimMatch, floor: number, sizePreset: MapSizePreset = match.sizePreset): void {
   match.floor = floor;
   match.sizePreset = sizePreset;
-  match.run.floor = floor;
+  match.party.floor = floor;
   match.world = createWorld({ seed: `${match.seed}:piso${floor}` });
   for (const p of match.players) adoptPlayer(match.world, p);
   match.dungeon = generateDungeon(match.seed, { floor, sizePreset });
@@ -145,10 +143,10 @@ export function startFloor(match: SimMatch, floor: number, sizePreset: MapSizePr
 }
 
 /**
- * Suma un jugador a la partida (en el mundo del piso actual). v0.13.0: con su clase; el primero
- * usa la run que ya tenía la partida y los demás traen la suya (y su equipo inicial a la mochila).
+ * Suma un jugador a la partida (en el mundo del piso actual). v0.13.0: con su clase; cada héroe
+ * trae su run (y su equipo inicial va a la mochila común).
  */
-export function addMatchPlayer(match: SimMatch, id: string, x = ROOM_CENTER_X, y = ROOM_CENTER_Y, classId: ClassId = match.classId): SimPlayer {
+export function addMatchPlayer(match: SimMatch, id: string, x = ROOM_CENTER_X, y = ROOM_CENTER_Y, classId: ClassId = match.defaultClassId): SimPlayer {
   const p = createPlayer(match.world, id, x, y);
   bindHeroRun(match, p.id, classId);
   match.players.push(p);
@@ -159,8 +157,8 @@ export function addMatchPlayer(match: SimMatch, id: string, x = ROOM_CENTER_X, y
 
 /**
  * v0.13.5: un jugador se fue de la partida: su héroe sale (su run y su kit). Lo que llevaba
- * puesto vuelve a estar libre en la mochila común; si cargaba un pilar, lo suelta. Si era el
- * primero, la run "del primer jugador" (`match.run`) pasa al siguiente.
+ * puesto vuelve a estar libre en la mochila común; si cargaba un pilar, lo suelta. v0.14.0: los
+ * demás no cambian nada (no hay run "del primer jugador" que pasar al siguiente).
  */
 export function removeMatchPlayer(match: SimMatch, id: string): boolean {
   const i = match.players.findIndex((p) => p.id === id);
@@ -173,38 +171,27 @@ export function removeMatchPlayer(match: SimMatch, id: string): boolean {
   delete match.runs[id];
   delete match.kits[id];
   delete match.statsBy[id];
-  const first = match.players[0];
-  match.run = match.runs[first.id];
-  match.classId = match.run.classId;
   refreshStats(match);
   match.world.events.push({ type: 'playerLeft', playerId: id });
   return true;
 }
 
-/** La run del héroe que llega: la del primer jugador ya existe; los demás traen una nueva. */
+/** La run del héroe que llega: si no la tiene (no venía de una foto), una nueva con su clase. */
 function bindHeroRun(match: SimMatch, id: string, classId: ClassId): void {
   if (match.runs[id]) return;
-  if (match.players.length === 0) {
-    // El primero con otra clase: la partida empieza con su run (aún no se jugó nada)
-    if (classId !== match.classId) {
-      match.classId = classId;
-      match.party = createParty();
-      match.run = createHeroRun(match.party, classId);
-    }
-    match.runs[id] = match.run;
-    return;
-  }
   match.runs[id] = createHeroRun(match.party, classId);
 }
 
-/** v0.13.0: la run de un héroe. */
+/** v0.13.0: la run de un héroe. v0.14.0: si el jugador no tiene run es un error, no se presta otra. */
 export function runOf(match: SimMatch, p: { id: string }): RunState {
-  return match.runs[p.id] ?? match.run;
+  const run = match.runs[p.id];
+  if (!run) throw new Error(`[sim] el jugador ${p.id} no tiene run en la partida`);
+  return run;
 }
 
 /** v0.13.0: las estadísticas de un héroe (de su run, recalculadas en cada paso). */
 export function statsOf(match: SimMatch, p: { id: string }): PlayerStats {
-  return match.statsBy[p.id] ?? match.stats;
+  return (match.statsBy[p.id] ??= computePlayerStats(runOf(match, p)));
 }
 
 /** v0.13.0: la clase de un héroe. */
@@ -212,16 +199,14 @@ export function classOf(match: SimMatch, p: { id: string }): ClassId {
   return runOf(match, p).classId;
 }
 
-/** Las runs de los héroes, en el orden de los jugadores. */
+/** Las runs de los héroes, en el orden de los jugadores (vacío si aún no hay jugadores). */
 export function heroRuns(match: SimMatch): RunState[] {
-  return match.players.length > 0 ? match.players.map((p) => runOf(match, p)) : [match.run];
+  return match.players.map((p) => runOf(match, p));
 }
 
 /** Recalcula las estadísticas de cada héroe (de su run). */
 export function refreshStats(match: SimMatch): void {
   for (const p of match.players) match.statsBy[p.id] = computePlayerStats(runOf(match, p));
-  const first = match.players[0];
-  match.stats = first ? match.statsBy[first.id] : computePlayerStats(match.run);
 }
 
 /** Lo que el kit de clase ve de la partida (se lee en cada uso: el mundo cambia por piso). */
@@ -250,7 +235,7 @@ export function clearKits(match: SimMatch): void {
 
 /** Usa un jugador que ya existe (el del navegador) como jugador de la partida. */
 export function adoptMatchPlayer(match: SimMatch, p: SimPlayer): void {
-  bindHeroRun(match, p.id, match.classId);
+  bindHeroRun(match, p.id, match.defaultClassId);
   if (!match.players.includes(p)) match.players.push(p);
   match.kits[p.id] ??= createPlayerKit(classOf(match, p), kitEnv(match, p), p);
   adoptPlayer(match.world, p);
@@ -366,11 +351,6 @@ export function applyMatchAction(match: SimMatch, p: SimPlayer, action: RunActio
   const res = applyRunAction(run, action, { inCamp: inCamp(match) });
   if (res.ok && action.type === 'bomb') dropBomb(match.world, p.id, p.body.x, p.body.y + 8);
   return res;
-}
-
-/** Estadísticas del primer jugador (de su run). */
-export function matchStats(match: SimMatch): PlayerStats {
-  return computePlayerStats(match.run);
 }
 
 /** v0.12.5: lo que hace el [E] de un jugador en una sala (el campamento lo resuelve el flujo). */
@@ -533,8 +513,9 @@ export function applyMatchEvent(match: SimMatch, ev: SimEvent, out: SimEvent[] =
       break;
     }
     case 'pickupCollected': {
+      // v0.14.0: si quien lo tomó ya no está en la partida, el recolectable se pierde
       const p = playerById(match, ev.playerId);
-      collectPickup(p ? runOf(match, p) : match.run, ev.kind, ev.amount);
+      if (p) collectPickup(runOf(match, p), ev.kind, ev.amount);
       break;
     }
     case 'secretRevealed': {

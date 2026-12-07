@@ -10,7 +10,8 @@ import {
   createMatch,
   matchInteract,
   refreshPlayerSolids,
-  type SimMatch
+  type SimMatch,
+  runOf
 } from '../sim';
 import { clearRoomWithBot, enterAt } from './helpers/matchBot';
 
@@ -39,13 +40,13 @@ describe('usar las salas en la simulación (v0.12.0)', () => {
     const open = () => {
       const { m, room } = matchWith('CHEST');
       enterAt(m, room.id, ROOM_CENTER_X, ROOM_CENTER_Y + 40);
-      const gold0 = m.run.gold;
+      const gold0 = runOf(m, m.players[0]).gold;
       const use = matchInteract(m, m.players[0]);
       if (use?.kind !== 'chest') throw new Error('se esperaba un cofre');
       expect(use.chest).toBe('treasure');
       expect(room.chestOpened).toBe(true);
-      expect(m.run.gold).toBe(gold0 + use.gold);
-      expect(m.run.counters.chestsOpened).toBe(1);
+      expect(runOf(m, m.players[0]).gold).toBe(gold0 + use.gold);
+      expect(runOf(m, m.players[0]).counters.chestsOpened).toBe(1);
       expect(matchInteract(m, m.players[0])).toBeNull();
       expect(m.world.events.some((e) => e.type === 'roomUsed' && e.use.kind === 'chest')).toBe(true);
       return JSON.stringify({ gold: use.gold, item: use.item?.defId ?? null, rarity: use.item?.rarity ?? null, page: use.pageId });
@@ -56,13 +57,13 @@ describe('usar las salas en la simulación (v0.12.0)', () => {
   it('santuario: +4 de espada, cura 45 (sin pasar el máximo) y su hoja clave', () => {
     const { m, room } = matchWith('SANCTUARY');
     enterAt(m, room.id, ROOM_CENTER_X, ROOM_CENTER_Y + 40);
-    m.run.hp = 10;
+    runOf(m, m.players[0]).hp = 10;
     const use = matchInteract(m, m.players[0]);
     if (use?.kind !== 'shrine') throw new Error('se esperaba el santuario');
-    expect(m.run.hp).toBe(55);
-    expect(m.run.blessings.damage).toBe(4);
+    expect(runOf(m, m.players[0]).hp).toBe(55);
+    expect(runOf(m, m.players[0]).blessings.damage).toBe(4);
     expect(room.sanctuaryUsed).toBe(true);
-    if (room.keyPageId) expect(m.run.pagesOwned).toContain(room.keyPageId);
+    if (room.keyPageId) expect(runOf(m, m.players[0]).pagesOwned).toContain(room.keyPageId);
     expect(matchInteract(m, m.players[0])).toBeNull();
   });
 
@@ -72,7 +73,7 @@ describe('usar las salas en la simulación (v0.12.0)', () => {
     const use = matchInteract(m, m.players[0]);
     if (use?.kind !== 'atril') throw new Error('se esperaba el atril');
     expect(use.pages).toEqual(m.dungeon.startPageIds);
-    for (const id of m.dungeon.startPageIds) expect(m.run.pagesOwned).toContain(id);
+    for (const id of m.dungeon.startPageIds) expect(runOf(m, m.players[0]).pagesOwned).toContain(id);
     const again = matchInteract(m, m.players[0]);
     expect(again?.kind === 'atril' && again.pages).toEqual([]);
   });
@@ -87,12 +88,12 @@ describe('usar las salas en la simulación (v0.12.0)', () => {
 
     room.puzzle!.solved = true;
     enterAt(m, room.id, ROOM_CENTER_X, ROOM_CENTER_Y + 40);
-    const gold0 = m.run.gold;
+    const gold0 = runOf(m, m.players[0]).gold;
     const use = matchInteract(m, m.players[0]);
     if (use?.kind !== 'puzzleChest') throw new Error('se esperaba el cofre del acertijo');
-    expect(m.run.resources).toHaveLength(1);
-    expect(m.run.gold).toBe(gold0 + use.gold);
-    expect(m.run.counters.puzzlesSolved).toBe(1);
+    expect(runOf(m, m.players[0]).resources).toHaveLength(1);
+    expect(runOf(m, m.players[0]).gold).toBe(gold0 + use.gold);
+    expect(runOf(m, m.players[0]).counters.puzzlesSolved).toBe(1);
     expect(room.chestOpened).toBe(true);
   });
 
@@ -117,15 +118,15 @@ describe('usar las salas en la simulación (v0.12.0)', () => {
     enterAt(m, boss.id);
     expect(m.world.boss).not.toBeNull();
     expect(m.world.terrain.doorsLocked).toBe(true);
-    const xp0 = m.run.xp + m.run.level * 10_000;
+    const xp0 = runOf(m, m.players[0]).xp + runOf(m, m.players[0]).level * 10_000;
     clearRoomWithBot(m, boss, 600_000);
     expect(boss.cleared).toBe(true);
     expect(m.world.terrain.doorsLocked).toBe(false);
-    expect(m.run.xp + m.run.level * 10_000).toBeGreaterThan(xp0);
+    expect(runOf(m, m.players[0]).xp + runOf(m, m.players[0]).level * 10_000).toBeGreaterThan(xp0);
 
     enterAt(m, boss.id, TRAPDOOR.x, TRAPDOOR.y + 30);
     expect(matchInteract(m, m.players[0])?.kind).toBe('trapdoor');
-    expect(m.run.counters.kills).toBeGreaterThan(0);
-    expect(m.run.counters.chestsOpened).toBe(chests);
+    expect(runOf(m, m.players[0]).counters.kills).toBeGreaterThan(0);
+    expect(runOf(m, m.players[0]).counters.chestsOpened).toBe(chests);
   });
 });

@@ -3,7 +3,7 @@ import { MatchRunner, SIM_STEPS_PER_TICK } from '../net/matchRunner';
 import { applySnapshot, fromWire, mergeWire, toWire, type MatchSnapshot } from '../net/replica';
 import { STATUS } from '../data/statusCatalog';
 import { StatusSet } from '../rules/status';
-import { BTN, addMatchPlayer, createMatch, emptyCommand, goToRoom, type PlayerCommand, type SimMatch } from '../sim';
+import { BTN, addMatchPlayer, createMatch, emptyCommand, goToRoom, type PlayerCommand, type SimMatch, runOf } from '../sim';
 import type { ClassId } from '../data/classCatalog';
 
 /**
@@ -19,7 +19,8 @@ function view(m: SimMatch) {
     seed: m.seed,
     floor: m.floor,
     roomId: m.roomId,
-    run: toWire(m.run),
+    party: toWire(m.party),
+    runs: toWire(m.runs),
     rooms: toWire(m.dungeon.rooms),
     players: sansPrev(toWire(m.players)),
     enemies: sansPrev(toWire(w.enemies)),
@@ -140,7 +141,7 @@ describe('réplica de la partida (v0.12.6)', () => {
     const r = new MatchRunner({ seed: 'cronica', classId: 'caballero', playerId: 'g:a', cronica: { topics: [3, 5, 7, 9], seen: { 3: 2, 5: 0, 7: 1 } } });
     const evs = r.tick();
     expect(evs).toContainEqual({ type: 'cronicaPages', topics: [5, 9] });
-    expect(r.match.run.cronica).toEqual([5, 9]);
+    expect(runOf(r.match, r.match.players[0]).cronica).toEqual([5, 9]);
     r.debug('g:a', { op: 'nextFloor' });
     r.debug('g:a', { op: 'nextFloor' });
     expect(r.tick()).toContainEqual({ type: 'cronicaPages', topics: [7, 3] });
@@ -181,7 +182,7 @@ describe('depuración en la sala del jefe (v0.12.6)', () => {
     const bossId = Object.keys(m.dungeon.rooms).find((k) => m.dungeon.rooms[k].kind === 'BOSS')!;
     goToRoom(m, r.flow, bossId, null);
     r.tick();
-    const xp = m.run.xp;
+    const xp = runOf(m, m.players[0]).xp;
     const evs = [];
     for (let i = 0; i < 40 && !m.dungeon.rooms[bossId].cleared; i++) {
       r.debug('g:a', { op: 'killAll' });
@@ -189,7 +190,7 @@ describe('depuración en la sala del jefe (v0.12.6)', () => {
     }
     expect(m.dungeon.rooms[bossId].cleared).toBe(true);
     expect(evs.some((ev) => ev.type === 'bossCleared')).toBe(true);
-    expect(m.run.xp).toBeGreaterThan(xp);
+    expect(runOf(m, m.players[0]).xp).toBeGreaterThan(xp);
     expect(m.world.terrain.doorsLocked).toBe(false);
   });
 });

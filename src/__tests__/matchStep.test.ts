@@ -17,7 +17,9 @@ import {
   teleportPlayer,
   type PlayerCommand,
   type SimEvent,
-  type SimMatch
+  type SimMatch,
+  runOf,
+  statsOf
 } from '../sim';
 import { MatchRunner, SIM_STEPS_PER_TICK } from '../net/matchRunner';
 import type { ClassId } from '../data/classCatalog';
@@ -67,7 +69,7 @@ describe('un solo paso de partida (v0.12.5)', () => {
 
   it('el escudo (clic derecho mantenido) bloquea un golpe que llega por delante', () => {
     const { m, p, flow, step, steps } = setup();
-    expect(m.stats.shield).not.toBeNull();
+    expect(statsOf(m, m.players[0]).shield).not.toBeNull();
     goToRoom(m, flow, m.dungeon.startRoomId, null);
     m.world.events = [];
     // Levanta el escudo mirando a la derecha y espera a que pase la ventana del perfecto
@@ -79,12 +81,12 @@ describe('un solo paso de partida (v0.12.5)', () => {
     steps(Math.ceil(BALANCE.shield.perfectWindowMs / m.world.stepMs) + 2, (c) => {
       c.held = BTN.secondary;
     });
-    const hp = m.run.hp;
+    const hp = runOf(m, m.players[0]).hp;
     m.world.events.push({ type: 'enemyStrike', id: 1, damage: 20, fromX: p.body.x + 40, fromY: p.body.y });
     const hit = of(step((c) => (c.held = BTN.secondary)), 'playerHit')[0];
-    expect(hit.blockedPct).toBe(m.stats.shield!.blockPct);
+    expect(hit.blockedPct).toBe(statsOf(m, m.players[0]).shield!.blockPct);
     expect(hit.perfect).toBe(false);
-    expect(m.run.hp).toBe(hp - hit.taken);
+    expect(runOf(m, m.players[0]).hp).toBe(hp - hit.taken);
     expect(hit.taken).toBeLessThan(20);
     // Al soltar el clic el escudo baja
     step();
@@ -107,13 +109,13 @@ describe('un solo paso de partida (v0.12.5)', () => {
     const evs = step((c) => (c.pressed = BTN.attack));
     expect(of(evs, 'classFx').map((e) => e.fx.k)).toEqual(expect.arrayContaining(['playerSlash', 'swordArc', 'sfx']));
     expect(p.state.attackCooldownMs).toBeGreaterThan(0);
-    expect(m.run.hp).toBeGreaterThan(0);
+    expect(runOf(m, m.players[0]).hp).toBeGreaterThan(0);
   });
 
   it('las habilidades salen con su botón del comando (embiste: gasta maná y mueve al jugador)', () => {
     const { m, p, step } = setup();
-    m.run.skillsUnlocked.push('embiste');
-    const mana = m.run.mana;
+    runOf(m, m.players[0]).skillsUnlocked.push('embiste');
+    const mana = runOf(m, m.players[0]).mana;
     const x0 = p.body.x;
     step((c) => {
       c.aim = 0;
@@ -122,7 +124,7 @@ describe('un solo paso de partida (v0.12.5)', () => {
     });
     const kit = kitOf(m, p) as KnightKitSim;
     expect(kit.sim.embisteMs).toBeGreaterThan(0);
-    expect(m.run.mana).toBeLessThan(mana);
+    expect(runOf(m, m.players[0]).mana).toBeLessThan(mana);
     for (let i = 0; i < 5; i++) step();
     expect(p.body.x).toBeGreaterThan(x0);
   });
@@ -150,21 +152,21 @@ describe('un solo paso de partida (v0.12.5)', () => {
     goToRoom(m, flow, m.dungeon.startRoomId, null);
     m.world.events = [];
     m.cheats.infiniteHp = true;
-    const hp = m.run.hp;
+    const hp = runOf(m, m.players[0]).hp;
     m.world.events.push({ type: 'enemyStrike', id: 1, damage: 30, fromX: p.body.x, fromY: p.body.y + 30 });
     expect(of(step(), 'playerHit')).toEqual([]);
-    expect(m.run.hp).toBe(hp);
+    expect(runOf(m, m.players[0]).hp).toBe(hp);
   });
 
   it('poción con la vida llena: no se gasta y avisa por qué', () => {
     const { m, step } = setup();
-    m.run.consumables.potion = 1;
+    runOf(m, m.players[0]).consumables.potion = 1;
     const ev = of(step((c) => (c.pressed = BTN.potion)), 'consumableUsed')[0];
     expect(ev).toMatchObject({ kind: 'potion', ok: false, reason: 'HP_FULL' });
-    expect(m.run.consumables.potion).toBe(1);
-    m.run.hp = 10;
+    expect(runOf(m, m.players[0]).consumables.potion).toBe(1);
+    runOf(m, m.players[0]).hp = 10;
     expect(of(step((c) => (c.pressed = BTN.potion)), 'consumableUsed')[0]).toMatchObject({ ok: true });
-    expect(m.run.hp).toBeGreaterThan(10);
+    expect(runOf(m, m.players[0]).hp).toBeGreaterThan(10);
   });
 
   it('campamento: [E] junto a la tienda avisa (el cliente abre el panel) sin salir del campamento', () => {
@@ -191,7 +193,7 @@ describe('un solo paso de partida (v0.12.5)', () => {
     const xp = of(evs, 'xpGained')[0];
     expect(xp).toBeDefined();
     expect(xp.kind).toBe(e.kind);
-    expect(m.run.counters.kills).toBe(1);
+    expect(runOf(m, m.players[0]).counters.kills).toBe(1);
   });
 
   it('el navegador y el servidor dan EXACTAMENTE los mismos pasos con los mismos comandos', () => {
@@ -237,7 +239,7 @@ describe('un solo paso de partida (v0.12.5)', () => {
     expect(b.world.tick).toBe(a.world.tick);
     expect(b.players[0].body.x).toBe(a.players[0].body.x);
     expect(b.players[0].body.y).toBe(a.players[0].body.y);
-    expect(b.run).toEqual(a.run);
+    expect(runOf(b, b.players[0])).toEqual(runOf(a, a.players[0]));
     expect(b.world.enemies.map((e) => [e.id, e.body.x, e.body.y, e.hp])).toEqual(a.world.enemies.map((e) => [e.id, e.body.x, e.body.y, e.hp]));
   });
 });

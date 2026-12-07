@@ -15,6 +15,42 @@ Reglas para versionar:
 
 ---
 
+## [0.14.0] — alpha 0.14.0 — 2026-12-07
+
+Escalabilidad, fase 1: **la partida ya no tiene "primer jugador"** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego.
+
+### Eliminado
+- `match.run`, `match.stats`, `match.classId` y `matchStats()`: la run, las estadísticas y la clase "del primer jugador". Con 2 a 4 jugadores eran una fuente de errores difíciles de ver, como el del invitado que veía negro en la 0.13.3.
+
+### Cambiado
+- Todo se pide por jugador: `runOf`, `statsOf` y `classOf`.
+- `runOf` con un jugador que no está en la partida **lanza un error** en vez de prestar la run de otro. `statsOf` calcula las estadísticas si aún no estaban.
+- `heroRuns` devuelve una lista vacía si todavía no hay jugadores. Ya no inventa una run de reserva.
+- La partida se crea **sin runs**: cada héroe recibe la suya al entrar (`addMatchPlayer`), con su clase y su equipo inicial en la mochila común. Se quita el caso especial "el primero con otra clase".
+- Cuando alguien se va, los demás no cambian nada. Ya no se pasa la run "del primero" al siguiente.
+- El piso y "jefe final vencido" se leen y escriben en la bolsa del grupo (`match.party.floor`, `match.party.finalBossDefeated`). Ya eran del grupo. El plan proponía un `MatchProgress` aparte, pero no hizo falta.
+- `defeatRoomBoss` marca el jefe final en todos los héroes en vez de en `runs[0]`. Es el mismo dato del grupo, sin el índice del "primero".
+- `createMatch({ classId })` ahora solo fija `match.defaultClassId`: la clase de quien entra sin elegir una.
+- `tools/coopBot.mjs` acepta `GAME_PORT` para conectarse a un servidor en otro puerto (por defecto 3001).
+
+### Corregido
+- Si un jugador recoge oro o maná justo cuando se va, el recolectable ya no se le da al "primer jugador": se pierde.
+
+### Tests
+- 4 tests nuevos en `coopNoLeader.test.ts`:
+  - si sale el primero a mitad del piso, los otros dos conservan su run, su clase, su vida y sus estadísticas, y la partida sigue sin errores;
+  - pedir la run de un jugador que no está es un error;
+  - el recolectable de quien se fue no se le da a nadie;
+  - una partida sin jugadores no tiene runs.
+- Los tests que usaban `match.run` ahora usan `runOf(m, m.players[0])`, y el test del servidor usa `match.party`. Ahora son 353.
+
+### Probado
+- `tsc`, 353 tests y build del cliente y del servidor en verde.
+- **En el navegador, en solitario:** partida como pistolero (el primer jugador con otra clase que la predeterminada), combate, caída y renacer en la sala de inicio.
+- **En cooperativo, con el bot de anfitrión:** el invitado juega como caballero con su propia vida. Cuando el anfitrión se desconecta y pasan los 30 s de espera, sale de la partida y el invitado sigue con su clase y su vida, y entra al piso solo. Sin errores en el servidor.
+
+---
+
 ## [0.13.5] — alpha 0.13.5 — 2026-12-07
 
 Cooperativo, fase 5: **salidas, reconexión y PvP apagado** (`mejoras/Plan_Coop_v0.13.md`).

@@ -38,6 +38,8 @@ export interface SimEnemy {
   brain?: unknown;
   pose: EnemyPose;
   facingLeft: boolean;
+  /** v0.18.2: jugador que lo provocó (vale mientras tenga el estado provocado; '' = nadie). */
+  tauntedBy: string;
 }
 
 export interface SimEnemyBullet {

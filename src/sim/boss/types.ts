@@ -110,6 +110,8 @@ export interface SimBoss {
    * solo frena sus ataques en combate; el jefe final (Amaru) no se aturde.
    */
   status: StatusSet;
+  /** v0.18.2: jugador que lo provocó (vale mientras tenga el estado provocado; '' = nadie). */
+  tauntedBy: string;
 }
 
 export type BossSfx =

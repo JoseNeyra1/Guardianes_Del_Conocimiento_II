@@ -205,6 +205,15 @@ export const BALANCE = {
       /** Daño (× el daño base): normal en la línea y mayor en la cabeza del mazo. */
       damageMult: 1,
       sweetDamageMult: 1.5
+    },
+    /**
+     * v0.18.2: FURIA (la activa Provocar; su duración, radio, costo y enfriamiento están en
+     * `skillCatalog.ts`). +10 % de daño, y cada enemigo golpeado en la furia que muere cura el 6 %
+     * de la vida máxima.
+     */
+    fury: {
+      damageBonus: 0.1,
+      healPerKill: 0.06
     }
   },
   /** v0.18.1: estados que cambian el daño. Vulnerable: recibe ×1,25. */

@@ -4,7 +4,7 @@ import type { ClassCtx, ClassMovement } from '../types';
 /**
  * v0.18.0: el GUERRERO INCA (`mejoras/Guerrero inca.md`). Aquí va solo su ESTADO y el despacho;
  * el champi (combo de 2 mazazos) está en `champi.ts` y el mazazo en línea (v0.18.1) en `slam.ts`. Sus 4 habilidades (Provocar, Giro, Castigo
- * y Salto) llegan en las fases 0.18.2–0.18.5, cada una en su archivo.
+ * y Salto) van cada una en su archivo: v0.18.2 Provocar y la furia (`provocar.ts`).
  *
  * Armadura de casteo: ningún golpe corta lo que está haciendo. Hoy ninguna clase se interrumpe al
  * recibir daño; las habilidades del guerrero que se preparan (mazazo en línea, giro) no deben
@@ -18,6 +18,10 @@ export class WarriorSim {
   slamStrikeMs = 0;
   slamCooldownMs = 0;
   slamAngle = 0;
+
+  // Furia (Provocar): lo que queda y los enemigos golpeados en ella (curan si mueren)
+  furyMs = 0;
+  furyHit = new Set<number>();
 
   constructor(readonly ctx: ClassCtx) {}
 
@@ -44,6 +48,7 @@ export class WarriorSim {
     this.slamWindupMs = 0;
     this.slamStrikeMs = 0;
     this.slamCooldownMs = 0;
+    this.furyHit.clear();
   }
 
   step(dt: number): void {

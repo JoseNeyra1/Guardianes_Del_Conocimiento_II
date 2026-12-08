@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { BALANCE } from '../../data/balanceConfig';
 import type { SkillId } from '../../data/skillCatalog';
+import { STATUS_TAG } from '../../rules/status';
 import type { WarriorKitSim } from '../../sim/classes/warrior/kit';
 import type { ClassKit, ClassKitHost, ClassKitHud } from './types';
 
@@ -12,18 +13,21 @@ const S = BALANCE.warrior.slam;
  * (`WarriorKitSim`); esta vista dibuja el champi en la mano: un mango de madera con la cabeza
  * estrellada de bronce. Durante un mazazo la cabeza barre de derecha a izquierda (el arco lo
  * dibuja el efecto `maceArc`). v0.18.1: mientras se prepara el mazazo en línea, el champi sube
- * y se marca la línea que va a golpear.
+ * y se marca la línea que va a golpear. v0.18.2: en furia, un aura roja; sobre los enemigos que él
+ * provocó, una marca roja.
  */
 export class WarriorKit implements ClassKit {
   readonly classId = 'guerrero' as const;
   private readonly sim: WarriorKitSim;
   private readonly champiGfx: Phaser.GameObjects.Graphics;
   private readonly lineGfx: Phaser.GameObjects.Graphics;
+  private readonly furyGfx: Phaser.GameObjects.Graphics;
 
   constructor(private readonly host: ClassKitHost) {
     this.sim = host.simKit as WarriorKitSim;
     this.champiGfx = host.scene.add.graphics();
     this.lineGfx = host.scene.add.graphics().setDepth(4);
+    this.furyGfx = host.scene.add.graphics().setDepth(14);
   }
 
   render(): void {
@@ -34,6 +38,7 @@ export class WarriorKit implements ClassKit {
     g.setVisible(p.visible);
     const k = this.sim.sim;
     this.drawSlamLine(k.slamWindupMs, k.slamAngle);
+    this.drawFury(k.furyMs);
     // Ángulo del mango: en reposo, hacia donde apunta y algo a la derecha; en un mazazo, barre
     // de +arco a −arco alrededor de la dirección del golpe
     let a = this.host.aimAngle() + 0.9;
@@ -107,9 +112,38 @@ export class WarriorKit implements ClassKit {
     g.fillPoints(quad(S.length - S.sweetLength, S.length), true);
   }
 
+  /** Furia: aura roja que late; marca roja sobre lo que este guerrero provocó. */
+  private drawFury(furyMs: number): void {
+    const g = this.furyGfx;
+    g.clear();
+    const p = this.host.sprite;
+    const now = this.host.scene.time.now;
+    if (furyMs > 0 && p.visible) {
+      const pulse = Math.sin(now * 0.012);
+      g.lineStyle(3, 0xef4444, 0.55 + 0.25 * pulse);
+      g.strokeCircle(p.x, p.y + 4, 26 + 2 * pulse);
+      g.fillStyle(0xef4444, 0.1);
+      g.fillCircle(p.x, p.y + 4, 26);
+    }
+    const me = this.sim.player.id;
+    const world = this.sim.env.world();
+    const mark = (x: number, y: number) => {
+      g.fillStyle(0x7f1d1d, 1);
+      g.fillTriangle(x - 6, y - 9, x + 6, y - 9, x, y + 1);
+      g.fillStyle(0xef4444, 1);
+      g.fillTriangle(x - 4, y - 8, x + 4, y - 8, x, y - 1);
+    };
+    for (const e of world.enemies) {
+      if (e.tauntedBy === me && e.status.has(STATUS_TAG.taunted)) mark(e.body.x, e.body.y - 30);
+    }
+    const b = world.boss;
+    if (b && !b.defeated && b.tauntedBy === me && b.status.has(STATUS_TAG.taunted)) mark(b.body.x, b.body.y - b.body.r - 22);
+  }
+
   clear(): void {
     this.champiGfx.clear();
     this.lineGfx.clear();
+    this.furyGfx.clear();
   }
 
   cooldownRemaining(id: SkillId): number {
@@ -117,7 +151,9 @@ export class WarriorKit implements ClassKit {
   }
 
   hud(): ClassKitHud {
-    return { charge: null, ammo: null, slotBadges: [null, null, null, null] };
+    // v0.18.2: los segundos de furia que quedan, en la ranura de Provocar
+    const fury = this.sim.sim.furyMs;
+    return { charge: null, ammo: null, slotBadges: [fury > 0 ? `🔥${Math.ceil(fury / 1000)}s` : null, null, null, null] };
   }
 
   showsEquippedSword(): boolean {

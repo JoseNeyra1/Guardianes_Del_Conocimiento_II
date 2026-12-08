@@ -96,6 +96,8 @@ function bot(classId, hostCode) {
                 // v0.18.1: mazazo en línea (clic derecho): preparación y golpe
                 note('prepara línea', sim.slamWindupMs > 0);
                 note('golpe en línea', sim.slamStrikeMs > 0);
+                // v0.18.2: Provocar activa la furia
+                note('furia', sim.furyMs > 0);
               } else {
                 note('balas', sim.bullets.length > 0);
                 note('lazo', sim.lassoMs > 0);

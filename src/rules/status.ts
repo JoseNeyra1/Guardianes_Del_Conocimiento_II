@@ -17,7 +17,9 @@ export const STATUS_TAG = {
   /** No recibe daño (el pipeline lo trata como modificador 'inmune'). */
   immune: 'inmune.dano',
   /** v0.18.1: recibe más daño (`BALANCE.status.vulnerableDamageMult`). */
-  vulnerable: 'dano.vulnerable'
+  vulnerable: 'dano.vulnerable',
+  /** v0.18.2: provocado: persigue y ataca a quien lo provocó (`tauntedBy`). */
+  taunted: 'control.provocado'
 } as const;
 
 export interface StatusDef {

@@ -7,6 +7,7 @@ import { setPlayerVelocity } from '../../player/playerSim';
 import { clamp, emitFx } from '../types';
 import type { WarriorKitSim } from './kit';
 import type { WarriorSim } from './index';
+import { noteWarriorHit, warriorDamage } from './shared';
 
 const S = BALANCE.warrior.slam;
 
@@ -61,7 +62,7 @@ function strike(kit: WarriorKitSim): void {
   const x = p.body.x;
   const y = p.body.y;
   const a = k.slamAngle;
-  const base = env.stats().swordDamage;
+  const base = warriorDamage(kit);
   emitFx(ctx, { k: 'playerSlash', angle: a });
   emitFx(ctx, { k: 'sfx', name: 'explosion' });
   emitFx(ctx, { k: 'shake', ms: 120, intensity: 0.006 });
@@ -74,6 +75,7 @@ function strike(kit: WarriorKitSim): void {
     if (along === null) continue;
     const fx = slamEffect(base, along);
     hit = true;
+    noteWarriorHit(kit, e.id);
     if (damageEnemy(world, e, fx.damage, x, y, 0)) continue;
     stunEnemy(e, fx.stunMs);
     e.status.add(STATUS.vulnerable, fx.stunMs);

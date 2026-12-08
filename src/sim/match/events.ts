@@ -86,7 +86,8 @@ export function applyMatchEvent(match: SimMatch, ev: SimEvent, out: SimEvent[] =
   switch (ev.type) {
     case 'enemyStrike':
     case 'bossStrike': {
-      const p = ev.type === 'bossStrike' && ev.playerId ? playerById(match, ev.playerId) : nearestPlayer(match.players, ev.fromX, ev.fromY);
+      // v0.18.2: el golpe de un enemigo provocado va a quien lo provocó
+      const p = ev.playerId ? playerById(match, ev.playerId) : nearestPlayer(match.players, ev.fromX, ev.fromY);
       if (p) hitMatchPlayer(match, p, out, ev.damage, ev.fromX, ev.fromY);
       break;
     }

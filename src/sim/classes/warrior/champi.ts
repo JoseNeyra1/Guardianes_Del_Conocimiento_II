@@ -8,6 +8,7 @@ import { enemiesInSwing } from '../../player/swing';
 import { SWING_LUNGE } from '../../player/swordSwing';
 import { emitFx } from '../types';
 import type { WarriorKitSim } from './kit';
+import { noteWarriorHit, warriorDamage } from './shared';
 
 const C = BALANCE.warrior.champi;
 
@@ -39,7 +40,7 @@ export function champiPrimary(kit: WarriorKitSim, angle: number): void {
 
   const x = p.body.x;
   const y = p.body.y;
-  const base = env.stats().swordDamage;
+  const base = warriorDamage(kit);
   emitFx(ctx, { k: 'playerSlash', angle });
   emitFx(ctx, { k: 'sfx', name: 'swordSlash' });
   emitFx(ctx, { k: 'maceArc', angle, radius: C.radius, arcHalf: C.arcHalf, sweetFrom: C.sweetSpotFrom });
@@ -47,6 +48,7 @@ export function champiPrimary(kit: WarriorKitSim, angle: number): void {
   const hits = enemiesInSwing(world, x, y, angle, C.radius, C.arcHalf);
   for (const e of hits) {
     const { damage, sweet } = champiDamage(base, Math.hypot(e.body.x - x, e.body.y - y));
+    noteWarriorHit(kit, e.id);
     damageEnemy(world, e, damage, x, y, C.knockback);
     emitFx(ctx, { k: 'sparks', x: e.body.x, y: e.body.y, color: sweet ? 0xfacc15 : 0xd6d3d1, n: sweet ? 10 : 6 });
   }

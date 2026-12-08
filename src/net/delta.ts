@@ -59,7 +59,8 @@ export const ENEMY_NET = {
   dead: 'net',
   brain: 'net',
   pose: 'net',
-  facingLeft: 'net'
+  facingLeft: 'net',
+  tauntedBy: 'net'
 } as const satisfies Record<keyof SimEnemy, NetRole>;
 
 export const BULLET_NET = {
@@ -97,7 +98,8 @@ export const BOSS_NET = {
   mgVersion: 'net',
   arena: 'net',
   defeated: 'net',
-  status: 'net'
+  status: 'net',
+  tauntedBy: 'net'
 } as const satisfies Record<keyof SimBoss, NetRole>;
 
 /** Los recolectables no pasan por `setPrev`: su posición anterior sí viaja. */

@@ -19,6 +19,8 @@ export * from './classes/warrior';
 export * from './classes/warrior/kit';
 export * from './classes/warrior/champi';
 export * from './classes/warrior/slam';
+export * from './classes/warrior/provocar';
+export * from './classes/warrior/shared';
 export * from './classes/registry';
 export * from './room/layout';
 export * from './room/terrain';

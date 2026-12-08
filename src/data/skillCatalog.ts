@@ -211,8 +211,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: radio del grito · durationMs: furia y provocación
     base: { damage: 0, range: 280, durationMs: 5000, manaCost: 25 },
-    tier3Text: 'Tier III desactivada por ahora.',
-    implemented: false
+    tier3Text: 'Tier III desactivada por ahora.'
   },
   {
     id: 'giro',

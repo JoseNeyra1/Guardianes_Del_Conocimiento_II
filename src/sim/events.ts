@@ -17,7 +17,8 @@ export type SimEvent =
   | { type: 'enemyHit'; id: number }
   | { type: 'enemyKilled'; id: number; kind: EnemyKind; x: number; y: number }
   /** Golpe de contacto de un enemigo al jugador (el jugador decide si bloquea). */
-  | { type: 'enemyStrike'; id: number; damage: number; fromX: number; fromY: number }
+  /** v0.18.2: `playerId` = el golpe es para ese jugador (enemigo provocado). */
+  | { type: 'enemyStrike'; id: number; damage: number; fromX: number; fromY: number; playerId?: string }
   /** Una bala enemiga alcanzó al jugador. `from` es un punto detrás de la bala (arco del escudo). */
   | { type: 'bulletHitPlayer'; playerId: string; damage: number; fromX: number; fromY: number }
   /** Señales cosméticas: aullido del lobo, graznido del cuervo, lobo estrellado. */

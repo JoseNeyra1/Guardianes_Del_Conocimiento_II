@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../data/balanceConfig';
 import { CLASS_BY_ID } from '../data/classCatalog';
-import { choosableSkillsOf, isSkillImplemented } from '../data/skillCatalog';
+import { SKILL_BY_ID, choosableSkillsOf, isSkillImplemented } from '../data/skillCatalog';
 import { grantXp, skillChoiceOptions } from '../rules/progression';
 import { buildFloorBossProfile, FINAL_FLOOR, type FloorBossProfile } from '../rules/dungeonGenerator';
 import { SeededRng } from '../rules/prng';
@@ -12,7 +12,13 @@ import {
   ROOM_CENTER_X,
   ROOM_CENTER_Y,
   WarriorKitSim,
+  addMatchPlayer,
   advanceTime,
+  applyMatchEvent,
+  bossTaunter,
+  createMatch,
+  stepEnemies,
+  tauntEnemy,
   damageEnemy,
   slamEffect,
   spawnBoss,
@@ -21,6 +27,7 @@ import {
   champiDamage,
   createPlayer,
   createWorld,
+  runOf,
   setPlayerBounds,
   spawnEnemy,
   tickPlayerTimers,
@@ -78,17 +85,18 @@ describe('guerrero inca: catálogo', () => {
     expect(s.shield).toBeNull();
   });
 
-  it('sus habilidades no hechas no se ofrecen al subir de nivel ni se otorgan como definitiva', () => {
-    for (const id of CLASS_BY_ID.guerrero.skills) expect(isSkillImplemented(id)).toBe(false);
-    expect(choosableSkillsOf('guerrero')).toEqual([]);
+  it('solo se ofrecen las habilidades hechas (v0.18.2: Provocar); la definitiva sin hacer no se otorga', () => {
+    expect(isSkillImplemented('provocar')).toBe(true);
+    for (const id of ['giro', 'castigo', 'salto'] as const) expect(isSkillImplemented(id)).toBe(false);
+    expect(choosableSkillsOf('guerrero')).toEqual(['provocar']);
     const run = createRunState('guerrero');
     const res = grantXp(run, 1e7);
     expect(run.level).toBe(BALANCE.levels.maxLevel);
-    expect(res.newSkillChoices).toBe(0);
-    expect(run.pendingSkillChoices).toBe(0);
+    // Una sola elección (la de Provocar): en los niveles 5 y 8 ya no quedan otras
+    expect(res.newSkillChoices).toBe(1);
+    expect(run.pendingSkillChoices).toBe(1);
     expect(res.ultimateUnlocked).toBe(false);
-    expect(run.skillsUnlocked).toEqual([]);
-    expect(skillChoiceOptions(run)).toEqual([]);
+    expect(skillChoiceOptions(run)).toEqual(['provocar']);
   });
 
   it('las otras clases siguen recibiendo sus 3 elecciones y la definitiva', () => {
@@ -246,6 +254,120 @@ describe('guerrero inca: mazazo en línea (v0.18.1)', () => {
     tick(w, kit, S.windupMs + 20);
     expect(b.state.hp).toBeLessThan(hp);
     expect(b.status.has(STATUS_TAG.vulnerable)).toBe(true);
+    expect(b.status.has(STATUS_TAG.stunned)).toBe(false);
+  });
+});
+
+describe('guerrero inca: Provocar y furia (v0.18.2)', () => {
+  const P = SKILL_BY_ID.provocar;
+
+  function cast(kit: WarriorKitSim, run: RunState): void {
+    run.skillsUnlocked = ['provocar'];
+    run.mana = 80;
+    kit.skillDown('provocar');
+  }
+
+  it('grita: furia 5 s, provoca a los del radio (no a los de afuera), gasta maná y se enfría', () => {
+    const { w, kit, run } = rig();
+    const near = spawnEnemy(w, 300 + P.base.range - 20, 400, 'ranged');
+    const far = spawnEnemy(w, 300 + P.base.range + 120, 400, 'melee');
+    cast(kit, run);
+    expect(kit.sim.furyMs).toBe(P.base.durationMs);
+    expect(run.mana).toBe(80 - P.base.manaCost);
+    expect(kit.cooldownRemaining('provocar')).toBe(P.cooldownMs);
+    expect(near.status.has(STATUS_TAG.taunted)).toBe(true);
+    expect(near.tauntedBy).toBe(kit.player.id);
+    expect(far.status.has(STATUS_TAG.taunted)).toBe(false);
+    // En enfriamiento no vuelve a gritar
+    kit.sim.furyMs = 0;
+    kit.skillDown('provocar');
+    expect(kit.sim.furyMs).toBe(0);
+    tick(w, kit, P.cooldownMs);
+    kit.skillDown('provocar');
+    expect(kit.sim.furyMs).toBe(P.base.durationMs);
+  });
+
+  it('sin desbloquear o sin maná, no grita', () => {
+    const { kit, run } = rig();
+    run.mana = 80;
+    kit.skillDown('provocar');
+    expect(kit.sim.furyMs).toBe(0);
+    run.skillsUnlocked = ['provocar'];
+    run.mana = P.base.manaCost - 1;
+    kit.skillDown('provocar');
+    expect(kit.sim.furyMs).toBe(0);
+  });
+
+  it('en furia pega +10 %, y se acaba a los 5 s', () => {
+    const { w, kit, run } = rig();
+    const base = computePlayerStats(run).swordDamage;
+    cast(kit, run);
+    const e = spawnEnemy(w, 340, 400, 'melee');
+    e.hp = e.maxHp = 1000;
+    kit.primary(0);
+    expect(1000 - e.hp).toBe(Math.round(base * 1.1));
+    tick(w, kit, P.base.durationMs);
+    expect(kit.sim.furyMs).toBe(0);
+  });
+
+  it('cada enemigo golpeado en la furia que muere cura el 6 % de la vida máxima', () => {
+    const { w, kit, run } = rig();
+    const maxHp = computePlayerStats(run).maxHp;
+    run.hp = 50;
+    cast(kit, run);
+    const a = spawnEnemy(w, 340, 400, 'melee');
+    const b = spawnEnemy(w, 345, 420, 'melee');
+    a.hp = 1; // muere con el mazazo
+    b.hp = b.maxHp = 1000; // sobrevive
+    kit.primary(0);
+    tick(w, kit, w.stepMs);
+    expect(run.hp).toBe(50 + Math.round(maxHp * 0.06));
+    // Si el otro muere después (por cualquiera) mientras dura la furia, también cura
+    damageEnemy(w, b, 5000, 0, 0, 0);
+    tick(w, kit, w.stepMs);
+    expect(run.hp).toBe(50 + 2 * Math.round(maxHp * 0.06));
+  });
+
+  it('un enemigo provocado persigue y golpea a quien lo provocó, aunque otro esté más cerca', () => {
+    const w = createWorld({ seed: 'provocado', bounds: ROOM, solids: [] });
+    const e = spawnEnemy(w, 400, 400, 'melee');
+    const targets = [
+      { id: 'cerca', x: 440, y: 400, hitR: 14, dodging: false },
+      { id: 'guerrero', x: 700, y: 400, hitR: 14, dodging: false }
+    ];
+    tauntEnemy(e, 'guerrero', 5000);
+    for (let t = 0; t < 600; t += w.stepMs) {
+      stepEnemies(w, targets, w.stepMs);
+      advanceTime(w);
+    }
+    expect(e.body.x).toBeGreaterThan(440);
+    // Su golpe dice a quién va
+    targets[1].x = e.body.x + 20;
+    w.events = [];
+    for (let t = 0; t < 3000 && !w.events.some((ev) => ev.type === 'enemyStrike'); t += w.stepMs) {
+      stepEnemies(w, targets, w.stepMs);
+      advanceTime(w);
+    }
+    const strike = w.events.find((ev) => ev.type === 'enemyStrike');
+    expect(strike && 'playerId' in strike ? strike.playerId : null).toBe('guerrero');
+  });
+
+  it('el golpe de un enemigo provocado lo recibe quien lo provocó', () => {
+    const m = createMatch({ seed: 'provocado-golpe', classId: 'caballero' });
+    const a = addMatchPlayer(m, 'a', 500, 400, 'caballero');
+    const g = addMatchPlayer(m, 'g', 900, 600, 'guerrero');
+    const hpA = runOf(m, a).hp;
+    const hpG = runOf(m, g).hp;
+    applyMatchEvent(m, { type: 'enemyStrike', id: 1, damage: 10, fromX: a.body.x, fromY: a.body.y, playerId: 'g' });
+    expect(runOf(m, a).hp).toBe(hpA);
+    expect(runOf(m, g).hp).toBeLessThan(hpG);
+  });
+
+  it('también provoca a los jefes, incluido el final', () => {
+    const { w, kit, run } = rig('BOSS', ROOM_CENTER_X, ROOM_CENTER_Y);
+    const b = spawnBoss(w, buildFloorBossProfile(FINAL_FLOOR, new SeededRng('amaru-provocar')));
+    cast(kit, run);
+    expect(bossTaunter(b)).toBe(kit.player.id);
     expect(b.status.has(STATUS_TAG.stunned)).toBe(false);
   });
 });

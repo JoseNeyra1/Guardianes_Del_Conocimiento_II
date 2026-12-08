@@ -15,6 +15,45 @@ Reglas para versionar:
 
 ---
 
+## [0.18.2] — alpha 0.18.2 — 2026-12-08
+
+Tercera fase del **Guerrero inca**: la habilidad **Provocar** y la **furia**. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Provocar [Q]** en `sim/classes/warrior/provocar.ts`: un grito que activa la furia durante 5 s. Cuesta 25 de maná y se recarga en 12 s.
+  - Los enemigos a 280 px o menos (más el radio de su cuerpo) quedan **provocados** 5 s. Esto incluye a los jefes, también al jefe final.
+  - Se ve un anillo rojo, tiembla la pantalla y aparece el texto «¡FURIA!».
+  - Ya se ofrece al subir de nivel (en el nivel 3 es la única habilidad del guerrero que se puede elegir).
+- **Furia** (`BALANCE.warrior.fury`):
+  - +10 % de daño con el champi y el mazazo.
+  - Cada enemigo golpeado durante la furia que muere cura 6 % de la vida máxima. No cura si el guerrero está caído.
+- **Estado provocado** (`control.provocado` en `rules/status.ts`, `provocado` en `statusCatalog.ts`):
+  - El enemigo guarda quién lo provocó (`tauntedBy`, viaja en la foto). Persigue y ataca solo a ese jugador, aunque haya otro más cerca.
+  - El ataque cuerpo a cuerpo del enemigo (`enemyStrike`) lleva el jugador objetivo, y la partida le aplica el golpe a ese jugador.
+  - El jefe provocado elige como blanco al que lo provocó, si sigue en la partida y en juego. Si no, vuelve al más cercano.
+- **Vista:**
+  - Aura roja que late alrededor del guerrero en furia.
+  - Marca roja sobre los enemigos y jefes provocados por ese jugador.
+  - Insignia `🔥Ns` en la casilla Q mientras dura la furia.
+- `tools/classBot.mjs` anota cuántas fotos ve la furia activa.
+- **Pruebas** en `warrior.test.ts`:
+  - lanzamiento, radio, maná y recarga;
+  - bloqueo sin maná;
+  - +10 % de daño y 5 s de duración;
+  - curación al matar;
+  - el enemigo provocado persigue al que lo provocó;
+  - la partida dirige el golpe al que provocó;
+  - el jefe final se provoca pero no se aturde.
+
+### Cambiado
+- El champi y el mazazo calculan el daño con `warriorDamage` (`warrior/shared.ts`), que suma la furia.
+
+### Pendiente
+- **Armadura durante el lanzamiento:** el juego aún no tiene un sistema de interrupciones para ninguna clase, así que todavía no hace nada.
+- El aura y las marcas no se revisaron a ojo dentro de una sala de combate. El bot contra el servidor sí vio la furia activa (149 fotos), con 0 errores.
+
+---
+
 ## [0.18.1] — alpha 0.18.1 — 2026-12-08
 
 Segunda fase del **Guerrero inca**: el mazazo en línea (clic derecho) y el estado **vulnerable**. Rama `guerrero-0.18`. Todas las cifras son de prueba.

@@ -5,6 +5,7 @@ import type { PlayerMovement, SimPlayer } from '../../player/playerSim';
 import type { ClassCtx } from '../types';
 import type { ClassSimModule } from '../registry';
 import { champiPrimary } from './champi';
+import { castProvocar, stepFury } from './provocar';
 import { startSlam, stepSlam } from './slam';
 import { WarriorSim } from './index';
 
@@ -38,8 +39,9 @@ export class WarriorKitSim implements PlayerKitSim {
 
   secondaryUp(): void {}
 
-  skillDown(_id: SkillId): void {
-    // 0.18.2–0.18.5: Provocar, Giro, Castigo y Salto
+  skillDown(id: SkillId): void {
+    if (id === 'provocar') castProvocar(this);
+    // 0.18.3–0.18.5: Giro, Castigo y Salto
   }
 
   skillUp(_id: SkillId): void {}
@@ -49,6 +51,7 @@ export class WarriorKitSim implements PlayerKitSim {
   step(dtMs: number): void {
     this.sim.step(dtMs);
     stepSlam(this, dtMs);
+    stepFury(this, dtMs);
   }
 
   movement(): PlayerMovement {
@@ -80,7 +83,9 @@ export const WARRIOR_NET = {
   slamWindupMs: 'net',
   slamStrikeMs: 'net',
   slamCooldownMs: 'net',
-  slamAngle: 'net'
+  slamAngle: 'net',
+  furyMs: 'net',
+  furyHit: 'net'
 } as const satisfies Record<SimFields<WarriorSim>, NetRole>;
 
 /** El guerrero en la simulación: su kit y lo que viaja de él. */

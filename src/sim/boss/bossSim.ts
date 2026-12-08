@@ -77,6 +77,20 @@ export function stunBoss(world: SimWorld, ms: number): boolean {
   return true;
 }
 
+/** v0.18.2: provoca al jefe `ms`: va por `playerId` (también el jefe final). */
+export function tauntBoss(world: SimWorld, playerId: string, ms: number): boolean {
+  const b = bossAlive(world);
+  if (!b) return false;
+  b.status.add(STATUS.provocado, ms);
+  b.tauntedBy = playerId;
+  return true;
+}
+
+/** v0.18.2: a quién persigue el jefe provocado ('' si no lo está). */
+export function bossTaunter(b: SimBoss): string {
+  return b.status.has(STATUS_TAG.taunted) ? b.tauntedBy : '';
+}
+
 /** v0.18.1: el jefe recibe más daño `ms` (también el final). */
 export function makeBossVulnerable(world: SimWorld, ms: number): void {
   const b = bossAlive(world);
@@ -120,7 +134,8 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile): SimBoss {
     mgVersion: 0,
     arena: emptyArena(),
     defeated: false,
-    status: new StatusSet()
+    status: new StatusSet(),
+    tauntedBy: ''
   };
   world.boss = boss;
   return boss;

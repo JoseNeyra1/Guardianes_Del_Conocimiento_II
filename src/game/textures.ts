@@ -600,6 +600,9 @@ function generatePropsPixelArt(scene: Phaser.Scene): void {
   rock.px(23, 24, '#4d7c0f');
   rock.outline(OUT, [SHAD]);
   rock.commit(scene, 'obstacle_rock');
+  rock.commit(scene, 'obstacle_rock_0');
+  // v0.15.1: piezas para rocas juntas (una por combinación de vecinas)
+  for (let mask = 1; mask < 16; mask++) joinedRock(mask).commit(scene, `obstacle_rock_${mask}`);
 
   const spikes = new PixelCanvas(32, 32, 2);
   spikes.rect(2, 2, 28, 28, OUT);
@@ -745,6 +748,75 @@ function generatePropsPixelArt(scene: Phaser.Scene): void {
 /* ============================================================================
  * 5. CABALLERO Y ENEMIGOS PIXEL ART (2 FRAMES)
  * ============================================================================ */
+/**
+ * v0.15.1 (mejoras4): pieza de una roca con vecinas. `mask` dice en qué lados hay otra roca
+ * pegada (N = 1, E = 2, S = 4, O = 8, igual que `rockTiles` en `sim/room/terrain.ts`). En esos
+ * lados la piedra llega hasta el borde de la baldosa y no lleva contorno, luz ni sombra, así que
+ * las piezas juntas se leen como una sola roca grande. Mismos colores y medidas que la roca suelta.
+ */
+function joinedRock(mask: number): PixelCanvas {
+  const N = (mask & 1) !== 0;
+  const E = (mask & 2) !== 0;
+  const S = (mask & 4) !== 0;
+  const W = (mask & 8) !== 0;
+  const L = W ? 0 : 1;
+  const R = E ? 31 : 30;
+  const T = N ? 0 : 2;
+  const B = S ? 31 : 27;
+  const RT = 8; // redondeo de las esquinas de arriba
+  const RB = 7; // y de las de abajo
+  const outCorner = (x: number, y: number, cx: number, cy: number, r: number): boolean =>
+    Math.hypot(x - cx, y - cy) > r + 0.35;
+  // ¿Es piedra? Fuera de la baldosa por un lado con vecina, también (sigue la otra roca).
+  const solid = (x: number, y: number): boolean => {
+    if (x < 0 && W) x = 0;
+    if (x > 31 && E) x = 31;
+    if (y < 0 && N) y = 0;
+    if (y > 31 && S) y = 31;
+    if (x < L || x > R || y < T || y > B) return false;
+    if (!N && !W && x < L + RT && y < T + RT && outCorner(x, y, L + RT, T + RT, RT)) return false;
+    if (!N && !E && x > R - RT && y < T + RT && outCorner(x, y, R - RT, T + RT, RT)) return false;
+    if (!S && !W && x < L + RB && y > B - RB && outCorner(x, y, L + RB, B - RB, RB)) return false;
+    if (!S && !E && x > R - RB && y > B - RB && outCorner(x, y, R - RB, B - RB, RB)) return false;
+    return true;
+  };
+  const freeWithin = (x: number, y: number, dx: number, dy: number, n: number): boolean => {
+    for (let k = 1; k <= n; k++) if (!solid(x + dx * k, y + dy * k)) return true;
+    return false;
+  };
+
+  const c = new PixelCanvas(32, 32, 2);
+  // Sombra en el suelo solo bajo la parte de abajo de la roca
+  if (!S) {
+    for (let y = 28; y <= 30; y++) {
+      for (let x = W ? 0 : 3; x <= (E ? 31 : 28); x++) if ((x + y) % 2 === 0) c.px(x, y, SHAD);
+    }
+  }
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      if (!solid(x, y)) continue;
+      let col = '#64748b';
+      if (freeWithin(x, y, 0, 1, 6) || (freeWithin(x, y, 0, 1, 7) && (x + y) % 2 === 0)) col = '#1e293b';
+      else if (freeWithin(x, y, 1, 0, 2) || (freeWithin(x, y, 1, 0, 3) && y % 2 === 0)) col = '#1e293b';
+      else if (freeWithin(x, y, 0, -1, 2) || freeWithin(x, y, -1, 0, 2)) col = '#cbd5e1';
+      c.px(x, y, col);
+    }
+  }
+  // Grietas y musgo (solo donde caen sobre la piedra del color que corresponde)
+  const crack = (x: number, y: number): void => {
+    if (c.getPx(x, y) === '#64748b') c.px(x, y, '#0f172a');
+  };
+  [[13, 8], [13, 9], [12, 10], [12, 11], [24, 12], [23, 13], [23, 14], [10, 16], [9, 17]].forEach(([x, y]) => crack(x, y));
+  if (N && S) [[18, 1], [18, 2], [17, 3]].forEach(([x, y]) => crack(x, y));
+  if (E && W) [[3, 13], [4, 14]].forEach(([x, y]) => crack(x, y));
+  if (!S) {
+    if (c.getPx(5, 22) === '#1e293b') c.px(5, 22, '#4d7c0f');
+    if (c.getPx(6, 23) === '#1e293b') c.px(6, 23, '#65a30d');
+  }
+  c.outline(OUT, [SHAD]);
+  return c;
+}
+
 function generateCharactersAndEnemiesPixelArt(scene: Phaser.Scene): void {
   for (let frame = 0; frame < 2; frame++) {
     const k = new PixelCanvas(24, 24, 2);

@@ -15,6 +15,28 @@ Reglas para versionar:
 
 ---
 
+## [0.15.1] — alpha 0.15.1 — 2026-12-08
+
+Correcciones de `mejoras/mejoras4.md`: el Fanning sin cono previo y las rocas juntas dibujadas como una sola. Rama `latencia-0.15`. El protocolo sigue en 9.
+
+### Añadido
+- **Rocas juntas con dibujo combinado.** Cada roca revisa si tiene otra pegada arriba, a la derecha, abajo o a la izquierda (`rockTiles` en `sim/room/terrain.ts`). Según eso usa una de 16 piezas (`obstacle_rock_<n>` en `game/textures.ts`). En los lados con vecina, la piedra llega al borde de la baldosa y no lleva contorno ni sombra. Así dos o más rocas seguidas se ven como una sola piedra larga, en fila, en columna, en L o en bloque. La roca suelta se ve igual que antes.
+- Test en `simRooms.test.ts`: las vecinas de cada roca, el tamaño de su colisión y que no quede hueco entre dos rocas juntas.
+
+### Cambiado
+- **Fanning (R) dispara al apretar.** Antes había que mantener [R] para ver el cono y soltar para disparar. Ahora se apreta y sale el abanico hacia el cursor, sin mostrar el cono y sin frenar al jugador mientras apunta. Se quitó el estado `fanAiming` de la simulación, de la foto de red y de la vista. Su descripción en la elección de habilidad cambió.
+- **La colisión de las rocas juntas llega hasta el borde de la baldosa** en los lados con vecina. Antes quedaban 4 px de hueco entre dos rocas en fila y 12 px entre dos en columna. Ahora coinciden con el dibujo combinado. Las rocas sueltas miden lo mismo que antes (60 × 52).
+- `tools/classBot.mjs` reconoce el Fanning por su tiempo de espera, porque ya no existe el momento de apuntar.
+
+### Verificación
+- 410 tests pasan, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, contra el servidor, con el pistolero:
+  - en la sala XL "Damero de Piedra" del piso 1 los dos pares de rocas juntas se ven como una sola piedra larga cada uno;
+  - las 16 piezas se revisaron sueltas y armadas en fila, columna, L y bloque de 2 × 2, sin cortes entre baldosas;
+  - [R] vacía el tambor apenas se aprieta, sin cono. A los 120 ms ya hay 3 balas en el aire y el tambor está en 0, con [R] todavía apretada;
+  - sin maná, el aviso sale al apretar.
+- `tools/classBot.mjs`: todas las habilidades de las dos clases llegan a la copia del navegador, con 0 errores (751 fotos en 25 s).
+
 ## [0.15.0] — alpha 0.15 — 2026-12-08
 
 Latencia, fase L2 (`mejoras/Plan_Latencia.md`): **el servidor pasa de 20 a 30 ticks por segundo**. Rama nueva `latencia-0.15`, creada desde `main`. El juego no cambia: la simulación sigue dando pasos de 60 Hz, ahora de a 2 por tick en vez de 3. El protocolo sigue en 9, y un navegador viejo funciona con el servidor nuevo.

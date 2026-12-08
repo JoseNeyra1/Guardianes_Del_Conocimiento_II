@@ -129,11 +129,50 @@ export function buildRoomTerrain(
   return t;
 }
 
+/**
+ * v0.15.1 (mejoras4): ROCAS VECINAS. Cada roca sabe en qué lados tiene otra roca pegada
+ * (bits: N = 1, E = 2, S = 4, O = 8). La vista elige con eso la pieza del dibujo combinado
+ * (`obstacle_rock_<mask>`), y la colisión se estira hasta el borde de la baldosa en esos lados,
+ * así no queda hueco entre dos rocas juntas.
+ */
+export const ROCK_N = 1;
+export const ROCK_E = 2;
+export const ROCK_S = 4;
+export const ROCK_W = 8;
+
+export interface RockTile extends GridPos {
+  mask: number;
+}
+
+export function rockTiles(obstacles: readonly GridPos[]): RockTile[] {
+  const at = new Set(obstacles.map((o) => `${o.col},${o.row}`));
+  const has = (c: number, r: number): boolean => at.has(`${c},${r}`);
+  return obstacles.map((o) => ({
+    col: o.col,
+    row: o.row,
+    mask:
+      (has(o.col, o.row - 1) ? ROCK_N : 0) |
+      (has(o.col + 1, o.row) ? ROCK_E : 0) |
+      (has(o.col, o.row + 1) ? ROCK_S : 0) |
+      (has(o.col - 1, o.row) ? ROCK_W : 0)
+  }));
+}
+
+/** Rectángulo de la roca dentro de su baldosa (offset y tamaño), estirado hacia sus vecinas. */
+export function rockBodyInTile(mask: number): { offX: number; offY: number; w: number; h: number } {
+  const left = mask & ROCK_W ? 0 : ROCK_RECT.offX;
+  const top = mask & ROCK_N ? 0 : ROCK_RECT.offY;
+  const right = mask & ROCK_E ? TILE_SIZE : ROCK_RECT.offX + ROCK_RECT.w;
+  const bottom = mask & ROCK_S ? TILE_SIZE : ROCK_RECT.offY + ROCK_RECT.h;
+  return { offX: left, offY: top, w: right - left, h: bottom - top };
+}
+
 /** Rocas (sólidas) y pinchos (dañan) en celdas de la cuadrícula. */
 export function addTerrainLayout(t: SimTerrain, layout: { obstacles: readonly GridPos[]; hazards: readonly GridPos[] }): void {
-  for (const obs of layout.obstacles) {
-    const p = tileToWorld(obs.col, obs.row);
-    t.rocks.push({ x: p.x - TILE_SIZE / 2 + ROCK_RECT.offX, y: p.y - TILE_SIZE / 2 + ROCK_RECT.offY, w: ROCK_RECT.w, h: ROCK_RECT.h });
+  for (const rock of rockTiles(layout.obstacles)) {
+    const p = tileToWorld(rock.col, rock.row);
+    const b = rockBodyInTile(rock.mask);
+    t.rocks.push({ x: p.x - TILE_SIZE / 2 + b.offX, y: p.y - TILE_SIZE / 2 + b.offY, w: b.w, h: b.h });
   }
   for (const haz of layout.hazards) {
     const p = tileToWorld(haz.col, haz.row);

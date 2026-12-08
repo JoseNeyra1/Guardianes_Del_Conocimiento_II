@@ -6,17 +6,13 @@ import { GS } from './common';
 import type { GunslingerSim } from './index';
 
 /**
- * Pistolero · R FANNING (mantener para ver el cono): vacía el tambor en abanico.
+ * Pistolero · R FANNING: al apretar [R] vacía el tambor en abanico hacia el cursor.
+ * v0.15.1 (mejoras4): dispara en el momento, sin mantener la tecla ni mostrar el cono antes.
  */
 
-export function startFanning(k: GunslingerSim): void {
+export function fireFanning(k: GunslingerSim): void {
   if (!preCheck(k, 'fanning') || !needAmmo(k, 1)) return;
   if (!hasMana(k.ctx.run(), scaledCost(k, 'fanning', 1 / 6))) return failMana(k, 'fanning');
-  k.fanAiming = true;
-}
-
-export function fireFanning(k: GunslingerSim): void {
-  k.fanAiming = false;
   if (isReloading(k.gun) || k.gun.ammo <= 0) return;
   const st = computeSkillStats(k.ctx.run(), 'fanning');
   const costPer = scaledCost(k, 'fanning', 1 / 6);

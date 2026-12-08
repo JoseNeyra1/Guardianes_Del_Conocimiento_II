@@ -89,7 +89,7 @@ function bot(classId, hostCode) {
                 note('balas', sim.bullets.length > 0);
                 note('lazo', sim.lassoMs > 0);
                 note('carga full', sim.fullCharging);
-                note('abanico', sim.fanAiming);
+                note('abanico', (sim.cooldowns.get('fanning') ?? 0) > 0);
                 note('monedas', sim.coins.length > 0);
                 note('dead eye', sim.deadEyeChanneling);
                 note('recarga', sim.gun.reloadMs > 0);

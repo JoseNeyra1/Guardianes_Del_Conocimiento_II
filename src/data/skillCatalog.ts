@@ -141,7 +141,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🔥',
     role: 'Ráfaga en cono',
     description:
-      'Mantén [R] para ver el cono y suelta para vaciar el revólver en abanico, como una escopeta. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
+      'Al apretar [R] vacía el revólver en abanico hacia el cursor, como una escopeta. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
     affinity: 'paracas',
     cooldownMs: 1200,
     choosable: true,

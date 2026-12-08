@@ -116,6 +116,35 @@ export interface DungeonRoom {
   requiredPageId?: string;
   /** v0.8.5: sala XL (varias celdas). Sin esto la sala ocupa una sola celda. */
   xl?: RoomXl;
+  /**
+   * v0.17.0 (mejoras4): puertas de las celdas que no son la ancla (salas XL, o salas vecinas a
+   * una celda extra de una XL). Las puertas de la celda ancla siguen en `doors`.
+   */
+  cellDoors?: CellDoor[];
+}
+
+/** v0.17.0: puerta en una celda de la sala (`dx`, `dy` desde la ancla), en el lado `dir`. */
+export interface CellDoor {
+  dx: number;
+  dy: number;
+  dir: Direction;
+  to: string;
+}
+
+/** v0.17.0: todas las puertas de la sala: las de la ancla y las de las otras celdas. */
+export function roomDoorSlots(room: Pick<DungeonRoom, 'doors' | 'cellDoors'>): CellDoor[] {
+  const out: CellDoor[] = [];
+  for (const dir of ['N', 'S', 'E', 'W'] as const) {
+    const to = room.doors[dir];
+    if (to) out.push({ dx: 0, dy: 0, dir, to });
+  }
+  return room.cellDoors ? out.concat(room.cellDoors) : out;
+}
+
+/** v0.17.0: la sala a la que lleva la puerta del lado `dir` de la celda (`dx`, `dy`), si hay. */
+export function doorAt(room: Pick<DungeonRoom, 'doors' | 'cellDoors'>, dx: number, dy: number, dir: Direction): string | undefined {
+  if (dx === 0 && dy === 0) return room.doors[dir];
+  return room.cellDoors?.find((d) => d.dx === dx && d.dy === dy && d.dir === dir)?.to;
 }
 
 export type MapSizePreset = 'COMPACT' | 'STANDARD' | 'LARGE';
@@ -537,6 +566,10 @@ export function generateDungeon(
     }));
   });
 
+  // v0.17.0 (mejoras4): las celdas extra de las salas XL también tienen puertas. Antes de las
+  // hojas clave, para que cada hoja quede en el camino más corto del mapa con estas puertas.
+  connectXlCells(rooms);
+
   // 5b. v0.6 — Cofres de recompensa en salas de combate + HOJAS CLAVE garantizadas
   const lootRng = new SeededRng(`${seedInput}::F${floorNumber}::loot`);
   for (const room of combatRooms) {
@@ -628,7 +661,7 @@ export function pathFromStart(
   while (queue.length > 0) {
     const curr = queue.shift()!;
     if (curr === targetId) break;
-    for (const next of Object.values(rooms[curr].doors)) {
+    for (const { to: next } of roomDoorSlots(rooms[curr])) {
       if (!next || parent.has(next) || !rooms[next]) continue;
       if (next !== targetId && skipKinds.includes(rooms[next].kind)) continue;
       parent.set(next, curr);
@@ -832,7 +865,7 @@ function getTreeDeadEnds(cells: Map<string, RawCell>, startKey: string): RawCell
 /**
  * v0.8.5: elige salas XL. Solo salas de combate que no sean callejón (los callejones son
  * jefe, tesoro, acertijo y santuario). Las celdas extra van a huecos vacíos; pueden tocar
- * otras salas (como en Isaac, ahí solo hay pared). Las puertas siguen todas en la celda ancla.
+ * otras salas; v0.17.0: si es otra sala de combate, ahí se abre una puerta (`connectXlCells`).
  */
 function placeXlRooms(
   cells: Map<string, RawCell>,
@@ -885,6 +918,40 @@ function placeXlRooms(
     }
   }
   return { groups, extraCells };
+}
+
+/**
+ * v0.17.0 (mejoras4): ENTRADAS POR VARIOS LADOS. Cada celda extra de una sala XL que toca otra
+ * sala de combate (o la de inicio) abre una puerta hacia ella, así se puede entrar a la XL
+ * desde distintas posiciones. Una sola puerta por par de salas, y nunca hacia el jefe, el
+ * tesoro, los acertijos, el santuario ni la secreta (siguen siendo callejones).
+ * Va después de elegir los tipos de sala: no cambia el jefe, los callejones ni las hojas clave.
+ */
+function connectXlCells(rooms: Record<string, DungeonRoom>): void {
+  const owner = new Map<string, { room: DungeonRoom; dx: number; dy: number }>();
+  for (const r of Object.values(rooms)) {
+    for (const c of roomCells(r)) owner.set(coordKey(r.gx + c.dx, r.gy + c.dy), { room: r, dx: c.dx, dy: c.dy });
+  }
+  const opens = (r: DungeonRoom) => r.kind === 'COMBAT' || r.kind === 'START';
+  const add = (r: DungeonRoom, dx: number, dy: number, dir: Direction, to: string) => {
+    if (dx === 0 && dy === 0) r.doors[dir] = to;
+    else (r.cellDoors ??= []).push({ dx, dy, dir, to });
+  };
+  for (const r of Object.values(rooms)) {
+    if (!r.xl || !opens(r)) continue;
+    for (const c of roomCells(r)) {
+      if (c.dx === 0 && c.dy === 0) continue;
+      for (const dir of ALL_DIRS) {
+        const info = DIR_DELTAS[dir];
+        const nb = owner.get(coordKey(r.gx + c.dx + info.dx, r.gy + c.dy + info.dy));
+        if (!nb || nb.room === r || !opens(nb.room)) continue;
+        if (roomDoorSlots(r).some((d) => d.to === nb.room.id)) continue;
+        if (doorAt(nb.room, nb.dx, nb.dy, info.opp)) continue;
+        add(r, c.dx, c.dy, dir, nb.room.id);
+        add(nb.room, nb.dx, nb.dy, info.opp, r.id);
+      }
+    }
+  }
 }
 
 /**
@@ -980,8 +1047,8 @@ function computeBfsDistances(rooms: Record<string, DungeonRoom>, startId: string
   const queue: DungeonRoom[] = [start];
   while (queue.length > 0) {
     const curr = queue.shift()!;
-    for (const nextId of Object.values(curr.doors)) {
-      if (!nextId || !rooms[nextId]) continue;
+    for (const { to: nextId } of roomDoorSlots(curr)) {
+      if (!rooms[nextId]) continue;
       const nb = rooms[nextId];
       if (nb.distanceFromStart > curr.distanceFromStart + 1) {
         nb.distanceFromStart = curr.distanceFromStart + 1;
@@ -994,8 +1061,8 @@ function computeBfsDistances(rooms: Record<string, DungeonRoom>, startId: string
 export function revealNeighbors(rooms: Record<string, DungeonRoom>, current: DungeonRoom): void {
   current.visited = true;
   current.discovered = true;
-  for (const targetId of Object.values(current.doors)) {
-    if (!targetId || !rooms[targetId]) continue;
+  for (const { to: targetId } of roomDoorSlots(current)) {
+    if (!rooms[targetId]) continue;
     const nb = rooms[targetId];
     // La Sala Secreta permanece oculta en el minimapa hasta abrir su muro agrietado
     if (nb.kind === 'SECRET' && nb.secretHidden) continue;

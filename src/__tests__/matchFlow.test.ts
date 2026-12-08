@@ -12,6 +12,7 @@ import {
   emptyCommand,
   enterCamp,
   goToRoom,
+  roomEntryPoint,
   stepMatchFlow,
   type MatchFlow,
   type PlayerCommand,
@@ -88,6 +89,45 @@ describe('flujo de la run (v0.12.4)', () => {
     expect(m.roomId).toBe(door.targetRoomId);
     // Llega junto a la puerta de regreso, no rebota en ella
     expect(flow.graceMs).toBeGreaterThan(0);
+  });
+
+  it('v0.17: por la puerta de una celda extra se entra a la sala XL por esa celda, y se vuelve por ella', () => {
+    // Una semilla con una sala XL que tiene puerta en una celda extra
+    let found: { m: SimMatch; flow: MatchFlow; step: ReturnType<typeof setup>['step']; xl: string; other: string } | null = null;
+    for (let i = 0; i < 400 && !found; i++) {
+      const s = setup(`puertas-xl-${i}`);
+      const xl = s.m.dungeon.roomList.find((r) => r.xl && r.cellDoors?.length);
+      if (xl) found = { ...s, xl: xl.id, other: xl.cellDoors![0].to };
+    }
+    expect(found).not.toBeNull();
+    const { m, flow, step, xl, other } = found!;
+    const xlRoom = m.dungeon.rooms[xl];
+    const slot = xlRoom.cellDoors!.find((d) => d.to === other)!;
+    // Las dos salas ya limpias (puertas abiertas)
+    xlRoom.cleared = true;
+    m.dungeon.rooms[other].cleared = true;
+
+    goToRoom(m, flow, other, null);
+    m.world.events = [];
+    flow.graceMs = 0;
+    const door = m.world.terrain.doors.find((d) => d.targetRoomId === xl)!;
+    expect(door).toBeDefined();
+    const p = m.players[0];
+    const start = roomEntryPoint(m.dungeon.rooms[other], door.dir, xl);
+    p.body.x = start.x;
+    p.body.y = start.y;
+    const evs = walkTo(m, step, door.x, door.y, 300, (e) => e.some((ev) => ev.type === 'roomEntered'));
+    expect(evs.find((ev) => ev.type === 'roomEntered')).toMatchObject({ roomId: xl, from: slot.dir });
+    expect(m.roomId).toBe(xl);
+    // Aparece junto a la puerta de la celda extra (no en la ancla)
+    const back = m.world.terrain.doors.find((d) => d.targetRoomId === other)!;
+    expect(Math.hypot(p.body.x - back.x, p.body.y - back.y)).toBeLessThan(160);
+
+    // Y vuelve por la misma puerta
+    for (let i = 0; i < 40; i++) step();
+    const evs2 = walkTo(m, step, back.x, back.y, 300, (e) => e.some((ev) => ev.type === 'roomEntered'));
+    expect(evs2.find((ev) => ev.type === 'roomEntered')).toMatchObject({ roomId: other });
+    expect(Math.hypot(p.body.x - door.x, p.body.y - door.y)).toBeLessThan(160);
   });
 
   it('caer en combate: renaces en la sala de inicio con la vida llena', () => {

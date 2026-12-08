@@ -16,7 +16,7 @@ import {
 } from '../../game/roomGeometry';
 import { sfx } from '../../game/soundFx';
 import { CAMP, rockBodyInTile, rockTiles } from '../../sim';
-import { DIR_DELTAS, type Direction, type DungeonMap, type DungeonRoom, type RoomKind } from '../../rules/dungeonGenerator';
+import { DIR_DELTAS, doorAt, type Direction, type DungeonMap, type DungeonRoom, type RoomKind } from '../../rules/dungeonGenerator';
 import { SeededRng } from '../../rules/prng';
 import { cellTileOrigin, hasCell, roomCells, roomFootprint, type CellOffset } from '../../rules/roomShape';
 import { doorTextureKey, ROOM_KIND_STYLE } from '../../data/roomKindStyle';
@@ -270,7 +270,7 @@ export class RoomView {
 
     for (const cell of cells) {
       const { x: x0, y: y0 } = this.cellRect(room, cell);
-      const isAnchor = cell.dx === 0 && cell.dy === 0;
+      const door = (dir: Direction) => doorAt(room, cell.dx, cell.dy, dir);
       const wallN = !open(cell, 'N');
       const wallS = !open(cell, 'S');
 
@@ -281,8 +281,8 @@ export class RoomView {
       for (let c = cFrom; c <= cTo; c++) {
         const wx = x0 + c * TILE_SIZE + 32;
         if (wallN) {
-          if (isAnchor && c === midCol && room.doors.N) {
-            this.createDoor('N', room.doors.N, wx, y0 - 32);
+          if (c === midCol && door('N')) {
+            this.createDoor('N', door('N')!, wx, y0 - 32);
           } else {
             const northTex =
               c === -1 ? `wall_nw_${bSuffix}` : c === GRID_COLS ? `wall_ne_${bSuffix}` : muralCols.has(c) ? `wall_mural_${bSuffix}` : `wall_top_${bSuffix}`;
@@ -290,8 +290,8 @@ export class RoomView {
           }
         }
         if (wallS) {
-          if (isAnchor && c === midCol && room.doors.S) {
-            this.createDoor('S', room.doors.S, wx, y0 + H + 32);
+          if (c === midCol && door('S')) {
+            this.createDoor('S', door('S')!, wx, y0 + H + 32);
           } else {
             const southTex = c === -1 ? `wall_sw_${bSuffix}` : c === GRID_COLS ? `wall_se_${bSuffix}` : `wall_south_${bSuffix}`;
             this.walls.create(wx, y0 + H + 32, southTex);
@@ -303,11 +303,11 @@ export class RoomView {
       for (let r = 0; r < GRID_ROWS; r++) {
         const wy = y0 + r * TILE_SIZE + 32;
         if (!open(cell, 'W')) {
-          if (isAnchor && r === midRow && room.doors.W) this.createDoor('W', room.doors.W, x0 - 32, wy);
+          if (r === midRow && door('W')) this.createDoor('W', door('W')!, x0 - 32, wy);
           else this.walls.create(x0 - 32, wy, `wall_west_${bSuffix}`);
         }
         if (!open(cell, 'E')) {
-          if (isAnchor && r === midRow && room.doors.E) this.createDoor('E', room.doors.E, x0 + W + 32, wy);
+          if (r === midRow && door('E')) this.createDoor('E', door('E')!, x0 + W + 32, wy);
           else this.walls.create(x0 + W + 32, wy, `wall_east_${bSuffix}`);
         }
       }

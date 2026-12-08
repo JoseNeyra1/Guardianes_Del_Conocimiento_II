@@ -1,4 +1,4 @@
-import { DIR_DELTAS, FINAL_FLOOR, revealNeighbors, type Direction, type DungeonRoom } from '../../rules/dungeonGenerator';
+import { DIR_DELTAS, FINAL_FLOOR, revealNeighbors, roomDoorSlots, type Direction, type DungeonRoom } from '../../rules/dungeonGenerator';
 import { cellTileOrigin } from '../../rules/roomShape';
 import { pickCronicaTopics } from '../../rules/questionGen';
 
@@ -108,9 +108,14 @@ export function campSpotNear(p: SimPlayer): CampSpot | null {
   return null;
 }
 
-/** Dónde aparece el jugador al entrar a una sala (junto a la puerta por la que llegó). */
-export function roomEntryPoint(room: DungeonRoom, from: Direction | null): { x: number; y: number } {
-  const o = cellTileOrigin(room, { dx: 0, dy: 0 });
+/**
+ * Dónde aparece el jugador al entrar a una sala (junto a la puerta por la que llegó).
+ * v0.17.0: en una sala XL la puerta puede estar en otra celda: `fromRoomId` (la sala de la que
+ * viene) dice cuál. Sin ella, o si no se encuentra, la celda ancla.
+ */
+export function roomEntryPoint(room: DungeonRoom, from: Direction | null, fromRoomId?: string | null): { x: number; y: number } {
+  const slot = from && fromRoomId ? roomDoorSlots(room).find((d) => d.dir === from && d.to === fromRoomId) : undefined;
+  const o = cellTileOrigin(room, slot ?? { dx: 0, dy: 0 });
   const x = ROOM_INNER_X + o.col * TILE_SIZE;
   const y = ROOM_INNER_Y + o.row * TILE_SIZE;
   const cx = x + ROOM_INNER_W / 2;
@@ -129,14 +134,14 @@ export function roomEntryPoint(room: DungeonRoom, from: Direction | null): { x: 
   }
 }
 
-/** Entra a una sala y pone a los jugadores en la entrada. `from`: lado por el que llegan. */
-export function goToRoom(match: SimMatch, flow: MatchFlow, roomId: string, from: Direction | null): DungeonRoom | null {
+/** Entra a una sala y pone a los jugadores en la entrada. `from`: lado por el que llegan; `fromRoomId`: de qué sala. */
+export function goToRoom(match: SimMatch, flow: MatchFlow, roomId: string, from: Direction | null, fromRoomId: string | null = null): DungeonRoom | null {
   const room = enterMatchRoom(match, roomId);
   if (!room) return null;
   revealNeighbors(match.dungeon.rooms, room);
   // v0.13.2: los caídos reviven al pasar el grupo a otra sala
   reviveDowned(match);
-  const at = roomEntryPoint(room, from);
+  const at = roomEntryPoint(room, from, fromRoomId);
   for (const p of match.players) {
     teleportPlayer(p, at.x, at.y);
     p.body.vx = 0;
@@ -246,7 +251,7 @@ export function stepMatchFlow(match: SimMatch, flow: MatchFlow, cmds: readonly (
       if (outOfPlay(p)) continue;
       const d = doorReached(match.world, p.body.x, p.body.y);
       if (!d) continue;
-      goToRoom(match, flow, d.targetRoomId, DIR_DELTAS[d.dir].opp);
+      goToRoom(match, flow, d.targetRoomId, DIR_DELTAS[d.dir].opp, match.roomId);
       drain();
       break;
     }

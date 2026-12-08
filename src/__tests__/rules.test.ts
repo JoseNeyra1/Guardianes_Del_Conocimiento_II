@@ -8,7 +8,7 @@ import {
   resolveSafeZoneDetonation,
   strikeThirdWaveRuptureOrb
 } from '../rules/bossRules';
-import { coordKey, generateDungeon, stepBushSpawner } from '../rules/dungeonGenerator';
+import { coordKey, generateDungeon, roomDoorSlots, stepBushSpawner } from '../rules/dungeonGenerator';
 // v0.8.5: en salas XL cada celda tiene sus zonas de puerta
 import { CELL_COLS, CELL_ROWS } from '../rules/roomShape';
 import {
@@ -45,7 +45,7 @@ describe('Isaac-Style Procedural Dungeon Generator & Multi-Floor Bosses', () => 
       bossCoordsSeen.add(`${boss.gx},${boss.gy}`);
 
       // Regla de Isaac: el Jefe SIEMPRE tiene 1 sola puerta (callejón sin salida) y nunca está pegado al Inicio
-      expect(Object.keys(boss.doors)).toHaveLength(1);
+      expect(roomDoorSlots(boss)).toHaveLength(1);
       expect(boss.distanceFromStart).toBeGreaterThanOrEqual(3);
       expect(boss.bossArena).toBeDefined();
 
@@ -99,9 +99,9 @@ describe('Isaac-Style Procedural Dungeon Generator & Multi-Floor Bosses', () => 
         const curr = queue.shift()!;
         if (visited.has(curr)) continue;
         visited.add(curr);
-        for (const nextId of Object.values(map.rooms[curr].doors)) {
+        for (const { to: nextId } of roomDoorSlots(map.rooms[curr])) {
           if (nextId) {
-            expect(Object.values(map.rooms[nextId].doors)).toContain(curr);
+            expect(roomDoorSlots(map.rooms[nextId]).map((d) => d.to)).toContain(curr);
             if (!visited.has(nextId)) queue.push(nextId);
           }
         }

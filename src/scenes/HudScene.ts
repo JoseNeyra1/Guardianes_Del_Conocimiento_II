@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { BossState } from '../rules/bossRules';
-import type { DungeonMap, DungeonRoom } from '../rules/dungeonGenerator';
+import { roomDoorSlots, type DungeonMap, type DungeonRoom } from '../rules/dungeonGenerator';
 import { toggleCodex } from '../ui/codexModal';
 import { toggleGeneratorModal } from '../ui/generatorModal';
 import { DEBUG_MODE } from '../game/debugMode';
@@ -555,24 +555,22 @@ export class HudScene extends Phaser.Scene {
 
     // 1. Conexiones entre salas visibles
     this.minimapGfx.lineStyle(2.5, 0x94a3b8, 0.72);
+    // v0.17.0: cada puerta sale de su celda (las salas XL tienen puertas en varias celdas)
     for (const room of dungeon.roomList) {
       if (!this.isRoomVisibleOnMap(room, revealAll)) continue;
-      const rx = centerX + (room.gx - current.gx) * stepX;
-      const ry = centerY + (room.gy - current.gy) * stepY;
-      if (!inBounds(rx, ry)) continue;
-
-      if (room.doors.E && dungeon.rooms[room.doors.E]) {
-        const nb = dungeon.rooms[room.doors.E];
-        const nrx = rx + stepX;
-        if (this.isRoomVisibleOnMap(nb, revealAll) && inBounds(nrx, ry)) {
-          this.minimapGfx.lineBetween(rx + cellW, ry + cellH / 2, nrx, ry + cellH / 2);
-        }
-      }
-      if (room.doors.S && dungeon.rooms[room.doors.S]) {
-        const nb = dungeon.rooms[room.doors.S];
-        const nry = ry + stepY;
-        if (this.isRoomVisibleOnMap(nb, revealAll) && inBounds(rx, nry)) {
-          this.minimapGfx.lineBetween(rx + cellW / 2, ry + cellH, rx + cellW / 2, nry);
+      for (const d of roomDoorSlots(room)) {
+        if (d.dir !== 'E' && d.dir !== 'S') continue;
+        const nb = dungeon.rooms[d.to];
+        if (!nb || !this.isRoomVisibleOnMap(nb, revealAll)) continue;
+        const rx = centerX + (room.gx + d.dx - current.gx) * stepX;
+        const ry = centerY + (room.gy + d.dy - current.gy) * stepY;
+        if (!inBounds(rx, ry)) continue;
+        if (d.dir === 'E') {
+          const nrx = rx + stepX;
+          if (inBounds(nrx, ry)) this.minimapGfx.lineBetween(rx + cellW, ry + cellH / 2, nrx, ry + cellH / 2);
+        } else {
+          const nry = ry + stepY;
+          if (inBounds(rx, nry)) this.minimapGfx.lineBetween(rx + cellW / 2, ry + cellH, rx + cellW / 2, nry);
         }
       }
     }
@@ -697,20 +695,14 @@ export class HudScene extends Phaser.Scene {
     // Pasillos
     this.fullMapGfx.lineStyle(3.5, 0x94a3b8, 0.8);
     for (const room of visibleRooms) {
-      const rx = originX + (room.gx - minX) * (cellW + gap);
-      const ry = originY + (room.gy - minY) * (cellH + gap);
-
-      if (room.doors.E && dungeon.rooms[room.doors.E]) {
-        const nb = dungeon.rooms[room.doors.E];
-        if (this.isRoomVisibleOnMap(nb, snap.revealAllMap)) {
-          this.fullMapGfx.lineBetween(rx + cellW, ry + cellH / 2, rx + cellW + gap, ry + cellH / 2);
-        }
-      }
-      if (room.doors.S && dungeon.rooms[room.doors.S]) {
-        const nb = dungeon.rooms[room.doors.S];
-        if (this.isRoomVisibleOnMap(nb, snap.revealAllMap)) {
-          this.fullMapGfx.lineBetween(rx + cellW / 2, ry + cellH, rx + cellW / 2, ry + cellH + gap);
-        }
+      for (const d of roomDoorSlots(room)) {
+        if (d.dir !== 'E' && d.dir !== 'S') continue;
+        const nb = dungeon.rooms[d.to];
+        if (!nb || !this.isRoomVisibleOnMap(nb, snap.revealAllMap)) continue;
+        const rx = originX + (room.gx + d.dx - minX) * (cellW + gap);
+        const ry = originY + (room.gy + d.dy - minY) * (cellH + gap);
+        if (d.dir === 'E') this.fullMapGfx.lineBetween(rx + cellW, ry + cellH / 2, rx + cellW + gap, ry + cellH / 2);
+        else this.fullMapGfx.lineBetween(rx + cellW / 2, ry + cellH, rx + cellW / 2, ry + cellH + gap);
       }
     }
 

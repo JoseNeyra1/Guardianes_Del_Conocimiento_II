@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { coordKey, generateDungeon, type DungeonMap } from '../rules/dungeonGenerator';
-import { CELL_COLS, CELL_ROWS, hasCell, roomFootprint, roomGridCells } from '../rules/roomShape';
+import { DIR_DELTAS, coordKey, generateDungeon, roomDoorSlots, type DungeonMap } from '../rules/dungeonGenerator';
+import { CELL_COLS, CELL_ROWS, cellTileOrigin, hasCell, roomFootprint, roomGridCells } from '../rules/roomShape';
+import { ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X, ROOM_INNER_Y, TILE_SIZE } from '../sim/room/layout';
+import { buildRoomTerrain } from '../sim/room/terrain';
+import { roomEntryPoint } from '../sim/run/matchFlow';
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => `XL-TEST-${i}`);
 
-/** Puertas de las salas normales (sin la secreta, que puede cambiar de sitio). */
+/**
+ * Puertas del árbol de las salas normales (sin la secreta, que puede cambiar de sitio, ni las
+ * que v0.17.0 abre en las celdas extra de las XL: esas tienen su lado XL en `cellDoors`).
+ */
 function doorGraph(map: DungeonMap): string[] {
   return map.roomList
     .filter((r) => r.kind !== 'SECRET')
     .flatMap((r) =>
       Object.entries(r.doors)
         .filter(([, to]) => map.rooms[to!]?.kind !== 'SECRET')
+        .filter(([, to]) => !map.rooms[to!].cellDoors?.some((d) => d.to === r.id))
         .map(([dir, to]) => `${r.kind}:${dir}->${map.rooms[to!].kind}:${map.rooms[to!].distanceFromStart}`)
     )
     .sort();
@@ -45,7 +52,73 @@ describe('salas XL (v0.8.5)', () => {
     }
   });
 
-  it('las salas XL no cambian las puertas ni los tipos de sala del mapa', () => {
+  it('v0.17: las celdas extra abren puertas a las salas de combate vecinas, simétricas y una por par', () => {
+    let extraDoors = 0;
+    for (const seed of SEEDS) {
+      for (const floor of [1, 2, 3, 4]) {
+        const map = generateDungeon(seed, { floor, xlChance: 1 });
+        for (const r of map.roomList) {
+          const slots = roomDoorSlots(r);
+          // Una puerta por sala vecina
+          expect(new Set(slots.map((d) => d.to)).size, `${seed} F${floor} ${r.id}`).toBe(slots.length);
+          for (const d of slots) {
+            expect(hasCell(r, d.dx, d.dy)).toBe(true);
+            const info = DIR_DELTAS[d.dir];
+            // La celda de enfrente es de la otra sala, y esa tiene la puerta de vuelta
+            const gx = r.gx + d.dx + info.dx;
+            const gy = r.gy + d.dy + info.dy;
+            const nb = map.rooms[d.to];
+            const back = roomDoorSlots(nb).find((x) => x.to === r.id);
+            expect(back, `${seed} F${floor} ${r.id}->${d.to}`).toBeDefined();
+            expect(back!.dir).toBe(info.opp);
+            expect(nb.gx + back!.dx).toBe(gx);
+            expect(nb.gy + back!.dy).toBe(gy);
+          }
+          for (const d of r.cellDoors ?? []) {
+            extraDoors++;
+            // Solo entre salas de combate (o la de inicio): jefe, tesoro, acertijos y santuario no ganan puertas
+            expect(['COMBAT', 'START']).toContain(r.kind);
+            expect(['COMBAT', 'START']).toContain(map.rooms[d.to].kind);
+          }
+        }
+      }
+    }
+    expect(extraDoors).toBeGreaterThan(50);
+  });
+
+  it('v0.17: la puerta de una celda extra está en esa celda y se entra junto a ella', () => {
+    let checked = 0;
+    for (const seed of SEEDS) {
+      const map = generateDungeon(seed, { floor: 2, xlChance: 1 });
+      for (const r of map.roomList.filter((x) => x.xl && x.cellDoors?.length)) {
+        const terrain = buildRoomTerrain(r, (id) => map.rooms[id]);
+        expect(terrain.doors).toHaveLength(roomDoorSlots(r).length);
+        for (const d of r.cellDoors!) {
+          const o = cellTileOrigin(r, d);
+          const x0 = ROOM_INNER_X + o.col * TILE_SIZE;
+          const y0 = ROOM_INNER_Y + o.row * TILE_SIZE;
+          const door = terrain.doors.find((t) => t.targetRoomId === d.to)!;
+          expect(door.dir).toBe(d.dir);
+          // La puerta está en el borde de su celda
+          expect(door.x).toBeGreaterThanOrEqual(x0 - TILE_SIZE);
+          expect(door.x).toBeLessThanOrEqual(x0 + ROOM_INNER_W + TILE_SIZE);
+          expect(door.y).toBeGreaterThanOrEqual(y0 - TILE_SIZE);
+          expect(door.y).toBeLessThanOrEqual(y0 + ROOM_INNER_H + TILE_SIZE);
+          // Quien llega desde esa sala aparece dentro de la misma celda, cerca de la puerta
+          const at = roomEntryPoint(r, d.dir, d.to);
+          expect(at.x).toBeGreaterThan(x0);
+          expect(at.x).toBeLessThan(x0 + ROOM_INNER_W);
+          expect(at.y).toBeGreaterThan(y0);
+          expect(at.y).toBeLessThan(y0 + ROOM_INNER_H);
+          expect(Math.hypot(at.x - door.x, at.y - door.y)).toBeLessThan(160);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(10);
+  });
+
+  it('las salas XL no cambian las puertas del árbol ni los tipos de sala del mapa', () => {
     for (const seed of SEEDS.slice(0, 20)) {
       const plain = generateDungeon(seed, { floor: 2, xlChance: 0 });
       const xl = generateDungeon(seed, { floor: 2, xlChance: 1 });

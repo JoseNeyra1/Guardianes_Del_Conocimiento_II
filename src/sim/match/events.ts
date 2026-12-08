@@ -5,6 +5,7 @@ import type { SimEvent } from '../events';
 import { nearestPlayer, outOfPlay, type SimPlayer } from '../player/playerSim';
 import { defeatRoomBoss } from '../room/roomUse';
 import { applyPlayerHit, collectPickup, rewardEnemyKill } from '../run/runRules';
+import { clearStoredDamage, storeDamage } from '../player/storedDamage';
 import type { SimMatch } from './types';
 import { runOf, statsOf, heroRuns, kitOf } from './players';
 import { currentRoom } from './rooms';
@@ -14,7 +15,7 @@ import { currentRoom } from './rooms';
 const hitIds: string[] = [];
 
 /** Un golpe al jugador: inmunidades (habilidad, depuración), escudo y defensa. */
-function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: number, fromX?: number, fromY?: number): void {
+function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: number, fromX?: number, fromY?: number, fromFoe = true): void {
   if (outOfPlay(p)) return;
   const stats = statsOf(match, p);
   const kit = kitOf(match, p);
@@ -35,6 +36,9 @@ function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: 
       if (Math.hypot(e.body.x - p.body.x, e.body.y - p.body.y) <= rad) stunEnemy(e, BALANCE.shield.perfectStunMs);
     }
   }
+  // v0.18.4: el daño de enemigos y jefes se acumula (Castigo del guerrero); al caer se pierde
+  if (res.downed) clearStoredDamage(p.state);
+  else if (fromFoe && res.taken > 0) storeDamage(p.state, res.taken, stats.maxHp);
   // v0.13.2: en cooperativo queda caído con 0 de vida (la regla del golpe ya la había repuesto)
   if (res.downed && match.players.length > 1) knockDown(match, p);
   out.push({ type: 'playerHit', playerId: p.id, taken: res.taken, blockedPct: r.blockedPct, perfect: r.perfect, downed: res.downed });
@@ -86,7 +90,8 @@ export function applyMatchEvent(match: SimMatch, ev: SimEvent, out: SimEvent[] =
   switch (ev.type) {
     case 'enemyStrike':
     case 'bossStrike': {
-      const p = ev.type === 'bossStrike' && ev.playerId ? playerById(match, ev.playerId) : nearestPlayer(match.players, ev.fromX, ev.fromY);
+      // v0.18.2: el golpe de un enemigo provocado va a quien lo provocó
+      const p = ev.playerId ? playerById(match, ev.playerId) : nearestPlayer(match.players, ev.fromX, ev.fromY);
       if (p) hitMatchPlayer(match, p, out, ev.damage, ev.fromX, ev.fromY);
       break;
     }
@@ -97,7 +102,7 @@ export function applyMatchEvent(match: SimMatch, ev: SimEvent, out: SimEvent[] =
     }
     case 'hazardTouched': {
       const p = playerById(match, ev.playerId);
-      if (p) hitMatchPlayer(match, p, out, ev.damage);
+      if (p) hitMatchPlayer(match, p, out, ev.damage, undefined, undefined, false);
       break;
     }
     case 'enemyKilled': {

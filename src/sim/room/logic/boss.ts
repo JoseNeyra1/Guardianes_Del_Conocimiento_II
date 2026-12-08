@@ -1,6 +1,6 @@
 import type { SimRoomLogic } from './types';
-import { bossInteract, spawnBoss, stepBoss } from '../../boss/bossSim';
-import { nearestPlayer } from '../../player/playerSim';
+import { bossInteract, bossTaunter, spawnBoss, stepBoss } from '../../boss/bossSim';
+import { nearestPlayer, outOfPlay } from '../../player/playerSim';
 import { roomInteractionAt } from '../rooms';
 import { setDoorsLocked } from '../terrain';
 
@@ -15,9 +15,12 @@ export const BOSS_ROOM: SimRoomLogic = {
     setDoorsLocked(match.world, !room.cleared);
   },
   step(match, _room, dtMs) {
-    // El jefe va por el jugador más cercano (en la 0.13.3 sus ataques alcanzan a todos)
+    // El jefe va por el jugador más cercano (en la 0.13.3 sus ataques alcanzan a todos);
+    // v0.18.2: provocado, va por quien lo provocó mientras siga en pie
     const b = match.world.boss;
-    const focus = b ? nearestPlayer(match.players, b.body.x, b.body.y) : null;
+    const taunter = b ? bossTaunter(b) : '';
+    const forced = taunter ? match.players.find((p) => p.id === taunter && !outOfPlay(p)) : undefined;
+    const focus = forced ?? (b ? nearestPlayer(match.players, b.body.x, b.body.y) : null);
     if (focus) stepBoss(match.world, focus, dtMs);
   },
   interact(ctx, room, p) {

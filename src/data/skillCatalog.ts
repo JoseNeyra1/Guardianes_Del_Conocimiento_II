@@ -17,7 +17,11 @@ export type SkillId =
   | 'fullshot'
   | 'coinshot'
   | 'fanning'
-  | 'deadeye';
+  | 'deadeye'
+  | 'provocar'
+  | 'giro'
+  | 'castigo'
+  | 'salto';
 export type CultureSectionId = 'chavin' | 'paracas' | 'mochica' | 'inca';
 
 export interface SkillBaseStats {
@@ -46,6 +50,11 @@ export interface SkillDef {
   requiresFullMana: boolean;
   base: SkillBaseStats;
   tier3Text: string;
+  /**
+   * v0.18.0: false = todavía no está hecha (las del guerrero llegan fase a fase). No se ofrece al
+   * subir de nivel ni se otorga como definitiva. Sin el campo, la habilidad está hecha.
+   */
+  implemented?: false;
 }
 
 export const SKILL_CATALOG: SkillDef[] = [
@@ -183,6 +192,77 @@ export const SKILL_CATALOG: SkillDef[] = [
     // damage: tope por tiro · durationMs: canalización máxima · manaCost: por tiro (1/3 del máximo)
     base: { damage: 150, range: 760, durationMs: 2000, manaCost: 40 },
     tier3Text: 'Sin Tier III (decisión de diseño).'
+  },
+
+  // ------------------- Guerrero inca (v0.18.0, `mejoras/Guerrero inca.md`) -------------------
+  // Cifras de prueba de `mejoras/Plan_Guerrero_Inca_0.18.md`. Se hacen una por fase.
+  {
+    id: 'provocar',
+    classId: 'guerrero',
+    key: 'Q',
+    name: 'Provocar',
+    icon: '📢',
+    role: 'Grito: furia y provocación',
+    description:
+      'Un grito que activa la furia durante 5 s (+10 % de daño y curación por cada enemigo que golpeaste y muere). Los enemigos cercanos, jefes incluidos, quedan provocados y te atacan a ti.',
+    affinity: 'chavin',
+    cooldownMs: 12000,
+    choosable: true,
+    requiresFullMana: false,
+    // range: radio del grito · durationMs: furia y provocación
+    base: { damage: 0, range: 280, durationMs: 5000, manaCost: 25 },
+    tier3Text: 'Tier III desactivada por ahora.'
+  },
+  {
+    id: 'giro',
+    classId: 'guerrero',
+    key: 'R',
+    name: 'Giro',
+    icon: '🌀',
+    role: 'Giro del champi en área',
+    description:
+      'Te quedas quieto y haces girar el champi a tu alrededor. Solo daño: el borde del giro (la cabeza del mazo) pega más. Te curas el 5 % del daño que haces.',
+    affinity: 'paracas',
+    cooldownMs: 6000,
+    choosable: true,
+    requiresFullMana: false,
+    // damage: 1,4 × el daño base de 32 · range: radio del giro
+    base: { damage: 45, range: 130, durationMs: 0, manaCost: 20 },
+    tier3Text: 'Tier III desactivada por ahora.'
+  },
+  {
+    id: 'castigo',
+    classId: 'guerrero',
+    key: 'F',
+    name: 'Castigo',
+    icon: '💢',
+    role: 'Devuelve el daño recibido',
+    description:
+      'Acumulas el daño que te hacen los enemigos y lo devuelves en un golpe en cono hacia el cursor. Pega más cuanta menos vida te queda y contra objetivos vulnerables. Lo acumulado baja si pasas 3 s sin recibir golpes.',
+    affinity: 'mochica',
+    cooldownMs: 4000,
+    choosable: true,
+    requiresFullMana: false,
+    // range: largo del cono · el daño sale de lo acumulado
+    base: { damage: 0, range: 220, durationMs: 0, manaCost: 0 },
+    tier3Text: 'Tier III desactivada por ahora.'
+  },
+  {
+    id: 'salto',
+    classId: 'guerrero',
+    key: 'X',
+    name: 'Salto del Inti',
+    icon: '☀️',
+    role: 'Definitiva: salto que atrae',
+    description:
+      'Saltas hacia el cursor, invulnerable en el aire. Al caer atraes a los enemigos cercanos y les haces daño; los que estaban justo debajo reciben más daño y un stun largo. Todos quedan vulnerables mientras dure su stun.',
+    affinity: 'inca',
+    cooldownMs: 12000,
+    choosable: false,
+    requiresFullMana: true,
+    // range: alcance del salto · durationMs: stun en el punto dulce
+    base: { damage: 60, range: 320, durationMs: 1500, manaCost: 80 },
+    tier3Text: 'Tier III desactivada por ahora.'
   }
 ];
 
@@ -192,9 +272,14 @@ export const SKILL_BY_ID: Record<SkillId, SkillDef> = Object.fromEntries(
 
 export const CHOOSABLE_SKILLS: SkillId[] = SKILL_CATALOG.filter((s) => s.choosable).map((s) => s.id);
 
-/** Habilidades elegibles de una clase (v0.9.0). */
+/** v0.18.0: ¿la habilidad ya está hecha? Las que no, no se ofrecen ni se otorgan. */
+export function isSkillImplemented(id: SkillId): boolean {
+  return SKILL_BY_ID[id].implemented !== false;
+}
+
+/** Habilidades elegibles de una clase (v0.9.0); v0.18.0: solo las que ya están hechas. */
 export function choosableSkillsOf(classId: ClassId): SkillId[] {
-  return SKILL_CATALOG.filter((s) => s.choosable && s.classId === classId).map((s) => s.id);
+  return SKILL_CATALOG.filter((s) => s.choosable && s.classId === classId && s.implemented !== false).map((s) => s.id);
 }
 
 /** Tajo: multiplicadores de daño y maná a carga completa (escalan linealmente desde 1). */

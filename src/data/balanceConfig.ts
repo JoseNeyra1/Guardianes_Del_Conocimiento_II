@@ -164,6 +164,125 @@ export const BALANCE = {
       streakBonusShots: 1
     }
   },
+  /**
+   * v0.18.0: GUERRERO INCA (`mejoras/Guerrero inca.md`, cifras de prueba de
+   * `mejoras/Plan_Guerrero_Inca_0.18.md`). El champi pega 35 % más lento y con un arco 35 % más
+   * grande que la espada del caballero (215 ms, radio 70, medio arco 0,92); el daño base (+35 %)
+   * está en `classCatalog.ts`.
+   */
+  warrior: {
+    champi: {
+      /** Golpes del combo (los dos iguales). */
+      comboHits: 2,
+      /** Espera tras cada golpe: 215 × 1,35. */
+      hitCooldownMs: 290,
+      radius: 95,
+      arcHalf: 1.24,
+      /** Punto dulce: la cabeza del mazo, el último tramo del alcance (desde esta distancia). */
+      sweetSpotFrom: 60,
+      sweetSpotMult: 1.3,
+      /** Empuje: el de la espada (290) × 1,25. */
+      knockback: 362
+    },
+    /**
+     * v0.18.1: MAZAZO EN LÍNEA (clic derecho). Se prepara quieto, golpea una línea hacia el cursor
+     * y queda quieto hasta terminar el golpe. La cabeza del mazo es el final de la línea.
+     */
+    slam: {
+      windupMs: 300,
+      /** Golpe y vuelta a la postura: sigue quieto. */
+      strikeMs: 250,
+      /** Espera extra al terminar: 25 % de los 215 ms del golpe de la espada. */
+      recoveryMs: 54,
+      /** 4 baldosas de largo y 1 de ancho. */
+      length: 256,
+      width: 64,
+      /** Punto dulce: el último tramo de la línea (la cabeza del mazo). */
+      sweetLength: 64,
+      /** Aturdimiento: del mínimo junto al guerrero al máximo en la cabeza del mazo. */
+      stunMinMs: 500,
+      stunMaxMs: 1500,
+      /** Daño (× el daño base): normal en la línea y mayor en la cabeza del mazo. */
+      damageMult: 1,
+      sweetDamageMult: 1.5
+    },
+    /**
+     * v0.18.2: FURIA (la activa Provocar; su duración, radio, costo y enfriamiento están en
+     * `skillCatalog.ts`). +10 % de daño, y cada enemigo golpeado en la furia que muere cura el 6 %
+     * de la vida máxima.
+     */
+    fury: {
+      damageBonus: 0.1,
+      healPerKill: 0.06
+    },
+    /**
+     * v0.18.3: GIRO [R]. Sigue el recorrido del mazazo en línea: se prepara quieto, gira y vuelve a
+     * la postura, sin moverse. Solo daño (sin empuje). El radio, el daño, el costo y el
+     * enfriamiento están en `skillCatalog.ts`.
+     */
+    spin: {
+      windupMs: 300,
+      /** El giro y la vuelta a la postura: sigue quieto. */
+      strikeMs: 350,
+      /** Punto dulce: el borde del giro (la cabeza del mazo), los últimos 40 px del radio. */
+      sweetWidth: 40,
+      sweetDamageMult: 1.5,
+      /** Se cura esta parte del daño total que hace el giro. */
+      healOfDamage: 0.05
+    },
+    /**
+     * v0.18.4: CASTIGO [F]. Devuelve todo el daño acumulado (`storedDamage`) en un trapecio hacia
+     * el cursor, sin punto dulce. El largo y el enfriamiento están en `skillCatalog.ts`.
+     */
+    castigo: {
+      /** Ancho del trapecio junto al guerrero y al final. */
+      nearWidth: 64,
+      farWidth: 176,
+      /**
+       * Multiplicador según la vida del guerrero (menos vida, más daño): ×1 por encima del 75 %,
+       * ×1,5 entre el 50 y el 75 %, ×2 por debajo del 50 %.
+       */
+      hpTiers: [
+        { above: 0.75, mult: 1 },
+        { above: 0.5, mult: 1.5 },
+        { above: 0, mult: 2 }
+      ]
+    },
+    /**
+     * v0.18.5: SALTO DEL INTI [X] (definitiva). Salta hacia el cursor (hasta el alcance de
+     * `skillCatalog.ts`), invulnerable en el aire. Al caer atrae a los del radio; los de justo
+     * debajo no se mueven, reciben más daño y el stun largo (`durationMs` del catálogo).
+     */
+    salto: {
+      /** Tiempo en el aire. */
+      airMs: 520,
+      /** Salto mínimo (con el cursor encima del guerrero). */
+      minRange: 48,
+      /** Radio de atracción al caer, y el punto dulce (justo debajo) dentro de él. */
+      landRadius: 170,
+      sweetRadius: 56,
+      sweetDamageMult: 1.6,
+      /** Los atraídos quedan a esta distancia del punto de caída, aturdidos (y vulnerables) este tiempo. */
+      pullStopDist: 52,
+      pullStunMs: 600,
+      /** Cuánto se puede atraer a un jefe (px) y en cuánto tiempo. */
+      bossPullMax: 90,
+      bossPullMs: 220
+    }
+  },
+  /** v0.18.1: estados que cambian el daño. Vulnerable: recibe ×1,25. */
+  status: {
+    vulnerableDamageMult: 1.25
+  },
+  /**
+   * v0.18.4: DAÑO ACUMULADO, un recurso de cualquier jugador (hoy lo usa el Castigo del
+   * guerrero). Suma el daño que le quitan enemigos y jefes, hasta su vida máxima. Tras 3 s sin
+   * recibir golpes baja un 15 % por segundo de lo acumulado, un poco en cada tick.
+   */
+  storedDamage: {
+    idleMs: 3000,
+    decayPerSec: 0.15
+  },
   shield: {
     /** Multiplicador de velocidad mientras se bloquea (más lento a cambio de bloquear). */
     moveSpeedFactor: 0.55,

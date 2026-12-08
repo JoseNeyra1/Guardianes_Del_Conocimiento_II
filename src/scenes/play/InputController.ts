@@ -77,8 +77,14 @@ export class InputController {
     return w ? Phaser.Math.Angle.Between(x, y, w.x, w.y) : fallback;
   }
 
+  /** v0.18.5: distancia de (x, y) al cursor (sin cursor: undefined). */
+  aimDistFrom(x: number, y: number): number | undefined {
+    const w = this.pointerWorld();
+    return w ? Math.round(Math.hypot(w.x - x, w.y - y)) : undefined;
+  }
+
   /** Teclado y mouse → el comando de este cuadro (v0.11.2). Su número lo pone `stamp`; sus botones se guardan con `carry`. */
-  build(aim: number): PlayerCommand {
+  build(aim: number, aimDist?: number): PlayerCommand {
     const k = this.keys;
     const jd = Phaser.Input.Keyboard.JustDown;
     let pressed = this.pendingPressed;
@@ -104,7 +110,9 @@ export class InputController {
     const c = this.cursors;
     const moveX = (k.D.isDown || c.right.isDown ? 1 : 0) - (k.A.isDown || c.left.isDown ? 1 : 0);
     const moveY = (k.S.isDown || c.down.isDown ? 1 : 0) - (k.W.isDown || c.up.isDown ? 1 : 0);
-    return { seq: this.seq, moveX, moveY, aim, held, pressed, released };
+    const cmd: PlayerCommand = { seq: this.seq, moveX, moveY, aim, held, pressed, released };
+    if (aimDist !== undefined) cmd.aimDist = aimDist;
+    return cmd;
   }
 
   /** Guarda los botones del comando del cuadro hasta que un paso los consuma. */

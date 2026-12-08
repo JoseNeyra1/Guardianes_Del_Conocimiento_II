@@ -11,5 +11,9 @@ export const STATUS = {
   /** Empuje de un golpe (150 ms) o atracción de una habilidad (120 ms). */
   empujado: { id: 'empujado', tags: [STATUS_TAG.knockback], durationMs: 150, stacking: 'refrescar' },
   /** Tras recibir un golpe (680 ms) o un bloqueo perfecto (250 ms). */
-  invulnerable: { id: 'invulnerable', tags: [STATUS_TAG.immune], durationMs: 680, stacking: 'refrescar' }
+  invulnerable: { id: 'invulnerable', tags: [STATUS_TAG.immune], durationMs: 680, stacking: 'refrescar' },
+  /** v0.18.1: mazazo en línea del guerrero (dura lo que su aturdimiento). */
+  vulnerable: { id: 'vulnerable', tags: [STATUS_TAG.vulnerable], durationMs: 1000, stacking: 'refrescar' },
+  /** v0.18.2: Provocar del guerrero: el objetivo va por quien lo provocó (`tauntedBy`). */
+  provocado: { id: 'provocado', tags: [STATUS_TAG.taunted], durationMs: 5000, stacking: 'refrescar' }
 } as const satisfies Record<string, StatusDef>;

@@ -60,6 +60,7 @@ export function spawnEnemy(world: SimWorld, x: number, y: number, kind: EnemyKin
     status: new StatusSet(),
     hitThisSwing: false,
     chargeHitDone: false,
+    tauntedBy: '',
     dead: false,
     pose: 'walk',
     facingLeft: false
@@ -181,7 +182,7 @@ const bodyGeo: SimGeometry = { bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 }, s
 const bulletGeo: SimGeometry = { bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 }, solids: [] };
 const seenKinds = new Set<EnemyKind>();
 
-function makeCtx(): EnemyStepCtx & { world: SimWorld } {
+function makeCtx(): EnemyStepCtx & { world: SimWorld; forcedTarget: string } {
   const ctx = {
     world: null as unknown as SimWorld,
     dist: 0,
@@ -191,8 +192,10 @@ function makeCtx(): EnemyStepCtx & { world: SimWorld } {
     playerY: 0,
     bounds: enemyBounds,
     rng: null as unknown as EnemyStepCtx['rng'],
+    /** v0.18.2: provocado, el golpe es para quien lo provocó (si no, para el más cercano). */
+    forcedTarget: '',
     strike(e: SimEnemy, damage: number) {
-      emit(ctx.world.events, { type: 'enemyStrike', id: e.id, damage, fromX: e.body.x, fromY: e.body.y });
+      emit(ctx.world.events, { type: 'enemyStrike', id: e.id, damage, fromX: e.body.x, fromY: e.body.y, playerId: ctx.forcedTarget || undefined });
     },
     fire(e: SimEnemy, angle: number, opts?: EnemyProjectileOpts) {
       fireEnemyBullet(ctx.world, e.body.x, e.body.y, angle, opts);
@@ -217,6 +220,22 @@ function nearestTarget(targets: readonly EnemyTarget[], x: number, y: number): E
     }
   }
   return best;
+}
+
+/**
+ * v0.18.2: provoca a un enemigo `ms`: persigue y golpea a `playerId` (también los de distancia).
+ */
+export function tauntEnemy(enemy: SimEnemy, playerId: string, ms: number): void {
+  enemy.status.add(STATUS.provocado, ms);
+  enemy.tauntedBy = playerId;
+}
+
+/** El objetivo del enemigo: quien lo provocó (si sigue en pie) o el jugador más cercano. */
+function targetOf(e: SimEnemy, targets: readonly EnemyTarget[]): EnemyTarget {
+  if (e.tauntedBy && e.status.has(STATUS_TAG.taunted)) {
+    for (const t of targets) if (t.id === e.tauntedBy) return t;
+  }
+  return nearestTarget(targets, e.body.x, e.body.y);
 }
 
 /** Sin nadie a quien perseguir (todos caídos): miran al centro de la sala. */
@@ -263,7 +282,8 @@ export function stepEnemies(world: SimWorld, targets: readonly EnemyTarget[], dt
     const body = e.body;
     e.prevX = body.x;
     e.prevY = body.y;
-    const target = targets.length > 0 ? nearestTarget(targets, body.x, body.y) : NOBODY;
+    const target = targets.length > 0 ? targetOf(e, targets) : NOBODY;
+    ctx.forcedTarget = target.id !== '' && target.id === e.tauntedBy && e.status.has(STATUS_TAG.taunted) ? target.id : '';
     ctx.playerX = target.x;
     ctx.playerY = target.y;
     const dx = target.x - body.x;

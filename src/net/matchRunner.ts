@@ -223,7 +223,10 @@ export function readCommand(x: unknown): PlayerCommand | null {
   const { seq, moveX, moveY, aim, held, pressed, released } = x;
   if (!isNum(seq) || !isNum(moveX) || !isNum(moveY) || !isNum(aim) || !isNum(held) || !isNum(pressed) || !isNum(released)) return null;
   if (!Number.isInteger(seq) || seq < 1) return null;
-  return { seq, moveX: axis(moveX), moveY: axis(moveY), aim, held: held & BITS, pressed: pressed & BITS, released: released & BITS };
+  const cmd: PlayerCommand = { seq, moveX: axis(moveX), moveY: axis(moveY), aim, held: held & BITS, pressed: pressed & BITS, released: released & BITS };
+  // v0.18.5: distancia al cursor (opcional), acotada
+  if (isNum(x.aimDist)) cmd.aimDist = Math.max(0, Math.min(4000, x.aimDist));
+  return cmd;
 }
 
 /** Una acción de menú del cliente, con sus campos revisados (las reglas validan el resto). */

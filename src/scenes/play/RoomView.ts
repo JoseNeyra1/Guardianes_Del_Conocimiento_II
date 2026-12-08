@@ -15,7 +15,8 @@ import {
   worldSize
 } from '../../game/roomGeometry';
 import { sfx } from '../../game/soundFx';
-import { CAMP, rockBodyInTile, rockTiles } from '../../sim';
+import { CAMP, rockBodyInTile, rockTiles, standingRocks } from '../../sim';
+import type { GridPos } from '../../data/roomTemplates';
 import { DIR_DELTAS, doorAt, type Direction, type DungeonMap, type DungeonRoom, type RoomKind } from '../../rules/dungeonGenerator';
 import { SeededRng } from '../../rules/prng';
 import { cellTileOrigin, hasCell, roomCells, roomFootprint, type CellOffset } from '../../rules/roomShape';
@@ -88,6 +89,10 @@ export class RoomView {
   private readonly hazards: Phaser.Physics.Arcade.StaticGroup;
   private decor: Phaser.GameObjects.GameObject[] = [];
   private torches: AnimatedTorch[] = [];
+  /** v0.18.5: rocas de la sala (las del diseño), y cuántas rotas hay dibujadas. */
+  private rockLayout: readonly GridPos[] | null = null;
+  private rockSprites: Phaser.Physics.Arcade.Sprite[] = [];
+  private rocksBroken = 0;
   private doors: DoorVisual[] = [];
   /** Tipo de la sala dibujada (para la textura de sus puertas). */
   private kind: RoomKind = 'SANCTUARY';
@@ -109,6 +114,9 @@ export class RoomView {
   /** Borra lo dibujado de la sala anterior (muros, puertas, terreno y decorado). */
   clear(): void {
     this.obstacles.clear(true, true);
+    this.rockLayout = null;
+    this.rockSprites = [];
+    this.rocksBroken = 0;
     this.hazards.clear(true, true);
     this.walls.clear(true, true);
     for (const d of this.doors) {
@@ -430,18 +438,10 @@ export class RoomView {
   }
 
   /** v0.12.0: rocas, pinchos y antorchas ya están en el terreno de la partida (`enterMatchRoom`); aquí su dibujo. */
-  spawnTerrain(interior?: TerrainLayout): void {
+  spawnTerrain(interior?: TerrainLayout, brokenRocks?: readonly string[]): void {
     if (!interior) return;
-    // v0.15.1: cada roca usa la pieza según sus vecinas, y las rocas juntas se ven como una sola
-    for (const obs of rockTiles(interior.obstacles)) {
-      const p = tileToWorld(obs.col, obs.row);
-      const rock = this.obstacles.create(p.x, p.y, `obstacle_rock_${obs.mask}`) as Phaser.Physics.Arcade.Sprite;
-      rock.setDepth(5);
-      const b = rockBodyInTile(obs.mask);
-      const body = rock.body as Phaser.Physics.Arcade.StaticBody;
-      body.setSize(b.w, b.h);
-      body.setOffset(b.offX, b.offY);
-    }
+    this.rockLayout = interior.obstacles;
+    this.drawRocks(brokenRocks);
     for (const haz of interior.hazards) {
       const p = tileToWorld(haz.col, haz.row);
       const spike = this.hazards.create(p.x, p.y, 'hazard_spikes') as Phaser.Physics.Arcade.Sprite;
@@ -457,5 +457,28 @@ export class RoomView {
       this.decor.push(torch, glow);
       this.torches.push({ sprite: torch, texA: 'torch_prop', texB: 'torch_prop_alt', glow, phaseOffset: (t.col + t.row) * 140 });
     }
+  }
+
+  /** v0.15.1: cada roca usa la pieza según sus vecinas, y las rocas juntas se ven como una sola. v0.18.5: sin las rotas. */
+  private drawRocks(broken: readonly string[] | undefined): void {
+    for (const r of this.rockSprites) r.destroy();
+    this.rockSprites = [];
+    this.rocksBroken = broken?.length ?? 0;
+    if (!this.rockLayout) return;
+    for (const obs of rockTiles(standingRocks(this.rockLayout, broken))) {
+      const p = tileToWorld(obs.col, obs.row);
+      const rock = this.obstacles.create(p.x, p.y, `obstacle_rock_${obs.mask}`) as Phaser.Physics.Arcade.Sprite;
+      rock.setDepth(5);
+      const b = rockBodyInTile(obs.mask);
+      const body = rock.body as Phaser.Physics.Arcade.StaticBody;
+      body.setSize(b.w, b.h);
+      body.setOffset(b.offX, b.offY);
+      this.rockSprites.push(rock);
+    }
+  }
+
+  /** v0.18.5: si la partida rompió rocas (Salto del guerrero), se vuelven a dibujar sin ellas. */
+  syncBrokenRocks(broken: readonly string[] | undefined): void {
+    if ((broken?.length ?? 0) !== this.rocksBroken) this.drawRocks(broken);
   }
 }

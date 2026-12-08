@@ -1,3 +1,4 @@
+import { BALANCE } from '../data/balanceConfig';
 import type { DamageModifier } from './damage';
 
 /**
@@ -14,7 +15,11 @@ export const STATUS_TAG = {
   /** Lo está moviendo un empuje: la IA no lo controla. */
   knockback: 'control.empuje',
   /** No recibe daño (el pipeline lo trata como modificador 'inmune'). */
-  immune: 'inmune.dano'
+  immune: 'inmune.dano',
+  /** v0.18.1: recibe más daño (`BALANCE.status.vulnerableDamageMult`). */
+  vulnerable: 'dano.vulnerable',
+  /** v0.18.2: provocado: persigue y ataca a quien lo provocó (`tauntedBy`). */
+  taunted: 'control.provocado'
 } as const;
 
 export interface StatusDef {
@@ -103,7 +108,8 @@ export class StatusSet {
   }
 }
 
-/** Lo que los estados aportan al pipeline de daño (hoy: inmunidad). */
+/** Lo que los estados aportan al pipeline de daño: inmunidad y (v0.18.1) vulnerable. */
 export function statusDamageModifiers(set: StatusSet, out: DamageModifier[]): void {
   if (set.has(STATUS_TAG.immune)) out.push({ kind: 'inmune', id: 'estado' });
+  if (set.has(STATUS_TAG.vulnerable)) out.push({ kind: 'multiplicador', id: 'vulnerable', value: BALANCE.status.vulnerableDamageMult });
 }

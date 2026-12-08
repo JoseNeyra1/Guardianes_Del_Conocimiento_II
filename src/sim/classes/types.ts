@@ -78,6 +78,16 @@ export type ClassFx =
   | { k: 'playerSlash'; angle: number }
   /** v0.12.5: arco del tajo de espada alrededor del jugador (combo; el final es dorado). */
   | { k: 'swordArc'; angle: number; radius: number; arcHalf: number; finisher: boolean }
+  /** v0.18.0: barrido del champi de derecha a izquierda; la cabeza del mazo (desde `sweetFrom`) brilla. */
+  | { k: 'maceArc'; angle: number; radius: number; arcHalf: number; sweetFrom: number }
+  /** v0.18.1: grietas del mazazo en línea desde (x, y); la cabeza del mazo empieza en `sweetFrom`. */
+  | { k: 'slamCrack'; x: number; y: number; angle: number; length: number; width: number; sweetFrom: number }
+  /** v0.18.3: el giro del champi alrededor de (x, y); el borde (desde `sweetFrom`) brilla. */
+  | { k: 'maceSpin'; x: number; y: number; radius: number; sweetFrom: number }
+  /** v0.18.4: la onda del Castigo, un trapecio desde (x, y) hacia `angle`. */
+  | { k: 'castigoWave'; x: number; y: number; angle: number; length: number; nearWidth: number; farWidth: number }
+  /** v0.18.5: la caída del Salto en (x, y): onda del radio de atracción y el punto dulce. */
+  | { k: 'saltoImpact'; x: number; y: number; radius: number; sweetRadius: number }
   | { k: 'floatText'; x: number; y: number; text: string; color: string }
   | { k: 'skillCast'; id: SkillId; tier: number; level: number; charge?: number };
 

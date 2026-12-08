@@ -32,6 +32,8 @@ interface EnemyView {
 
 const HIT_FLASH_MS = 80;
 const STUN_TINT = 0x93c5fd;
+/** v0.18.1: vulnerable (recibe más daño): morado. */
+const VULNERABLE_TINT = 0xc084fc;
 
 /**
  * v0.11.1: VISTA de los enemigos. El estado, la IA, la física, el daño y las balas enemigas
@@ -206,7 +208,7 @@ export class EnemySystem {
         ENEMY_DEFS[e.kind].look(e, animFrame, now, look);
         if (s.texture.key !== look.texture) s.setTexture(look.texture);
       }
-      const tintKey = now < v.flashUntil ? -2 : stunned ? STUN_TINT : look.tint ?? -1;
+      const tintKey = now < v.flashUntil ? -2 : e.status.has(STATUS_TAG.vulnerable) ? VULNERABLE_TINT : stunned ? STUN_TINT : look.tint ?? -1;
       if (tintKey !== v.tintKey) {
         v.tintKey = tintKey;
         if (tintKey === -2) s.setTintFill(0xffffff);

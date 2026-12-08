@@ -3,6 +3,7 @@ Generador: https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Charac
 Cada capa admite cualquiera de las licencias listadas; este juego la usa bajo OGA-BY 3.0.
 Caballero: capa y pintura del escudo recoloreadas a rojo; ribete del escudo recoloreado (hierro/oro) con las paletas ULPC.
 Pistolero: pantalón, botas, cabello y bigote recoloreados con las paletas ULPC.
+Guerrero inca: piel, sandalias, falda, cabello y cintillo recoloreados con las paletas ULPC.
 
 - cape/solid/bg
   Autores: Nila122, JaidynReiman
@@ -157,4 +158,55 @@ Pistolero: pantalón, botas, cabello y bigote recoloreados con las paletas ULPC.
   Licencias: OGA-BY 3.0
   Notas: Cavalier Hat by Bluecarrot16, layers and added animations by JaidynReiman
   https://opengameart.org/content/lpc-pirates
+  https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+- feet/sandals
+  Autores: Nila122, JaidynReiman, Matthew Krohn (makrohn), Johannes Sjölund (wulax)
+  Licencias: OGA-BY 3.0, CC-BY-SA 3.0, GPL 2.0, GPL 3.0
+  Notas: edited for v3 bases by bluecarrot16, Jump/Sit/Emote/Run/Revised Combat by JaidynReiman
+  https://opengameart.org/content/lpc-roman-armor
+  http://opengameart.org/content/lpc-clothing-updates
+  https://opengameart.org/content/lpc-expanded-socks-shoes
+
+- legs/skirts/legion
+  Autores: bluecarrot16, Nila122, JaidynReiman
+  Licencias: OGA-BY 3.0, CC-BY-SA 3.0, GPL 2.0, GPL 3.0
+  Notas: original by Nila122 to legion, adapted to v3 bases by bluecarrot16, climb/jump/sit/run by JaidynReiman
+  https://opengameart.org/content/lpc-roman-armor
+  http://opengameart.org/content/lpc-clothing-updates
+  https://opengameart.org/content/lpc-expanded-armour
+
+- torso/jacket/tabard
+  Autores: bluecarrot16, Johannes Sjölund (wulax)
+  Licencias: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
+  Notas: original by wulax, edited to v3 base by bluecarrot16
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  http://opengameart.org/content/lpc-clothing-updates
+
+- torso/waist/sash
+  Autores: bluecarrot16, Nila122
+  Licencias: OGA-BY 3.0, GPL 2.0, GPL 3.0, CC-BY-SA 3.0
+  https://opengameart.org/content/more-lpc-clothes-and-hair
+  https://opengameart.org/content/lpc-pirates
+
+- arms/bracers
+  Autores: Matthew Krohn (makrohn), Johannes Sjölund (wulax), JaidynReiman
+  Licencias: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
+  Notas: original by wulax, adjustments by Makrohn, climb/emote/jump/sit/run by JaidynReiman
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+
+- neck/necklace/beaded_large
+  Autores: bluecarrot16
+  Licencias: CC0
+  https://opengameart.org/content/lpc-jewelry
+
+- facial/earrings/stud
+  Autores: bluecarrot16
+  Licencias: CC0
+  https://opengameart.org/content/lpc-jewelry
+
+- hat/headband/thick
+  Autores: JaidynReiman
+  Licencias: OGA-BY 3.0+, CC-BY 3.0+, GPL 3.0
+  https://opengameart.org/content/lpc-relm-hair-xlong-ponytail
   https://opengameart.org/content/lpc-expanded-hats-facial-helmets

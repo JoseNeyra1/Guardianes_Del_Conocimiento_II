@@ -2,15 +2,17 @@
 // unen a una sala, suben de nivel con el panel de depuración, eligen todas las habilidades y las
 // usan una tras otra. Cada bot arma su copia de la partida con las fotos (como el navegador) y
 // cuenta qué estado de su clase llegó: ondas, sierra, juicio, balas, monedas, marcas…
-//   npm run build:server && GAME_PORT=3002 node tools/classBot.mjs [segundos]
+//   npm run build:server && GAME_PORT=3002 node tools/classBot.mjs [segundos] [clase del invitado]
+// v0.18.0: el invitado puede ser el guerrero (`... node tools/classBot.mjs 25 guerrero`).
 // (el servidor tiene que aceptar las órdenes de depuración: en desarrollo o con GAME_DEBUG=1)
 import WebSocket from 'ws';
 import * as game from '../dist-server/game.mjs';
 
 const { MSG, PROTOCOL_VERSION, BTN, encode, decodeServer, createMatch, addMatchPlayer, applySnapshot, kitOf, runOf } = game;
 const SECS = Number(process.argv[2] ?? 25);
+const GUEST = process.argv[3] ?? 'pistolero';
 const URL = `ws://localhost:${process.env.GAME_PORT ?? 3001}/ws`;
-const SKILLS = { caballero: ['embiste', 'sierra', 'tajo', 'juicio'], pistolero: ['fullshot', 'fanning', 'coinshot', 'deadeye'] };
+const SKILLS = { caballero: ['embiste', 'sierra', 'tajo', 'juicio'], pistolero: ['fullshot', 'fanning', 'coinshot', 'deadeye'], guerrero: ['provocar', 'giro', 'castigo', 'salto'] };
 // Dead Eye antes del abanico (que vacía el tambor)
 const BUTTONS = [BTN.attack, BTN.secondary, BTN.skill4, BTN.skill3, BTN.skill1, BTN.skill2];
 
@@ -72,7 +74,7 @@ function bot(classId, hostCode) {
         try {
           if (m.s.full && !match) {
             match = createMatch({ seed: m.s.seed, classId });
-            for (const [id] of m.s.ent.players.u) addMatchPlayer(match, id, undefined, undefined, id === me ? classId : classId === 'caballero' ? 'pistolero' : 'caballero');
+            for (const [id] of m.s.ent.players.u) addMatchPlayer(match, id, undefined, undefined, id === me ? classId : classId === 'caballero' ? GUEST : 'caballero');
           }
           if (match) {
             applySnapshot(match, m.s);
@@ -87,6 +89,22 @@ function bot(classId, hostCode) {
                 note('carga tajo', sim.tajoCharging);
                 note('ondas', sim.waves.length > 0);
                 note('juicio', sim.juicioMs > 0);
+              } else if (classId === 'guerrero') {
+                // v0.18.0: el combo del champi (2 mazazos); sus habilidades llegan en las fases siguientes
+                note('mazazo', p.state.attackCooldownMs > 0);
+                note('2.º mazazo', p.state.comboIndex === 0 && p.state.attackCooldownMs > 0);
+                // v0.18.1: mazazo en línea (clic derecho): preparación y golpe
+                note('prepara línea', sim.slamWindupMs > 0);
+                note('golpe en línea', sim.slamStrikeMs > 0);
+                // v0.18.2: Provocar activa la furia
+                note('furia', sim.furyMs > 0);
+                // v0.18.3: el Giro (preparación o giro)
+                note('giro', sim.spinWindupMs > 0 || sim.spinStrikeMs > 0);
+                // v0.18.4: daño acumulado para el Castigo
+                note('acumulado', p.state.storedDamage > 0);
+                note('castigo', (sim.cooldowns.castigo ?? 0) > 0);
+                // v0.18.5: Salto del Inti (definitiva): en el aire
+                note('salto', sim.saltoAir);
               } else {
                 note('balas', sim.bullets.length > 0);
                 note('lazo', sim.lassoMs > 0);
@@ -143,7 +161,7 @@ function bot(classId, hostCode) {
 const bots = {};
 const host = bot('caballero', null);
 const guest = new Promise((resolve) => {
-  bots.onCode = (code) => bot('pistolero', code).then(resolve);
+  bots.onCode = (code) => bot(GUEST, code).then(resolve);
 });
 const results = await Promise.all([host, guest]);
 for (const r of results) console.log(`${r.classId} (nivel ${r.level}, ${r.skills?.join(' ')}): ${r.snaps} fotos, ${r.errors} errores;`, JSON.stringify(r.seen));

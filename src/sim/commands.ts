@@ -34,6 +34,8 @@ export interface PlayerCommand {
   moveY: number;
   /** Ángulo de apuntado (radianes). */
   aim: number;
+  /** v0.18.5: distancia al cursor (px); sin ella, las habilidades usan su alcance máximo. */
+  aimDist?: number;
   /** Botones mantenidos. */
   held: number;
   /** Botones que se apretaron en este comando (flanco de bajada). */

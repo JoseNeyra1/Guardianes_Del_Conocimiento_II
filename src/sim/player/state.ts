@@ -1,4 +1,5 @@
 import { STATUS_TAG, StatusSet } from '../../rules/status';
+import { decayStoredDamage } from './storedDamage';
 
 /** Id de un jugador (en el cooperativo, uno por conexión). */
 export type PlayerId = string;
@@ -31,6 +32,9 @@ export interface PlayerState {
   shieldHeld: boolean;
   /** Momento (ms de la escena) en que se levantó el escudo: define el bloqueo perfecto. */
   shieldRaisedAt: number;
+  /** v0.18.4: daño acumulado de enemigos y jefes (`storedDamage.ts`), y el tiempo sin recibir golpes. */
+  storedDamage: number;
+  storedIdleMs: number;
 }
 
 export function createPlayerState(id: PlayerId): PlayerState {
@@ -47,7 +51,9 @@ export function createPlayerState(id: PlayerId): PlayerState {
     dashDirY: 0,
     status: new StatusSet(),
     shieldHeld: false,
-    shieldRaisedAt: 0
+    shieldRaisedAt: 0,
+    storedDamage: 0,
+    storedIdleMs: 0
   };
 }
 
@@ -79,6 +85,7 @@ export function tickPlayerTimers(p: PlayerState, delta: number): { invulnEnded: 
     p.comboResetMs -= delta;
     if (p.comboResetMs <= 0) p.comboIndex = 0;
   }
+  if (p.storedDamage > 0) decayStoredDamage(p, delta);
   let invulnEnded = false;
   if (p.status.size > 0) {
     const wasImmune = p.status.has(STATUS_TAG.immune);
@@ -88,17 +95,26 @@ export function tickPlayerTimers(p: PlayerState, delta: number): { invulnEnded: 
   return { invulnEnded };
 }
 
+/** v0.18.0: golpes del combo y esperas (la espada usa el de 3; el champi, el suyo de 2). */
+export interface ComboTiming {
+  hits: number;
+  hitCooldownMs: number;
+  finisherCooldownMs: number;
+}
+
+const SWORD_COMBO: ComboTiming = { hits: 3, hitCooldownMs: PLAYER_TIMING.hitCooldownMs, finisherCooldownMs: PLAYER_TIMING.finisherCooldownMs };
+
 /**
- * Empieza un golpe del combo si se puede. Devuelve si es el remate (3.er golpe), o null si
+ * Empieza un golpe del combo si se puede. Devuelve si es el remate (último golpe), o null si
  * todavía hay espera.
  */
-export function startComboSwing(p: PlayerState, angle: number): { isFinisher: boolean } | null {
+export function startComboSwing(p: PlayerState, angle: number, combo: ComboTiming = SWORD_COMBO): { isFinisher: boolean } | null {
   if (p.attackCooldownMs > 0) return null;
   p.facingAngle = angle;
-  p.comboIndex = (p.comboIndex + 1) % 3;
+  p.comboIndex = (p.comboIndex + 1) % combo.hits;
   p.comboResetMs = PLAYER_TIMING.comboResetMs;
   const isFinisher = p.comboIndex === 0;
-  p.attackCooldownMs = isFinisher ? PLAYER_TIMING.finisherCooldownMs : PLAYER_TIMING.hitCooldownMs;
+  p.attackCooldownMs = isFinisher ? combo.finisherCooldownMs : combo.hitCooldownMs;
   p.attackLungeMs = PLAYER_TIMING.lungeMs;
   return { isFinisher };
 }

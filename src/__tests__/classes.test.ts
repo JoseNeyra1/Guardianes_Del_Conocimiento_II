@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLASS_BY_ID, CLASS_CATALOG } from '../data/classCatalog';
-import { SKILL_BY_ID, choosableSkillsOf } from '../data/skillCatalog';
+import { SKILL_BY_ID, choosableSkillsOf, isSkillImplemented } from '../data/skillCatalog';
 import { addMana, isManaFull, maxManaOf } from '../rules/mana';
 import { chooseSkill, grantXp, skillChoiceOptions } from '../rules/progression';
 import { createRunState } from '../rules/runState';
@@ -14,7 +14,9 @@ describe('catálogo de clases', () => {
       for (const s of c.skills) expect(SKILL_BY_ID[s].classId).toBe(c.id);
       expect(c.skills).toContain(c.ultimate);
       expect(SKILL_BY_ID[c.ultimate].choosable).toBe(false);
-      expect(choosableSkillsOf(c.id)).toHaveLength(3);
+      // v0.18.0: las del guerrero todavía no están hechas (no se ofrecen)
+      expect(c.skills.filter((s) => SKILL_BY_ID[s].choosable)).toHaveLength(3);
+      expect(choosableSkillsOf(c.id)).toEqual(c.skills.filter((s) => SKILL_BY_ID[s].choosable && isSkillImplemented(s)));
     }
   });
 });

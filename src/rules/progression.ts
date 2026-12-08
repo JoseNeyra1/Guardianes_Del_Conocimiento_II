@@ -1,7 +1,7 @@
 import { BALANCE } from '../data/balanceConfig';
 import type { EnemyKind } from '../data/roomTemplates';
 import { CLASS_BY_ID } from '../data/classCatalog';
-import { choosableSkillsOf, type SkillId } from '../data/skillCatalog';
+import { choosableSkillsOf, isSkillImplemented, type SkillId } from '../data/skillCatalog';
 import type { RunState } from './runState';
 import { computePlayerStats } from './stats';
 
@@ -60,12 +60,13 @@ export function grantXp(run: RunState, amount: number): XpGrantResult {
     run.hp = Math.min(after, run.hp + Math.max(0, after - before));
     res.levelsGained.push(run.level);
 
-    if (BALANCE.levels.skillChoiceLevels.includes(run.level)) {
+    // v0.18.0: solo si queda alguna habilidad hecha para elegir (el panel no se puede cerrar vacío)
+    if (BALANCE.levels.skillChoiceLevels.includes(run.level) && skillChoiceOptions(run).length > run.pendingSkillChoices) {
       run.pendingSkillChoices += 1;
       res.newSkillChoices += 1;
     }
     const ultimate = CLASS_BY_ID[run.classId].ultimate;
-    if (run.level === BALANCE.levels.ultimateLevel && !run.skillsUnlocked.includes(ultimate)) {
+    if (run.level === BALANCE.levels.ultimateLevel && isSkillImplemented(ultimate) && !run.skillsUnlocked.includes(ultimate)) {
       run.skillsUnlocked.push(ultimate);
       res.ultimateUnlocked = true;
     }

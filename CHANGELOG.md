@@ -15,6 +15,238 @@ Reglas para versionar:
 
 ---
 
+## [0.18.5] — alpha 0.18.5 — 2026-12-08
+
+Sexta y última fase del **Guerrero inca**: su definitiva, el **Salto del Inti**. Con esto el guerrero tiene sus 4 habilidades. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Salto del Inti [X]** (definitiva) en `sim/classes/warrior/salto.ts`.
+  - **Salto:** hacia el cursor, a su distancia, entre 48 px y el alcance (320 px). Dura 0,52 s en el aire.
+  - **En el aire:** es invulnerable, no ataca y pasa por encima de las rocas.
+  - **Si el punto cae en una roca o fuera de la sala:** aterriza en lo libre más cercano de la misma línea, sin salir de la sala.
+  - **Al caer:**
+    - **Justo debajo** (56 px): daño ×1,6, el stun largo (1,5 s) y vulnerable lo que dure. No los mueve.
+    - **El resto del radio** (170 px): daño normal, los atrae hacia el punto de caída y quedan con un stun corto (0,6 s) y vulnerables lo que dure.
+    - **Rocas:** rompe las de justo debajo. Quedan rotas en la sala (también al volver) y dejan de frenar.
+    - **Jefes:** el del radio es atraído (hasta 90 px), aturdido y vulnerable. El jefe final (Amaru) recibe la atracción, el daño y el vulnerable, pero no se aturde.
+    - **Daño:** el mismo para cada uno (60, crece con el nivel y las hojas). No crece con la cantidad de enemigos. Suma la furia si está activa.
+    - No deja furia después.
+  - **Costo:** la barra de maná llena, con 12 s de enfriamiento.
+  - Se otorga en el nivel 10, como las definitivas de las otras clases.
+  - Cifras en `BALANCE.warrior.salto`.
+- **Distancia al cursor en el comando** (`PlayerCommand.aimDist`, opcional). El servidor la acota entre 0 y 4000 px. Si falta, la habilidad usa su alcance máximo.
+- **Movimiento en el aire** (`mode: 'aire'`): el jugador se mueve sin chocar con las rocas, solo con los bordes de la sala.
+- **Rocas rotas:**
+  - `DungeonRoom.brokenRocks` (viaja con el mapa) y `breakRoomRocks` en `sim/match/rooms.ts`.
+  - La vista (`RoomView`) vuelve a dibujar las rocas cuando cambia la lista.
+- **Atraer al jefe:** `pullBoss` lo desliza hacia un punto, solo en combate.
+- **Vista:**
+  - En el salto, el sprite sube y baja en parábola sobre su sombra, que se achica en lo alto.
+  - Se marca dónde caerá: el radio en naranja y el punto dulce en dorado.
+  - La caída es una onda que se abre (efecto `saltoImpact`), con polvo.
+- `tools/classBot.mjs` anota el salto. Contra el servidor usó Provocar, Giro y Salto con 0 errores.
+- **Pruebas** en `warrior.test.ts`:
+  - las 4 habilidades hechas y la definitiva otorgada en el nivel 10;
+  - distancia del cursor y alcance máximo;
+  - invulnerable en el aire;
+  - roca en el punto de caída y borde de la sala;
+  - daño, stun y atracción al caer;
+  - maná lleno;
+  - jefe final atraído pero no aturdido;
+  - rocas rotas que no vuelven.
+
+### Pendiente
+- **Revisión a ojo:** el salto, la parábola y las rocas rotas no se revisaron en el navegador. En el campamento no se lanzan habilidades.
+- **Castigo sin probar con el bot:** el bot sigue sin probar el Castigo contra el servidor, porque juega con vida infinita y nunca acumula daño.
+- **Armadura de casteo:** sigue pendiente, porque el juego no tiene un sistema de interrupciones.
+
+---
+
+## [0.18.4] — alpha 0.18.4 — 2026-12-08
+
+Quinta fase del **Guerrero inca**: el **daño acumulado** y la habilidad **Castigo**. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Daño acumulado**, un recurso de cualquier jugador (`sim/player/storedDamage.ts`). Hoy solo lo usa el guerrero.
+  - **Qué suma:** el daño que le quitan enemigos, jefes y balas enemigas, hasta su vida máxima.
+  - **Qué no suma:** las trampas, ni lo que bloquea o esquiva.
+  - **Decaimiento:** tras 3 s sin recibir golpes, baja un 15 % por segundo de lo acumulado, un poco en cada tick. Un golpe nuevo reinicia la espera.
+  - **Al caer** se pierde.
+  - Vive en `PlayerState.storedDamage` (viaja en la foto). Cifras en `BALANCE.storedDamage`.
+- **Castigo [F]** en `sim/classes/warrior/castigo.ts`: devuelve todo lo acumulado en un trapecio hacia el cursor.
+  - **Forma:** 220 px de largo; 64 px de ancho junto al guerrero y 176 px al final. Sin punto dulce y sin empuje. Jefes incluidos.
+  - **Multiplicador según la vida del guerrero:**
+
+    | Vida | Multiplicador |
+    |---|---|
+    | Más del 75 % | ×1 |
+    | Entre 50 y 75 % | ×1,5 |
+    | Menos del 50 % | ×2 |
+
+  - **Furia:** suma su +10 %.
+  - **Vulnerables:** reciben su ×1,25, como con cualquier golpe.
+  - **Costo:** no cuesta maná. Se recarga en 4 s.
+  - **Sin nada acumulado no sale:** avisa con un mensaje.
+  - Ya se ofrece al subir de nivel. El guerrero tiene sus 3 elecciones: Provocar, Giro y Castigo. La definitiva (Salto) sigue sin otorgarse.
+  - Cifras en `BALANCE.warrior.castigo`.
+- **Vista:**
+  - Bajo la casilla F, una barra con lo acumulado (sobre la vida máxima) y el número `💢N`.
+  - Al lanzarlo, una onda roja en forma de trapecio (efecto `castigoWave`) y el daño en texto, con el multiplicador si es mayor que 1.
+- `tools/classBot.mjs` anota lo acumulado y el uso del Castigo.
+- **Pruebas** en `warrior.test.ts`:
+  - acumula de enemigos y no de trampas, con la vida máxima como tope;
+  - decaimiento tras 3 s;
+  - multiplicadores según la vida;
+  - forma del trapecio;
+  - golpe con ×2 que gasta todo y se enfría;
+  - no sale sin nada acumulado;
+  - vulnerable y furia;
+  - se pierde al caer.
+
+### Pendiente
+- **El bot no probó el Castigo contra el servidor.** Juega con vida infinita y sin salir del campamento, así que nunca recibe daño. Sí usó Provocar y el Giro, con 0 errores.
+- **La barra y la onda no se revisaron a ojo** en el navegador.
+
+---
+
+## [0.18.3] — alpha 0.18.3 — 2026-12-08
+
+Cuarta fase del **Guerrero inca**: la habilidad **Giro**. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Giro [R]** en `sim/classes/warrior/spin.ts`. Sigue el recorrido del mazazo en línea: se prepara quieto 0,3 s, gira y vuelve a la postura (350 ms más), sin moverse ni atacar con el champi.
+  - **Golpe:** pega a todo lo que está a 130 px o menos (más el radio de su cuerpo), jefes incluidos. Solo hace daño: sin empuje, atracción ni ralentización.
+  - **Borde del giro (la cabeza del mazo):** los últimos 40 px del radio pegan ×1,5.
+  - **Curación:** el 5 % del daño total que hace el giro. A un enemigo que muere solo se le cuenta la vida que le quedaba. No cura si el guerrero está caído.
+  - **Furia:** el giro también recibe el +10 % de daño.
+  - **Costo:** 20 de maná, con 6 s de enfriamiento. El daño (45) crece con el nivel y las hojas de la afinidad, como las demás habilidades.
+  - En los acertijos golpea los mecanismos de alrededor.
+  - Ya se ofrece al subir de nivel. El guerrero tiene 2 elecciones: Provocar y Giro.
+  - Cifras en `BALANCE.warrior.spin`.
+- **Vista:**
+  - Durante la preparación se marca el radio, que se llena hacia el giro, con el borde en dorado, y el champi se lleva hacia atrás.
+  - El efecto `maceSpin` dibuja el champi dando una vuelta completa con la estela dorada.
+- `tools/classBot.mjs` anota el giro.
+- **Pruebas** en `warrior.test.ts`:
+  - el borde pega ×1,5;
+  - preparación quieto y golpe en el radio, sin empuje y sin tocar a los de afuera;
+  - curación del 5 %;
+  - +10 % en furia;
+  - no se mezcla con el mazazo en línea;
+  - daña al jefe.
+
+### Cambiado
+- El mazazo en línea no sale mientras dura el giro, y el giro no sale durante el mazazo.
+
+### Pendiente
+- El giro no se revisó a ojo en el navegador. El bot contra el servidor lo usó (19 fotos girando), con 0 errores.
+
+---
+
+## [0.18.2] — alpha 0.18.2 — 2026-12-08
+
+Tercera fase del **Guerrero inca**: la habilidad **Provocar** y la **furia**. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Provocar [Q]** en `sim/classes/warrior/provocar.ts`: un grito que activa la furia durante 5 s. Cuesta 25 de maná y se recarga en 12 s.
+  - Los enemigos a 280 px o menos (más el radio de su cuerpo) quedan **provocados** 5 s. Esto incluye a los jefes, también al jefe final.
+  - Se ve un anillo rojo, tiembla la pantalla y aparece el texto «¡FURIA!».
+  - Ya se ofrece al subir de nivel (en el nivel 3 es la única habilidad del guerrero que se puede elegir).
+- **Furia** (`BALANCE.warrior.fury`):
+  - +10 % de daño con el champi y el mazazo.
+  - Cada enemigo golpeado durante la furia que muere cura 6 % de la vida máxima. No cura si el guerrero está caído.
+- **Estado provocado** (`control.provocado` en `rules/status.ts`, `provocado` en `statusCatalog.ts`):
+  - El enemigo guarda quién lo provocó (`tauntedBy`, viaja en la foto). Persigue y ataca solo a ese jugador, aunque haya otro más cerca.
+  - El ataque cuerpo a cuerpo del enemigo (`enemyStrike`) lleva el jugador objetivo, y la partida le aplica el golpe a ese jugador.
+  - El jefe provocado elige como blanco al que lo provocó, si sigue en la partida y en juego. Si no, vuelve al más cercano.
+- **Vista:**
+  - Aura roja que late alrededor del guerrero en furia.
+  - Marca roja sobre los enemigos y jefes provocados por ese jugador.
+  - Insignia `🔥Ns` en la casilla Q mientras dura la furia.
+- `tools/classBot.mjs` anota cuántas fotos ve la furia activa.
+- **Pruebas** en `warrior.test.ts`:
+  - lanzamiento, radio, maná y recarga;
+  - bloqueo sin maná;
+  - +10 % de daño y 5 s de duración;
+  - curación al matar;
+  - el enemigo provocado persigue al que lo provocó;
+  - la partida dirige el golpe al que provocó;
+  - el jefe final se provoca pero no se aturde.
+
+### Cambiado
+- El champi y el mazazo calculan el daño con `warriorDamage` (`warrior/shared.ts`), que suma la furia.
+
+### Pendiente
+- **Armadura durante el lanzamiento:** el juego aún no tiene un sistema de interrupciones para ninguna clase, así que todavía no hace nada.
+- El aura y las marcas no se revisaron a ojo dentro de una sala de combate. El bot contra el servidor sí vio la furia activa (149 fotos), con 0 errores.
+
+---
+
+## [0.18.1] — alpha 0.18.1 — 2026-12-08
+
+Segunda fase del **Guerrero inca**: el mazazo en línea (clic derecho) y el estado **vulnerable**. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Mazazo en línea (clic derecho)** en `sim/classes/warrior/slam.ts`.
+  - **Preparación:** 0,3 s, quieto. Después golpea el suelo en una línea de 256 × 64 px (4 baldosas por 1) hacia donde apuntaba al apretar.
+  - **Al golpear:** queda quieto 250 ms más mientras termina el golpe, sin ataque básico durante todo el mazazo. Se puede volver a usar al terminar, más 54 ms (25 % del golpe de la espada).
+  - **Según la distancia a la cabeza del mazo** (el final de la línea):
+    - El aturdimiento va de 0,5 s junto al guerrero a 1,5 s en la cabeza.
+    - En la cabeza (los últimos 64 px), el daño es ×1,5.
+    - Fuera de la cabeza, el daño es el normal, sin empuje.
+  - **Vulnerable:** todo lo que toca queda vulnerable mientras dure su aturdimiento.
+  - **Jefes:** reciben daño, aturdimiento y vulnerable. El jefe final (Amaru) recibe el daño y el vulnerable, pero no se aturde.
+  - Da maná si acierta, como la espada, y golpea los mecanismos de los acertijos en la cabeza del mazo.
+  - Cifras en `BALANCE.warrior.slam`.
+- **Estado vulnerable:** recibe ×1,25 de daño (`BALANCE.status.vulnerableDamageMult`). Es la etiqueta `dano.vulnerable` en `rules/status.ts` y el estado `vulnerable` en `statusCatalog.ts`. Sirve para enemigos, jefes y cualquier objetivo con estados.
+- **Estados del jefe** (`SimBoss.status`, viaja en la foto):
+  - `stunBoss`: aturde al jefe, que se queda quieto, corta su ataque en curso y no ataca. No aturde al jefe final ni a un jefe fuera de combate (minijuego, vulnerable o derrotado).
+  - `makeBossVulnerable`: lo deja vulnerable.
+- **Vista:**
+  - Mientras se prepara se marca la línea, que se llena hacia el golpe, con la cabeza del mazo en dorado, y el champi sube por detrás.
+  - Al golpear, el suelo se agrieta en zigzag a lo largo de la línea (efecto `slamCrack`) y la pantalla tiembla.
+  - Los enemigos vulnerables se ven morados.
+  - El jefe aturdido tiene estrellas que giran, y el jefe vulnerable un anillo morado.
+- `tools/classBot.mjs` cuenta la preparación y el golpe del mazazo en línea del guerrero.
+- Tests en `warrior.test.ts`: aturdimiento y daño según la distancia, la línea que toca o no, quieto durante el mazazo, el vulnerable ×1,25, la espera para reutilizarlo, el jefe aturdido (quieto y sin disparar) y el jefe final sin aturdir.
+
+### Cambiado
+- La línea de controles y la descripción del guerrero nombran el mazazo en línea.
+
+---
+
+## [0.18.0] — alpha 0.18 — 2026-12-08
+
+Primera fase del **Guerrero inca** (`mejoras/Guerrero inca.md`, plan en `mejoras/Plan_Guerrero_Inca_0.18.md`): la clase base con su champi. Sus habilidades llegan en las fases 0.18.1–0.18.5. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Clase `guerrero`** en `classCatalog.ts`: 140 de vida, 32 de daño base (+35 % sobre el caballero), velocidad 230 y 80 de maná. Se puede elegir en el lobby.
+- **Champi (clic / J):** combo de 2 mazazos iguales, de derecha a izquierda (`sim/classes/warrior/champi.ts`).
+  - Cada golpe espera 290 ms (35 % más lento que los 215 ms de la espada).
+  - El alcance es de 95 px y el medio arco de 1,24 rad: los dos, 35 % más grandes que los de la espada.
+  - **Punto dulce:** la cabeza del mazo, desde 60 px del guerrero, pega ×1,3, también al jefe.
+  - Empuja con 362, un 25 % más que la espada (290).
+  - Igual que la espada: un pequeño impulso hacia adelante, maná por golpe acertado, y golpea a los jefes, los tótems y los mecanismos de los acertijos. Con la piedra del Amaru en la mano, la lanza.
+- Cifras en `BALANCE.warrior.champi` (`balanceConfig.ts`).
+- **Sus 4 habilidades en el catálogo**, con sus cifras de prueba: Provocar [Q], Giro [R], Castigo [F] y Salto del Inti [X], la definitiva. Están marcadas como no hechas (`implemented: false`).
+  - El Salto pide la barra de maná llena: el plan decía 100 de maná, pero el guerrero solo tiene 80.
+- **Vista** (`game/classes/WarriorKit.ts`): el champi en la mano (mango de madera y cabeza estrellada de bronce), que barre de derecha a izquierda en cada mazazo. El efecto `maceArc` dibuja una banda de piedra con la cabeza del mazo en dorado.
+- **Sprite LPC** (`tools/lpc/compose-warrior.mjs` → `public/lpc/warrior.png` y `warrior.json`): piel morena, unku dorado, falda y faja rojas, llautu (cintillo rojo), orejeras, collar y brazaletes de oro, y sandalias. Los créditos de las 11 capas nuevas están en `CREDITS.txt`.
+- `tools/classBot.mjs`: un segundo argumento elige la clase del invitado (`node tools/classBot.mjs 25 guerrero`).
+- Tests en `warrior.test.ts`: estadísticas, el combo de 2 golpes con su espera, el punto dulce, el empuje, el alcance, y que no se ofrecen ni se otorgan habilidades sin hacer.
+
+### Cambiado
+- **Habilidades sin hacer:** `choosableSkillsOf` solo da las que ya están hechas, y la definitiva solo se otorga al nivel 10 si está hecha (`isSkillImplemented`).
+- **Subir de nivel:** una elección de habilidad solo se suma si queda alguna para elegir. Si no, el panel de elección se abriría vacío y no se puede cerrar.
+- `startComboSwing` (`sim/player/state.ts`) recibe el combo (golpes y esperas). Por defecto sigue siendo el de 3 golpes de la espada.
+- Tests: `lobby.test.ts` cuenta 3 clases (el cuarto jugador entra sin clase). `classes.test.ts` pide 3 habilidades elegibles por clase en el catálogo, y que solo se ofrezcan las hechas.
+
+### Pendiente
+- **Armadura de casteo:** hoy ningún golpe interrumpe a ninguna clase, así que todavía no hay nada que proteger. Importará con el mazazo en línea y el giro, que se preparan quietos (0.18.1 y 0.18.3).
+- Clic derecho (mazazo en línea y vulnerable): fase 0.18.1.
+
+---
+
 ## [0.17.0] — alpha 0.17 — 2026-12-08
 
 Salas XL con entradas por varios lados: el último punto de mapa de `mejoras/mejoras4.md`. Antes todas las puertas de una sala XL estaban en su celda ancla, y donde una celda extra tocaba otra sala solo había pared. Rama `salas-xl-0.17`. El protocolo sigue en 9 (el mapa sale de la semilla en el cliente y en el servidor).

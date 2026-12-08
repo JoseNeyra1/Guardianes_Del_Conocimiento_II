@@ -162,19 +162,6 @@ export class GunslingerKit implements ClassKit {
       g.lineBetween(p.x, p.y, p.x + Math.cos(aim) * 120, p.y + Math.sin(aim) * 120);
     }
 
-    // Fanning: el cono mientras se apunta
-    if (sim.fanAiming) {
-      const st = computeSkillStats(this.run, 'fanning');
-      const half = Phaser.Math.DegToRad(GS.fanning.halfAngleDeg);
-      g.fillStyle(0xfde68a, 0.14);
-      g.slice(p.x, p.y, st.range, aim - half, aim + half, false);
-      g.fillPath();
-      g.lineStyle(2, 0xfde68a, 0.6);
-      g.beginPath();
-      g.arc(p.x, p.y, st.range, aim - half, aim + half, false);
-      g.strokePath();
-    }
-
     // Monedas brillando: halo
     for (const c of sim.coins) {
       if (isCoinGlowing(c.ageMs)) {

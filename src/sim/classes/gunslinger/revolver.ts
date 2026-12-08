@@ -23,7 +23,7 @@ export function primary(k: GunslingerSim, angle: number): void {
     boss.throwStone(p.body.x, p.body.y, angle);
     return;
   }
-  if (k.fullCharging || k.deadEyeChanneling || k.fanAiming) return;
+  if (k.fullCharging || k.deadEyeChanneling) return;
   if (!canFire(k.gun)) return;
   spendAmmo(k.gun, 1);
   p.state.facingAngle = angle;

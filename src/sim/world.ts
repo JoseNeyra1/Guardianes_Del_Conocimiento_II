@@ -17,8 +17,6 @@ import type { SimBomb } from './bombs';
 
 /** Paso fijo en el navegador (modo de un jugador). */
 export const SIM_STEP_MS_CLIENT = 1000 / 60;
-/** Paso fijo del servidor (0.12): 20 ticks por segundo. */
-export const SIM_STEP_MS_SERVER = 1000 / 20;
 
 /** Flujos de azar separados: lo que pase en combate no cambia el botín ni viceversa. */
 export interface SimRngStreams {

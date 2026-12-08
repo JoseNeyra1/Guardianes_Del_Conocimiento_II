@@ -1,5 +1,5 @@
 // v0.14.3: MEDIDOR DE RED. Juega partidas en Node (sin navegador ni sockets) con el mismo
-// `MatchRunner` del servidor y mide, por tick de 20 Hz, cuánto pesa lo que se manda.
+// `MatchRunner` del servidor y mide, por tick (30 Hz desde la 0.15.0), cuánto pesa lo que se manda.
 //   npm run bench:net            (o: npm run build:server && node tools/netBench.mjs [ticks] [--json])
 // Salas: combate normal, combate XL y jefe; con 1, 2 y 4 jugadores (caballeros y pistoleros
 // que caminan en círculos y atacan, con vida infinita para que nadie caiga).
@@ -13,10 +13,10 @@
 import { deflateRawSync } from 'node:zlib';
 import * as game from '../dist-server/game.mjs';
 
-const { MatchRunner, MSG, BTN, encode, startFloor, goToRoom } = game;
-// 60 ticks = 3 s de combate activo (los arbustos siguen contando): el peor caso real. Con más ticks
+const { MatchRunner, MSG, BTN, encode, startFloor, goToRoom, SERVER_TICK_HZ, SIM_STEPS_PER_TICK } = game;
+// 3 s de combate activo (los arbustos siguen contando): el peor caso real. Con más ticks
 // la sala se calma y el promedio baja.
-const TICKS = Number(process.argv[2] ?? 60);
+const TICKS = Number(process.argv[2] ?? 3 * SERVER_TICK_HZ);
 const SIZES = [1, 2, 4];
 const CLASSES = ['caballero', 'pistolero'];
 
@@ -92,7 +92,7 @@ function bench(scenario, nPlayers) {
   let maxEnemies = 0;
   for (let t = 0; t < TICKS; t++) {
     for (let i = 0; i < nPlayers; i++) {
-      const cmds = [1, 2, 3].map(() => botCommand(i, ++seq, (t * 3) / 60));
+      const cmds = Array.from({ length: SIM_STEPS_PER_TICK }, () => botCommand(i, ++seq, (t * SIM_STEPS_PER_TICK) / 60));
       runner.pushCommands(players[i].id, cmds);
     }
     const t0 = performance.now();
@@ -128,9 +128,9 @@ function bench(scenario, nPlayers) {
     fullAvg: avg(full.raw),
     fullCount: full.raw.length,
     eventsAvg: avg(eventBytes),
-    // Lo que sale por segundo por jugador: (fotos + eventos) × 20 Hz
-    kbPerSec: ((avg([...delta.raw, ...full.raw]) + avg(eventBytes)) * 20) / 1024,
-    kbPerSecDeflate: ((avg([...delta.deflate, ...full.deflate]) + avg(eventDeflate)) * 20) / 1024,
+    // Lo que sale por segundo por jugador: (fotos + eventos) × SERVER_TICK_HZ
+    kbPerSec: ((avg([...delta.raw, ...full.raw]) + avg(eventBytes)) * SERVER_TICK_HZ) / 1024,
+    kbPerSecDeflate: ((avg([...delta.deflate, ...full.deflate]) + avg(eventDeflate)) * SERVER_TICK_HZ) / 1024,
     simMs: avg(simMs),
     snapMs: avg(snapMs),
     secAvg
@@ -145,7 +145,7 @@ for (const scenario of Object.keys(SCENARIOS)) for (const n of SIZES) {
   else console.log(`(sin sala para "${scenario}")`);
 }
 
-console.log(`\nRed por tick (20 Hz), ${TICKS} ticks por caso. Bytes de JSON; "defl" = deflate nivel 3 sin memoria (peor caso).`);
+console.log(`\nRed por tick (${SERVER_TICK_HZ} Hz), ${TICKS} ticks por caso. Bytes de JSON; "defl" = deflate nivel 3 sin memoria (peor caso).`);
 console.log('caso                 jug  enem   foto B  p95 B  defl B  compl B  even B   KB/s  KB/s defl  sim ms  foto ms');
 for (const r of rows) {
   console.log(

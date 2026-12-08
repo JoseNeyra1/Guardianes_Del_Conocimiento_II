@@ -16,7 +16,7 @@ export function deadEyeCost(k: GunslingerSim): number {
 }
 
 export function startDeadEye(k: GunslingerSim): void {
-  if (k.fullCharging || k.fanAiming) return;
+  if (k.fullCharging) return;
   if (!preCheck(k, 'deadeye')) return;
   const ammo = isReloading(k.gun) ? 0 : k.gun.ammo;
   if (deadEyeShotsAvailable(ammo, k.ctx.run().mana, deadEyeCost(k)) <= 0) {

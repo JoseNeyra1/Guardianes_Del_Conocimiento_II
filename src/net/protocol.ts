@@ -23,10 +23,10 @@ export const PROTOCOL_VERSION = 9;
 /** Ruta del WebSocket en el mismo servidor y puerto que el juego y la API. */
 export const WS_PATH = '/ws';
 
-/** Ritmo del bucle del servidor (pasos por segundo) que se anuncia al conectar. */
-export const SERVER_TICK_HZ = 20;
+/** Ritmo del servidor (v0.15.0: 30 ticks/s, 2 pasos por tick): vive en `tickRate.ts`. */
+export { SERVER_TICK_HZ, SIM_STEPS_PER_TICK } from './tickRate';
 
-/** Comandos como máximo en un mensaje `input` (el cliente los junta: ~3 por tick). */
+/** Comandos como máximo en un mensaje `input` (el navegador manda 1 o 2 por cuadro). */
 export const MAX_INPUT_COMMANDS = 8;
 
 /** Tamaño máximo de un mensaje del cliente (bytes). Uno más grande cierra la conexión. */

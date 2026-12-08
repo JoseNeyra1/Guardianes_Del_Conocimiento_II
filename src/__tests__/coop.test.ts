@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DungeonRoom } from '../rules/dungeonGenerator';
-import { MatchRunner } from '../net/matchRunner';
+import { MatchRunner, SIM_STEPS_PER_TICK } from '../net/matchRunner';
 import { applySnapshot, SnapshotWriter } from '../net/replica';
 import { makeBot } from './helpers/matchBot';
 import {
@@ -203,13 +203,14 @@ describe('cooperativo: todos juegan en el servidor (v0.13.1)', () => {
     const [a, b] = r.match.players;
     const ax = a.body.x;
     const bx = b.body.x;
-    r.pushCommands('g:a', walk(0, 3, 1));
-    r.pushCommands('g:b', walk(0, 3, -1));
-    r.pushCommands('g:nadie', walk(0, 3, 1));
+    const n = SIM_STEPS_PER_TICK;
+    r.pushCommands('g:a', walk(0, n, 1));
+    r.pushCommands('g:b', walk(0, n, -1));
+    r.pushCommands('g:nadie', walk(0, n, 1));
     r.tick();
     expect(a.body.x).toBeGreaterThan(ax);
     expect(b.body.x).toBeLessThan(bx);
-    expect(r.snapshot().acks).toEqual({ 'g:a': 3, 'g:b': 3 });
+    expect(r.snapshot().acks).toEqual({ 'g:a': n, 'g:b': n });
   });
 
   it('un menú abierto no pausa la partida en grupo (sí jugando solo)', () => {

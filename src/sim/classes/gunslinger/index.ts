@@ -6,7 +6,7 @@ import { fx, runPending, targetPos } from './shared';
 import { primary, stepBullets } from './revolver';
 import { secondaryDown } from './qorilazo';
 import { releaseFullShot, startFullShot } from './fullShot';
-import { fireFanning, startFanning } from './fanning';
+import { fireFanning } from './fanning';
 import { stepCoins, throwCoin } from './coinShot';
 import { deadEyePlan, fireDeadEye, startDeadEye, stepDeadEye } from './deadEye';
 import { GS, type BulletTarget, type MarkedTarget, type PendingAction, type SimCoin, type SimPlayerBullet } from './common';
@@ -19,7 +19,7 @@ export type { BulletKind, BulletTarget, SimPlayerBullet, SimCoin, MarkedTarget }
  *  - Clic derecho: qorilazo. Empuja según la vida del enemigo (los jefes no se mueven), la punta
  *    además aturde y deshace las balas que toca. No hace daño.
  *  - Q Full shot (mantener): bala cargada que explota 1 o 2 veces.
- *  - R Fanning (mantener para ver el cono): vacía el tambor en abanico.
+ *  - R Fanning: al apretar, vacía el tambor en abanico (sin cono previo desde la v0.15.1).
  *  - F Coin shot: lanza un real; si una bala lo golpea, se parte y las mitades buscan enemigos.
  *  - X Dead Eye: canaliza, marca hasta 3 objetivos y dispara de 1 a 3 tiros de 2 balas.
  * Las cifras salen de `BALANCE.gunslinger`, de `computeSkillStats` y de `rules/gunslinger.ts`.
@@ -48,9 +48,6 @@ export class GunslingerSim {
   fullChargeMs = 0;
   fullLevelShown: 0 | 1 | 2 = 0;
 
-  // Fanning
-  fanAiming = false;
-
   // Dead Eye
   deadEyeChanneling = false;
   deadEyeMs = 0;
@@ -74,21 +71,19 @@ export class GunslingerSim {
       else startDeadEye(this);
       return;
     }
-    if (this.deadEyeChanneling || this.fullCharging || this.fanAiming) return;
+    if (this.deadEyeChanneling || this.fullCharging) return;
     if (id === 'fullshot') startFullShot(this);
-    else if (id === 'fanning') startFanning(this);
+    else if (id === 'fanning') fireFanning(this);
     else if (id === 'coinshot') throwCoin(this);
   }
 
   skillUp(id: SkillId): void {
     if (id === 'fullshot' && this.fullCharging) releaseFullShot(this);
-    if (id === 'fanning' && this.fanAiming) fireFanning(this);
   }
 
   /** Teclas soltadas mientras había un modal abierto. */
   reconcileHeld(skills: ReadonlySet<SkillId>): void {
     if (this.fullCharging && !skills.has('fullshot')) releaseFullShot(this);
-    if (this.fanAiming && !skills.has('fanning')) fireFanning(this);
   }
 
   targetPos(t: BulletTarget): { x: number; y: number } | null {
@@ -129,13 +124,11 @@ export class GunslingerSim {
   movement(): ClassMovement {
     if (this.deadEyeChanneling) return { mode: 'libre', speedFactor: 0.55 };
     if (this.fullCharging) return { mode: 'libre', speedFactor: 0.65 };
-    if (this.fanAiming) return { mode: 'libre', speedFactor: 0.85 };
     return { mode: 'libre', speedFactor: 1 };
   }
 
   cancelHeld(): void {
     this.fullCharging = false;
-    this.fanAiming = false;
     if (this.deadEyeChanneling) {
       this.deadEyeChanneling = false;
       this.marked = [];

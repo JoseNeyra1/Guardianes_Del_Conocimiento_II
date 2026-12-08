@@ -123,13 +123,14 @@ describe('flujo de la run (v0.12.4)', () => {
 });
 
 describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
-  it('3 pasos de 60 Hz por tick; reconoce el último comando (ack); ignora a otros jugadores', () => {
+  it('SIM_STEPS_PER_TICK pasos de 60 Hz por tick (v0.15.0: 2); reconoce el último comando (ack); ignora a otros jugadores', () => {
     const r = new MatchRunner({ seed: 'runner', classId: 'caballero', playerId: 'g:a' });
     const first = r.tick();
     expect(first.some((ev) => ev.type === 'campEntered')).toBe(true);
-    expect(r.match.world.tick).toBe(3);
+    expect(SIM_STEPS_PER_TICK).toBe(2);
+    expect(r.match.world.tick).toBe(SIM_STEPS_PER_TICK);
     const x0 = r.match.players[0].body.x;
-    const cmds = [1, 2, 3].map((seq) => ({ ...emptyCommand(seq), moveX: 1 }));
+    const cmds = Array.from({ length: SIM_STEPS_PER_TICK }, (_, i) => ({ ...emptyCommand(i + 1), moveX: 1 }));
     r.pushCommands('g:otro', cmds);
     r.tick();
     expect(r.match.players[0].body.x).toBe(x0);
@@ -137,7 +138,7 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     r.pushCommands('g:a', cmds); // repetidos: se ignoran
     r.tick();
     expect(r.match.players[0].body.x).toBeGreaterThan(x0);
-    expect(r.snapshot().acks['g:a']).toBe(3);
+    expect(r.snapshot().acks['g:a']).toBe(SIM_STEPS_PER_TICK);
     // Sin comandos nuevos repite el último (sigue caminando) sin reaplicar botones
     const x1 = r.match.players[0].body.x;
     r.tick();
@@ -169,7 +170,7 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     const r = new MatchRunner({ seed: 'cola', classId: 'caballero', playerId: 'g:a' });
     r.pushCommands('g:a', Array.from({ length: 40 }, (_, i) => emptyCommand(i + 1)));
     r.tick();
-    expect(r.snapshot().acks['g:a']).toBe(40 - MAX_QUEUED_COMMANDS + 3);
+    expect(r.snapshot().acks['g:a']).toBe(40 - MAX_QUEUED_COMMANDS + SIM_STEPS_PER_TICK);
   });
 
   it('v0.12.8: al descartar comandos viejos no se pierden los clics', () => {

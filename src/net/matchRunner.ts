@@ -7,26 +7,31 @@ import { addMatchPlayer, applyMatchAction, createMatch, removeMatchPlayer, type 
 import { SIZE_PRESETS, applyDebugOp, type DebugOp } from '../sim/run/debug';
 import type { ActionResult, RunAction } from '../sim/run/actions';
 import { createFlow, enterCamp, stepMatchFlow, type MatchFlow } from '../sim/run/matchFlow';
+import { SIM_STEPS_PER_TICK } from './tickRate';
 import { SnapshotWriter, type MatchSnapshot } from './replica';
+
+export { SIM_STEPS_PER_TICK };
 
 /**
  * v0.12.4: UNA PARTIDA EN EL SERVIDOR. Corre la `SimMatch` con su flujo (campamento, salas,
  * pisos) con los comandos que manda el jugador, y arma lo que se le envía: los eventos de cada
  * tick y una foto del estado (snapshot) para dibujar.
  *
- * El servidor hace un tick a 20 Hz; cada tick da 3 pasos de la simulación a 60 Hz, el mismo
- * paso que el navegador (así la predicción de la 0.12.6 coincide con el servidor).
+ * El servidor hace un tick a 30 Hz (v0.15.0; antes 20); cada tick da 2 pasos de la simulación a
+ * 60 Hz (`SIM_STEPS_PER_TICK`), el mismo paso que el navegador (así la predicción de la 0.12.6
+ * coincide con el servidor).
  *
  * v0.13.1 (cooperativo): juegan todos los de la sala, cada uno con su clase y su cola de
  * comandos. Con un solo jugador, un menú abierto pausa la partida; con varios, no.
  */
-export const SIM_STEPS_PER_TICK = 3;
 /**
  * Comandos en espera como máximo (si llegan más, se descartan los más viejos: menos retraso).
  * v0.12.8: 6 (dos ticks, ~100 ms) en vez de 12; lo apretado en los descartados pasa al siguiente.
- * v0.14.6: 3 (un tick, ~50 ms). Tras un tirón de la red, el retraso vuelve antes a lo normal.
+ * v0.14.6: un tick (3 a 20 ticks/s, ~50 ms). Tras un tirón de la red, el retraso vuelve antes a lo normal.
+ * v0.15.0: sigue siendo un tick (2 a 30 ticks/s, ~33 ms). Si quedara en 3, el tercero se quedaría
+ * esperando para siempre: cada comando llegaría un paso (~17 ms) más tarde.
  */
-export const MAX_QUEUED_COMMANDS = 3;
+export const MAX_QUEUED_COMMANDS = SIM_STEPS_PER_TICK;
 
 const EQUIP_SLOTS: readonly EquipSlot[] = ['sword', 'armor', 'shield'];
 
@@ -169,7 +174,7 @@ export class MatchRunner {
     this.writer.requestFull();
   }
 
-  /** Un tick del servidor: 3 pasos de 60 Hz. Devuelve sus eventos. */
+  /** Un tick del servidor: SIM_STEPS_PER_TICK pasos de 60 Hz (v0.15.0: 2). Devuelve sus eventos. */
   tick(): SimEvent[] {
     const events = this.pending;
     this.pending = [];

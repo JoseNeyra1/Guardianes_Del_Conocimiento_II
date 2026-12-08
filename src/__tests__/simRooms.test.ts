@@ -14,6 +14,12 @@ import {
   TRAPDOOR,
   ATRIL,
   addTerrainLayout,
+  ROCK_E,
+  ROCK_N,
+  ROCK_S,
+  ROCK_W,
+  rockBodyInTile,
+  rockTiles,
   applyTerrain,
   buildRoomTerrain,
   createPlayer,
@@ -117,6 +123,22 @@ describe('terreno de la sala (v0.11.4)', () => {
     p.state.dashActiveMs = 0;
     stepHazards(w, p);
     expect(ofType(w, 'hazardTouched')).toEqual([{ type: 'hazardTouched', playerId: 'local', damage: 10 }]);
+  });
+
+  it('rocas juntas (v0.15.1): cada una sabe sus vecinas y no queda hueco entre ellas', () => {
+    // Una L: (3,3) con vecina abajo (3,4), y (3,4) con vecina a la derecha (4,4)
+    const tiles = rockTiles([{ col: 3, row: 3 }, { col: 3, row: 4 }, { col: 4, row: 4 }, { col: 8, row: 1 }]);
+    expect(tiles.map((t) => t.mask)).toEqual([ROCK_S, ROCK_N | ROCK_E, ROCK_W, 0]);
+    // Suelta: igual que antes. Con vecinas: llega al borde de la baldosa de ese lado.
+    expect(rockBodyInTile(0)).toEqual({ offX: 2, offY: 4, w: 60, h: 52 });
+    expect(rockBodyInTile(ROCK_S)).toEqual({ offX: 2, offY: 4, w: 60, h: 60 });
+    expect(rockBodyInTile(ROCK_N | ROCK_E)).toEqual({ offX: 2, offY: 0, w: 62, h: 56 });
+
+    const w = worldWith(makeRoom('COMBAT'));
+    addTerrainLayout(w.terrain, { obstacles: [{ col: 3, row: 3 }, { col: 3, row: 4 }, { col: 4, row: 4 }], hazards: [] });
+    const [top, mid, right] = w.terrain.rocks;
+    expect(top.y + top.h).toBe(mid.y); // vertical: pegadas
+    expect(mid.x + mid.w).toBe(right.x); // horizontal: pegadas
   });
 });
 

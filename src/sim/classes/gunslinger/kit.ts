@@ -87,7 +87,6 @@ export const GUNSLINGER_NET = {
   fullCharging: 'net',
   fullChargeMs: 'net',
   fullLevelShown: 'net',
-  fanAiming: 'net',
   deadEyeChanneling: 'net',
   deadEyeMs: 'net',
   marked: 'net'

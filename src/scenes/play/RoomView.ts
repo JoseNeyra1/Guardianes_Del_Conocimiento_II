@@ -15,7 +15,7 @@ import {
   worldSize
 } from '../../game/roomGeometry';
 import { sfx } from '../../game/soundFx';
-import { CAMP } from '../../sim';
+import { CAMP, rockBodyInTile, rockTiles } from '../../sim';
 import { DIR_DELTAS, type Direction, type DungeonMap, type DungeonRoom, type RoomKind } from '../../rules/dungeonGenerator';
 import { SeededRng } from '../../rules/prng';
 import { cellTileOrigin, hasCell, roomCells, roomFootprint, type CellOffset } from '../../rules/roomShape';
@@ -28,8 +28,6 @@ import type { TerrainLayout } from '../rooms';
  * lo decide la partida (`sim/match/rooms.ts`).
  */
 
-/** Colisión de las rocas (textura 64×64): igual al dibujo, casi la casilla entera (v0.8.1). */
-const ROCK_BODY = { w: 60, h: 52, offX: 2, offY: 4 };
 
 export interface DoorVisual {
   dir: Direction;
@@ -434,13 +432,15 @@ export class RoomView {
   /** v0.12.0: rocas, pinchos y antorchas ya están en el terreno de la partida (`enterMatchRoom`); aquí su dibujo. */
   spawnTerrain(interior?: TerrainLayout): void {
     if (!interior) return;
-    for (const obs of interior.obstacles) {
+    // v0.15.1: cada roca usa la pieza según sus vecinas, y las rocas juntas se ven como una sola
+    for (const obs of rockTiles(interior.obstacles)) {
       const p = tileToWorld(obs.col, obs.row);
-      const rock = this.obstacles.create(p.x, p.y, 'obstacle_rock') as Phaser.Physics.Arcade.Sprite;
+      const rock = this.obstacles.create(p.x, p.y, `obstacle_rock_${obs.mask}`) as Phaser.Physics.Arcade.Sprite;
       rock.setDepth(5);
+      const b = rockBodyInTile(obs.mask);
       const body = rock.body as Phaser.Physics.Arcade.StaticBody;
-      body.setSize(ROCK_BODY.w, ROCK_BODY.h);
-      body.setOffset(ROCK_BODY.offX, ROCK_BODY.offY);
+      body.setSize(b.w, b.h);
+      body.setOffset(b.offX, b.offY);
     }
     for (const haz of interior.hazards) {
       const p = tileToWorld(haz.col, haz.row);

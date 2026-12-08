@@ -231,12 +231,10 @@ describe('pistolero en la simulación', () => {
     expect(fxOf(r.w).filter((f) => f.k === 'ring').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('Fanning: vacía el tambor en abanico, una bala cada 28 ms', () => {
+  it('Fanning: al apretar [R] vacía el tambor en abanico, una bala cada 28 ms', () => {
     const r = rig('pistolero', ['fanning']);
     const g = new GunslingerSim(r.ctx);
     g.skillDown('fanning');
-    expect(g.fanAiming).toBe(true);
-    g.skillUp('fanning');
     expect(g.gun.ammo).toBe(0);
     run(r, g, 50);
     const first = g.bullets.length;
@@ -264,7 +262,6 @@ describe('pistolero en la simulación', () => {
     const r = rig('pistolero', ['fanning']);
     const g = new GunslingerSim(r.ctx);
     g.skillDown('fanning');
-    g.skillUp('fanning');
     g.clear();
     run(r, g, 300);
     expect(g.bullets).toHaveLength(0);

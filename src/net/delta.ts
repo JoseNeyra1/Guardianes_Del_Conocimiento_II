@@ -21,6 +21,12 @@ import type { SimPlayer } from '../sim/player/playerSim';
 /** `net`: viaja en la foto. `local`: lo calcula el navegador (p. ej. dónde se dibujaba antes). */
 export type NetRole = 'net' | 'local';
 
+/**
+ * v0.14.5: los campos de DATOS del estado de una clase (sin métodos ni `ctx`, la referencia a la
+ * partida). Para declarar qué viaja de `kit.sim` con `satisfies Record<SimFields<T>, NetRole>`.
+ */
+export type SimFields<T> = Exclude<{ [K in keyof T]: T[K] extends (...args: never[]) => unknown ? never : K }[keyof T], 'ctx'>;
+
 /** El jugador: `prevX/prevY` los pone el navegador al interpolar. */
 export const PLAYER_NET = {
   id: 'net',

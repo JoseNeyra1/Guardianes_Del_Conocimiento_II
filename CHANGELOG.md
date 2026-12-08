@@ -15,6 +15,40 @@ Reglas para versionar:
 
 ---
 
+## [0.14.5] — alpha 0.14.5 — 2026-12-07
+
+Escalabilidad, fase 6: **un módulo único por clase** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo: lo que viaja pesa lo mismo que en la 0.14.4.
+
+### Añadido
+- **Registro de clases de la simulación** `SIM_CLASSES` (`src/sim/classes/registry.ts`). Cada clase es un módulo con `createKit` (su kit) y `net` (qué viaja de su estado). `createPlayerKit` y la réplica pasan por aquí.
+- **Registro de vistas** `CLASS_VIEWS` (`src/game/classes/registry.ts`). Lo usa `createClassKit`.
+- **Qué viaja de cada kit, declarado**: `KNIGHT_NET` y `GUNSLINGER_NET` (`satisfies Record<SimFields<T>, NetRole>`). Un campo nuevo en `KnightSim` o `GunslingerSim` no compila hasta decidir si viaja. `SimFields<T>` (en `net/delta.ts`) son los campos de datos sin métodos ni `ctx`.
+- `PlayerKitSim.sim`: el estado de la clase es parte del contrato del kit.
+- `src/__tests__/classRegistry.test.ts` (3 tests): cada clase del catálogo tiene simulación, red y vista; la declaración cubre todo el estado; y con todas las habilidades en uso, el estado de cada kit llega igual al navegador.
+- `tools/classBot.mjs`: dos bots (caballero anfitrión y pistolero) contra el servidor real. Suben de nivel con depuración, eligen y usan todas las habilidades, y arman su copia con las fotos como el navegador. El bundle del servidor exporta `applySnapshot` para esto.
+- Guía `arquitectura-juego-modular.md`: lista "Crear una clase nueva" paso a paso.
+
+### Cambiado
+- **Una habilidad por archivo.**
+  - Caballero (`src/sim/classes/knight/`): `index.ts` (estado, consultas, `tryCast`, `step`), `embiste.ts`, `sierra.ts`, `tajo.ts`, `juicio.ts`, `sword.ts` (combo de espada), `shield.ts` (escudo), `kit.ts`, `shared.ts` y `common.ts`.
+  - Pistolero (`src/sim/classes/gunslinger/`): `index.ts`, `revolver.ts`, `qorilazo.ts`, `fullShot.ts`, `fanning.ts`, `coinShot.ts`, `deadEye.ts`, `kit.ts`, `shared.ts` y `common.ts`.
+  - El código de cada habilidad es el mismo: pasó de métodos a funciones que reciben el estado.
+- `sim/player/playerKit.ts` queda con lo común a todas las clases: `KitEnv`, `PlayerKitSim` y el contexto de las habilidades.
+
+### Eliminado
+- Los dos `KIT_FACTORIES` (simulación y navegador) y los `as unknown as { sim }` de `replica.ts`.
+- `src/sim/classes/knight.ts` y `gunslinger.ts`. Las importaciones de `classes/knight` y `classes/gunslinger` siguen funcionando: ahora apuntan a la carpeta.
+
+### Verificación
+- 398 tests pasan y `tsc` no da errores. `npm run bench:net` da lo mismo que la 0.14.4 (combate con 4 jugadores: 3,8 KB; jefe con 4: 2,0 KB).
+- Contra el servidor real con dos jugadores (`tools/classBot.mjs`): todas las habilidades de las dos clases llegaron a la copia del cliente sin errores. Caballero: embiste, sierra, carga del Tajo, ondas y Juicio. Pistolero: balas, qorilazo, carga de Full shot, abanico, monedas, Dead Eye y recarga.
+- En el navegador solo se comprobó que el cliente compila y se conecta. El panel no dibujaba cuadros (estaba en segundo plano), así que no se vieron los efectos en pantalla.
+
+### Sin hacer (a propósito)
+- Ids numéricos en la red. El tamaño ya cumple la meta y queda para cuando haga falta.
+
+---
+
 ## [0.14.4] — alpha 0.14.4 — 2026-12-07
 
 Escalabilidad, fase 5: **réplica declarada** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego. **Protocolo 9** (los navegadores abiertos deben recargar).

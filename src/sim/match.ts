@@ -14,7 +14,8 @@ import { clearEnemies, stepEnemies, stunEnemy, type EnemyTarget } from './enemyS
 import type { SimEvent } from './events';
 import { clearPickups, stepPickups } from './pickups';
 import { adoptPlayer, createPlayer, nearestPlayer, outOfPlay, stepPlayer, teleportPlayer, type SimPlayer } from './player/playerSim';
-import { createPlayerKit, type KitEnv, type PlayerKitSim } from './player/playerKit';
+import { createPlayerKit } from './classes/registry';
+import type { KitEnv, PlayerKitSim } from './player/playerKit';
 import { setBushes, stepBushes } from './room/bushes';
 import { PuzzleSim } from './room/puzzle';
 import { defeatRoomBoss, type RoomUse } from './room/roomUse';

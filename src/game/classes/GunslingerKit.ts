@@ -4,7 +4,7 @@ import type { SkillId } from '../../data/skillCatalog';
 import { fullShotLevel, isCoinGlowing, isReloading, readyCoins, reloadRatio } from '../../rules/gunslinger';
 import { computeSkillStats } from '../../rules/skills';
 import type { GunslingerSim } from '../../sim/classes/gunslinger';
-import type { GunslingerKitSim } from '../../sim/player/playerKit';
+import type { GunslingerKitSim } from '../../sim/classes/gunslinger/kit';
 import type { ClassKit, ClassKitHost, ClassKitHud } from './types';
 
 /**

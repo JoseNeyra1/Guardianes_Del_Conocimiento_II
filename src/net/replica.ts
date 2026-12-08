@@ -1,7 +1,9 @@
 import { STATUS } from '../data/statusCatalog';
 import type { MapSizePreset } from '../rules/dungeonGenerator';
 import { StatusSet, type StatusDef } from '../rules/status';
+import { kitNetFields } from '../sim/classes/registry';
 import { currentRoom, refreshStats, startFloor, type SimMatch } from '../sim/match';
+import type { PlayerKitSim } from '../sim/player/playerKit';
 import type { MatchFlow } from '../sim/run/matchFlow';
 import {
   BOMB_NET,
@@ -294,7 +296,8 @@ export class SnapshotWriter {
     const kits: MatchSnapshot['kits'] = {};
     const kitsNow = new Map<string, unknown>();
     for (const [id, kit] of Object.entries(match.kits)) {
-      const wire = { aim: kit.aim, sim: toWire((kit as unknown as { sim: unknown }).sim) };
+      // v0.14.5: del estado de la clase viaja lo que declara su módulo (`SIM_CLASSES[clase].net`)
+      const wire = { aim: kit.aim, sim: writeEntity(kit.sim, kitNetFields(kit.classId), toWire) };
       kitsNow.set(id, wire);
       const prev = full ? undefined : this.lastKits.get(id);
       const d = prev === undefined ? wire : diffWire(prev, wire);
@@ -446,7 +449,7 @@ export function applySnapshot(match: SimMatch, snap: MatchSnapshot, alpha = 1): 
   }
 
   for (const [id, d] of Object.entries(snap.kits)) {
-    const kit = match.kits[id] as unknown as { aim: number; sim: unknown } | undefined;
+    const kit: PlayerKitSim | undefined = match.kits[id];
     if (!kit) continue;
     const k = d as { aim?: number; sim?: Wire };
     if (k.aim !== undefined) kit.aim = k.aim;

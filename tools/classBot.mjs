@@ -1,0 +1,140 @@
+// v0.14.5: PRUEBA DE CLASES CONTRA EL SERVIDOR REAL. Dos bots (caballero anfitrión y pistolero) se
+// unen a una sala, suben de nivel con el panel de depuración, eligen todas las habilidades y las
+// usan una tras otra. Cada bot arma su copia de la partida con las fotos (como el navegador) y
+// cuenta qué estado de su clase llegó: ondas, sierra, juicio, balas, monedas, marcas…
+//   npm run build:server && GAME_PORT=3002 node tools/classBot.mjs [segundos]
+// (el servidor tiene que aceptar las órdenes de depuración: en desarrollo o con GAME_DEBUG=1)
+import WebSocket from 'ws';
+import * as game from '../dist-server/game.mjs';
+
+const { MSG, PROTOCOL_VERSION, BTN, encode, decodeServer, createMatch, addMatchPlayer, applySnapshot, kitOf, runOf } = game;
+const SECS = Number(process.argv[2] ?? 25);
+const URL = `ws://localhost:${process.env.GAME_PORT ?? 3001}/ws`;
+const SKILLS = { caballero: ['embiste', 'sierra', 'tajo', 'juicio'], pistolero: ['fullshot', 'fanning', 'coinshot', 'deadeye'] };
+// Dead Eye antes del abanico (que vacía el tambor)
+const BUTTONS = [BTN.attack, BTN.secondary, BTN.skill4, BTN.skill3, BTN.skill1, BTN.skill2];
+
+function bot(classId, hostCode) {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(URL);
+    const send = (m) => ws.send(encode(m));
+    const seen = {};
+    const note = (k, ok) => {
+      if (ok) seen[k] = (seen[k] ?? 0) + 1;
+    };
+    let me = '';
+    let code = hostCode;
+    let match = null;
+    let playing = false;
+    let seq = 0;
+    let t0 = 0;
+    let actionId = 1;
+    let errors = 0;
+    let snaps = 0;
+    ws.on('open', () => send({ t: MSG.hello, v: PROTOCOL_VERSION }));
+    ws.on('message', (d) => {
+      const m = decodeServer(d.toString());
+      if (!m) return;
+      if (m.t === MSG.welcome) {
+        me = m.id;
+        if (!m.debug) console.log(`[${classId}] el servidor no acepta depuración (GAME_DEBUG=1)`);
+        send(code ? { t: MSG.joinRoom, code } : { t: MSG.createRoom });
+      }
+      if (m.t === MSG.error || m.t === MSG.lobbyError) console.log(`[${classId}] error`, m.code ?? '', m.msg ?? '');
+      if (m.t === MSG.room && m.room) {
+        const mine = m.room.players.find((p) => p.id === me);
+        if (!code) {
+          code = m.room.code;
+          bots.onCode?.(code);
+        }
+        if (m.room.state === 'lobby' && mine && mine.classId !== classId) send({ t: MSG.pickClass, classId });
+        else if (m.room.state === 'lobby' && mine && !hostCode && m.room.players.length > 1 && m.room.players.every((p) => p.id === me || p.ready)) send({ t: MSG.startMatch });
+        else if (m.room.state === 'lobby' && mine && hostCode && !mine.ready) send({ t: MSG.setReady, ready: true });
+        if (m.room.state === 'playing' && !playing) {
+          playing = true;
+          t0 = Date.now();
+          if (!hostCode) {
+            send({ t: MSG.debug, op: { op: 'cheats', infiniteHp: true, infiniteMana: true } });
+            for (let i = 0; i < 4; i++) send({ t: MSG.debug, op: { op: 'xp', amount: 5000 } });
+          }
+          // Las elecciones de habilidad (el servidor responde NOT_OFFERED si ya no quedan)
+          let tries = 0;
+          const pick = setInterval(() => {
+            for (const skill of SKILLS[classId]) send({ t: MSG.action, id: actionId++, action: { type: 'chooseSkill', skill } });
+            if (++tries > 6) clearInterval(pick);
+          }, 500);
+        }
+      }
+      if (m.t === MSG.snapshot) {
+        snaps++;
+        try {
+          if (m.s.full && !match) {
+            match = createMatch({ seed: m.s.seed, classId });
+            for (const [id] of m.s.ent.players.u) addMatchPlayer(match, id, undefined, undefined, id === me ? classId : classId === 'caballero' ? 'pistolero' : 'caballero');
+          }
+          if (match) {
+            applySnapshot(match, m.s);
+            const p = match.players.find((x) => x.id === me);
+            const sim = p ? kitOf(match, p).sim : null;
+            if (sim) {
+              note('estado', true);
+              if (classId === 'caballero') {
+                note('embiste', sim.embisteMs > 0);
+                note('estocadas', sim.stabsLeft > 0);
+                note('sierra', sim.saw !== null);
+                note('carga tajo', sim.tajoCharging);
+                note('ondas', sim.waves.length > 0);
+                note('juicio', sim.juicioMs > 0);
+              } else {
+                note('balas', sim.bullets.length > 0);
+                note('lazo', sim.lassoMs > 0);
+                note('carga full', sim.fullCharging);
+                note('abanico', sim.fanAiming);
+                note('monedas', sim.coins.length > 0);
+                note('dead eye', sim.deadEyeChanneling);
+                note('recarga', sim.gun.reloadMs > 0);
+              }
+            }
+          }
+        } catch (e) {
+          if (errors++ < 3) console.log(`[${classId}] error al aplicar la foto:`, e.message);
+        }
+      }
+    });
+    const iv = setInterval(() => {
+      if (!playing) return;
+      const t = (Date.now() - t0) / 1000;
+      if (t > SECS) {
+        clearInterval(iv);
+        ws.close();
+        const p = match?.players.find((x) => x.id === me);
+        const run = p ? runOf(match, p) : null;
+        resolve({ classId, snaps, errors, seen, level: run?.level, skills: run?.skillsUnlocked });
+        return;
+      }
+      if (t < 4) return; // primero sube de nivel y elige
+      const cmds = [1, 2, 3].map(() => {
+        seq++;
+        // Cada 150 pasos (2,5 s) otro botón: mantenido 40 pasos y suelto el resto (las habilidades largas terminan) (el ataque se repite)
+        const phase = Math.floor(seq / 150) % BUTTONS.length;
+        const btn = BUTTONS[phase];
+        const step = seq % 150;
+        const first = step === 1;
+        const last = step === 40;
+        const idle = step === 0 || step > 40;
+        const a = seq * 0.02;
+        return { seq, moveX: 0, moveY: 0, aim: a, held: last || idle ? 0 : btn, pressed: !idle && (first || (phase === 0 && seq % 8 === 0)) ? btn : 0, released: last ? btn : 0 };
+      });
+      send({ t: MSG.input, cmds });
+    }, 50);
+  });
+}
+
+const bots = {};
+const host = bot('caballero', null);
+const guest = new Promise((resolve) => {
+  bots.onCode = (code) => bot('pistolero', code).then(resolve);
+});
+const results = await Promise.all([host, guest]);
+for (const r of results) console.log(`${r.classId} (nivel ${r.level}, ${r.skills?.join(' ')}): ${r.snaps} fotos, ${r.errors} errores;`, JSON.stringify(r.seen));
+process.exit(0);

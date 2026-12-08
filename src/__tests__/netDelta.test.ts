@@ -15,7 +15,7 @@ import {
 import { MatchRunner, SIM_STEPS_PER_TICK } from '../net/matchRunner';
 import { applySnapshot, fromWire, mergeWire, toWire, type MatchSnapshot } from '../net/replica';
 import type { DungeonRoom } from '../rules/dungeonGenerator';
-import { BTN, addMatchPlayer, createMatch, goToRoom, type PlayerCommand, type SimMatch } from '../sim';
+import { BTN, addMatchPlayer, createMatch, goToRoom, kitNetFields, type PlayerCommand, type SimMatch } from '../sim';
 
 /**
  * v0.14.4: réplica declarada. Viajan solo los campos declarados de cada entidad y solo lo que
@@ -39,7 +39,7 @@ function view(m: SimMatch) {
   const w = m.world;
   const list = (xs: readonly object[], decl: Readonly<Record<string, NetRole>>) => xs.map((x) => writeEntity(x, netFields(decl), toWire));
   const kits: Record<string, unknown> = {};
-  for (const [id, k] of Object.entries(m.kits)) kits[id] = { aim: k.aim, sim: toWire((k as unknown as { sim: unknown }).sim) };
+  for (const [id, k] of Object.entries(m.kits)) kits[id] = { aim: k.aim, sim: writeEntity(k.sim, kitNetFields(k.classId), toWire) };
   return {
     roomId: m.roomId,
     players: list(m.players, PLAYER_NET),

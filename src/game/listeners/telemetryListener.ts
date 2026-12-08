@@ -1,4 +1,4 @@
-import { track } from '../../rules/telemetry';
+import { track } from '../telemetry';
 import type { EventBus, GameEventMap } from '../gameEvents';
 
 /**

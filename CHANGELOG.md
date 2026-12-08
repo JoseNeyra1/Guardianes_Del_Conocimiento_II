@@ -15,6 +15,51 @@ Reglas para versionar:
 
 ---
 
+## [0.14.8] — alpha 0.14.8 — 2026-12-07
+
+Escalabilidad, fase 8 (`mejoras/Plan_Escalabilidad_v0.14.md`, que la llama 0.14.7): **partir PlayScene y match.ts**. Los dos archivos más grandes del juego quedan divididos en partes con un solo trabajo cada una. Rama `escalabilidad-0.14`. No cambia el juego, el protocolo (sigue en 9) ni la red.
+
+### Cambiado
+- **`src/sim/match.ts` (579 líneas) quedó como índice** de 21 líneas. Sus partes están en `src/sim/match/`:
+  - `types.ts`: `SimMatch` y sus opciones;
+  - `create.ts`: crear la partida, una run nueva y empezar un piso;
+  - `players.ts`: agregar, quitar y adoptar jugadores, `runOf`, `statsOf`, `classOf` y `kitOf`;
+  - `rooms.ts`: entrar a una sala, sólidos, [E] y si hay combate (con `SIM_ROOMS`);
+  - `commands.ts`: lo que hacen los botones de un comando y las acciones de menú;
+  - `events.ts`: `applyMatchEvent` (golpes, caídos, XP, botín, secretos y el jefe);
+  - `step.ts`: `stepMatch`.
+
+  El código se movió sin cambios, y quien importaba de `sim/match` sigue igual.
+- **`PlayScene.ts` bajó de 1975 a 875 líneas** (la meta era menos de 900). Ahora es un coordinador: maneja el ciclo de la escena, el flujo de la run (campamento, salas, run nueva, final) y conecta las partes, que viven en `src/scenes/play/`:
+  - `RoomView.ts`: suelo, muros, puertas, rocas, pinchos, antorchas y el dibujo del campamento;
+  - `InputController.ts`: teclado y mouse convertidos en comandos (con los botones guardados hasta que un paso los usa);
+  - `CameraFx.ts`: la luz del jugador, la viñeta, las chispas, las sacudidas y seguir al jugador en las salas XL;
+  - `SnapshotApplier.ts`: el juego por el servidor (fotos, eventos, reloj de dibujo, predicción y envío de comandos);
+  - `SimEventView.ts`: los eventos de combate (golpes, caídos, compañeros, XP y efectos del jefe, de la sala y de las clases);
+  - `PlayFeedback.ts`: la XP flotante, subir de nivel y sus paneles, el botín del cofre y la pista de la hoja que falta;
+  - `PlayerLook.ts`: cómo se ve el jugador local (caído, parpadeo, animación, espada y escudo);
+  - `hudSnapshot.ts`: lo que se manda al HUD y el título de la sala;
+  - `debugKeys.ts`: las teclas de depuración [V] y [T].
+- **`rules/telemetry.ts` pasó a `game/telemetry.ts`**: usa el reloj real y solo lo usa el navegador, así que no es una regla pura.
+- Las puertas de una sala recién dibujada empiezan abiertas en el dibujo, y la partida las cierra en el mismo cuadro si corresponde. Antes el dibujo arrastraba el estado de la sala anterior. No se notaba, porque de una sala cerrada no se puede salir.
+
+### Verificación
+- 408 tests pasan, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- `tools/classBot.mjs` contra el servidor: todas las habilidades de las dos clases llegan a la copia del navegador, con 0 errores.
+- En el navegador, en solitario con `?debug=1`:
+  - el campamento, el portal y la sala de inicio se dibujan con sus puertas, vasijas y flechas;
+  - en una sala de combate (rocas, pinchos y puertas con reja) las puertas se cierran, se pelea con ataque y Sierra, y al limpiar se abren y aparece el cofre;
+  - el cofre da oro y la hoja, con su aviso;
+  - morir te lleva a la sala de inicio;
+  - F7 sube de nivel, y en el nivel 3 se abre el panel de habilidad;
+  - el inventario y el mapa abren y cierran;
+  - "siguiente piso" lleva al campamento del piso 2 con el aviso de las hojas nuevas;
+  - al recargar la página en plena partida, se retoma donde estaba.
+- En cooperativo, con un bot que se une por código:
+  - se ve al compañero y su vida en el panel de grupo;
+  - con el inventario abierto, el grupo se sigue dibujando;
+  - cuando el bot se va, aparece "salió de la partida".
+
 ## [0.14.7] — alpha 0.14.7 — 2026-12-07
 
 Escalabilidad, fase 7 (`mejoras/Plan_Escalabilidad_v0.14.md`; era la 0.14.6, que se usó para la latencia): **capacidad del servidor**. Ahora el servidor tiene topes, avisa cuando una partida se pone lenta y muestra sus cifras. Además, sabemos cuánto aguanta. Rama `escalabilidad-0.14`. No cambia nada del juego. El protocolo sigue en 9.

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EVENT_SCOPE, EventBus, MAX_EVENT_DEPTH, gameEvents } from '../game/gameEvents';
 import { installGameListeners, uninstallGameListeners } from '../game/listeners';
-import { clearTelemetry, getTelemetryEvents } from '../rules/telemetry';
+import { clearTelemetry, getTelemetryEvents } from '../game/telemetry';
 
 type TestMap = { ping: { n: number }; pong: { n: number } };
 

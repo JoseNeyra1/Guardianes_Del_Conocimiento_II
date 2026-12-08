@@ -158,7 +158,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '✨',
     role: 'Rebote con reales españoles',
     description:
-      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte y las mitades buscan a los enemigos cercanos. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla. Si hay otra moneda en el aire cerca, una mitad salta primero a ella y la parte con +25 % de daño.',
+      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte y las mitades buscan a los enemigos cercanos. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla. Si hay otra moneda en el aire cerca, una mitad salta primero a ella y la parte con +25 % de daño. Cada moneda acertada suma a la racha del Dead Eye.',
     affinity: 'mochica',
     cooldownMs: 4000,
     choosable: true,
@@ -175,7 +175,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🎯',
     role: 'Definitiva: ejecución a distancia',
     description:
-      'Pulsa [X] para canalizar: marcas hasta 3 enemigos y el daño asegurado sube hasta la vida del más fuerte. Pulsa [X] otra vez (o espera) y disparas de 1 a 3 tiros de 2 balas; cada tiro va al que más daño necesita. 1/3 del maná máximo por tiro; los tiros que sobran no se gastan.',
+      'Pulsa [X] para canalizar: marcas hasta 3 enemigos y el daño asegurado sube hasta la vida del más fuerte. Pulsa [X] otra vez (o espera) y disparas de 1 a 3 tiros de 2 balas; cada tiro va al que más daño necesita. 1/3 del maná máximo por tiro; los tiros que sobran no se gastan. Racha de monedas (●●○): cada moneda que aciertas suma 1 y una que cae sin que le des la reinicia. Con racha, cada tiro gasta 1 bala; con 3, se suma un tiro gratis. Al disparar, la racha se gasta.',
     affinity: 'inca',
     cooldownMs: 1500,
     choosable: false,

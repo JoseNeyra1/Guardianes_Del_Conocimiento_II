@@ -5,13 +5,14 @@ import { damageEnemy } from '../../enemySim';
 import { dist } from '../types';
 import { castDone, failMana, fx, later, muzzle, needAmmo, preCheck } from './shared';
 import { spawnBullet } from './revolver';
+import { countCoinHits } from './coinShot';
 import { GS, type SimCoin, type SimPlayerBullet } from './common';
 import type { GunslingerSim } from './index';
 
 /**
  * Pistolero · Q FULL SHOT (mantener): bala cargada que explota 1 o 2 veces.
  * v0.16.1 (pistolero v3): si da en una moneda, la moneda explota con su multiplicador, y toda
- * explosión del Full shot hace explotar las monedas que alcanza.
+ * explosión del Full shot hace explotar las monedas que alcanza (v0.16.2: cada una suma a la racha).
  */
 
 export function startFullShot(k: GunslingerSim): void {
@@ -63,6 +64,7 @@ export function explode(k: GunslingerSim, x: number, y: number, damage: number, 
   const caught = k.coins.filter((c) => dist(x, y, c.x, c.y) <= r + GS.coin.hitRadius);
   if (caught.length === 0) return;
   k.coins = k.coins.filter((c) => !caught.includes(c));
+  countCoinHits(k, caught.length);
   for (const c of caught) explode(k, c.x, c.y, damage, true);
 }
 
@@ -80,6 +82,7 @@ export function detonateCoin(k: GunslingerSim, c: SimCoin, b: SimPlayerBullet): 
   const mult = coinMultiplier(c.ageMs, c.lifeMs);
   const damage = Math.round(b.damage * mult);
   k.coins = k.coins.filter((x) => x !== c);
+  countCoinHits(k);
   fx(k, { k: 'floatText', x: c.x, y: c.y - 12, text: `×${mult.toFixed(2)}`, color: '#fb923c' });
   explode(k, c.x, c.y, damage, true);
   if (b.fullLevel >= 2) later(k, GS.fullShot.secondBlastDelayMs, { a: 'blast', x: c.x, y: c.y, damage });

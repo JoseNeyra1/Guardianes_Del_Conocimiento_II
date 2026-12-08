@@ -350,6 +350,84 @@ describe('pistolero en la simulación', () => {
     expect(e.hp < hp || e.dead).toBe(true);
   });
 
+  it('Racha v3: cada moneda acertada suma (también las del salto y las que explotan) hasta 3', () => {
+    const r = rig('pistolero');
+    const g = new GunslingerSim(r.ctx);
+    const age = GS.coin.glowStartMs + 100;
+    // Una bala parte la primera moneda y una mitad salta a la segunda: dos aciertos
+    g.coins.push(coinAt(900, 400, 400, age), coinAt(901, 500, 400, age));
+    g.primary(0);
+    run(r, g, 600);
+    expect(g.coins).toHaveLength(0);
+    expect(g.coinStreak).toBe(2);
+    // El Full shot hace explotar dos monedas más: la racha queda en el tope
+    g.coins.push(coinAt(910, 420, 300, age), coinAt(911, 480, 300, age));
+    g.bullets.push({ id: 950, x: 300, y: 300, dirX: 1, dirY: 0, speed: GS.bulletSpeed * 0.8, traveled: 0, range: 560, damage: 40, kind: 'full', fullLevel: 1, target: null, bounces: 0 });
+    run(r, g, 300);
+    expect(g.coins).toHaveLength(0);
+    expect(g.coinStreak).toBe(GS.deadEye.streakMax);
+  });
+
+  it('Racha v3: una moneda que cae sin que le den la reinicia (cambiar de sala no)', () => {
+    const r = rig('pistolero');
+    const g = new GunslingerSim(r.ctx);
+    g.coinStreak = 2;
+    g.coins.push(coinAt(900, 500, 300, 0));
+    g.clear();
+    expect(g.coinStreak).toBe(2);
+    g.coins.push({ ...coinAt(901, 500, 300, 0), lifeMs: 200 });
+    run(r, g, 250);
+    expect(g.coins).toHaveLength(0);
+    expect(g.coinStreak).toBe(0);
+    expect(fxOf(r.w).some((f) => f.k === 'floatText' && f.text === 'racha ✕')).toBe(true);
+  });
+
+  it('Dead Eye v3: con racha 3 dispara 4 tiros (el último gratis), 1 bala por tiro, y gasta la racha', () => {
+    const r = rig('pistolero', ['deadeye']);
+    const e = spawnEnemy(r.w, 500, 400, 'melee');
+    e.hp = e.maxHp = 9999;
+    const g = new GunslingerSim(r.ctx);
+    const maxMana = maxManaOf(r.run);
+    g.coinStreak = 3;
+    g.skillDown('deadeye');
+    run(r, g, SKILL_BY_ID.deadeye.base.durationMs + 600);
+    expect(g.deadEyeChanneling).toBe(false);
+    const shots = fxOf(r.w).filter((f) => f.k === 'floatText' && f.text.startsWith('-'));
+    expect(shots.map((f) => (f.k === 'floatText' ? f.color : ''))).toEqual(['#f87171', '#f87171', '#f87171', '#fde047']);
+    // Tres tiros pagados: 3 balas y todo el maná; el cuarto no gasta nada
+    expect(g.gun.ammo).toBe(GS.magazine - 3);
+    expect(r.run.mana).toBeCloseTo(0);
+    expect(r.run.mana).toBeLessThan(maxMana / 3);
+    const dealt = shots.reduce((n, f) => n + (f.k === 'floatText' ? Number(f.text.slice(1)) : 0), 0);
+    expect(e.hp).toBe(9999 - dealt);
+    expect(g.coinStreak).toBe(0);
+  });
+
+  it('Dead Eye v3: con racha las balas impares también sirven; sin objetivos la racha no se gasta', () => {
+    const r = rig('pistolero', ['deadeye']);
+    const e = spawnEnemy(r.w, 500, 400, 'melee');
+    e.hp = e.maxHp = 9999;
+    const g = new GunslingerSim(r.ctx);
+    g.gun.ammo = 3;
+    g.coinStreak = 1;
+    g.skillDown('deadeye');
+    run(r, g, SKILL_BY_ID.deadeye.base.durationMs + 600);
+    expect(fxOf(r.w).filter((f) => f.k === 'floatText' && f.text.startsWith('-'))).toHaveLength(3);
+    expect(g.gun.ammo).toBe(0);
+    expect(g.gun.reloadMs).toBeGreaterThan(0);
+    expect(g.coinStreak).toBe(0);
+
+    // Sin enemigos al alcance: no dispara y la racha sigue
+    const r2 = rig('pistolero', ['deadeye']);
+    const g2 = new GunslingerSim(r2.ctx);
+    g2.coinStreak = 3;
+    g2.skillDown('deadeye');
+    run(r2, g2, SKILL_BY_ID.deadeye.base.durationMs + 100);
+    expect(g2.deadEyeChanneling).toBe(false);
+    expect(g2.gun.ammo).toBe(GS.magazine);
+    expect(g2.coinStreak).toBe(3);
+  });
+
   it('limpiar la sala descarta lo pendiente (ni la segunda explosión ni los tiros)', () => {
     const r = rig('pistolero', ['fanning']);
     const g = new GunslingerSim(r.ctx);

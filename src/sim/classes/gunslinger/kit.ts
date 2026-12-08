@@ -70,7 +70,8 @@ export class GunslingerKitSim implements PlayerKitSim {
 
 /**
  * v0.14.5: qué viaja del estado del pistolero (`kit.sim`). Las balas, monedas, el lazo, las
- * cargas y las marcas los dibuja la vista; el tambor y los enfriamientos van a la HUD. Las
+ * cargas y las marcas los dibuja la vista; el tambor, los enfriamientos y la racha de monedas
+ * (v0.16.2) van a la HUD. Las
  * acciones pendientes y el nivel de carga ya avisado también viajan: si el anfitrión cambia, la
  * copia sigue donde iba. Un campo nuevo en `GunslingerSim` da error de tipos aquí.
  */
@@ -89,7 +90,8 @@ export const GUNSLINGER_NET = {
   fullLevelShown: 'net',
   deadEyeChanneling: 'net',
   deadEyeMs: 'net',
-  marked: 'net'
+  marked: 'net',
+  coinStreak: 'net'
 } as const satisfies Record<SimFields<GunslingerSim>, NetRole>;
 
 /** El pistolero en la simulación: su kit y lo que viaja de él. */

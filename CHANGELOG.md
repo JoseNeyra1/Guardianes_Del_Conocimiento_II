@@ -15,6 +15,48 @@ Reglas para versionar:
 
 ---
 
+## [0.16.2] — alpha 0.16.2 — 2026-12-08
+
+Pistolero morochuco v3, fase 3 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): el Dead Eye se potencia con una racha de monedas acertadas. Es el punto A4 de `Pistolero morochuco v3.md`. Rama `pistolero-0.16`. El protocolo sigue en 9.
+
+### Añadido
+- **Racha de monedas (A4).** Es un contador por jugador, de 0 a 3 (`deadEye.streakMax`).
+  - **Acierto:** suma 1 cada moneda que una bala parte o hace explotar. También cuentan las que parte una mitad al saltar y las que hace explotar una explosión del Full shot: una cadena de 2 monedas suma 2.
+  - **Falla:** una moneda que cae sin que le den reinicia la racha. Si la racha no estaba en 0, aparece "racha ✕" en gris donde cayó.
+  - Las monedas que se descartan al cambiar de sala no cuentan como falla.
+- **Dead Eye con racha.**
+  - Con racha de 1 a 3, cada tiro gasta 1 bala en vez de 2, así que las balas impares también sirven. Cada tiro sigue costando 1/3 del maná máximo.
+  - Con la racha en 3 se suma un tiro gratis, sin bala ni maná, hasta 4 tiros.
+    - Va al final: solo se usa si el reparto necesita más tiros que los pagados.
+    - Necesita al menos un tiro pagado, porque el Dead Eye sigue dependiendo de tener balas y maná.
+    - Se ve en dorado: la línea del tiro y el daño.
+  - Al disparar, la racha se gasta. Si el Dead Eye termina sin objetivos, no se gasta.
+- **HUD:** la ranura [X] muestra la racha con puntos: ○○○, ●○○, ●●○ y ●●●.
+- El estado del pistolero tiene el campo `coinStreak`, que viaja en la foto, y los tiros pendientes del Dead Eye llevan `free`.
+- En `rules/gunslinger.ts`, las funciones puras `deadEyeBudget` (tiros pagados, tiros gratis y balas por tiro) y `addCoinStreak`.
+- Tests:
+  - sin racha, 2 balas por tiro; con racha, 1 bala por tiro; con racha 3, un tiro gratis; sin balas o sin maná, ninguno;
+  - la racha sube de 1 en 1 hasta 3;
+  - en la simulación, la cadena de monedas y el Full shot suman a la racha hasta el tope;
+  - una moneda que cae reinicia la racha, y cambiar de sala no;
+  - Dead Eye con racha 3: 4 tiros con el último gratis, 3 balas y todo el maná gastados, y la racha en 0;
+  - con racha 1 y 3 balas dispara 3 tiros, y sin objetivos la racha no se gasta;
+  - réplica: la racha llega a la copia del navegador.
+- `tools/classBot.mjs` cuenta las fotos con racha (`racha`).
+
+### Cambiado
+- Las descripciones del Dead Eye y del Coin Shot en la elección de habilidad.
+
+### Verificación
+- Pasan los 422 tests, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, contra un servidor de prueba aparte (puerto 3005), con el pistolero en el piso 1:
+  - La ranura [X] empezó en ○○○.
+  - Una cadena de 2 monedas la dejó en ●●○, y una moneda que cayó sola la volvió a ○○○ con "racha ✕".
+  - Una cadena de 3 monedas la llenó: ●●●.
+  - En una sala con 5 enemigos, con 3 balas y racha 3, disparé el Dead Eye a media canalización. Salieron 4 tiros: 3 en rojo (-36) y el cuarto, gratis, en dorado (-32). Gastó las 3 balas, empezó a recargar y la racha volvió a ○○○.
+  - El gasto de maná no se pudo ver ahí porque estaba activo el maná infinito; lo cubren los tests.
+- `tools/classBot.mjs`: todas las habilidades de las dos clases, sin errores (752 fotos en 25 s). El bot no le apunta a las monedas, así que no arma rachas.
+
 ## [0.16.1] — alpha 0.16.1 — 2026-12-08
 
 Pistolero morochuco v3, fase 2 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): las monedas se encadenan y el Full shot las hace explotar. Son los puntos A6 y A3 de `Pistolero morochuco v3.md`. Rama `pistolero-0.16`. El protocolo sigue en 9.

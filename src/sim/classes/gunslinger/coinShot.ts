@@ -1,5 +1,5 @@
 import { SKILL_BY_ID } from '../../../data/skillCatalog';
-import { coinMultiplier, isCoinGlowing } from '../../../rules/gunslinger';
+import { addCoinStreak, coinMultiplier, isCoinGlowing } from '../../../rules/gunslinger';
 import { trySpendMana } from '../../../rules/mana';
 import { computeSkillStats } from '../../../rules/skills';
 import { allocId } from '../../world';
@@ -12,6 +12,7 @@ import type { GunslingerSim } from './index';
 /**
  * Pistolero · F COIN SHOT: lanza un real; si una bala lo golpea, se parte y las mitades buscan
  * enemigos. v0.16.1 (pistolero v3): si hay otra moneda en el aire, una mitad salta a ella primero.
+ * v0.16.2: cada moneda acertada sube la racha del Dead Eye y una que cae sin que le den la reinicia.
  */
 
 export function throwCoin(k: GunslingerSim): void {
@@ -64,7 +65,20 @@ export function stepCoins(k: GunslingerSim, dt: number): void {
     c.x = c.groundX;
     c.y = c.groundY - Math.sin(Math.PI * t) * 46;
   }
-  if (k.coins.some((c) => c.ageMs >= c.lifeMs)) k.coins = k.coins.filter((c) => c.ageMs < c.lifeMs);
+  const fallen = k.coins.filter((c) => c.ageMs >= c.lifeMs);
+  if (fallen.length === 0) return;
+  k.coins = k.coins.filter((c) => c.ageMs < c.lifeMs);
+  // v0.16.2 (A4): la moneda cayó sin que le dieran: es una falla y la racha vuelve a 0
+  if (k.coinStreak > 0) {
+    const c = fallen[0];
+    fx(k, { k: 'floatText', x: c.groundX, y: c.groundY - 12, text: 'racha ✕', color: '#9ca3af' });
+  }
+  k.coinStreak = 0;
+}
+
+/** v0.16.2 (A4): `n` monedas acertadas (partidas o explotadas) suben la racha del Dead Eye. */
+export function countCoinHits(k: GunslingerSim, n = 1): void {
+  k.coinStreak = addCoinStreak(k.coinStreak, n);
 }
 
 /**
@@ -78,6 +92,7 @@ export function splitCoin(k: GunslingerSim, c: SimCoin, baseDamage: number, hop 
   const mult = hop ? GS.coin.chainMult : coinMultiplier(c.ageMs, c.lifeMs);
   const damage = Math.round(baseDamage * mult);
   k.coins = k.coins.filter((x) => x !== c);
+  countCoinHits(k);
   const candidates: { target: BulletTarget; d: number }[] = [];
   for (const e of k.ctx.world.enemies) {
     if (e.dead) continue;

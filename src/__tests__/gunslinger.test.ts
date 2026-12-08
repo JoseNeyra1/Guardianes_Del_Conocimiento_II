@@ -3,9 +3,11 @@ import { BALANCE } from '../data/balanceConfig';
 import { CLASS_BY_ID } from '../data/classCatalog';
 import { SKILL_BY_ID } from '../data/skillCatalog';
 import {
+  addCoinStreak,
   canFire,
   coinMultiplier,
   createGunState,
+  deadEyeBudget,
   deadEyeSecured,
   deadEyeShotsAvailable,
   fanningAngles,
@@ -134,5 +136,29 @@ describe('Dead Eye', () => {
     expect(deadEyeShotsAvailable(3, maxMana, cost)).toBe(1);
     expect(deadEyeShotsAvailable(6, cost * 2, cost)).toBe(2);
     expect(deadEyeShotsAvailable(1, maxMana, cost)).toBe(0);
+  });
+  it('v3: con racha de monedas cada tiro gasta 1 bala y con 3 se suma un tiro gratis', () => {
+    const maxMana = CLASS_BY_ID.pistolero.base.maxMana;
+    const cost = maxMana / 3;
+    // Sin racha: 2 balas por tiro (la impar no entra)
+    expect(deadEyeBudget(3, maxMana, cost, 0)).toEqual({ paid: 1, free: 0, bulletsPerShot: 2 });
+    // Racha 1 o 2: 1 bala por tiro (las impares sirven); siguen el tope de 3 tiros y el maná
+    expect(deadEyeBudget(3, maxMana, cost, 1)).toEqual({ paid: 3, free: 0, bulletsPerShot: 1 });
+    expect(deadEyeBudget(1, maxMana, cost, 2)).toEqual({ paid: 1, free: 0, bulletsPerShot: 1 });
+    expect(deadEyeBudget(6, maxMana, cost, 2).paid).toBe(3);
+    expect(deadEyeBudget(6, cost * 2, cost, 2).paid).toBe(2);
+    // Racha 3: un tiro más gratis (máximo 4)
+    expect(deadEyeShotsAvailable(6, maxMana, cost, 3)).toBe(4);
+    expect(deadEyeBudget(1, maxMana, cost, 3)).toEqual({ paid: 1, free: 1, bulletsPerShot: 1 });
+    // Sin balas o sin maná no hay ni el tiro gratis
+    expect(deadEyeShotsAvailable(0, maxMana, cost, 3)).toBe(0);
+    expect(deadEyeShotsAvailable(6, cost / 2, cost, 3)).toBe(0);
+  });
+  it('v3: la racha sube de 1 en 1 hasta 3', () => {
+    expect(G.deadEye.streakMax).toBe(3);
+    expect(addCoinStreak(0)).toBe(1);
+    expect(addCoinStreak(2)).toBe(3);
+    expect(addCoinStreak(3)).toBe(3);
+    expect(addCoinStreak(1, 5)).toBe(3);
   });
 });

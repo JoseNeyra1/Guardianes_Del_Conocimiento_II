@@ -112,7 +112,7 @@ export function runPending(k: GunslingerSim): void {
       fx(k, { k: 'muzzle', x: act.mx, y: act.my, color: 0xfde68a });
       spawnBullet(k, p.x, p.y, act.angle, 'fan', act.damage, act.range, { bounces: GS.fanning.maxBounces });
     } else {
-      deadEyeShot(k, act.enemyId, act.damage);
+      deadEyeShot(k, act.enemyId, act.damage, act.free);
     }
   }
 }

@@ -98,6 +98,8 @@ function bot(classId, hostCode) {
                 // v0.16.1: mitad que salta de una moneda a otra
                 note('salto', sim.bullets.some((b) => b.kind === 'half' && b.target !== null && typeof b.target === 'object'));
                 note('dead eye', sim.deadEyeChanneling);
+                // v0.16.2: racha de monedas acertadas (para el Dead Eye)
+                note('racha', sim.coinStreak > 0);
                 note('recarga', sim.gun.reloadMs > 0);
               }
             }

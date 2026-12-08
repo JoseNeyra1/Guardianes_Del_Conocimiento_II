@@ -118,8 +118,11 @@ describe('réplica de la partida (v0.12.6)', () => {
     // Una moneda a 200 px y una mitad que va hacia ella (no llega en un tick)
     sim.coins.push({ id: 9001, startX: p.x + 200, startY: p.y, dirX: 0, dirY: 0, dist: 0, ageMs: 0, lifeMs: 100000, x: p.x + 200, y: p.y, groundX: p.x + 200, groundY: p.y, stopped: true });
     sim.bullets.push({ id: 9002, x: p.x, y: p.y, dirX: 1, dirY: 0, speed: 900, traveled: 0, range: 760, damage: 10, kind: 'half', fullLevel: 0, target: { coin: 9001 }, bounces: 0 });
+    // v0.16.2: la racha de monedas también viaja (la HUD la muestra en la ranura del Dead Eye)
+    sim.coinStreak = 2;
     tickAndApply();
     expect(simOf(client).bullets.find((b) => b.id === 9002)?.target).toEqual({ coin: 9001 });
+    expect(simOf(client).coinStreak).toBe(2);
   });
 
   it('sala de combate, cambio de piso y run nueva por depuración', () => {

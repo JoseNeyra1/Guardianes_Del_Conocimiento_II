@@ -23,7 +23,8 @@ export type { BulletKind, BulletTarget, SimPlayerBullet, SimCoin, MarkedTarget }
  *    desde la v0.16.0 cada bala sale al azar en un cono más cerrado y rebota).
  *  - F Coin shot: lanza un real; si una bala lo golpea, se parte y las mitades buscan enemigos
  *    (v0.16.1: antes saltan a otra moneda en el aire, y el Full shot hace explotar las monedas).
- *  - X Dead Eye: canaliza, marca hasta 3 objetivos y dispara de 1 a 3 tiros de 2 balas.
+ *  - X Dead Eye: canaliza, marca hasta 3 objetivos y dispara de 1 a 3 tiros de 2 balas
+ *    (v0.16.2: con racha de monedas acertadas, tiros de 1 bala y, con 3, un tiro más gratis).
  * Las cifras salen de `BALANCE.gunslinger`, de `computeSkillStats` y de `rules/gunslinger.ts`.
  * Lo que antes era un `delayedCall` es una acción pendiente con su hora en `world.timeMs`.
  *
@@ -54,6 +55,11 @@ export class GunslingerSim {
   deadEyeChanneling = false;
   deadEyeMs = 0;
   marked: MarkedTarget[] = [];
+  /**
+   * v0.16.2 (A4): monedas acertadas seguidas (0 a `deadEye.streakMax`). Suma cada moneda que una bala
+   * parte o hace explotar; una moneda que cae sin que le den la reinicia y el Dead Eye la gasta.
+   */
+  coinStreak = 0;
 
   constructor(readonly ctx: ClassCtx) {}
 

@@ -57,6 +57,7 @@ export type PendingAction =
   | { at: number; a: 'stun'; enemyId: number; ms: number }
   | { at: number; a: 'blast'; x: number; y: number; damage: number }
   | { at: number; a: 'fan'; angle: number; damage: number; range: number; mx: number; my: number }
-  | { at: number; a: 'deadeye'; enemyId: number | null; damage: number };
+  /** v0.16.2: `free` = el tiro gratis de la racha de monedas. */
+  | { at: number; a: 'deadeye'; enemyId: number | null; damage: number; free: boolean };
 
 export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;

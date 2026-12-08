@@ -15,6 +15,47 @@ Reglas para versionar:
 
 ---
 
+## [0.14.4] — alpha 0.14.4 — 2026-12-07
+
+Escalabilidad, fase 5: **réplica declarada** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego. **Protocolo 9** (los navegadores abiertos deben recargar).
+
+### Añadido
+- `src/net/delta.ts`: cada tipo de entidad **declara qué campos viajan** (`PLAYER_NET`, `ENEMY_NET`, `BULLET_NET`, `BOSS_NET`, `PICKUP_NET`, `BOMB_NET`, `BUSH_NET`): `'net'` viaja y `'local'` lo calcula el navegador (dónde se dibujaba antes: `prevX/prevY`). Al ser `Record<keyof T, NetRole>`, un campo nuevo en un enemigo, una bala o el jugador no compila hasta decidir si viaja.
+- **Solo viaja lo que cambió** de cada entidad, jefe y kit (`diffWire` / `applyDelta`): un objeto parcial con `$p`, y `$u` para lo que se borró. Las listas van como `{ ids, u }`: el orden de los ids y solo las entidades nuevas o con cambios. El navegador conserva sus objetos (las vistas guardan referencias).
+- Los **arbustos de la sala viajan con las entidades** (`ent.bushes`), y el mapa ya no cuenta su reloj para decidir si cambió.
+
+### Cambiado
+- La foto completa también sale al cambiar de sala (antes solo al cambiar de piso, al conectarse, tras una acción de menú y cada 40 fotos).
+- `PROTOCOL_VERSION` 8 → 9.
+- `tools/netBench.mjs` cuenta enemigos y arbustos con el formato nuevo.
+- El test del servidor arma los jugadores de cada cliente con cada foto que llega, como el navegador.
+
+### Medición (`npm run bench:net`, 60 ticks de combate activo, por jugador que recibe)
+
+| Caso | Jugadores | Antes (0.14.3) | Ahora | Cambio | KB/s con deflate antes → ahora |
+|---|---|---|---|---|---|
+| Combate | 1 | 25,1 KB | 2,1 KB | −92% | 109 → 18 |
+| Combate | 4 | 30,3 KB | 3,8 KB | **−87%** (meta −80%) | 133 → 31 |
+| Combate XL | 4 | 32,0 KB | 4,5 KB | −86% | 139 → 36 |
+| Jefe | 1 | 3,6 KB | 1,1 KB | −68% | 33 → 13 |
+| Jefe | 4 | 6,5 KB | 2,0 KB | **−69%** (meta −40%) | 46 → 21 |
+
+Armar la foto sigue en 0,6–0,8 ms (meta: menos de 1 ms). La foto completa no cambió (33–46 KB): la mayor parte es el mapa del piso, que va una vez al entrar a cada sala.
+
+### Sin hacer (a propósito)
+- **Ids de red numéricos:** enemigos, balas, bombas y recolectables ya usan números del mundo; los jugadores y los arbustos siguen con su texto. Con las fotos parciales los ids viajan una vez por lista (`ids`), así que el ahorro sería pequeño.
+- **`kit.net`:** los kits viajan con deltas pero sin declarar sus campos; se declaran en la fase 6 (0.14.5, un módulo por clase).
+
+### Tests
+- 4 tests nuevos en `netDelta.test.ts`:
+  - 120 ticks de combate con arbustos y 120 con el jefe, con 2 jugadores: la copia del navegador queda igual que la del servidor en cada tick, y el mapa va en menos de 1 de cada 4 fotos parciales;
+  - un campo no declarado en un enemigo no viaja (ni `prevX`);
+  - en una foto parcial solo va lo que cambió;
+  - `diffWire` / `applyDelta` con campos nuevos, cambiados, anidados y borrados, sin cambiar la identidad de los objetos.
+- 376 tests en verde, `npm run build` correcto. Probado en el navegador en cooperativo (bot anfitrión pistolero + invitado caballero): campamento, portal, sala de combate con arbustos (cambian de estado), enemigos y balas que se mueven sin saltos, "¡Cuarto despejado!" y el cofre de recompensa (+17 de oro en la bolsa común). Sin errores en el servidor. La sala del jefe solo se probó con tests.
+
+---
+
 ## [0.14.3] — alpha 0.14.3 — 2026-12-07
 
 Escalabilidad, fase 4: **medir la red antes de cambiarla** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo.

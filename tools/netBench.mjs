@@ -63,6 +63,7 @@ function sections(s) {
     salas: bytes(s.dun),
     geometria: bytes(s.geo),
     acertijo: bytes(s.pz),
+    arbustos: bytes(s.ent.bushes),
     otros: 0
   };
   const total = bytes(s);
@@ -105,7 +106,8 @@ function bench(scenario, nPlayers) {
     const evRaw = events.length ? encode({ t: MSG.events, tick: runner.match.world.tick, events }) : '';
     eventBytes.push(Buffer.byteLength(evRaw));
     eventDeflate.push(evRaw ? deflateRawSync(evRaw, { level: 3 }).length : 0);
-    maxEnemies = Math.max(maxEnemies, s.ent.enemies.length);
+    // v0.14.4: las listas viajan como { ids, u } (ids en orden + solo lo que cambió)
+    maxEnemies = Math.max(maxEnemies, s.ent.enemies.ids?.length ?? s.ent.enemies.length);
     const bucket = s.full ? full : delta;
     bucket.raw.push(Buffer.byteLength(raw));
     bucket.deflate.push(deflateRawSync(raw, { level: 3 }).length);

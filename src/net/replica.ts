@@ -3,6 +3,24 @@ import type { MapSizePreset } from '../rules/dungeonGenerator';
 import { StatusSet, type StatusDef } from '../rules/status';
 import { currentRoom, refreshStats, startFloor, type SimMatch } from '../sim/match';
 import type { MatchFlow } from '../sim/run/matchFlow';
+import {
+  BOMB_NET,
+  BOSS_NET,
+  BULLET_NET,
+  BUSH_NET,
+  ENEMY_NET,
+  PICKUP_NET,
+  PLAYER_NET,
+  SAME,
+  applyDelta,
+  applyList,
+  diffWire,
+  isPartial,
+  netFields,
+  writeEntity,
+  writeList,
+  type ListWire
+} from './delta';
 
 /**
  * v0.12.6: RÉPLICA de la partida. El servidor es el único que simula; el navegador guarda una
@@ -133,17 +151,61 @@ function mergeArray(t: unknown[], w: Wire[]): unknown[] {
 
 // ----------------------------------- la foto de la partida -----------------------------------
 
-/** Lo que cambia en cada tick: siempre viaja. */
+/**
+ * Lo que cambia en cada tick: siempre viaja. v0.14.4: cada lista lleva el orden de los ids y
+ * solo lo que cambió de cada entidad (con los campos declarados en `net/delta.ts`).
+ */
 interface EntitiesWire {
   tick: number;
   timeMs: number;
   nextId: number;
-  players: Wire;
-  enemies: Wire;
-  enemyBullets: Wire;
-  boss: Wire;
-  pickups: Wire;
-  bombs: Wire;
+  players: ListWire;
+  enemies: ListWire;
+  enemyBullets: ListWire;
+  /** Ausente: el jefe no cambió. null: no hay jefe. */
+  boss?: Wire;
+  pickups: ListWire;
+  bombs: ListWire;
+  /** v0.14.4: los arbustos de la sala (antes viajaban con todo el mapa en cada tick). */
+  bushes: ListWire;
+}
+
+/** Las listas de entidades de la foto y lo que viaja de cada una. */
+const LISTS = {
+  players: netFields(PLAYER_NET),
+  enemies: netFields(ENEMY_NET),
+  enemyBullets: netFields(BULLET_NET),
+  pickups: netFields(PICKUP_NET),
+  bombs: netFields(BOMB_NET),
+  bushes: netFields(BUSH_NET)
+} as const;
+type ListKey = keyof typeof LISTS;
+const BOSS_FIELDS = netFields(BOSS_NET);
+
+/** La lista de entidades de cada clave, en la partida. */
+function listOf(match: SimMatch, k: ListKey): { id: unknown }[] {
+  const w = match.world;
+  switch (k) {
+    case 'players':
+      return match.players;
+    case 'enemies':
+      return w.enemies;
+    case 'enemyBullets':
+      return w.enemyBullets;
+    case 'pickups':
+      return w.pickups;
+    case 'bombs':
+      return w.bombs;
+    case 'bushes':
+      return w.bushes;
+  }
+}
+
+/** Texto para saber si el mapa cambió, sin el reloj de los arbustos (ese viaja con las entidades). */
+function dungeonKey(value: unknown): string {
+  return JSON.stringify(value, function (this: unknown, k, v) {
+    return k === 'elapsedMs' && typeof this === 'object' && this !== null && 'spawnKind' in this ? undefined : v;
+  });
 }
 
 /** Secciones que solo viajan cuando cambiaron. */
@@ -161,8 +223,11 @@ export interface MatchSnapshot {
   roomId: string | null;
   over: boolean;
   ent: EntitiesWire;
-  /** Kit de clase de cada jugador: apuntado y estado de su simulación. */
-  kits: Record<string, { aim: number; sim: Wire }>;
+  /**
+   * Kit de clase de cada jugador: apuntado y estado de su simulación. v0.14.4: solo los kits que
+   * cambiaron, y de ellos solo lo que cambió.
+   */
+  kits: Record<string, Wire>;
   /** v0.13.0: la bolsa del grupo (`party`) y la run propia de cada héroe (`runs`). */
   run?: Wire;
   /** Salas del piso (visitadas, limpias, cofres, arbustos, acertijos…). */
@@ -200,6 +265,10 @@ function lazySection(match: SimMatch, s: LazySection): Wire {
  */
 export class SnapshotWriter {
   private last = new Map<LazySection, string>();
+  /** v0.14.4: lo último que se mandó de cada entidad, jefe y kit (para mandar solo lo que cambió). */
+  private lastLists = new Map<ListKey, Map<unknown, unknown>>();
+  private lastBoss: unknown = null;
+  private lastKits = new Map<string, unknown>();
   private floorKey = '';
   private forceFull = true;
   private sinceFull = 0;
@@ -214,7 +283,8 @@ export class SnapshotWriter {
 
   write(match: SimMatch, flow: MatchFlow, acks: Record<string, number>): MatchSnapshot {
     const w = match.world;
-    const key = `${match.seed}|${match.floor}|${match.sizePreset}`;
+    // v0.14.4: también al cambiar de sala (el navegador arma la sala de nuevo)
+    const key = `${match.seed}|${match.floor}|${match.sizePreset}|${match.roomId}`;
     const full = this.forceFull || key !== this.floorKey || ++this.sinceFull >= SnapshotWriter.FULL_EVERY;
     if (full) {
       this.forceFull = false;
@@ -222,9 +292,27 @@ export class SnapshotWriter {
       this.floorKey = key;
     }
     const kits: MatchSnapshot['kits'] = {};
+    const kitsNow = new Map<string, unknown>();
     for (const [id, kit] of Object.entries(match.kits)) {
-      kits[id] = { aim: kit.aim, sim: toWire((kit as unknown as { sim: unknown }).sim) };
+      const wire = { aim: kit.aim, sim: toWire((kit as unknown as { sim: unknown }).sim) };
+      kitsNow.set(id, wire);
+      const prev = full ? undefined : this.lastKits.get(id);
+      const d = prev === undefined ? wire : diffWire(prev, wire);
+      if (d !== SAME) kits[id] = d;
     }
+    this.lastKits = kitsNow;
+    const lists = {} as Record<ListKey, ListWire>;
+    for (const k of Object.keys(LISTS) as ListKey[]) {
+      let last = this.lastLists.get(k);
+      if (!last) this.lastLists.set(k, (last = new Map()));
+      lists[k] = writeList(listOf(match, k), LISTS[k], toWire, last, full);
+    }
+    const bossNow = w.boss ? writeEntity(w.boss, BOSS_FIELDS, toWire) : null;
+    let bossD: unknown;
+    if (bossNow === null) bossD = full || this.lastBoss !== null ? null : SAME;
+    else if (full || this.lastBoss === null) bossD = bossNow;
+    else bossD = diffWire(this.lastBoss, bossNow);
+    this.lastBoss = bossNow;
     const snap: MatchSnapshot = {
       full,
       acks,
@@ -237,18 +325,14 @@ export class SnapshotWriter {
         tick: w.tick,
         timeMs: w.timeMs,
         nextId: w.nextId,
-        players: toWire(match.players),
-        enemies: toWire(w.enemies),
-        enemyBullets: toWire(w.enemyBullets),
-        boss: toWire(w.boss),
-        pickups: toWire(w.pickups),
-        bombs: toWire(w.bombs)
+        ...lists,
+        ...(bossD === SAME ? {} : { boss: bossD })
       },
       kits
     };
     for (const s of LAZY_SECTIONS) {
       const value = lazySection(match, s);
-      const json = JSON.stringify(value);
+      const json = s === 'dun' ? dungeonKey(value) : JSON.stringify(value);
       if (full || this.last.get(s) !== json) {
         this.last.set(s, json);
         snap[s] = value;
@@ -329,8 +413,9 @@ export function applySnapshot(match: SimMatch, snap: MatchSnapshot, alpha = 1): 
   if (snap.cheats !== undefined) mergeWire(match.cheats, snap.cheats);
   // Los arbustos del mundo son los de la sala (los mismos objetos)
   w.bushes = currentRoom(match)?.bushes ?? [];
-
   const e = snap.ent;
+  applyList(w.bushes, e.bushes, mergeWire, fromWire);
+
   w.tick = e.tick;
   w.timeMs = e.timeMs;
   w.nextId = e.nextId;
@@ -340,12 +425,16 @@ export function applySnapshot(match: SimMatch, snap: MatchSnapshot, alpha = 1): 
   const before = { players: keepPrev(players, alpha), enemies: keepPrev(enemies, alpha), bullets: keepPrev(bullets, alpha) };
   const ob = w.boss;
   const bossBefore = ob ? { x: ob.prevX + (ob.body.x - ob.prevX) * alpha, y: ob.prevY + (ob.body.y - ob.prevY) * alpha } : null;
-  mergeWire(match.players, e.players);
-  mergeWire(w.enemies, e.enemies);
-  mergeWire(w.enemyBullets, e.enemyBullets);
-  w.boss = mergeWire(w.boss, e.boss) as typeof w.boss;
-  mergeWire(w.pickups, e.pickups);
-  mergeWire(w.bombs, e.bombs);
+  applyList(match.players, e.players, mergeWire, fromWire);
+  applyList(w.enemies, e.enemies, mergeWire, fromWire);
+  applyList(w.enemyBullets, e.enemyBullets, mergeWire, fromWire);
+  if (e.boss !== undefined) {
+    // Un parcial sin jefe en el navegador no debería pasar: lo arregla la próxima foto completa
+    if (e.boss === null) w.boss = null;
+    else if (!isPartial(e.boss) || w.boss) w.boss = applyDelta(w.boss, e.boss, mergeWire) as typeof w.boss;
+  }
+  applyList(w.pickups, e.pickups, mergeWire, fromWire);
+  applyList(w.bombs, e.bombs, mergeWire, fromWire);
   setPrev(players, before.players, roomChanged);
   setPrev(enemies, before.enemies, roomChanged);
   setPrev(bullets, before.bullets, roomChanged);
@@ -356,11 +445,12 @@ export function applySnapshot(match: SimMatch, snap: MatchSnapshot, alpha = 1): 
     b.prevY = jump ? b.body.y : bossBefore.y;
   }
 
-  for (const [id, k] of Object.entries(snap.kits)) {
+  for (const [id, d] of Object.entries(snap.kits)) {
     const kit = match.kits[id] as unknown as { aim: number; sim: unknown } | undefined;
     if (!kit) continue;
-    kit.aim = k.aim;
-    mergeWire(kit.sim, k.sim);
+    const k = d as { aim?: number; sim?: Wire };
+    if (k.aim !== undefined) kit.aim = k.aim;
+    if (k.sim !== undefined) applyDelta(kit.sim, k.sim, mergeWire);
   }
   if (snap.run !== undefined) refreshStats(match);
   return { floorChanged, roomChanged, runChanged: snap.run !== undefined, dungeonChanged: snap.dun !== undefined };

@@ -157,7 +157,7 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     for (let t = 0; t < 20 * 60 && !cleared; t++) {
       r.pushCommands('g:a', Array.from({ length: SIM_STEPS_PER_TICK }, () => bot()));
       const evs = r.tick();
-      enemiesSeen = Math.max(enemiesSeen, (r.snapshot().ent.enemies as unknown[]).length);
+      enemiesSeen = Math.max(enemiesSeen, r.snapshot().ent.enemies.ids.length);
       cleared = evs.some((ev) => ev.type === 'roomCleared');
     }
     expect(enemiesSeen).toBeGreaterThan(0);
@@ -188,7 +188,10 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     r.tick();
     const s = r.snapshot();
     expect(s.roomId).toBeNull();
-    expect((s.ent.players as { id: string }[])[0]).toMatchObject({ id: 'g:a' });
+    expect(s.ent.players.ids).toEqual(['g:a']);
+    // v0.14.4: la foto completa trae al jugador entero (con los campos que viajan)
+    expect(s.ent.players.u[0][1]).toMatchObject({ id: 'g:a' });
+    expect(s.ent.players.u[0][1]).not.toHaveProperty('prevX');
     expect(s.full).toBe(true);
     // v0.13.0: la bolsa del grupo y la run de cada héroe
     const run = s.run as { party: { gold: number }; runs: Record<string, { hp: number }> };

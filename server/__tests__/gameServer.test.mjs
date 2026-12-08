@@ -6,6 +6,8 @@ import * as lobbyMod from '../../src/net/lobby.ts';
 import * as runnerMod from '../../src/net/matchRunner.ts';
 import { CAMP } from '../../src/sim/run/matchFlow.ts';
 import { BTN } from '../../src/sim/commands.ts';
+import { applyList } from '../../src/net/delta.ts';
+import { fromWire, mergeWire } from '../../src/net/replica.ts';
 import { attachGameServer, originAllowed } from '../game/gameServer.mjs';
 
 /** v0.12.2: servidor de partidas real (http + ws en un puerto libre) con un cliente ws. */
@@ -46,10 +48,18 @@ function connect(opts = {}) {
   const ws = new WebSocket(base, opts);
   const msgs = [];
   const waiters = [];
+  // v0.14.4: las fotos traen solo lo que cambió; el cliente arma sus jugadores con cada foto que
+  // llega (como el navegador) y cada foto guarda cómo quedaron (`m.players`)
+  const players = [];
   const c = { ws, msgs, headers: null, closed: null };
   ws.on('upgrade', (res) => (c.headers = res.headers));
   ws.on('message', (d) => {
-    msgs.push(decodeServer(d.toString()));
+    const m = decodeServer(d.toString());
+    if (m?.t === MSG.snapshot) {
+      applyList(players, m.s.ent.players, mergeWire, fromWire);
+      m.players = structuredClone(players);
+    }
+    msgs.push(m);
     waiters.splice(0).forEach((w) => w());
   });
   c.opened = new Promise((res, rej) => {
@@ -200,21 +210,22 @@ describe('servidor de partidas (v0.12.2)', () => {
     const first = await a.until((m) => m.t === MSG.snapshot);
     const seen = await b.until((m) => m.t === MSG.snapshot);
     expect(first.s.roomId).toBeNull();
-    expect(seen.s.ent.players.map((p) => p.id)).toEqual(['g:jugador0001', 'g:mirador0002']);
+    expect(seen.players.map((p) => p.id)).toEqual(['g:jugador0001', 'g:mirador0002']);
     // Cada uno con su clase y su run; la bolsa es una
     const classes = Object.values(first.s.run.runs).map((r) => r.classId);
     expect(new Set(classes).size).toBe(2);
     expect(first.s.run.party.gold).toBeGreaterThan(0);
 
     // El segundo también juega: camina hacia abajo y su ack avanza
-    const bx0 = seen.s.ent.players[1].body.y;
+    const bx0 = seen.players[1].body.y;
     let bseq = 0;
-    let bsnap = seen.s;
+    let bmsg = seen;
     for (let i = 0; i < 20; i++) {
       b.send({ t: MSG.input, cmds: [1, 2, 3].map(() => ({ seq: ++bseq, moveX: 0, moveY: -1, aim: 0, held: 0, pressed: 0, released: 0 })) });
-      bsnap = (await b.until((m) => m.t === MSG.snapshot)).s;
+      bmsg = await b.until((m) => m.t === MSG.snapshot);
     }
-    expect(bsnap.ent.players[1].body.y).toBeLessThan(bx0);
+    const bsnap = bmsg.s;
+    expect(bmsg.players[1].body.y).toBeLessThan(bx0);
     expect(bsnap.acks['g:mirador0002']).toBeGreaterThan(0);
     // La primera foto es completa (trae el mapa del piso)
     expect(first.s.full).toBe(true);
@@ -226,14 +237,16 @@ describe('servidor de partidas (v0.12.2)', () => {
 
     // Camina al portal con comandos y entra al piso con [E]
     let seq = 0;
+    let snapMsg = first;
     let snap = first.s;
     for (let i = 0; i < 200 && snap.roomId === null; i++) {
-      const p = snap.ent.players[0];
+      const p = snapMsg.players[0];
       const dy = CAMP.portal.y + 40 - p.body.y;
       const near = Math.abs(dy) < 30;
       const cmds = [1, 2, 3].map(() => ({ seq: ++seq, moveX: 0, moveY: near ? 0 : Math.sign(dy), aim: 0, held: 0, pressed: near ? BTN.interact : 0, released: 0 }));
       a.send({ t: MSG.input, cmds });
-      snap = (await a.until((m) => m.t === MSG.snapshot)).s;
+      snapMsg = await a.until((m) => m.t === MSG.snapshot);
+      snap = snapMsg.s;
     }
     expect(snap.roomId).toBeTruthy();
     expect(snap.acks['g:jugador0001']).toBeGreaterThan(0);

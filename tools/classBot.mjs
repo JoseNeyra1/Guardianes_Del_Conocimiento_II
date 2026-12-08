@@ -58,8 +58,12 @@ function bot(classId, hostCode) {
           playing = true;
           t0 = Date.now();
           if (!hostCode) {
-            send({ t: MSG.debug, op: { op: 'cheats', infiniteHp: true, infiniteMana: true } });
+            // v0.18.6: con el guerrero de invitado, el grupo recibe daño de verdad (él lo acumula para el
+            // Castigo) y pelea en una sala de combate; si no, vida infinita en el campamento
+            const fights = GUEST === 'guerrero';
+            send({ t: MSG.debug, op: { op: 'cheats', infiniteHp: !fights, infiniteMana: true } });
             for (let i = 0; i < 4; i++) send({ t: MSG.debug, op: { op: 'xp', amount: 5000 } });
+            if (fights) setTimeout(() => send({ t: MSG.debug, op: { op: 'combatRoom' } }), 4000);
           }
           // Las elecciones de habilidad (el servidor responde NOT_OFFERED si ya no quedan)
           let tries = 0;
@@ -101,6 +105,8 @@ function bot(classId, hostCode) {
                 // v0.18.3: el Giro (preparación o giro)
                 note('giro', sim.spinWindupMs > 0 || sim.spinStrikeMs > 0);
                 // v0.18.4: daño acumulado para el Castigo
+                note('en sala', match.roomId !== null);
+                note('enemigos', match.world.enemies.length > 0);
                 note('acumulado', p.state.storedDamage > 0);
                 note('castigo', (sim.cooldowns.castigo ?? 0) > 0);
                 // v0.18.5: Salto del Inti (definitiva): en el aire

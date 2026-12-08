@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MatchRunner, SIM_STEPS_PER_TICK } from '../net/matchRunner';
+import { MatchRunner, SIM_STEPS_PER_TICK, readDebug } from '../net/matchRunner';
 import { applySnapshot, fromWire, mergeWire, toWire, type MatchSnapshot } from '../net/replica';
 import { STATUS } from '../data/statusCatalog';
 import { StatusSet } from '../rules/status';
@@ -157,6 +157,21 @@ describe('réplica de la partida (v0.12.6)', () => {
     expect(client.seed).toBe('OTRA-SEMILLA');
     expect(client.sizePreset).toBe('COMPACT');
     expect(view(client)).toEqual(view(r.match));
+  });
+
+  it('v0.18.6: la orden combatRoom lleva desde el campamento a una sala de combate con enemigos', () => {
+    const r = new MatchRunner({ seed: 'combate', classId: 'guerrero', playerId: 'g:a' });
+    r.tick();
+    expect(r.match.roomId).toBeNull();
+    expect(readDebug({ op: 'combatRoom' })).toEqual({ op: 'combatRoom' });
+    r.debug('g:a', { op: 'combatRoom' });
+    for (let i = 0; i < 30; i++) r.tick();
+    const room = r.match.dungeon.rooms[r.match.roomId!];
+    expect(room.kind).toBe('COMBAT');
+    expect(r.match.world.enemies.length).toBeGreaterThan(0);
+    // Otra vez: a otra sala de combate (no a la misma)
+    r.debug('g:a', { op: 'combatRoom' });
+    expect(r.match.roomId).not.toBe(room.id);
   });
 
   it('la Crónica: la da el servidor al llegar a cada campamento (los temas menos vistos)', () => {

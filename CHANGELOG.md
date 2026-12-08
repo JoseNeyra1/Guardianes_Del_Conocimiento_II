@@ -15,6 +15,38 @@ Reglas para versionar:
 
 ---
 
+## [0.18.6] — alpha 0.18.6 — 2026-12-08
+
+Pendiente del **Guerrero inca**: el bot ya prueba el Castigo contra el servidor. Rama `pendientes-guerrero`.
+
+### Añadido
+- **Orden de depuración `combatRoom`** («⚔ Sala de combate» en el panel ⚙ DEBUG):
+  - Lleva al grupo a la sala de combate sin limpiar más cercana al inicio del piso, también desde el campamento.
+  - Si se repite, va a otra.
+  - Si no quedan salas sin limpiar, avisa.
+  - El servidor la acepta como las demás órdenes de depuración (`readDebug`).
+- `tools/classBot.mjs`, con el guerrero de invitado:
+  - el grupo juega sin vida infinita y va a una sala de combate;
+  - el guerrero recibe golpes, acumula daño y usa el Castigo;
+  - anota si está en una sala, si hay enemigos, lo acumulado y el Castigo.
+
+  Resultado contra el servidor:
+
+  | Qué anota | Fotos |
+  |---|---|
+  | En la sala de combate | 1080 |
+  | Con enemigos | 647 |
+  | Con daño acumulado | 629 |
+  | Castigo en enfriamiento | 240 |
+
+  0 errores.
+- **Prueba** en `replica.test.ts`: la orden lleva desde el campamento a una sala de combate con enemigos, y al repetirla va a otra.
+
+### Pendiente
+- **Armadura de casteo:** necesita un sistema de interrupciones (que un golpe corte lo que hace un personaje), que hoy no existe para ninguna clase.
+
+---
+
 ## [0.18.5] — alpha 0.18.5 — 2026-12-08
 
 Sexta y última fase del **Guerrero inca**: su definitiva, el **Salto del Inti**. Con esto el guerrero tiene sus 4 habilidades. Rama `guerrero-0.18`. Todas las cifras son de prueba.

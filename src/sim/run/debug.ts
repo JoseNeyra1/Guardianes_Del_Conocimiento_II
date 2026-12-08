@@ -16,6 +16,8 @@ export type DebugOp =
   | { op: 'killAll' }
   | { op: 'openDoors' }
   | { op: 'nextFloor' }
+  /** v0.18.6: lleva al grupo a una sala de combate del piso que no esté limpia (con enemigos). */
+  | { op: 'combatRoom' }
   | { op: 'xp'; amount: number }
   | { op: 'cheats'; infiniteHp: boolean; infiniteMana: boolean }
   /** v0.13.2: deja con 1 de vida a quien la pide (o a todos), para probar caer y revivir. */
@@ -78,6 +80,20 @@ function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp, by?: string):
       world.events.push({ type: 'roomFx', fx: { k: 'sfx', name: 'puzzleSolved' } });
       descend(match);
       return;
+    case 'combatRoom': {
+      // La más cercana al inicio que siga con enemigos (desde el campamento también)
+      const room = Object.values(match.dungeon.rooms)
+        .filter((r) => r.kind === 'COMBAT' && !r.cleared && r.id !== match.roomId)
+        .sort((a, b) => a.distanceFromStart - b.distanceFromStart)[0];
+      if (!room) {
+        toast(match, '[DEBUG] No quedan salas de combate sin limpiar en este piso.');
+        return;
+      }
+      room.discovered = true;
+      goToRoom(match, flow, room.id, null);
+      toast(match, '[DEBUG] A una sala de combate.');
+      return;
+    }
     case 'xp': {
       // v0.13.0: a cada héroe del grupo
       const amount = Math.max(0, Math.min(5000, Math.round(op.amount)));

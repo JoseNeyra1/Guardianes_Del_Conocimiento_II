@@ -126,7 +126,12 @@ export const BALANCE = {
       riseMult: 1.5,
       glowMult: 2.25,
       glowStartMs: 650,
-      glowMs: 500
+      glowMs: 500,
+      /**
+       * v0.16.1 (v3): si hay otra moneda en el aire a `seekRadius`, una mitad salta a ella antes que a
+       * un enemigo y su daño se multiplica por esto (el multiplicador por tiempo cuenta una sola vez).
+       */
+      chainMult: 1.25
     },
     fanning: {
       /** v0.16.0 (v3): cono al 35 % del de antes (22°); cada bala sale en un ángulo al azar dentro. */

@@ -9,8 +9,8 @@ export const GS = BALANCE.gunslinger;
 export const BULLET_STEP = 12;
 
 export type BulletKind = 'normal' | 'full' | 'fan' | 'half';
-/** Id de un enemigo, el jefe o nada. */
-export type BulletTarget = number | 'boss' | null;
+/** Id de un enemigo, el jefe, otra moneda (v0.16.1: una mitad que salta de moneda en moneda) o nada. */
+export type BulletTarget = number | 'boss' | { coin: number } | null;
 
 export interface SimPlayerBullet {
   id: number;

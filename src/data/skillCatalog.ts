@@ -124,7 +124,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '💥',
     role: 'Disparo cargado explosivo',
     description:
-      'Mantén [Q] para canalizar maná en una bala y suelta para dispararla. Explota al impactar: carga 1 = una explosión, carga 2 = dos. Gasta 1 bala y su costo de maná completo; si sueltas antes de la carga 1, no se dispara ni gasta nada.',
+      'Mantén [Q] para canalizar maná en una bala y suelta para dispararla. Explota al impactar: carga 1 = una explosión, carga 2 = dos. Si da en una moneda, la moneda explota con su multiplicador, y las monedas que alcanza una explosión también explotan. Gasta 1 bala y su costo de maná completo; si sueltas antes de la carga 1, no se dispara ni gasta nada.',
     affinity: 'chavin',
     cooldownMs: 900,
     choosable: true,
@@ -158,7 +158,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '✨',
     role: 'Rebote con reales españoles',
     description:
-      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte y las mitades buscan a los enemigos cercanos. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla.',
+      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte y las mitades buscan a los enemigos cercanos. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla. Si hay otra moneda en el aire cerca, una mitad salta primero a ella y la parte con +25 % de daño.',
     affinity: 'mochica',
     cooldownMs: 4000,
     choosable: true,

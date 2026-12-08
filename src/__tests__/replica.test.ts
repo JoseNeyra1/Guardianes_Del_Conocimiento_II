@@ -3,7 +3,7 @@ import { MatchRunner, SIM_STEPS_PER_TICK } from '../net/matchRunner';
 import { applySnapshot, fromWire, mergeWire, toWire, type MatchSnapshot } from '../net/replica';
 import { STATUS } from '../data/statusCatalog';
 import { StatusSet } from '../rules/status';
-import { BTN, addMatchPlayer, createMatch, emptyCommand, goToRoom, type PlayerCommand, type SimMatch, runOf } from '../sim';
+import { BTN, addMatchPlayer, createMatch, emptyCommand, goToRoom, type GunslingerSim, type PlayerCommand, type SimMatch, runOf } from '../sim';
 import type { ClassId } from '../data/classCatalog';
 
 /**
@@ -102,6 +102,25 @@ describe('réplica de la partida (v0.12.6)', () => {
       expect(client.roomId).toBe(client.dungeon.startRoomId);
     });
   }
+
+  it('pistolero v3: la mitad que salta a otra moneda viaja en la foto con su objetivo', () => {
+    const r = new MatchRunner({ seed: 'replica-monedas', classId: 'pistolero', playerId: 'g:a' });
+    const client = clientFor(r, 'pistolero');
+    const tickAndApply = () => {
+      r.tick();
+      applySnapshot(client, JSON.parse(JSON.stringify(r.snapshot())) as MatchSnapshot);
+      expect(view(client)).toEqual(view(r.match));
+    };
+    tickAndApply();
+    const simOf = (m: SimMatch) => (m.kits['g:a'] as unknown as { sim: GunslingerSim }).sim;
+    const sim = simOf(r.match);
+    const p = r.match.players[0].body;
+    // Una moneda a 200 px y una mitad que va hacia ella (no llega en un tick)
+    sim.coins.push({ id: 9001, startX: p.x + 200, startY: p.y, dirX: 0, dirY: 0, dist: 0, ageMs: 0, lifeMs: 100000, x: p.x + 200, y: p.y, groundX: p.x + 200, groundY: p.y, stopped: true });
+    sim.bullets.push({ id: 9002, x: p.x, y: p.y, dirX: 1, dirY: 0, speed: 900, traveled: 0, range: 760, damage: 10, kind: 'half', fullLevel: 0, target: { coin: 9001 }, bounces: 0 });
+    tickAndApply();
+    expect(simOf(client).bullets.find((b) => b.id === 9002)?.target).toEqual({ coin: 9001 });
+  });
 
   it('sala de combate, cambio de piso y run nueva por depuración', () => {
     const r = new MatchRunner({ seed: 'replica-pisos', classId: 'caballero', playerId: 'g:a' });

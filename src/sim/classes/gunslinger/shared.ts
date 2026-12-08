@@ -86,6 +86,10 @@ export function enemyById(k: GunslingerSim, id: number): SimEnemy | null {
 export function targetPos(k: GunslingerSim, t: BulletTarget): { x: number; y: number } | null {
   if (t === 'boss') return bossAlive(k) ? (k.ctx.boss()?.position() ?? null) : null;
   if (t === null) return null;
+  if (typeof t === 'object') {
+    const c = k.coins.find((x) => x.id === t.coin);
+    return c ? { x: c.x, y: c.y } : null;
+  }
   const e = enemyById(k, t);
   return e ? { x: e.body.x, y: e.body.y } : null;
 }

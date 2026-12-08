@@ -57,6 +57,11 @@ function fxOf(w: SimWorld): ClassFx[] {
   return w.events.flatMap((e) => (e.type === 'classFx' ? [e.fx] : []));
 }
 
+/** Moneda quieta en el aire con `ageMs` de edad (vida muy larga: casi no sube ni baja). */
+function coinAt(id: number, x: number, y: number, ageMs: number): GunslingerSim['coins'][number] {
+  return { id, startX: x, startY: y, dirX: 0, dirY: 0, dist: 0, ageMs, lifeMs: 100000, x, y, groundX: x, groundY: y, stopped: true };
+}
+
 /** Avanza `ms` en pasos fijos: la clase, el jugador (con el movimiento que pide la clase) y el reloj. */
 function run(r: Rig, sim: KnightSim | GunslingerSim, ms: number): void {
   const steps = Math.round(ms / r.w.stepMs);
@@ -212,6 +217,45 @@ describe('pistolero en la simulación', () => {
     expect(fxOf(r.w).some((f) => f.k === 'floatText')).toBe(true);
     run(r, g, 600);
     expect(e.hp).toBeLessThan(9999);
+  });
+
+  it('Coin shot v3: la mitad salta primero a otra moneda y la parte con +25 % (prioridad 1)', () => {
+    const r = rig('pistolero');
+    const g = new GunslingerSim(r.ctx);
+    // Dos monedas brillando (×glowMult) y un enemigo más allá
+    const age = GS.coin.glowStartMs + 100;
+    g.coins.push(coinAt(900, 400, 400, age), coinAt(901, 500, 400, age));
+    const e = spawnEnemy(r.w, 700, 400, 'melee');
+    e.hp = e.maxHp = 9999;
+    g.primary(0);
+    run(r, g, 100);
+    expect(g.coins.map((c) => c.id)).toEqual([901]);
+    const hopping = g.bullets.filter((b) => b.kind === 'half' && b.target !== null && typeof b.target === 'object');
+    expect(hopping.map((b) => b.target)).toEqual([{ coin: 901 }]);
+    run(r, g, 600);
+    expect(g.coins).toHaveLength(0);
+    expect(g.bullets).toHaveLength(0);
+    // Una mitad de la primera moneda al enemigo y las dos de la segunda, con el salto
+    const first = Math.round(10 * GS.coin.glowMult);
+    const hop = Math.round(first * GS.coin.chainMult);
+    expect(e.hp).toBe(9999 - first - 2 * hop);
+    expect(fxOf(r.w).some((f) => f.k === 'floatText' && f.text === `×${GS.coin.chainMult.toFixed(2)}`)).toBe(true);
+  });
+
+  it('Full shot v3: la moneda golpeada explota con su multiplicador y hace explotar a las cercanas', () => {
+    const r = rig('pistolero');
+    const g = new GunslingerSim(r.ctx);
+    const age = GS.coin.glowStartMs + 100;
+    // Dos monedas a 60 px (la explosión de una alcanza a la otra) y una lejos
+    g.coins.push(coinAt(900, 420, 400, age), coinAt(901, 480, 400, age), coinAt(902, 700, 250, age));
+    // El enemigo solo está al alcance de la explosión de la segunda moneda
+    const e = spawnEnemy(r.w, 540, 400, 'melee');
+    e.hp = e.maxHp = 9999;
+    g.bullets.push({ id: 950, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed * 0.8, traveled: 0, range: 560, damage: 40, kind: 'full', fullLevel: 1, target: null, bounces: 0 });
+    run(r, g, 300);
+    expect(g.coins.map((c) => c.id)).toEqual([902]);
+    expect(e.hp).toBe(9999 - Math.round(40 * GS.coin.glowMult));
+    expect(fxOf(r.w).filter((f) => f.k === 'ring')).toHaveLength(2);
   });
 
   it('Full shot: cargar frena, soltar explota en área', () => {

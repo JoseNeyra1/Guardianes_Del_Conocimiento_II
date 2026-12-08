@@ -15,6 +15,36 @@ Reglas para versionar:
 
 ---
 
+## [0.16.1] — alpha 0.16.1 — 2026-12-08
+
+Pistolero morochuco v3, fase 2 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): las monedas se encadenan y el Full shot las hace explotar. Son los puntos A6 y A3 de `Pistolero morochuco v3.md`. Rama `pistolero-0.16`. El protocolo sigue en 9.
+
+### Añadido
+- **Moneda con moneda (A6).** Cuando una bala parte una moneda y hay otra moneda en el aire a 380 px o menos (`coin.seekRadius`), una mitad salta primero a esa moneda. Es la prioridad 1: las monedas antes que los enemigos.
+  - Al llegar, la parte con su daño ×1,25 (`coin.chainMult`), y aparece "×1.25" en naranja.
+  - La última moneda de la cadena se parte hacia los enemigos, como siempre.
+  - El multiplicador por tiempo cuenta una sola vez: el de la primera moneda.
+  - En el camino, la mitad que salta atraviesa enemigos, rocas y mecanismos.
+- **Full shot sobre monedas (A3).**
+  - Si la bala cargada da en una moneda, la moneda explota con el daño del Full shot por su multiplicador, que aparece en naranja. Con la carga 2, la explosión se repite.
+  - Toda explosión del Full shot hace explotar las monedas que alcanza, con el mismo daño y en cadena.
+- Las mitades pueden tener como objetivo otra moneda (`{ coin: id }` en `BulletTarget`). Viaja en la foto como cualquier otro campo.
+- Tests:
+  - la mitad salta a la otra moneda y la parte con +25 %, y el enemigo recibe el daño exacto esperado;
+  - el Full shot hace explotar la moneda con su multiplicador, y esa explosión hace explotar a la moneda de al lado pero no a la lejana;
+  - réplica: la mitad que va hacia una moneda llega igual a la copia del navegador.
+- `tools/classBot.mjs` cuenta las fotos con mitades que saltan (`salto`).
+
+### Cambiado
+- Las descripciones del Coin Shot y del Full Shot en la elección de habilidad.
+
+### Verificación
+- Pasan los 416 tests, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, contra un servidor de prueba aparte (puerto 3005), con el pistolero en el campamento:
+  - **Cadena de monedas:** dos monedas en el aire a unos 75 px y un disparo a la que brillaba. Salió ×2.25 en blanco y ×1.25 en naranja en la otra, y hubo 3 mitades sueltas: una de la primera moneda y dos de la segunda.
+  - **Full shot:** de carga 1, a la moneda que brillaba. Salió ×2.25 en naranja y las dos monedas desaparecieron juntas 243 ms después de soltar [Q], antes de que la segunda cayera sola.
+- `tools/classBot.mjs`: todas las habilidades de las dos clases, sin errores (751 fotos en 25 s). El bot no le apunta a las monedas, así que no arma cadenas.
+
 ## [0.16.0] — alpha 0.16 — 2026-12-08
 
 Pistolero morochuco v3, fase 1 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): el Fanning rebota y sale al azar en un cono más cerrado. Son los puntos A1 y A2 de `Pistolero morochuco v3.md`. Rama nueva `pistolero-0.16`, creada desde `main`. El protocolo sigue en 9.

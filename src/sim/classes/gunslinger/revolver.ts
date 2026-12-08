@@ -5,7 +5,7 @@ import type { SimEnemy } from '../../enemies/types';
 import { allocId } from '../../world';
 import { dist } from '../types';
 import { fx, isBlocked, muzzle, targetPos } from './shared';
-import { detonate } from './fullShot';
+import { detonate, detonateCoin } from './fullShot';
 import { splitCoin } from './coinShot';
 import { BULLET_STEP, GS, type BulletKind, type BulletTarget, type SimPlayerBullet } from './common';
 import type { GunslingerSim } from './index';
@@ -74,7 +74,7 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
   for (const b of k.bullets) {
     let alive = true;
     let remaining = (b.speed * dt) / 1000;
-    // Las mitades de moneda giran hacia su objetivo
+    // Las mitades de moneda giran hacia su objetivo (un enemigo, el jefe u otra moneda)
     if (b.kind === 'half' && b.target !== null) {
       const pos = targetPos(k, b.target);
       if (pos) {
@@ -83,6 +83,8 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
         b.dirY = Math.sin(a);
       } else b.target = null;
     }
+    // v0.16.1 (A6): la mitad que salta a otra moneda solo choca con esa moneda
+    const toCoin = b.kind === 'half' && b.target !== null && typeof b.target === 'object' ? b.target.coin : null;
     while (alive && remaining > 0) {
       const step = Math.min(BULLET_STEP, remaining);
       remaining -= step;
@@ -107,10 +109,28 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
         break;
       }
 
-      // Monedas en el aire (las mitades no rebotan en otras monedas)
+      // v0.16.1 (A6): salto de moneda en moneda. Al llegar la parte con ×chainMult; en el camino
+      // atraviesa enemigos y mecanismos (las monedas van antes que los enemigos)
+      if (toCoin !== null) {
+        const next = k.coins.find((c) => c.id === toCoin);
+        if (next && dist(b.x, b.y, next.x, next.y) <= GS.coin.hitRadius) {
+          splitCoin(k, next, b.damage, true);
+          alive = false;
+          break;
+        }
+        continue;
+      }
+
+      // Monedas en el aire (las mitades solo saltan a la moneda que buscan)
       if (b.kind !== 'half') {
         const coin = k.coins.find((c) => dist(b.x, b.y, c.x, c.y) <= GS.coin.hitRadius);
         if (coin) {
+          // v0.16.1 (A3): el Full shot hace explotar la moneda (y las que alcance esa explosión)
+          if (b.kind === 'full') {
+            detonateCoin(k, coin, b);
+            alive = false;
+            break;
+          }
           splitCoin(k, coin, b.damage);
           // v0.16.0: la bala del Fanning solo parte la moneda: rebota en ella y sigue (no gasta rebote)
           if (b.kind === 'fan') {

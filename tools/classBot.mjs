@@ -95,6 +95,8 @@ function bot(classId, hostCode) {
                 for (const b of sim.bullets) if (b.kind === 'fan' && !fanBounces.has(b.id)) fanBounces.set(b.id, b.bounces);
                 note('rebote', sim.bullets.some((b) => b.kind === 'fan' && b.bounces < fanBounces.get(b.id)));
                 note('monedas', sim.coins.length > 0);
+                // v0.16.1: mitad que salta de una moneda a otra
+                note('salto', sim.bullets.some((b) => b.kind === 'half' && b.target !== null && typeof b.target === 'object'));
                 note('dead eye', sim.deadEyeChanneling);
                 note('recarga', sim.gun.reloadMs > 0);
               }

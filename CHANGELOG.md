@@ -15,6 +15,40 @@ Reglas para versionar:
 
 ---
 
+## [0.18.3] — alpha 0.18.3 — 2026-12-08
+
+Cuarta fase del **Guerrero inca**: la habilidad **Giro**. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Giro [R]** en `sim/classes/warrior/spin.ts`. Sigue el recorrido del mazazo en línea: se prepara quieto 0,3 s, gira y vuelve a la postura (350 ms más), sin moverse ni atacar con el champi.
+  - **Golpe:** pega a todo lo que está a 130 px o menos (más el radio de su cuerpo), jefes incluidos. Solo hace daño: sin empuje, atracción ni ralentización.
+  - **Borde del giro (la cabeza del mazo):** los últimos 40 px del radio pegan ×1,5.
+  - **Curación:** el 5 % del daño total que hace el giro. A un enemigo que muere solo se le cuenta la vida que le quedaba. No cura si el guerrero está caído.
+  - **Furia:** el giro también recibe el +10 % de daño.
+  - **Costo:** 20 de maná, con 6 s de enfriamiento. El daño (45) crece con el nivel y las hojas de la afinidad, como las demás habilidades.
+  - En los acertijos golpea los mecanismos de alrededor.
+  - Ya se ofrece al subir de nivel. El guerrero tiene 2 elecciones: Provocar y Giro.
+  - Cifras en `BALANCE.warrior.spin`.
+- **Vista:**
+  - Durante la preparación se marca el radio, que se llena hacia el giro, con el borde en dorado, y el champi se lleva hacia atrás.
+  - El efecto `maceSpin` dibuja el champi dando una vuelta completa con la estela dorada.
+- `tools/classBot.mjs` anota el giro.
+- **Pruebas** en `warrior.test.ts`:
+  - el borde pega ×1,5;
+  - preparación quieto y golpe en el radio, sin empuje y sin tocar a los de afuera;
+  - curación del 5 %;
+  - +10 % en furia;
+  - no se mezcla con el mazazo en línea;
+  - daña al jefe.
+
+### Cambiado
+- El mazazo en línea no sale mientras dura el giro, y el giro no sale durante el mazazo.
+
+### Pendiente
+- El giro no se revisó a ojo en el navegador. El bot contra el servidor lo usó (19 fotos girando), con 0 errores.
+
+---
+
 ## [0.18.2] — alpha 0.18.2 — 2026-12-08
 
 Tercera fase del **Guerrero inca**: la habilidad **Provocar** y la **furia**. Rama `guerrero-0.18`. Todas las cifras son de prueba.

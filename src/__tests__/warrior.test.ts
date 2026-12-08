@@ -7,6 +7,7 @@ import { buildFloorBossProfile, FINAL_FLOOR, type FloorBossProfile } from '../ru
 import { SeededRng } from '../rules/prng';
 import { STATUS_TAG } from '../rules/status';
 import { createRunState, type RunState } from '../rules/runState';
+import { computeSkillStats } from '../rules/skills';
 import { computePlayerStats } from '../rules/stats';
 import {
   ROOM_CENTER_X,
@@ -21,6 +22,7 @@ import {
   tauntEnemy,
   damageEnemy,
   slamEffect,
+  spinEffect,
   spawnBoss,
   stepBoss,
   boundsFromBox,
@@ -85,18 +87,18 @@ describe('guerrero inca: catálogo', () => {
     expect(s.shield).toBeNull();
   });
 
-  it('solo se ofrecen las habilidades hechas (v0.18.2: Provocar); la definitiva sin hacer no se otorga', () => {
-    expect(isSkillImplemented('provocar')).toBe(true);
-    for (const id of ['giro', 'castigo', 'salto'] as const) expect(isSkillImplemented(id)).toBe(false);
-    expect(choosableSkillsOf('guerrero')).toEqual(['provocar']);
+  it('solo se ofrecen las habilidades hechas (v0.18.3: Provocar y Giro); la definitiva sin hacer no se otorga', () => {
+    for (const id of ['provocar', 'giro'] as const) expect(isSkillImplemented(id)).toBe(true);
+    for (const id of ['castigo', 'salto'] as const) expect(isSkillImplemented(id)).toBe(false);
+    expect(choosableSkillsOf('guerrero')).toEqual(['provocar', 'giro']);
     const run = createRunState('guerrero');
     const res = grantXp(run, 1e7);
     expect(run.level).toBe(BALANCE.levels.maxLevel);
-    // Una sola elección (la de Provocar): en los niveles 5 y 8 ya no quedan otras
-    expect(res.newSkillChoices).toBe(1);
-    expect(run.pendingSkillChoices).toBe(1);
+    // Dos elecciones (Provocar y Giro): en el nivel 8 ya no queda otra
+    expect(res.newSkillChoices).toBe(2);
+    expect(run.pendingSkillChoices).toBe(2);
     expect(res.ultimateUnlocked).toBe(false);
-    expect(skillChoiceOptions(run)).toEqual(['provocar']);
+    expect(skillChoiceOptions(run)).toEqual(['provocar', 'giro']);
   });
 
   it('las otras clases siguen recibiendo sus 3 elecciones y la definitiva', () => {
@@ -369,5 +371,98 @@ describe('guerrero inca: Provocar y furia (v0.18.2)', () => {
     cast(kit, run);
     expect(bossTaunter(b)).toBe(kit.player.id);
     expect(b.status.has(STATUS_TAG.stunned)).toBe(false);
+  });
+});
+
+describe('guerrero inca: Giro (v0.18.3)', () => {
+  const G = SKILL_BY_ID.giro;
+  const SP = BALANCE.warrior.spin;
+
+  function cast(kit: WarriorKitSim, run: RunState): void {
+    run.skillsUnlocked = ['giro'];
+    run.mana = 80;
+    kit.skillDown('giro');
+  }
+
+  it('el borde del giro (la cabeza del mazo) pega ×1,5', () => {
+    expect(spinEffect(100, 130, 20)).toEqual({ damage: 100, sweet: false });
+    expect(spinEffect(100, 130, 130 - SP.sweetWidth)).toEqual({ damage: 150, sweet: true });
+  });
+
+  it('se prepara quieto 0,3 s y gira: pega a todo el radio, sin empujar, y no a los de afuera', () => {
+    const { w, kit, run } = rig('COMBAT', 500, 400);
+    const st = computeSkillStats(run, 'giro');
+    const inner = spawnEnemy(w, 530, 400, 'melee');
+    const edge = spawnEnemy(w, 500, 400 + st.range - 10, 'melee');
+    const out = spawnEnemy(w, 500 - st.range - 60, 400, 'melee');
+    for (const e of [inner, edge, out]) e.hp = e.maxHp = 1000;
+    cast(kit, run);
+    expect(run.mana).toBe(80 - st.manaCost);
+    expect(kit.cooldownRemaining('giro')).toBe(G.cooldownMs);
+    expect(kit.movement()).toEqual({ mode: 'bloqueado' });
+    // Durante la preparación no pega ni ataca con el champi
+    kit.primary(0);
+    expect(kit.player.state.attackCooldownMs).toBe(0);
+    tick(w, kit, SP.windupMs / 2);
+    expect(inner.hp).toBe(1000);
+    tick(w, kit, SP.windupMs / 2 + w.stepMs);
+    expect(1000 - inner.hp).toBe(st.damage);
+    expect(1000 - edge.hp).toBe(Math.round(st.damage * SP.sweetDamageMult));
+    expect(out.hp).toBe(1000);
+    expect(Math.hypot(inner.body.vx, inner.body.vy)).toBe(0);
+    expect(fxOf(w).some((f) => f.k === 'maceSpin')).toBe(true);
+    // Sigue quieto mientras gira; después se mueve
+    expect(kit.movement()).toEqual({ mode: 'bloqueado' });
+    tick(w, kit, SP.strikeMs);
+    expect(kit.movement()).toEqual({ mode: 'libre', speedFactor: 1 });
+  });
+
+  it('se cura el 5 % del daño total que hace', () => {
+    const { w, kit, run } = rig('COMBAT', 500, 400);
+    const st = computeSkillStats(run, 'giro');
+    run.hp = 40;
+    const a = spawnEnemy(w, 530, 400, 'melee');
+    const b = spawnEnemy(w, 470, 400, 'melee');
+    a.hp = a.maxHp = 1000;
+    b.hp = 10; // muere: cuenta solo la vida que le quedaba
+    b.maxHp = 1000;
+    cast(kit, run);
+    tick(w, kit, SP.windupMs + w.stepMs);
+    expect(run.hp).toBe(40 + Math.round((st.damage + 10) * SP.healOfDamage));
+  });
+
+  it('en furia pega +10 %', () => {
+    const { w, kit, run } = rig('COMBAT', 500, 400);
+    const st = computeSkillStats(run, 'giro');
+    const e = spawnEnemy(w, 530, 400, 'melee');
+    e.hp = e.maxHp = 1000;
+    kit.sim.furyMs = 5000;
+    cast(kit, run);
+    tick(w, kit, SP.windupMs + w.stepMs);
+    expect(1000 - e.hp).toBe(Math.round(st.damage * 1.1));
+  });
+
+  it('no gira durante el mazazo en línea, ni el mazazo sale durante el giro', () => {
+    const { w, kit, run } = rig('COMBAT', 500, 400);
+    kit.secondaryDown();
+    cast(kit, run);
+    expect(kit.sim.spinWindupMs).toBe(0);
+    expect(run.mana).toBe(80);
+    tick(w, kit, 1000);
+    cast(kit, run);
+    expect(kit.sim.spinWindupMs).toBe(SP.windupMs);
+    kit.secondaryDown();
+    expect(kit.sim.slamWindupMs).toBe(0);
+  });
+
+  it('daña al jefe del radio', () => {
+    const { w, kit, run } = rig('BOSS', ROOM_CENTER_X, ROOM_CENTER_Y);
+    const b = spawnBoss(w, buildFloorBossProfile(1, new SeededRng('giro-jefe')));
+    b.body.x = ROOM_CENTER_X + 60;
+    b.body.y = ROOM_CENTER_Y;
+    const hp = b.state.hp;
+    cast(kit, run);
+    tick(w, kit, SP.windupMs + w.stepMs);
+    expect(b.state.hp).toBeLessThan(hp);
   });
 });

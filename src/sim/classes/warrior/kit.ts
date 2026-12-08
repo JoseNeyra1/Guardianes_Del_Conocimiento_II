@@ -7,11 +7,12 @@ import type { ClassSimModule } from '../registry';
 import { champiPrimary } from './champi';
 import { castProvocar, stepFury } from './provocar';
 import { startSlam, stepSlam } from './slam';
+import { castGiro, stepSpin } from './spin';
 import { WarriorSim } from './index';
 
 /**
  * v0.18.0: Guerrero inca: combo de champi. v0.18.1: mazazo en línea (clic derecho). Provocar ·
- * Giro · Castigo · Salto llegan en las fases siguientes.
+ * v0.18.2: Provocar y furia. v0.18.3: Giro. Castigo y Salto llegan en las fases siguientes.
  */
 export class WarriorKitSim implements PlayerKitSim {
   readonly classId = 'guerrero' as const;
@@ -28,7 +29,7 @@ export class WarriorKitSim implements PlayerKitSim {
   }
 
   primary(angle: number): void {
-    // Durante el mazazo en línea no hay ataque básico
+    // Durante el mazazo en línea y el giro no hay ataque básico
     if (this.sim.isLockingMovement()) return;
     champiPrimary(this, angle);
   }
@@ -41,7 +42,8 @@ export class WarriorKitSim implements PlayerKitSim {
 
   skillDown(id: SkillId): void {
     if (id === 'provocar') castProvocar(this);
-    // 0.18.3–0.18.5: Giro, Castigo y Salto
+    else if (id === 'giro') castGiro(this);
+    // 0.18.4–0.18.5: Castigo y Salto
   }
 
   skillUp(_id: SkillId): void {}
@@ -51,6 +53,7 @@ export class WarriorKitSim implements PlayerKitSim {
   step(dtMs: number): void {
     this.sim.step(dtMs);
     stepSlam(this, dtMs);
+    stepSpin(this, dtMs);
     stepFury(this, dtMs);
   }
 
@@ -84,6 +87,10 @@ export const WARRIOR_NET = {
   slamStrikeMs: 'net',
   slamCooldownMs: 'net',
   slamAngle: 'net',
+  spinWindupMs: 'net',
+  spinStrikeMs: 'net',
+  spinRadius: 'net',
+  spinDamage: 'net',
   furyMs: 'net',
   furyHit: 'net'
 } as const satisfies Record<SimFields<WarriorSim>, NetRole>;

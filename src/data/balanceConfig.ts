@@ -214,6 +214,21 @@ export const BALANCE = {
     fury: {
       damageBonus: 0.1,
       healPerKill: 0.06
+    },
+    /**
+     * v0.18.3: GIRO [R]. Sigue el recorrido del mazazo en línea: se prepara quieto, gira y vuelve a
+     * la postura, sin moverse. Solo daño (sin empuje). El radio, el daño, el costo y el
+     * enfriamiento están en `skillCatalog.ts`.
+     */
+    spin: {
+      windupMs: 300,
+      /** El giro y la vuelta a la postura: sigue quieto. */
+      strikeMs: 350,
+      /** Punto dulce: el borde del giro (la cabeza del mazo), los últimos 40 px del radio. */
+      sweetWidth: 40,
+      sweetDamageMult: 1.5,
+      /** Se cura esta parte del daño total que hace el giro. */
+      healOfDamage: 0.05
     }
   },
   /** v0.18.1: estados que cambian el daño. Vulnerable: recibe ×1,25. */

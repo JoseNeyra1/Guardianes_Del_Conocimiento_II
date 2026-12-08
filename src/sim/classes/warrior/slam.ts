@@ -25,7 +25,7 @@ export function isSlamming(k: WarriorSim): boolean {
 
 export function startSlam(kit: WarriorKitSim): void {
   const k = kit.sim;
-  if (isSlamming(k) || k.slamCooldownMs > 0) return;
+  if (k.isLockingMovement() || k.slamCooldownMs > 0) return;
   // Con la piedra del Amaru en la mano no hay mazazo (el clic la lanza)
   if (kit.ctx.boss()?.carryingStone()) return;
   k.slamAngle = kit.aim;

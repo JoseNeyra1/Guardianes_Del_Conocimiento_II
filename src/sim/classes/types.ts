@@ -82,6 +82,8 @@ export type ClassFx =
   | { k: 'maceArc'; angle: number; radius: number; arcHalf: number; sweetFrom: number }
   /** v0.18.1: grietas del mazazo en línea desde (x, y); la cabeza del mazo empieza en `sweetFrom`. */
   | { k: 'slamCrack'; x: number; y: number; angle: number; length: number; width: number; sweetFrom: number }
+  /** v0.18.3: el giro del champi alrededor de (x, y); el borde (desde `sweetFrom`) brilla. */
+  | { k: 'maceSpin'; x: number; y: number; radius: number; sweetFrom: number }
   | { k: 'floatText'; x: number; y: number; text: string; color: string }
   | { k: 'skillCast'; id: SkillId; tier: number; level: number; charge?: number };
 

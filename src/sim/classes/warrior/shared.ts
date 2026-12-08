@@ -10,10 +10,15 @@ import type { WarriorKitSim } from './kit';
 
 const F = BALANCE.warrior.fury;
 
+/** ×1,1 en furia, ×1 fuera de ella. */
+export function furyMult(kit: WarriorKitSim): number {
+  return kit.sim.furyMs > 0 ? 1 + F.damageBonus : 1;
+}
+
 /** Daño base de sus golpes: el del arma, +10 % en furia. */
 export function warriorDamage(kit: WarriorKitSim): number {
   const base = kit.env.stats().swordDamage;
-  return kit.sim.furyMs > 0 ? Math.round(base * (1 + F.damageBonus)) : base;
+  return kit.sim.furyMs > 0 ? Math.round(base * furyMult(kit)) : base;
 }
 
 /** Un golpe suyo a un enemigo: en furia, si ese enemigo muere, el guerrero se cura. */
@@ -34,7 +39,7 @@ export function failCast(kit: WarriorKitSim, reason: 'locked' | 'mana', id: Skil
   }
 }
 
-/** Desbloqueada, sin enfriamiento y sin el mazazo en curso; si no está desbloqueada, avisa. */
+/** Desbloqueada, sin enfriamiento y sin el mazazo ni el giro en curso; si no está desbloqueada, avisa. */
 export function preCheck(kit: WarriorKitSim, id: SkillId): boolean {
   if (!kit.ctx.run().skillsUnlocked.includes(id)) {
     failCast(kit, 'locked', id);

@@ -7,6 +7,7 @@ import type { ClassKit, ClassKitHost, ClassKitHud } from './types';
 
 const C = BALANCE.warrior.champi;
 const S = BALANCE.warrior.slam;
+const SP = BALANCE.warrior.spin;
 
 /**
  * v0.18.0: GUERRERO INCA (`mejoras/Guerrero inca.md`). La lógica es del kit de la partida
@@ -14,7 +15,8 @@ const S = BALANCE.warrior.slam;
  * estrellada de bronce. Durante un mazazo la cabeza barre de derecha a izquierda (el arco lo
  * dibuja el efecto `maceArc`). v0.18.1: mientras se prepara el mazazo en línea, el champi sube
  * y se marca la línea que va a golpear. v0.18.2: en furia, un aura roja; sobre los enemigos que él
- * provocó, una marca roja.
+ * provocó, una marca roja. v0.18.3: el giro marca su radio mientras se prepara y el champi da la
+ * vuelta (el barrido lo dibuja el efecto `maceSpin`).
  */
 export class WarriorKit implements ClassKit {
   readonly classId = 'guerrero' as const;
@@ -38,12 +40,23 @@ export class WarriorKit implements ClassKit {
     g.setVisible(p.visible);
     const k = this.sim.sim;
     this.drawSlamLine(k.slamWindupMs, k.slamAngle);
+    this.drawSpinRing(k.spinWindupMs, k.spinRadius);
     this.drawFury(k.furyMs);
     // Ángulo del mango: en reposo, hacia donde apunta y algo a la derecha; en un mazazo, barre
     // de +arco a −arco alrededor de la dirección del golpe
     let a = this.host.aimAngle() + 0.9;
     let reach = 30;
-    if (k.slamWindupMs > 0) {
+    if (k.spinWindupMs > 0) {
+      // Giro, preparación: el champi se lleva hacia atrás, a la izquierda
+      const t = 1 - k.spinWindupMs / SP.windupMs;
+      a = this.host.aimAngle() + Math.PI * (0.6 + 0.4 * t);
+      reach = 30 + 6 * t;
+    } else if (k.spinStrikeMs > 0) {
+      // Giro: la cabeza da una vuelta completa con el brazo estirado
+      const t = 1 - k.spinStrikeMs / SP.strikeMs;
+      a = -Math.PI / 2 + Math.PI * 2 * Math.min(1, t * 1.6);
+      reach = 40;
+    } else if (k.slamWindupMs > 0) {
       // Preparación: el champi sube por detrás, al lado contrario del golpe
       const t = 1 - k.slamWindupMs / S.windupMs;
       a = k.slamAngle + Math.PI - 0.5 * t;
@@ -110,6 +123,20 @@ export class WarriorKit implements ClassKit {
     g.fillPoints(quad(0, S.length * t), true);
     g.fillStyle(0xfacc15, 0.3);
     g.fillPoints(quad(S.length - S.sweetLength, S.length), true);
+  }
+
+  /** Radio del giro mientras se prepara: el borde (la cabeza del mazo) en dorado, se llena hacia el giro. */
+  private drawSpinRing(windupMs: number, radius: number): void {
+    if (windupMs <= 0) return;
+    const g = this.lineGfx;
+    const p = this.host.sprite;
+    const t = 1 - windupMs / SP.windupMs;
+    g.lineStyle(2, 0xf97316, 0.8);
+    g.strokeCircle(p.x, p.y, radius);
+    g.fillStyle(0xf97316, 0.08 + 0.14 * t);
+    g.fillCircle(p.x, p.y, radius * t);
+    g.lineStyle(SP.sweetWidth, 0xfacc15, 0.18);
+    g.strokeCircle(p.x, p.y, radius - SP.sweetWidth / 2);
   }
 
   /** Furia: aura roja que late; marca roja sobre lo que este guerrero provocó. */

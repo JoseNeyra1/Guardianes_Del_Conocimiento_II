@@ -228,8 +228,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // damage: 1,4 × el daño base de 32 · range: radio del giro
     base: { damage: 45, range: 130, durationMs: 0, manaCost: 20 },
-    tier3Text: 'Tier III desactivada por ahora.',
-    implemented: false
+    tier3Text: 'Tier III desactivada por ahora.'
   },
   {
     id: 'castigo',

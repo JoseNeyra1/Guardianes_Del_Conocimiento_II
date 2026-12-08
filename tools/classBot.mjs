@@ -98,6 +98,8 @@ function bot(classId, hostCode) {
                 note('golpe en línea', sim.slamStrikeMs > 0);
                 // v0.18.2: Provocar activa la furia
                 note('furia', sim.furyMs > 0);
+                // v0.18.3: el Giro (preparación o giro)
+                note('giro', sim.spinWindupMs > 0 || sim.spinStrikeMs > 0);
               } else {
                 note('balas', sim.bullets.length > 0);
                 note('lazo', sim.lassoMs > 0);

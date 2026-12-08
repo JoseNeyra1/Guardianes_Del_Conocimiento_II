@@ -190,6 +190,42 @@ export function playClassFx(host: ClassFxHost, by: PlayerId, fx: ClassFx): void 
       scene.tweens.add({ targets: g, alpha: 0, delay: 650, duration: 450, onComplete: () => g.destroy() });
       break;
     }
+    case 'maceSpin': {
+      // v0.18.3: el champi da una vuelta completa alrededor del guerrero; el borde, en dorado
+      const { x, y, radius, sweetFrom } = fx;
+      const g = scene.add.graphics().setDepth(13);
+      const sweep = { t: 0 };
+      const mid = (radius + sweetFrom) / 2;
+      const draw = () => {
+        g.clear();
+        const from = -Math.PI / 2;
+        const to = from + Math.PI * 2 * sweep.t;
+        g.fillStyle(0xa8a29e, 0.12 * sweep.t);
+        g.fillCircle(x, y, radius);
+        g.lineStyle(radius - sweetFrom + 6, 0x110c15, 0.35);
+        g.beginPath();
+        g.arc(x, y, mid, from, to, false);
+        g.strokePath();
+        g.lineStyle(radius - sweetFrom - 4, 0xfacc15, 0.45);
+        g.beginPath();
+        g.arc(x, y, mid, from, to, false);
+        g.strokePath();
+        g.lineStyle(4, 0xfef3c7, 0.9);
+        g.beginPath();
+        g.arc(x, y, radius - 4, Math.max(from, to - 1.2), to, false);
+        g.strokePath();
+        g.fillStyle(0xfef3c7, 1);
+        g.fillCircle(x + Math.cos(to) * (radius - 4), y + Math.sin(to) * (radius - 4), 7);
+      };
+      scene.tweens.add({
+        targets: sweep,
+        t: 1,
+        duration: 220,
+        onUpdate: draw,
+        onComplete: () => scene.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() })
+      });
+      break;
+    }
     case 'floatText': {
       const t = scene.add
         .text(fx.x, fx.y, fx.text, { fontFamily: 'monospace', fontSize: '13px', color: fx.color, stroke: '#000000', strokeThickness: 3 })

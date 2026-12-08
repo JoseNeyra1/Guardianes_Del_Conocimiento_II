@@ -1,5 +1,5 @@
 import type { GridPos } from '../../data/roomTemplates';
-import { DIR_DELTAS, type Direction, type DungeonRoom, type RoomKind } from '../../rules/dungeonGenerator';
+import { DIR_DELTAS, doorAt, type Direction, type DungeonRoom, type RoomKind } from '../../rules/dungeonGenerator';
 import { cellTileOrigin, hasCell, roomCells, type CellOffset } from '../../rules/roomShape';
 import { emit } from '../events';
 import { circleRectContact, type Rect } from '../physics';
@@ -66,11 +66,11 @@ function centered(x: number, y: number, w: number, h: number): Rect {
 
 /**
  * Muros y puertas de la sala. Recorre las celdas: entre dos celdas de la misma sala XL no hay
- * muro, y las puertas van todas en la celda ancla, al medio de cada lado.
+ * muro, y cada puerta va al medio de su lado (v0.17.0: en la ancla o en otra celda, `doorAt`).
  * `kindOf` da el tipo de la sala vecina (y si es una Sala Secreta aún escondida).
  */
 export function buildRoomTerrain(
-  room: Pick<DungeonRoom, 'doors' | 'xl'>,
+  room: Pick<DungeonRoom, 'doors' | 'cellDoors' | 'xl'>,
   kindOf: (roomId: string) => { kind: RoomKind; secretHidden: boolean } | undefined
 ): SimTerrain {
   const t = emptyTerrain();
@@ -94,7 +94,7 @@ export function buildRoomTerrain(
     const o = cellTileOrigin(room, cell);
     const x0 = ROOM_INNER_X + o.col * TILE_SIZE;
     const y0 = ROOM_INNER_Y + o.row * TILE_SIZE;
-    const isAnchor = cell.dx === 0 && cell.dy === 0;
+    const door = (dir: Direction) => doorAt(room, cell.dx, cell.dy, dir);
     const wallN = !open(cell, 'N');
     const wallS = !open(cell, 'S');
 
@@ -104,11 +104,11 @@ export function buildRoomTerrain(
     for (let c = cFrom; c <= cTo; c++) {
       const wx = x0 + c * TILE_SIZE + 32;
       if (wallN) {
-        if (isAnchor && c === midCol && room.doors.N) addDoor('N', room.doors.N, wx, y0 - 32);
+        if (c === midCol && door('N')) addDoor('N', door('N')!, wx, y0 - 32);
         else addWall(wx, y0 - 32, cell, 'N', c);
       }
       if (wallS) {
-        if (isAnchor && c === midCol && room.doors.S) addDoor('S', room.doors.S, wx, y0 + H + 32);
+        if (c === midCol && door('S')) addDoor('S', door('S')!, wx, y0 + H + 32);
         else addWall(wx, y0 + H + 32, cell, 'S', c);
       }
     }
@@ -117,11 +117,11 @@ export function buildRoomTerrain(
     for (let r = 0; r < GRID_ROWS; r++) {
       const wy = y0 + r * TILE_SIZE + 32;
       if (!open(cell, 'W')) {
-        if (isAnchor && r === midRow && room.doors.W) addDoor('W', room.doors.W, x0 - 32, wy);
+        if (r === midRow && door('W')) addDoor('W', door('W')!, x0 - 32, wy);
         else addWall(x0 - 32, wy, cell, 'W', r);
       }
       if (!open(cell, 'E')) {
-        if (isAnchor && r === midRow && room.doors.E) addDoor('E', room.doors.E, x0 + W + 32, wy);
+        if (r === midRow && door('E')) addDoor('E', door('E')!, x0 + W + 32, wy);
         else addWall(x0 + W + 32, wy, cell, 'E', r);
       }
     }

@@ -15,6 +15,39 @@ Reglas para versionar:
 
 ---
 
+## [0.17.0] — alpha 0.17 — 2026-12-08
+
+Salas XL con entradas por varios lados: el último punto de mapa de `mejoras/mejoras4.md`. Antes todas las puertas de una sala XL estaban en su celda ancla, y donde una celda extra tocaba otra sala solo había pared. Rama `salas-xl-0.17`. El protocolo sigue en 9 (el mapa sale de la semilla en el cliente y en el servidor).
+
+### Añadido
+- **Puertas en las celdas extra de las salas XL.** Si una celda extra toca otra sala de combate o la de inicio, ahí se abre una puerta entre las dos (`connectXlCells` en `rules/dungeonGenerator.ts`). Así se entra a la XL desde distintas posiciones.
+  - Una sola puerta por par de salas.
+  - Nunca hacia el jefe, el tesoro, los acertijos, el santuario ni la secreta: siguen siendo callejones con una puerta.
+  - Se agregan después de elegir los tipos de sala, así el jefe y los callejones no cambian. Van antes de repartir las hojas clave, para que cada hoja quede en el camino más corto del mapa final.
+  - Con la frecuencia normal de salas XL, en 400 mapas la mitad de las XL (149 de 292) gana al menos una puerta, con 172 puertas nuevas en total.
+- `DungeonRoom.cellDoors`: las puertas de las celdas que no son la ancla (de la XL, o de una XL vecina). Las de la ancla siguen en `doors`.
+- `roomDoorSlots(room)` da todas las puertas de una sala y `doorAt(room, dx, dy, dir)` la de un lado de una celda.
+- Tests:
+  - `xlRooms.test.ts`: las puertas nuevas son simétricas, una por par de salas y solo entre salas de combate o la de inicio. Cada puerta está en el borde de su celda, y se entra junto a ella.
+  - `matchFlow.test.ts`: se cruza la puerta de una celda extra, se aparece en esa celda y se vuelve por la misma puerta.
+
+### Cambiado
+- **Terreno y vista.** Muros y puertas (`sim/room/terrain.ts`) y su dibujo (`scenes/play/RoomView.ts`) ponen la puerta de cada celda con `doorAt`, no solo en la ancla.
+- **Llegada a la sala.** `roomEntryPoint` y `goToRoom` (`sim/run/matchFlow.ts`) reciben la sala de la que se viene. Con ella el grupo aparece junto a la puerta correcta aunque esté en otra celda de la XL.
+- **Minimapa y mapa completo.** `HudScene` dibuja los pasillos desde la celda de cada puerta.
+- **Recorrido del mapa.** El cálculo de distancias, las salas que se descubren al entrar y `pathFromStart` (las flechas hacia el jefe) usan todas las puertas.
+- `rules.test.ts`: la simetría y el alcance de todas las salas cuentan también las puertas de las celdas.
+- `xlRooms.test.ts`: el test que pedía el mismo grafo de puertas con y sin salas XL ahora compara solo las puertas del árbol.
+
+### Verificación
+- 430 tests pasan, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, contra el servidor de prueba, con la semilla `XLDEMO51`:
+  - la sala de inicio tiene una puerta al sur que da a la celda superior derecha de una sala XL en L;
+  - al cruzarla se entra a la L por esa celda (x = 1432), no por la ancla;
+  - la puerta se cierra con los enemigos y se abre al limpiar;
+  - de vuelta por la misma puerta se llega a la sala de inicio junto a su puerta sur.
+  - Sin errores en el servidor; en la consola solo el 401 conocido.
+
 ## [0.16.3] — alpha 0.16.3 — 2026-12-08
 
 Pistolero morochuco v3, fase 4 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): la pasiva Mostazero. Es el punto A5 de `Pistolero morochuco v3.md` y cierra la parte A de la especificación. Rama `pistolero-0.16`. El protocolo sigue en 9.

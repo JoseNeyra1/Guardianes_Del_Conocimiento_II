@@ -1,8 +1,8 @@
 /**
  * v0.8.5: salas XL (como las de Isaac). Una sala XL ocupa varias celdas del mapa:
- * 2×1, 1×2, L de 3 o 2×2. Sus puertas siguen todas en la celda "ancla" (la del árbol
- * original); las celdas extra se agregan en huecos vacíos sin vecinos, así el grafo de
- * puertas no cambia.
+ * 2×1, 1×2, L de 3 o 2×2. Las puertas del árbol van en la celda "ancla" (la del árbol
+ * original); las celdas extra se agregan en huecos vacíos. v0.17.0: una celda extra que toca
+ * otra sala de combate tiene su propia puerta (`cellDoors` en la sala).
  */
 
 export type XlShape = '2x1' | '1x2' | 'L' | '2x2';

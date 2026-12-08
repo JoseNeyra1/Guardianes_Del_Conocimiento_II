@@ -144,7 +144,7 @@ export class NetClient {
         break;
       case MSG.snapshot:
         if (this.state.serverTick === null) this.set({ serverTick: msg.s.ent.tick });
-        else this.state.serverTick = msg.s.ent.tick; // 20 por segundo: sin avisar a los oyentes
+        else this.state.serverTick = msg.s.ent.tick; // 30 por segundo: sin avisar a los oyentes
         this.toMatch(msg);
         break;
       case MSG.events:

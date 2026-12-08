@@ -2,7 +2,7 @@
 // de datos, como en Railway: los bots no le quitan CPU) y va sumando partidas de 2 bots
 // (caballero + pistolero: una clase no se repite en la sala). Cada partida entra al primer piso
 // y los bots caminan en círculos atacando, con vida infinita, como un grupo en combate.
-// En cada escalón mide cuánto tarda un tick con TODAS las partidas: tiene 50 ms (20 ticks/s).
+// En cada escalón mide cuánto tarda un tick con TODAS las partidas: tiene ~33 ms (30 ticks/s desde la 0.15.0).
 //   npm run build:server && node tools/loadTest.mjs [partidas máx.] [segundos por escalón]
 import http from 'node:http';
 import { fork } from 'node:child_process';
@@ -11,7 +11,8 @@ import { WebSocket } from 'ws';
 import * as game from '../dist-server/game.mjs';
 import { attachGameServer } from '../server/game/gameServer.mjs';
 
-const { MSG, PROTOCOL_VERSION, WS_PATH, encode, decodeServer } = game;
+const { MSG, PROTOCOL_VERSION, WS_PATH, SERVER_TICK_HZ, encode, decodeServer } = game;
+const TICK_MS = 1000 / SERVER_TICK_HZ;
 
 // ── El servidor (proceso hijo): manda sus cifras (`stats()`) a los bots cada 100 ms ──
 if (process.argv[2] === '--servidor') {
@@ -40,8 +41,8 @@ if (process.argv[2] === '--servidor') {
 // ── Los bots (este proceso) ──
 const MAX_MATCHES = Number(process.argv[2] ?? 60);
 const STAGE_SECS = Number(process.argv[3] ?? 8);
-/** Un tick con todas las partidas debe caber con holgura en su turno (50 ms a 20 ticks/s). */
-const LOOP_LIMIT_MS = 25;
+/** Un tick con todas las partidas debe caber con holgura en su turno: la mitad (v0.15.0: ~17 de 33 ms). */
+const LOOP_LIMIT_MS = Math.round(TICK_MS / 2);
 
 // LOAD_PROF=carpeta: guarda un perfil de CPU del servidor (se abre en Chrome DevTools)
 const child = fork(fileURLToPath(import.meta.url), ['--servidor'], process.env.LOAD_PROF ? { execArgv: ['--cpu-prof', '--cpu-prof-dir', process.env.LOAD_PROF] } : {});
@@ -124,7 +125,7 @@ const q = (arr, p) => {
   return s[Math.min(s.length - 1, Math.floor(s.length * p))] ?? 0;
 };
 
-console.log(`Prueba de carga: partidas de 2 jugadores en combate, ${STAGE_SECS} s por escalón; tope de un tick con todas: ${LOOP_LIMIT_MS} ms (de 50)`);
+console.log(`Prueba de carga: partidas de 2 jugadores en combate, ${STAGE_SECS} s por escalón; tope de un tick con todas: ${LOOP_LIMIT_MS} ms (de ${Math.round(TICK_MS)})`);
 console.log('partidas  jugadores   tick total p50     p95   tick/partida   peor tick   foto (bytes)   memoria');
 const STAGES = [1, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200].filter((s) => s <= MAX_MATCHES);
 let ok = 0;

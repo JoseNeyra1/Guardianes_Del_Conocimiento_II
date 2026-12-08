@@ -1,6 +1,6 @@
 import { BTN, SIM_STEP_MS_CLIENT, emptyCommand, type FixedStepClock, type PlayerCommand, type SimEvent, type SimFrame, type SimMatch, type SimPlayer } from '../../sim';
 import { net, type MatchMsg } from '../../game/netClient';
-import { MAX_INPUT_COMMANDS, MSG } from '../../net/protocol';
+import { MAX_INPUT_COMMANDS, MSG, SIM_STEPS_PER_TICK } from '../../net/protocol';
 import { applySnapshot, type MatchSnapshot } from '../../net/replica';
 import { MovePredictor } from '../../net/prediction';
 import { debugCheats } from '../../ui/debugPanel';
@@ -14,8 +14,8 @@ import type { InputController } from './InputController';
  * predicción del movimiento propio y el envío de los comandos.
  */
 
-/** Pasos que el dibujo va detrás de la última foto (un tick del servidor: 3 pasos). */
-const NET_RENDER_DELAY_STEPS = 3;
+/** Pasos que el dibujo va detrás de la última foto: un tick del servidor (v0.15.0: 2 pasos; antes 3). */
+const NET_RENDER_DELAY_STEPS = SIM_STEPS_PER_TICK;
 
 /** Qué cambió con una foto, para que la escena dibuje lo que haga falta. */
 export interface SnapshotArrival {
@@ -125,7 +125,7 @@ export class SnapshotApplier {
   }
 
   /**
-   * Un comando por paso de 60 Hz (el servidor da 3 por tick). v0.14.6: salen apenas se generan
+   * Un comando por paso de 60 Hz (el servidor da 2 por tick). v0.14.6: salen apenas se generan
    * (antes se juntaban de a 3: hasta 50 ms más de espera antes de que el servidor los viera).
    */
   sendCommands(cmd: PlayerCommand, steps: number): void {

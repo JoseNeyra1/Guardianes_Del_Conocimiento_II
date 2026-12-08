@@ -2,6 +2,7 @@
 // (sin base de datos) y conecta un jugador que manda un comando cada 1/60 s, como el navegador.
 // Mide cuánto tarda un comando, desde que se genera, en volver aplicado en una foto (`acks`): es
 // el retraso que siente el jugador en ataques y habilidades (el movimiento lo adelanta el navegador).
+// v0.15.0: promedia todos los comandos (antes solo el último de cada tick, el que menos espera).
 //   npm run build:server && node tools/lagBench.mjs [segundos]
 // Casos: sin red y con red simulada (35 ms por tramo ± 15 ms de variación, como Perú → EE. UU.),
 // mandando los comandos de a 1 (v0.14.6) y de a 3 (antes).
@@ -49,6 +50,7 @@ function run({ batch, oneWayMs, jitterMs }) {
     let me = '';
     let playing = false;
     let seq = 0;
+    let lastAck = 0;
     let t0 = 0;
     let next = 0;
     const out = [];
@@ -66,10 +68,17 @@ function run({ batch, oneWayMs, jitterMs }) {
           playing = true;
           t0 = next = performance.now();
         }
-        if (m.t === MSG.snapshot && playing && performance.now() - t0 > 2000) {
-          const ack = m.s.acks?.[me];
-          const at = born.get(ack);
-          if (at !== undefined) delays.push(performance.now() - at);
+        // v0.15.0: cuenta TODOS los comandos que esta foto reconoce, no solo el último (el último
+        // de cada tick es el que menos esperó: medir solo ese favorecía los ticks de más pasos)
+        if (m.t === MSG.snapshot && playing) {
+          const ack = m.s.acks?.[me] ?? 0;
+          const now = performance.now();
+          for (let s = lastAck + 1; s <= ack; s++) {
+            const at = born.get(s);
+            if (at !== undefined && now - t0 > 2000) delays.push(now - at);
+            born.delete(s);
+          }
+          lastAck = Math.max(lastAck, ack);
         }
       })
     );
@@ -98,7 +107,7 @@ const CASES = [
   { name: 'sin red', oneWayMs: 0, jitterMs: 0 },
   { name: 'red 35±15 ms por tramo', oneWayMs: 35, jitterMs: 15 }
 ];
-console.log(`Retraso de entrada (comando generado → aplicado y de vuelta en una foto), ${SECS} s por caso`);
+console.log(`Retraso de entrada (comando generado → aplicado y de vuelta en una foto), ${game.SERVER_TICK_HZ} ticks/s, ${SECS} s por caso`);
 console.log('caso                        envío   prom ms   p50 ms   p95 ms');
 for (const c of CASES) {
   for (const batch of [1, 3]) {

@@ -15,6 +15,41 @@ Reglas para versionar:
 
 ---
 
+## [0.15.0] — alpha 0.15 — 2026-12-08
+
+Latencia, fase L2 (`mejoras/Plan_Latencia.md`): **el servidor pasa de 20 a 30 ticks por segundo**. Rama nueva `latencia-0.15`, creada desde `main`. El juego no cambia: la simulación sigue dando pasos de 60 Hz, ahora de a 2 por tick en vez de 3. El protocolo sigue en 9, y un navegador viejo funciona con el servidor nuevo.
+
+### Cambiado
+- **30 ticks por segundo** (`SERVER_TICK_HZ`). Un comando espera a lo más ~33 ms a que el servidor lo aplique (antes 50), y cada foto sale 30 veces por segundo.
+- **El ritmo vive en un solo lugar**, `src/net/tickRate.ts` (`SERVER_TICK_HZ` y `SIM_STEPS_PER_TICK`). De ahí salen:
+  - los pasos por tick de la partida en el servidor (`matchRunner.ts`);
+  - la fila de comandos en espera, que sigue siendo un tick (ahora 2 comandos en vez de 3);
+  - el retraso del dibujo en el navegador, que va un tick detrás de la última foto (ahora 2 pasos, unos 33 ms, en vez de 50);
+  - el tope para ponerse al día tras una pausa (~200 ms);
+  - las herramientas de medición.
+- **`tools/lagBench.mjs` mide todos los comandos.** Antes medía solo el último de cada tick, que es el que menos espera, y por eso daba números más bajos (en la 0.14.6 decía 27 ms; con la medida justa eran 43).
+
+### Eliminado
+- `SIM_STEP_MS_SERVER` en `sim/world.ts`: nadie la usaba y decía 20 ticks.
+
+### Medido (en la PC de desarrollo)
+| | 20 ticks/s (0.14.8) | 30 ticks/s (0.15.0) |
+|---|---|---|
+| Retraso de entrada sin red | 43 ms | 34 ms |
+| Retraso con red simulada (35 ± 15 ms por tramo) | 127 ms | 118 ms |
+| Dibujo detrás de la última foto | 50 ms | 33 ms |
+| Partidas de 2 que caben (tick p95 ≤ la mitad de su turno) | 25 | 25 |
+
+- **Costo:** ~25 % más de CPU por segundo y un 50 % más de fotos (cada una de 2–4 KB). El tope de 20 partidas (`MAX_MATCHES`) se mantiene.
+
+### Verificación
+- 409 tests pasan, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, en solitario con `?debug=1`:
+  - llegan 30 fotos por segundo, de 2 pasos cada una;
+  - el campamento, el portal y la sala de inicio funcionan;
+  - en una sala de combate se pelea, se limpia y las puertas se abren.
+- `tools/classBot.mjs`: todas las habilidades del caballero y del pistolero llegan a la copia del navegador, con 0 errores (752 fotos en 25 s).
+
 ## [0.14.8] — alpha 0.14.8 — 2026-12-07
 
 Escalabilidad, fase 8 (`mejoras/Plan_Escalabilidad_v0.14.md`, que la llama 0.14.7): **partir PlayScene y match.ts**. Los dos archivos más grandes del juego quedan divididos en partes con un solo trabajo cada una. Rama `escalabilidad-0.14`. No cambia el juego, el protocolo (sigue en 9) ni la red.

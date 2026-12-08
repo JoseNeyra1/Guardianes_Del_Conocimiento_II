@@ -362,11 +362,11 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
     }
   }
 
-  // v0.12.4: el BUCLE de las partidas, 20 ticks por segundo para todas. El temporizador se
-  // atrasa (en Windows, ~62 ms en vez de 50): los ticks salen del tiempo real transcurrido, con
-  // un tope para no intentar ponerse al día de golpe tras una pausa larga.
+  // v0.12.4: el BUCLE de las partidas, SERVER_TICK_HZ ticks por segundo para todas (v0.15.0: 30).
+  // El temporizador se atrasa: los ticks salen del tiempo real transcurrido, con un tope (~200 ms)
+  // para no intentar ponerse al día de golpe tras una pausa larga.
   const TICK_MS = 1000 / SERVER_TICK_HZ;
-  const MAX_CATCH_UP_TICKS = 4;
+  const MAX_CATCH_UP_TICKS = Math.round(200 / TICK_MS);
   // v0.14.6: se mira el reloj cada 4 ms (antes cada 25): el tick sale casi justo a su hora y los
   // comandos que llegan no esperan de más. Sin tick que hacer, la vuelta no hace nada.
   const LOOP_CHECK_MS = 4;

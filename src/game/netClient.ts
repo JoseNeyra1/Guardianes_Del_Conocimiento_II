@@ -181,7 +181,9 @@ export class NetClient {
   }
 
   private ping(): void {
-    this.send({ t: MSG.ping, at: performance.now() });
+    // v0.14.6: con el último ida y vuelta medido, para que el servidor sepa el ping de cada jugador
+    const rtt = this.state.rttMs;
+    this.send(rtt === null ? { t: MSG.ping, at: performance.now() } : { t: MSG.ping, at: performance.now(), rtt });
   }
 
   private send(msg: ClientMsg): void {

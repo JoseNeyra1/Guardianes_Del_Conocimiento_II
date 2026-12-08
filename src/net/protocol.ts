@@ -96,7 +96,8 @@ export type NetErrorCode =
 
 export type ClientMsg =
   | { t: typeof MSG.hello; v: number }
-  | { t: typeof MSG.ping; at: number }
+  /** v0.14.6: `rtt` = el último ida y vuelta que midió el navegador (el servidor lo junta para medir). */
+  | { t: typeof MSG.ping; at: number; rtt?: number }
   | { t: typeof MSG.createRoom }
   | { t: typeof MSG.joinRoom; code: string }
   | { t: typeof MSG.leaveRoom }
@@ -161,7 +162,8 @@ export function decodeClient(raw: string): ClientMsg | null {
     case MSG.hello:
       return isNum(m.v) ? { t: MSG.hello, v: m.v } : null;
     case MSG.ping:
-      return isNum(m.at) ? { t: MSG.ping, at: m.at } : null;
+      if (!isNum(m.at)) return null;
+      return isNum(m.rtt) && m.rtt >= 0 && m.rtt < 60_000 ? { t: MSG.ping, at: m.at, rtt: m.rtt } : { t: MSG.ping, at: m.at };
     case MSG.createRoom:
     case MSG.leaveRoom:
     case MSG.startMatch:

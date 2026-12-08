@@ -134,7 +134,6 @@ import {
 /** Colisión de las rocas (textura 64×64): igual al dibujo, casi la casilla entera (v0.8.1). */
 const ROCK_BODY = { w: 60, h: 52, offX: 2, offY: 4 };
 /** v0.12.6: cada cuánto llega una foto del servidor (ms). */
-const NET_TICK_MS = 1000 / SERVER_TICK_HZ;
 /** Pasos que el dibujo va detrás de la última foto (un tick del servidor: 3 pasos). */
 const NET_RENDER_DELAY_STEPS = 3;
 
@@ -228,7 +227,6 @@ export class PlayScene extends Phaser.Scene {
   /** Ya llegó la primera foto completa: antes no hay nada que dibujar. */
   private netSynced = false;
   private netOut: PlayerCommand[] = [];
-  private netLastSendAt = 0;
   /**
    * Reloj de dibujo en pasos de la simulación: avanza parejo (60 por segundo, un poco más rápido
    * o más lento para ir un tick detrás del servidor) aunque las fotos lleguen a destiempo.
@@ -1811,7 +1809,10 @@ export class PlayScene extends Phaser.Scene {
     this.simFrame.alpha = this.netAlpha();
   }
 
-  /** Un comando por paso de 60 Hz (el servidor da 3 por tick), en mensajes de unos 3. */
+  /**
+   * Un comando por paso de 60 Hz (el servidor da 3 por tick). v0.14.6: salen apenas se generan
+   * (antes se juntaban de a 3: hasta 50 ms más de espera antes de que el servidor los viera).
+   */
   private queueNetCommands(cmd: PlayerCommand, steps: number): void {
     if (!this.netPlay) return;
     for (let i = 0; i < steps; i++) {
@@ -1821,11 +1822,9 @@ export class PlayScene extends Phaser.Scene {
       this.carryPressed = 0;
       this.carryReleased = 0;
     }
-    const now = this.time.now;
-    if (this.netOut.length >= 3 || (this.netOut.length > 0 && now - this.netLastSendAt >= NET_TICK_MS)) {
+    if (this.netOut.length > 0) {
       for (let i = 0; i < this.netOut.length; i += MAX_INPUT_COMMANDS) net.sendInput(this.netOut.slice(i, i + MAX_INPUT_COMMANDS));
       this.netOut = [];
-      this.netLastSendAt = now;
     }
   }
 

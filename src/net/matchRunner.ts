@@ -24,8 +24,9 @@ export const SIM_STEPS_PER_TICK = 3;
 /**
  * Comandos en espera como máximo (si llegan más, se descartan los más viejos: menos retraso).
  * v0.12.8: 6 (dos ticks, ~100 ms) en vez de 12; lo apretado en los descartados pasa al siguiente.
+ * v0.14.6: 3 (un tick, ~50 ms). Tras un tirón de la red, el retraso vuelve antes a lo normal.
  */
-export const MAX_QUEUED_COMMANDS = 6;
+export const MAX_QUEUED_COMMANDS = 3;
 
 const EQUIP_SLOTS: readonly EquipSlot[] = ['sword', 'armor', 'shield'];
 

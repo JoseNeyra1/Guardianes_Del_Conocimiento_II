@@ -157,6 +157,7 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
           const room = lobby.roomOfPlayer(conn.id);
           const runner = room ? runners.get(room.code) : null;
           const r2 = (v) => Math.round(v * 100) / 100;
+          if (msg.rtt !== undefined) conn.rttMs = msg.rtt;
           send(ws, { t: MSG.pong, at: msg.at, serverTime: Date.now(), tickMs: r2(lastTickMs), matchTickMs: runner ? r2(runner.tickMs) : null });
           break;
         }
@@ -264,8 +265,22 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
     if (room) broadcastRoom(room);
   }
 
+  /** v0.14.6: el ping de los jugadores conectados (lo que mide cada navegador): mediana y p95. */
+  function pingStats() {
+    const rtts = [...players.values()].map((c) => c.rttMs).filter((v) => typeof v === 'number').sort((a, b) => a - b);
+    if (rtts.length === 0) return null;
+    const at = (q) => Math.round(rtts[Math.min(rtts.length - 1, Math.floor(rtts.length * q))]);
+    return { n: rtts.length, p50: at(0.5), p95: at(0.95), max: Math.round(rtts[rtts.length - 1]) };
+  }
+
+  // Cada minuto, si hay jugadores, el ping queda en el registro (en Railway: la pestaña Logs)
+  let beats = 0;
   // Latido: cierra las conexiones que no responden (wifi caído, pestaña congelada)
   const heartbeat = setInterval(() => {
+    if (++beats % 4 === 0) {
+      const ping = pingStats();
+      if (ping) log.log?.(`[red] jugadores ${ping.n} · ping mediana ${ping.p50} ms · p95 ${ping.p95} ms · máx ${ping.max} ms · tick ${lastTickMs.toFixed(2)} ms`);
+    }
     for (const ws of wss.clients) {
       const conn = [...players.values()].find((c) => c.ws === ws);
       if (conn && !conn.alive) {
@@ -319,6 +334,9 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
   // un tope para no intentar ponerse al día de golpe tras una pausa larga.
   const TICK_MS = 1000 / SERVER_TICK_HZ;
   const MAX_CATCH_UP_TICKS = 4;
+  // v0.14.6: se mira el reloj cada 4 ms (antes cada 25): el tick sale casi justo a su hora y los
+  // comandos que llegan no esperan de más. Sin tick que hacer, la vuelta no hace nada.
+  const LOOP_CHECK_MS = 4;
   let lastLoopAt = performance.now();
   let tickAcc = 0;
   const loop = setInterval(() => {
@@ -359,12 +377,12 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
       }
     }
     lastTickMs = performance.now() - t0;
-  }, TICK_MS / 2);
+  }, LOOP_CHECK_MS);
   loop.unref?.();
 
   return {
     /** Cuántos jugadores están conectados y presentados. */
-    stats: () => ({ players: players.size, sockets: wss.clients.size, rooms: lobby.rooms.size, matches: runners.size, lastTickMs }),
+    stats: () => ({ players: players.size, sockets: wss.clients.size, rooms: lobby.rooms.size, matches: runners.size, lastTickMs, ping: pingStats() }),
     runners,
     lobby,
     /** Apagado: avisa a todos y cierra. */

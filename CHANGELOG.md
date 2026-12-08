@@ -15,6 +15,40 @@ Reglas para versionar:
 
 ---
 
+## [0.14.6] — alpha 0.14.6 — 2026-12-07
+
+Latencia, fase L1 (`mejoras/Plan_Latencia.md`): **menos retraso entre apretar un botón y que el servidor lo aplique**. Rama `escalabilidad-0.14`. Sin cambios de juego. El protocolo sigue en 9: el ping acepta un campo opcional y un navegador viejo sigue funcionando. La fase de capacidad del servidor del plan de escalabilidad pasa a ser la 0.14.7.
+
+### Cambiado
+- **El navegador manda cada comando apenas se genera** (`queueNetCommands` en `PlayScene.ts`). Antes juntaba 3 (hasta 50 ms de espera). Ahora son ~60 mensajes chicos por segundo, dentro del límite del servidor (120).
+- **El servidor mira el reloj cada 4 ms** (antes cada 25 ms). El tick sale casi justo a su hora (`gameServer.mjs`).
+- **Fila de comandos en espera de 6 a 3** (`MAX_QUEUED_COMMANDS`, un tick). Tras un tirón de la red, el retraso vuelve antes a lo normal. Lo apretado en los descartados sigue pasando al siguiente.
+
+### Añadido
+- **El servidor sabe el ping de cada jugador.** El navegador manda en cada ping el último ida y vuelta que midió (`rtt`), y `stats().ping` da la mediana, el p95 y el máximo. Cada minuto, si hay jugadores, queda una línea en el registro (en Railway, la pestaña Logs):
+  `[red] jugadores N · ping mediana X ms · p95 Y ms · máx Z ms · tick T ms`.
+  Con esto se decide si hace falta cambiar de región o de proveedor (fase L3 del plan).
+- `tools/lagBench.mjs`: levanta el servidor real en un puerto libre y mide el retraso de entrada (comando generado → aplicado y de vuelta en una foto), sin red y con red simulada.
+- Test del servidor: el ping con `rtt` llega a las estadísticas, y uno imposible no cuenta.
+
+### Medición (`node tools/lagBench.mjs 10`, retraso de entrada, promedio)
+
+| Caso | Antes (0.14.5, de a 3) | Ahora (0.14.6, de a 1) |
+|---|---|---|
+| Sin red | 68 ms | **27 ms** (−41) |
+| Red simulada 35±15 ms por tramo (~70 ms de ida y vuelta) | 173 ms | **111 ms** (−62) |
+
+Con red, el juego agregaba ~100 ms sobre el ida y vuelta; ahora agrega ~40 ms. El movimiento propio ya se veía al instante (predicción): la mejora se nota en ataques, golpes y habilidades.
+
+### Verificación
+- 398 tests pasan y `tsc` no da errores.
+- En el navegador:
+  - sale 1 comando por mensaje, 60 por segundo, y el ping lleva su medida;
+  - se camina, se entra al piso y se usan las habilidades (la Sierra se ve volando);
+  - el registro del servidor muestra la línea `[red]`.
+
+---
+
 ## [0.14.5] — alpha 0.14.5 — 2026-12-07
 
 Escalabilidad, fase 6: **un módulo único por clase** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo: lo que viaja pesa lo mismo que en la 0.14.4.

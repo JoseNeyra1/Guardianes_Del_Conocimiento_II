@@ -87,6 +87,15 @@ describe('servidor de partidas (v0.12.2)', () => {
     c.send({ t: MSG.ping, at: 123 });
     expect(await c.next(2)).toMatchObject({ t: MSG.room, room: null });
     expect(await c.next(3)).toMatchObject({ t: MSG.pong, at: 123 });
+    // v0.14.6: el ping que mide el navegador viaja en el siguiente ping y el servidor lo junta
+    expect(gs.stats().ping).toBeNull();
+    c.send({ t: MSG.ping, at: 124, rtt: 87 });
+    expect(await c.next(4)).toMatchObject({ t: MSG.pong, at: 124 });
+    expect(gs.stats().ping).toEqual({ n: 1, p50: 87, p95: 87, max: 87 });
+    // Un ping imposible no cuenta (pero el mensaje sigue siendo válido)
+    c.send({ t: MSG.ping, at: 125, rtt: -5 });
+    expect(await c.next(5)).toMatchObject({ t: MSG.pong, at: 125 });
+    expect(gs.stats().ping?.p50).toBe(87);
     c.ws.close();
     await c.closedP;
   });

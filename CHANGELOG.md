@@ -15,6 +15,39 @@ Reglas para versionar:
 
 ---
 
+## [0.18.1] — alpha 0.18.1 — 2026-12-08
+
+Segunda fase del **Guerrero inca**: el mazazo en línea (clic derecho) y el estado **vulnerable**. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Mazazo en línea (clic derecho)** en `sim/classes/warrior/slam.ts`.
+  - **Preparación:** 0,3 s, quieto. Después golpea el suelo en una línea de 256 × 64 px (4 baldosas por 1) hacia donde apuntaba al apretar.
+  - **Al golpear:** queda quieto 250 ms más mientras termina el golpe, sin ataque básico durante todo el mazazo. Se puede volver a usar al terminar, más 54 ms (25 % del golpe de la espada).
+  - **Según la distancia a la cabeza del mazo** (el final de la línea):
+    - El aturdimiento va de 0,5 s junto al guerrero a 1,5 s en la cabeza.
+    - En la cabeza (los últimos 64 px), el daño es ×1,5.
+    - Fuera de la cabeza, el daño es el normal, sin empuje.
+  - **Vulnerable:** todo lo que toca queda vulnerable mientras dure su aturdimiento.
+  - **Jefes:** reciben daño, aturdimiento y vulnerable. El jefe final (Amaru) recibe el daño y el vulnerable, pero no se aturde.
+  - Da maná si acierta, como la espada, y golpea los mecanismos de los acertijos en la cabeza del mazo.
+  - Cifras en `BALANCE.warrior.slam`.
+- **Estado vulnerable:** recibe ×1,25 de daño (`BALANCE.status.vulnerableDamageMult`). Es la etiqueta `dano.vulnerable` en `rules/status.ts` y el estado `vulnerable` en `statusCatalog.ts`. Sirve para enemigos, jefes y cualquier objetivo con estados.
+- **Estados del jefe** (`SimBoss.status`, viaja en la foto):
+  - `stunBoss`: aturde al jefe, que se queda quieto, corta su ataque en curso y no ataca. No aturde al jefe final ni a un jefe fuera de combate (minijuego, vulnerable o derrotado).
+  - `makeBossVulnerable`: lo deja vulnerable.
+- **Vista:**
+  - Mientras se prepara se marca la línea, que se llena hacia el golpe, con la cabeza del mazo en dorado, y el champi sube por detrás.
+  - Al golpear, el suelo se agrieta en zigzag a lo largo de la línea (efecto `slamCrack`) y la pantalla tiembla.
+  - Los enemigos vulnerables se ven morados.
+  - El jefe aturdido tiene estrellas que giran, y el jefe vulnerable un anillo morado.
+- `tools/classBot.mjs` cuenta la preparación y el golpe del mazazo en línea del guerrero.
+- Tests en `warrior.test.ts`: aturdimiento y daño según la distancia, la línea que toca o no, quieto durante el mazazo, el vulnerable ×1,25, la espera para reutilizarlo, el jefe aturdido (quieto y sin disparar) y el jefe final sin aturdir.
+
+### Cambiado
+- La línea de controles y la descripción del guerrero nombran el mazazo en línea.
+
+---
+
 ## [0.18.0] — alpha 0.18 — 2026-12-08
 
 Primera fase del **Guerrero inca** (`mejoras/Guerrero inca.md`, plan en `mejoras/Plan_Guerrero_Inca_0.18.md`): la clase base con su champi. Sus habilidades llegan en las fases 0.18.1–0.18.5. Rama `guerrero-0.18`. Todas las cifras son de prueba.

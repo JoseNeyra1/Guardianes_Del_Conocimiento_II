@@ -1,3 +1,4 @@
+import { STATUS_TAG } from '../rules/status';
 import Phaser from 'phaser';
 import { getRomanSlotWorldPos } from './roomGeometry';
 import { FinalBossArena } from './FinalBossArena';
@@ -227,6 +228,13 @@ export class BossSystem {
     } else if (st.phase === 'VULNERABLE') {
       shield?.lineStyle(3, 0xfacc15, 0.9);
       shield?.strokeCircle(s.x, s.y, 42);
+    } else if (st.phase === 'COMBAT' && b.status.has(STATUS_TAG.stunned)) {
+      // v0.18.1: aturdido por el mazazo en línea (estrellas que giran)
+      for (let i = 0; i < 3; i++) {
+        const a = now * 0.006 + (i * Math.PI * 2) / 3;
+        shield?.fillStyle(0xfde047, 0.95);
+        shield?.fillCircle(s.x + Math.cos(a) * 26, s.y - 46 + Math.sin(a) * 7, 4);
+      }
     } else if (st.phase === 'COMBAT' && arena) {
       // Ataques telegrafiados
       if (b.pattern === 'MELEE_SLASH') {
@@ -242,6 +250,11 @@ export class BossSystem {
       }
     }
 
+    // v0.18.1: vulnerable por el mazazo en línea: anillo morado
+    if (b.status.has(STATUS_TAG.vulnerable)) {
+      shield?.lineStyle(3, 0xc084fc, 0.85);
+      shield?.strokeCircle(s.x, s.y, b.body.r + 10 + Math.sin(now * 0.012) * 2);
+    }
     if (this.drawnMgVersion !== b.mgVersion) this.rebuildMinigameVisuals(b);
     this.finalArena.render(st, b.arena, p.x, p.y);
   }

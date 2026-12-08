@@ -108,7 +108,7 @@ export const CLASS_CATALOG: readonly ClassDef[] = [
     icon: '🪓',
     tagline: 'Champi y control, tanque berserker',
     description:
-      'Combo de 2 mazazos con el champi: pega lento pero duro y con mucho alcance. La cabeza del mazo es su punto dulce (más daño). Sus habilidades no se cortan al recibir golpes. Más vida, pero más lento y con menos maná.',
+      'Combo de 2 mazazos con el champi: pega lento pero duro y con mucho alcance. La cabeza del mazo es su punto dulce (más daño). Con el clic derecho rompe el suelo en línea: aturde y deja vulnerables a los que toca. Sus habilidades no se cortan al recibir golpes. Más vida, pero más lento y con menos maná.',
     base: { maxHp: 140, damage: 32, moveSpeed: 230, maxMana: 80 },
     sheet: {
       key: 'player_warrior',
@@ -124,7 +124,7 @@ export const CLASS_CATALOG: readonly ClassDef[] = [
     weaponName: 'Champi',
     secondaryName: 'Mazazo en línea',
     controls:
-      'WASD Mover · Clic/J Champi · Espacio Dash · Q R F X Habilidades · E Interactuar · I Inventario · 1 Poción · 2 Bomba'
+      'WASD Mover · Clic/J Champi · Clic der. Mazazo en línea · Espacio Dash · Q R F X Habilidades · E Interactuar · I Inventario · 1 Poción · 2 Bomba'
   }
 ];
 

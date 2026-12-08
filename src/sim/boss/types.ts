@@ -1,6 +1,7 @@
 import type { RomanSlot } from '../../data/codexData';
 import type { ActiveBossMinigame, BossMinigameKind, BossState } from '../../rules/bossRules';
 import type { FloorBossProfile } from '../../rules/dungeonGenerator';
+import type { StatusSet } from '../../rules/status';
 import type { Circle, SimBody } from '../physics';
 import type { SimWorld } from '../world';
 
@@ -104,6 +105,11 @@ export interface SimBoss {
   mgVersion: number;
   arena: FinalArenaState;
   defeated: boolean;
+  /**
+   * v0.18.1: estados del jefe (aturdido y vulnerable, del mazazo en línea del guerrero). Aturdido
+   * solo frena sus ataques en combate; el jefe final (Amaru) no se aturde.
+   */
+  status: StatusSet;
 }
 
 export type BossSfx =

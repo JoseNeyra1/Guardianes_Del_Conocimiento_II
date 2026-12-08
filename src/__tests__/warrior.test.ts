@@ -3,11 +3,20 @@ import { BALANCE } from '../data/balanceConfig';
 import { CLASS_BY_ID } from '../data/classCatalog';
 import { choosableSkillsOf, isSkillImplemented } from '../data/skillCatalog';
 import { grantXp, skillChoiceOptions } from '../rules/progression';
+import { buildFloorBossProfile, FINAL_FLOOR, type FloorBossProfile } from '../rules/dungeonGenerator';
+import { SeededRng } from '../rules/prng';
+import { STATUS_TAG } from '../rules/status';
 import { createRunState, type RunState } from '../rules/runState';
 import { computePlayerStats } from '../rules/stats';
 import {
+  ROOM_CENTER_X,
+  ROOM_CENTER_Y,
   WarriorKitSim,
   advanceTime,
+  damageEnemy,
+  slamEffect,
+  spawnBoss,
+  stepBoss,
   boundsFromBox,
   champiDamage,
   createPlayer,
@@ -22,14 +31,15 @@ import {
 /** v0.18.0: el guerrero inca: catálogo, combo del champi y habilidades todavía sin hacer. */
 const ROOM = boundsFromBox(184, 176, 832, 448);
 const C = BALANCE.warrior.champi;
+const S = BALANCE.warrior.slam;
 
-function rig(): { w: SimWorld; kit: WarriorKitSim; run: RunState } {
+function rig(roomKind = 'COMBAT', x = 300, y = 400): { w: SimWorld; kit: WarriorKitSim; run: RunState } {
   const w = createWorld({ seed: 'guerrero', bounds: ROOM, solids: [] });
   setPlayerBounds(w, ROOM);
-  const p = createPlayer(w, 'local', 300, 400);
+  const p = createPlayer(w, 'local', x, y);
   const run = createRunState('guerrero');
   const kit = new WarriorKitSim(
-    { world: () => w, run: () => run, stats: () => computePlayerStats(run), roomKind: () => 'COMBAT', puzzleSwordHit: () => false },
+    { world: () => w, run: () => run, stats: () => computePlayerStats(run), roomKind: () => roomKind, puzzleSwordHit: () => false },
     p
   );
   return { w, kit, run };
@@ -37,6 +47,15 @@ function rig(): { w: SimWorld; kit: WarriorKitSim; run: RunState } {
 
 function fxOf(w: SimWorld): ClassFx[] {
   return w.events.flatMap((e) => (e.type === 'classFx' ? [e.fx] : []));
+}
+
+/** Avanza el kit (y el mazazo) y el reloj `ms`. */
+function tick(w: SimWorld, kit: WarriorKitSim, ms: number): void {
+  for (let t = 0; t < ms; t += w.stepMs) {
+    kit.step(w.stepMs);
+    tickPlayerTimers(kit.player.state, w.stepMs);
+    advanceTime(w);
+  }
 }
 
 /** Avanza el reloj y los temporizadores del jugador `ms` (sin moverlo). */
@@ -123,5 +142,110 @@ describe('guerrero inca: champi', () => {
     const hp = [behind.hp, beyond.hp];
     kit.primary(0);
     expect([behind.hp, beyond.hp]).toEqual(hp);
+  });
+});
+
+describe('guerrero inca: mazazo en línea (v0.18.1)', () => {
+  it('aturde de 0,5 s junto al guerrero a 1,5 s en la cabeza del mazo, donde pega ×1,5', () => {
+    expect(slamEffect(32, 0)).toEqual({ damage: 32, stunMs: S.stunMinMs, sweet: false });
+    expect(slamEffect(32, S.length)).toEqual({ damage: 48, stunMs: S.stunMaxMs, sweet: true });
+    const mid = slamEffect(32, (S.length - S.sweetLength) / 2);
+    expect(mid.stunMs).toBe((S.stunMinMs + S.stunMaxMs) / 2);
+    expect(mid.sweet).toBe(false);
+  });
+
+  it('se prepara quieto 0,3 s y golpea la línea: aturde y deja vulnerables a los que toca', () => {
+    const { w, kit, run } = rig();
+    const base = computePlayerStats(run).swordDamage;
+    const near = spawnEnemy(w, 340, 400, 'melee');
+    const head = spawnEnemy(w, 300 + S.length - 20, 400, 'melee');
+    const side = spawnEnemy(w, 420, 400 + S.width + 40, 'melee');
+    const hp = [near.hp, head.hp, side.hp];
+    kit.aim = 0;
+    kit.secondaryDown();
+    expect(kit.movement().mode).toBe('bloqueado');
+    kit.primary(0); // sin ataque básico durante el mazazo
+    expect(kit.player.state.attackCooldownMs).toBe(0);
+    tick(w, kit, S.windupMs - 50);
+    expect(near.hp).toBe(hp[0]); // todavía se está preparando
+    tick(w, kit, 100);
+    expect(hp[0] - near.hp).toBe(base);
+    expect(hp[1] - head.hp).toBe(Math.round(base * S.sweetDamageMult));
+    expect(side.hp).toBe(hp[2]);
+    for (const e of [near, head]) {
+      expect(e.status.has(STATUS_TAG.stunned)).toBe(true);
+      expect(e.status.has(STATUS_TAG.vulnerable)).toBe(true);
+    }
+    // La cabeza del mazo aturde más: el de cerca ya se recuperó y el de la punta sigue
+    // (los estados los avanza el paso de enemigos: aquí a mano)
+    for (let t = 0; t < 900; t += w.stepMs) for (const e of w.enemies) e.status.tick(w.stepMs);
+    expect(near.status.has(STATUS_TAG.stunned)).toBe(false);
+    expect(head.status.has(STATUS_TAG.stunned)).toBe(true);
+    expect(head.status.has(STATUS_TAG.vulnerable)).toBe(true);
+    expect(fxOf(w).some((f) => f.k === 'slamCrack')).toBe(true);
+  });
+
+  it('vulnerable: recibe ×1,25 de daño', () => {
+    const { w, kit } = rig();
+    const e = spawnEnemy(w, 360, 400, 'melee');
+    kit.secondaryDown();
+    tick(w, kit, S.windupMs + 20);
+    const before = e.hp;
+    damageEnemy(w, e, 40, 0, 0, 0);
+    expect(before - e.hp).toBe(40 * BALANCE.status.vulnerableDamageMult);
+  });
+
+  it('se reutiliza al terminar el golpe más 54 ms, y entonces se puede mover', () => {
+    const { w, kit } = rig();
+    kit.secondaryDown();
+    tick(w, kit, S.windupMs + S.strikeMs - 20);
+    expect(kit.movement().mode).toBe('bloqueado');
+    kit.secondaryDown();
+    expect(kit.sim.slamWindupMs).toBe(0); // todavía golpeando: no empieza otro
+    tick(w, kit, 40);
+    expect(kit.movement().mode).toBe('libre');
+    kit.secondaryDown();
+    expect(kit.sim.slamWindupMs).toBe(0); // en la espera de 54 ms
+    tick(w, kit, S.recoveryMs);
+    kit.secondaryDown();
+    expect(kit.sim.slamWindupMs).toBe(S.windupMs);
+  });
+
+  function bossRig(profile: FloorBossProfile) {
+    const r = rig('BOSS', ROOM_CENTER_X, ROOM_CENTER_Y + 100);
+    const b = spawnBoss(r.w, profile);
+    return { ...r, b };
+  }
+
+  it('aturde y deja vulnerable a un jefe: quieto y sin atacar', () => {
+    const { w, kit, b } = bossRig(buildFloorBossProfile(1, new SeededRng('jefe-guerrero')));
+    kit.aim = Math.atan2(b.body.y - kit.player.body.y, b.body.x - kit.player.body.x);
+    const hp = b.state.hp;
+    kit.secondaryDown();
+    tick(w, kit, S.windupMs + 20);
+    expect(b.state.hp).toBeLessThan(hp);
+    expect(b.status.has(STATUS_TAG.stunned)).toBe(true);
+    expect(b.status.has(STATUS_TAG.vulnerable)).toBe(true);
+    const x = b.body.x;
+    const y = b.body.y;
+    const bullets = w.enemyBullets.length;
+    for (let t = 0; t < 400; t += w.stepMs) stepBoss(w, kit.player, w.stepMs);
+    expect([b.body.x, b.body.y]).toEqual([x, y]);
+    expect(w.enemyBullets.length).toBe(bullets);
+    const before = b.state.hp;
+    kit.ctx.boss()!.damage(40);
+    expect(before - b.state.hp).toBe(40 * BALANCE.status.vulnerableDamageMult);
+  });
+
+  it('el jefe final recibe el daño y el vulnerable, pero no se aturde', () => {
+    const { w, kit, b } = bossRig(buildFloorBossProfile(FINAL_FLOOR, new SeededRng('amaru-guerrero')));
+    expect(b.profile.isFinal).toBe(true);
+    kit.aim = Math.atan2(b.body.y - kit.player.body.y, b.body.x - kit.player.body.x);
+    const hp = b.state.hp;
+    kit.secondaryDown();
+    tick(w, kit, S.windupMs + 20);
+    expect(b.state.hp).toBeLessThan(hp);
+    expect(b.status.has(STATUS_TAG.vulnerable)).toBe(true);
+    expect(b.status.has(STATUS_TAG.stunned)).toBe(false);
   });
 });

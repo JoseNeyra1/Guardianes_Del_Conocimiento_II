@@ -183,7 +183,33 @@ export const BALANCE = {
       sweetSpotMult: 1.3,
       /** Empuje: el de la espada (290) × 1,25. */
       knockback: 362
+    },
+    /**
+     * v0.18.1: MAZAZO EN LÍNEA (clic derecho). Se prepara quieto, golpea una línea hacia el cursor
+     * y queda quieto hasta terminar el golpe. La cabeza del mazo es el final de la línea.
+     */
+    slam: {
+      windupMs: 300,
+      /** Golpe y vuelta a la postura: sigue quieto. */
+      strikeMs: 250,
+      /** Espera extra al terminar: 25 % de los 215 ms del golpe de la espada. */
+      recoveryMs: 54,
+      /** 4 baldosas de largo y 1 de ancho. */
+      length: 256,
+      width: 64,
+      /** Punto dulce: el último tramo de la línea (la cabeza del mazo). */
+      sweetLength: 64,
+      /** Aturdimiento: del mínimo junto al guerrero al máximo en la cabeza del mazo. */
+      stunMinMs: 500,
+      stunMaxMs: 1500,
+      /** Daño (× el daño base): normal en la línea y mayor en la cabeza del mazo. */
+      damageMult: 1,
+      sweetDamageMult: 1.5
     }
+  },
+  /** v0.18.1: estados que cambian el daño. Vulnerable: recibe ×1,25. */
+  status: {
+    vulnerableDamageMult: 1.25
   },
   shield: {
     /** Multiplicador de velocidad mientras se bloquea (más lento a cambio de bloquear). */

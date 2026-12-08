@@ -1,5 +1,7 @@
 import { BALANCE } from '../../data/balanceConfig';
+import { STATUS } from '../../data/statusCatalog';
 import { applyHit, type Damageable } from '../../rules/applyHit';
+import { STATUS_TAG, StatusSet, statusDamageModifiers } from '../../rules/status';
 import {
   applyBossHpLoss,
   brokenLockCount,
@@ -58,6 +60,29 @@ const bossGeo: SimGeometry = { bounds: BOSS_BOUNDS, solids: [] };
 
 // ---------------------------------------------------------------- creación
 
+/**
+ * v0.18.1: aturde al jefe `ms` (corta el ataque en curso y vuelve a esperar). El jefe final no se
+ * aturde. Devuelve si lo aturdió.
+ */
+export function stunBoss(world: SimWorld, ms: number): boolean {
+  const b = bossAlive(world);
+  if (!b || b.profile.isFinal || b.state.phase !== 'COMBAT') return false;
+  b.status.add(STATUS.aturdido, ms);
+  b.pattern = 'IDLE';
+  b.patternTimerMs = Math.max(b.patternTimerMs, 600);
+  b.dashActive = false;
+  b.dashChainRemaining = 0;
+  b.subStep = 0;
+  setVelocity(b, 0, 0);
+  return true;
+}
+
+/** v0.18.1: el jefe recibe más daño `ms` (también el final). */
+export function makeBossVulnerable(world: SimWorld, ms: number): void {
+  const b = bossAlive(world);
+  if (b) b.status.add(STATUS.vulnerable, ms);
+}
+
 export function spawnBoss(world: SimWorld, profile: FloorBossProfile): SimBoss {
   const state: BossState = profile.isFinal
     ? createBossState(profile.maxHp, {
@@ -94,7 +119,8 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile): SimBoss {
     orbs: [],
     mgVersion: 0,
     arena: emptyArena(),
-    defeated: false
+    defeated: false,
+    status: new StatusSet()
   };
   world.boss = boss;
   return boss;
@@ -312,6 +338,8 @@ const damageable: Damageable<SimBoss> = {
     if (st.phase === 'DEFEATED') out.push({ kind: 'inmune', id: 'derrotado' });
     else if (st.phase === 'SHIELDED_MINIGAME') out.push({ kind: 'escudado', id: 'escudo-de-bloqueo' });
     else if (st.phase === 'VULNERABLE') out.push({ kind: 'multiplicador', id: 'vulnerable', value: st.vulnerableDamageMultiplier });
+    // v0.18.1: vulnerable por estado (mazazo en línea del guerrero)
+    if (st.phase !== 'DEFEATED' && st.phase !== 'SHIELDED_MINIGAME') statusDamageModifiers(b.status, out);
   },
   receive: (b, result, intent) => receiveHit(hitWorld!, b, result.finalAmount, intent.tags?.includes('espada') ?? false)
 };
@@ -434,6 +462,7 @@ export function stepBoss(world: SimWorld, p: SimPlayer, dtMs: number): void {
   b.prevX = b.body.x;
   b.prevY = b.body.y;
 
+  if (b.status.size > 0) b.status.tick(dtMs);
   const timerRes = stepBossTimers(st, dtMs);
   if (timerRes.orbTimeoutHealed > 0) {
     clearOrbs(b);
@@ -462,6 +491,9 @@ export function stepBoss(world: SimWorld, p: SimPlayer, dtMs: number): void {
       def.update(mg, hostFor(world, b), frame);
     }
   } else if (st.phase === 'VULNERABLE') {
+    setVelocity(b, 0, 0);
+  } else if (st.phase === 'COMBAT' && b.status.has(STATUS_TAG.stunned)) {
+    // v0.18.1: aturdido: quieto y sin atacar
     setVelocity(b, 0, 0);
   } else if (st.phase === 'COMBAT') {
     stepCombatPatterns(world, b, dtMs, px, py);

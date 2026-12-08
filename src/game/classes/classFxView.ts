@@ -148,6 +148,48 @@ export function playClassFx(host: ClassFxHost, by: PlayerId, fx: ClassFx): void 
       });
       break;
     }
+    case 'slamCrack': {
+      // v0.18.1: el suelo se agrieta a lo largo del mazazo en línea; la cabeza del mazo, en dorado
+      const { x, y, angle, length, width, sweetFrom } = fx;
+      const cx = Math.cos(angle);
+      const cy = Math.sin(angle);
+      const g = scene.add.graphics().setDepth(3);
+      g.fillStyle(0x1c1917, 0.28);
+      g.fillPoints(
+        [
+          { x: x - cy * (width / 2), y: y + cx * (width / 2) },
+          { x: x + cx * length - cy * (width / 2), y: y + cy * length + cx * (width / 2) },
+          { x: x + cx * length + cy * (width / 2), y: y + cy * length - cx * (width / 2) },
+          { x: x + cy * (width / 2), y: y - cx * (width / 2) }
+        ],
+        true
+      );
+      // Grieta principal en zigzag y ramas cortas (el azar es solo visual)
+      g.lineStyle(4, 0x0c0a09, 0.95);
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let d = 16; d <= length; d += 16) {
+        const off = (Math.random() - 0.5) * width * 0.45;
+        const px = x + cx * d - cy * off;
+        const py = y + cy * d + cx * off;
+        g.lineTo(px, py);
+        if (Math.random() < 0.45) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          g.moveTo(px, py);
+          g.lineTo(px + (cx * 0.4 - cy * side) * 14, py + (cy * 0.4 + cx * side) * 14);
+          g.moveTo(px, py);
+        }
+      }
+      g.strokePath();
+      g.fillStyle(0xfacc15, 0.4);
+      g.fillCircle(x + cx * (sweetFrom + (length - sweetFrom) / 2), y + cy * (sweetFrom + (length - sweetFrom) / 2), width / 2);
+      for (let i = 0; i < 5; i++) {
+        const d = sweetFrom + Math.random() * (length - sweetFrom);
+        host.sparks(x + cx * d, y + cy * d, 0xd6d3d1, 3);
+      }
+      scene.tweens.add({ targets: g, alpha: 0, delay: 650, duration: 450, onComplete: () => g.destroy() });
+      break;
+    }
     case 'floatText': {
       const t = scene.add
         .text(fx.x, fx.y, fx.text, { fontFamily: 'monospace', fontSize: '13px', color: fx.color, stroke: '#000000', strokeThickness: 3 })

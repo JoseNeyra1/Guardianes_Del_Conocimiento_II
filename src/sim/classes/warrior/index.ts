@@ -3,7 +3,7 @@ import type { ClassCtx, ClassMovement } from '../types';
 
 /**
  * v0.18.0: el GUERRERO INCA (`mejoras/Guerrero inca.md`). Aquí va solo su ESTADO y el despacho;
- * el champi (combo de 2 mazazos) está en `champi.ts`. Sus 4 habilidades (Provocar, Giro, Castigo
+ * el champi (combo de 2 mazazos) está en `champi.ts` y el mazazo en línea (v0.18.1) en `slam.ts`. Sus 4 habilidades (Provocar, Giro, Castigo
  * y Salto) llegan en las fases 0.18.2–0.18.5, cada una en su archivo.
  *
  * Armadura de casteo: ningún golpe corta lo que está haciendo. Hoy ninguna clase se interrumpe al
@@ -13,13 +13,25 @@ import type { ClassCtx, ClassMovement } from '../types';
 export class WarriorSim {
   readonly cooldowns: Partial<Record<SkillId, number>> = { provocar: 0, giro: 0, castigo: 0, salto: 0 };
 
+  // Mazazo en línea (clic derecho): preparación, golpe y espera
+  slamWindupMs = 0;
+  slamStrikeMs = 0;
+  slamCooldownMs = 0;
+  slamAngle = 0;
+
   constructor(readonly ctx: ClassCtx) {}
 
   cooldownRemaining(id: SkillId): number {
     return Math.max(0, this.cooldowns[id] ?? 0);
   }
 
+  /** El mazazo en línea lo deja quieto mientras se prepara y golpea. */
+  isLockingMovement(): boolean {
+    return this.slamWindupMs > 0 || this.slamStrikeMs > 0;
+  }
+
   movement(): ClassMovement {
+    if (this.isLockingMovement()) return { mode: 'bloqueado' };
     return { mode: 'libre', speedFactor: 1 };
   }
 
@@ -28,7 +40,11 @@ export class WarriorSim {
   }
 
   /** Limpia todo al cambiar de sala. */
-  clear(): void {}
+  clear(): void {
+    this.slamWindupMs = 0;
+    this.slamStrikeMs = 0;
+    this.slamCooldownMs = 0;
+  }
 
   step(dt: number): void {
     for (const id of Object.keys(this.cooldowns) as SkillId[]) {

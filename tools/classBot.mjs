@@ -93,6 +93,9 @@ function bot(classId, hostCode) {
                 // v0.18.0: el combo del champi (2 mazazos); sus habilidades llegan en las fases siguientes
                 note('mazazo', p.state.attackCooldownMs > 0);
                 note('2.º mazazo', p.state.comboIndex === 0 && p.state.attackCooldownMs > 0);
+                // v0.18.1: mazazo en línea (clic derecho): preparación y golpe
+                note('prepara línea', sim.slamWindupMs > 0);
+                note('golpe en línea', sim.slamStrikeMs > 0);
               } else {
                 note('balas', sim.bullets.length > 0);
                 note('lazo', sim.lassoMs > 0);

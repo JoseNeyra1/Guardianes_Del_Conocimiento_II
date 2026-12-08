@@ -5,11 +5,12 @@ import type { PlayerMovement, SimPlayer } from '../../player/playerSim';
 import type { ClassCtx } from '../types';
 import type { ClassSimModule } from '../registry';
 import { champiPrimary } from './champi';
+import { startSlam, stepSlam } from './slam';
 import { WarriorSim } from './index';
 
 /**
- * v0.18.0: Guerrero inca: combo de champi. El mazazo en línea (clic derecho) llega en la 0.18.1 y
- * Provocar · Giro · Castigo · Salto en las fases siguientes.
+ * v0.18.0: Guerrero inca: combo de champi. v0.18.1: mazazo en línea (clic derecho). Provocar ·
+ * Giro · Castigo · Salto llegan en las fases siguientes.
  */
 export class WarriorKitSim implements PlayerKitSim {
   readonly classId = 'guerrero' as const;
@@ -26,11 +27,13 @@ export class WarriorKitSim implements PlayerKitSim {
   }
 
   primary(angle: number): void {
+    // Durante el mazazo en línea no hay ataque básico
+    if (this.sim.isLockingMovement()) return;
     champiPrimary(this, angle);
   }
 
   secondaryDown(): void {
-    // 0.18.1: mazazo en línea
+    startSlam(this);
   }
 
   secondaryUp(): void {}
@@ -45,6 +48,7 @@ export class WarriorKitSim implements PlayerKitSim {
 
   step(dtMs: number): void {
     this.sim.step(dtMs);
+    stepSlam(this, dtMs);
   }
 
   movement(): PlayerMovement {
@@ -72,7 +76,11 @@ export class WarriorKitSim implements PlayerKitSim {
 
 /** v0.18.0: qué viaja del estado del guerrero (`kit.sim`). Un campo nuevo da error aquí. */
 export const WARRIOR_NET = {
-  cooldowns: 'net'
+  cooldowns: 'net',
+  slamWindupMs: 'net',
+  slamStrikeMs: 'net',
+  slamCooldownMs: 'net',
+  slamAngle: 'net'
 } as const satisfies Record<SimFields<WarriorSim>, NetRole>;
 
 /** El guerrero en la simulación: su kit y lo que viaja de él. */

@@ -8,11 +8,12 @@ import { champiPrimary } from './champi';
 import { castProvocar, stepFury } from './provocar';
 import { startSlam, stepSlam } from './slam';
 import { castGiro, stepSpin } from './spin';
+import { castCastigo } from './castigo';
 import { WarriorSim } from './index';
 
 /**
  * v0.18.0: Guerrero inca: combo de champi. v0.18.1: mazazo en línea (clic derecho). Provocar ·
- * v0.18.2: Provocar y furia. v0.18.3: Giro. Castigo y Salto llegan en las fases siguientes.
+ * v0.18.2: Provocar y furia. v0.18.3: Giro. v0.18.4: Castigo. El Salto llega en la fase siguiente.
  */
 export class WarriorKitSim implements PlayerKitSim {
   readonly classId = 'guerrero' as const;
@@ -43,7 +44,8 @@ export class WarriorKitSim implements PlayerKitSim {
   skillDown(id: SkillId): void {
     if (id === 'provocar') castProvocar(this);
     else if (id === 'giro') castGiro(this);
-    // 0.18.4–0.18.5: Castigo y Salto
+    else if (id === 'castigo') castCastigo(this);
+    // 0.18.5: Salto
   }
 
   skillUp(_id: SkillId): void {}

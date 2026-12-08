@@ -15,6 +15,53 @@ Reglas para versionar:
 
 ---
 
+## [0.18.4] — alpha 0.18.4 — 2026-12-08
+
+Quinta fase del **Guerrero inca**: el **daño acumulado** y la habilidad **Castigo**. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Daño acumulado**, un recurso de cualquier jugador (`sim/player/storedDamage.ts`). Hoy solo lo usa el guerrero.
+  - **Qué suma:** el daño que le quitan enemigos, jefes y balas enemigas, hasta su vida máxima.
+  - **Qué no suma:** las trampas, ni lo que bloquea o esquiva.
+  - **Decaimiento:** tras 3 s sin recibir golpes, baja un 15 % por segundo de lo acumulado, un poco en cada tick. Un golpe nuevo reinicia la espera.
+  - **Al caer** se pierde.
+  - Vive en `PlayerState.storedDamage` (viaja en la foto). Cifras en `BALANCE.storedDamage`.
+- **Castigo [F]** en `sim/classes/warrior/castigo.ts`: devuelve todo lo acumulado en un trapecio hacia el cursor.
+  - **Forma:** 220 px de largo; 64 px de ancho junto al guerrero y 176 px al final. Sin punto dulce y sin empuje. Jefes incluidos.
+  - **Multiplicador según la vida del guerrero:**
+
+    | Vida | Multiplicador |
+    |---|---|
+    | Más del 75 % | ×1 |
+    | Entre 50 y 75 % | ×1,5 |
+    | Menos del 50 % | ×2 |
+
+  - **Furia:** suma su +10 %.
+  - **Vulnerables:** reciben su ×1,25, como con cualquier golpe.
+  - **Costo:** no cuesta maná. Se recarga en 4 s.
+  - **Sin nada acumulado no sale:** avisa con un mensaje.
+  - Ya se ofrece al subir de nivel. El guerrero tiene sus 3 elecciones: Provocar, Giro y Castigo. La definitiva (Salto) sigue sin otorgarse.
+  - Cifras en `BALANCE.warrior.castigo`.
+- **Vista:**
+  - Bajo la casilla F, una barra con lo acumulado (sobre la vida máxima) y el número `💢N`.
+  - Al lanzarlo, una onda roja en forma de trapecio (efecto `castigoWave`) y el daño en texto, con el multiplicador si es mayor que 1.
+- `tools/classBot.mjs` anota lo acumulado y el uso del Castigo.
+- **Pruebas** en `warrior.test.ts`:
+  - acumula de enemigos y no de trampas, con la vida máxima como tope;
+  - decaimiento tras 3 s;
+  - multiplicadores según la vida;
+  - forma del trapecio;
+  - golpe con ×2 que gasta todo y se enfría;
+  - no sale sin nada acumulado;
+  - vulnerable y furia;
+  - se pierde al caer.
+
+### Pendiente
+- **El bot no probó el Castigo contra el servidor.** Juega con vida infinita y sin salir del campamento, así que nunca recibe daño. Sí usó Provocar y el Giro, con 0 errores.
+- **La barra y la onda no se revisaron a ojo** en el navegador.
+
+---
+
 ## [0.18.3] — alpha 0.18.3 — 2026-12-08
 
 Cuarta fase del **Guerrero inca**: la habilidad **Giro**. Rama `guerrero-0.18`. Todas las cifras son de prueba.

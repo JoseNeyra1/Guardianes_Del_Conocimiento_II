@@ -6,6 +6,7 @@ import { grantXp, skillChoiceOptions } from '../rules/progression';
 import { buildFloorBossProfile, FINAL_FLOOR, type FloorBossProfile } from '../rules/dungeonGenerator';
 import { SeededRng } from '../rules/prng';
 import { STATUS_TAG } from '../rules/status';
+import { STATUS } from '../data/statusCatalog';
 import { createRunState, type RunState } from '../rules/runState';
 import { computeSkillStats } from '../rules/skills';
 import { computePlayerStats } from '../rules/stats';
@@ -23,6 +24,9 @@ import {
   damageEnemy,
   slamEffect,
   spinEffect,
+  castigoHpMult,
+  inCastigo,
+  storeDamage,
   spawnBoss,
   stepBoss,
   boundsFromBox,
@@ -87,18 +91,18 @@ describe('guerrero inca: catálogo', () => {
     expect(s.shield).toBeNull();
   });
 
-  it('solo se ofrecen las habilidades hechas (v0.18.3: Provocar y Giro); la definitiva sin hacer no se otorga', () => {
-    for (const id of ['provocar', 'giro'] as const) expect(isSkillImplemented(id)).toBe(true);
-    for (const id of ['castigo', 'salto'] as const) expect(isSkillImplemented(id)).toBe(false);
-    expect(choosableSkillsOf('guerrero')).toEqual(['provocar', 'giro']);
+  it('solo se ofrecen las habilidades hechas (v0.18.4: Provocar, Giro y Castigo); la definitiva sin hacer no se otorga', () => {
+    for (const id of ['provocar', 'giro', 'castigo'] as const) expect(isSkillImplemented(id)).toBe(true);
+    expect(isSkillImplemented('salto')).toBe(false);
+    expect(choosableSkillsOf('guerrero')).toEqual(['provocar', 'giro', 'castigo']);
     const run = createRunState('guerrero');
     const res = grantXp(run, 1e7);
     expect(run.level).toBe(BALANCE.levels.maxLevel);
-    // Dos elecciones (Provocar y Giro): en el nivel 8 ya no queda otra
-    expect(res.newSkillChoices).toBe(2);
-    expect(run.pendingSkillChoices).toBe(2);
+    // Las 3 elecciones (niveles 3, 5 y 8); la definitiva todavía no
+    expect(res.newSkillChoices).toBe(3);
+    expect(run.pendingSkillChoices).toBe(3);
     expect(res.ultimateUnlocked).toBe(false);
-    expect(skillChoiceOptions(run)).toEqual(['provocar', 'giro']);
+    expect(skillChoiceOptions(run)).toEqual(['provocar', 'giro', 'castigo']);
   });
 
   it('las otras clases siguen recibiendo sus 3 elecciones y la definitiva', () => {
@@ -464,5 +468,108 @@ describe('guerrero inca: Giro (v0.18.3)', () => {
     cast(kit, run);
     tick(w, kit, SP.windupMs + w.stepMs);
     expect(b.state.hp).toBeLessThan(hp);
+  });
+});
+
+describe('guerrero inca: daño acumulado y Castigo (v0.18.4)', () => {
+  const K = SKILL_BY_ID.castigo;
+  const D = BALANCE.storedDamage;
+
+  function cast(kit: WarriorKitSim, run: RunState, aim = 0): void {
+    run.skillsUnlocked = ['castigo'];
+    kit.aim = aim;
+    kit.skillDown('castigo');
+  }
+
+  it('acumula el daño de enemigos y jefes (no el de las trampas), hasta la vida máxima', () => {
+    const m = createMatch({ seed: 'acumulado', classId: 'guerrero' });
+    const g = addMatchPlayer(m, 'g', 500, 400, 'guerrero');
+    const maxHp = computePlayerStats(runOf(m, g)).maxHp;
+    applyMatchEvent(m, { type: 'enemyStrike', id: 1, damage: 20, fromX: 520, fromY: 400 });
+    const first = g.state.storedDamage;
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBe(maxHp - runOf(m, g).hp);
+    // Una trampa le quita vida pero no suma
+    g.state.status.clear();
+    const before = runOf(m, g).hp;
+    applyMatchEvent(m, { type: 'hazardTouched', playerId: 'g', damage: 10 });
+    expect(runOf(m, g).hp).toBeLessThan(before);
+    expect(g.state.storedDamage).toBe(first);
+    // Tope: la vida máxima
+    storeDamage(g.state, 10_000, maxHp);
+    expect(g.state.storedDamage).toBe(maxHp);
+  });
+
+  it('tras 3 s sin golpes baja un 15 % por segundo, poco a poco', () => {
+    const { w, kit } = rig();
+    const st = kit.player.state;
+    storeDamage(st, 100, 140);
+    wait(w, kit, D.idleMs - w.stepMs);
+    expect(st.storedDamage).toBe(100);
+    wait(w, kit, 1000);
+    // Cae poco a poco: algo menos del 15 % de 100 (va sobre lo que queda)
+    expect(st.storedDamage).toBeGreaterThan(85);
+    expect(st.storedDamage).toBeLessThan(87);
+    // Un golpe nuevo reinicia la espera
+    storeDamage(st, 10, 140);
+    const now = st.storedDamage;
+    wait(w, kit, D.idleMs - w.stepMs);
+    expect(st.storedDamage).toBe(now);
+  });
+
+  it('multiplicador según la vida: ×1 sobre el 75 %, ×1,5 hasta el 50 %, ×2 por debajo', () => {
+    expect(castigoHpMult(140, 140)).toBe(1);
+    expect(castigoHpMult(106, 140)).toBe(1);
+    expect(castigoHpMult(105, 140)).toBe(1.5);
+    expect(castigoHpMult(71, 140)).toBe(1.5);
+    expect(castigoHpMult(70, 140)).toBe(2);
+    expect(castigoHpMult(1, 140)).toBe(2);
+  });
+
+  it('el trapecio se abre hacia el final y no alcanza detrás ni más allá', () => {
+    expect(inCastigo(0, 0, 0, 220, 30, 0, 10)).toBe(true);
+    expect(inCastigo(0, 0, 0, 220, 30, 60, 10)).toBe(false); // cerca es angosto
+    expect(inCastigo(0, 0, 0, 220, 210, 80, 10)).toBe(true); // lejos es ancho
+    expect(inCastigo(0, 0, 0, 220, -60, 0, 10)).toBe(false);
+    expect(inCastigo(0, 0, 0, 220, 260, 0, 10)).toBe(false);
+  });
+
+  it('devuelve todo lo acumulado (×2 con poca vida), lo gasta y se enfría; sin nada no sale', () => {
+    const { w, kit, run } = rig('COMBAT', 300, 400);
+    const maxHp = computePlayerStats(run).maxHp;
+    const e = spawnEnemy(w, 420, 400, 'melee');
+    const side = spawnEnemy(w, 300, 520, 'melee');
+    for (const x of [e, side]) x.hp = x.maxHp = 1000;
+    cast(kit, run);
+    expect(kit.cooldownRemaining('castigo')).toBe(0);
+    expect(e.hp).toBe(1000);
+    run.hp = Math.floor(maxHp * 0.4);
+    storeDamage(kit.player.state, 60, maxHp);
+    cast(kit, run);
+    expect(1000 - e.hp).toBe(120);
+    expect(side.hp).toBe(1000);
+    expect(kit.player.state.storedDamage).toBe(0);
+    expect(kit.cooldownRemaining('castigo')).toBe(K.cooldownMs);
+    expect(fxOf(w).some((f) => f.k === 'castigoWave')).toBe(true);
+  });
+
+  it('pega más a los vulnerables y en furia', () => {
+    const { w, kit, run } = rig('COMBAT', 300, 400);
+    const e = spawnEnemy(w, 420, 400, 'melee');
+    e.hp = e.maxHp = 1000;
+    e.status.add(STATUS.vulnerable, 5000);
+    kit.sim.furyMs = 5000;
+    storeDamage(kit.player.state, 100, 140);
+    cast(kit, run);
+    expect(1000 - e.hp).toBe(Math.round(Math.round(100 * 1.1) * BALANCE.status.vulnerableDamageMult));
+  });
+
+  it('al caer se pierde lo acumulado', () => {
+    const m = createMatch({ seed: 'acumulado-cae', classId: 'guerrero' });
+    const g = addMatchPlayer(m, 'g', 500, 400, 'guerrero');
+    storeDamage(g.state, 50, 140);
+    runOf(m, g).hp = 1;
+    applyMatchEvent(m, { type: 'enemyStrike', id: 1, damage: 40, fromX: 520, fromY: 400 });
+    expect(g.state.storedDamage).toBe(0);
   });
 });

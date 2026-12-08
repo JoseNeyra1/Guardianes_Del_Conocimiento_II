@@ -226,6 +226,40 @@ export function playClassFx(host: ClassFxHost, by: PlayerId, fx: ClassFx): void 
       });
       break;
     }
+    case 'castigoWave': {
+      // v0.18.4: el daño acumulado sale en una onda roja con forma de trapecio hacia el cursor
+      const { x, y, angle, length, nearWidth, farWidth } = fx;
+      const cx = Math.cos(angle);
+      const cy = Math.sin(angle);
+      const g = scene.add.graphics().setDepth(12);
+      const grow = { t: 0 };
+      const draw = () => {
+        g.clear();
+        const d = length * grow.t;
+        const w0 = nearWidth / 2;
+        const w1 = (nearWidth + (farWidth - nearWidth) * grow.t) / 2;
+        const pts = [
+          { x: x - cy * w0, y: y + cx * w0 },
+          { x: x + cx * d - cy * w1, y: y + cy * d + cx * w1 },
+          { x: x + cx * d + cy * w1, y: y + cy * d - cx * w1 },
+          { x: x + cy * w0, y: y - cx * w0 }
+        ];
+        g.fillStyle(0xef4444, 0.32);
+        g.fillPoints(pts, true);
+        g.lineStyle(3, 0xfca5a5, 0.9);
+        g.lineBetween(pts[1].x, pts[1].y, pts[2].x, pts[2].y);
+        g.lineStyle(2, 0x7f1d1d, 0.8);
+        g.strokePoints(pts, true);
+      };
+      scene.tweens.add({
+        targets: grow,
+        t: 1,
+        duration: 140,
+        onUpdate: draw,
+        onComplete: () => scene.tweens.add({ targets: g, alpha: 0, duration: 260, onComplete: () => g.destroy() })
+      });
+      break;
+    }
     case 'floatText': {
       const t = scene.add
         .text(fx.x, fx.y, fx.text, { fontFamily: 'monospace', fontSize: '13px', color: fx.color, stroke: '#000000', strokeThickness: 3 })

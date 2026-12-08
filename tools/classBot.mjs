@@ -100,6 +100,9 @@ function bot(classId, hostCode) {
                 note('furia', sim.furyMs > 0);
                 // v0.18.3: el Giro (preparación o giro)
                 note('giro', sim.spinWindupMs > 0 || sim.spinStrikeMs > 0);
+                // v0.18.4: daño acumulado para el Castigo
+                note('acumulado', p.state.storedDamage > 0);
+                note('castigo', (sim.cooldowns.castigo ?? 0) > 0);
               } else {
                 note('balas', sim.bullets.length > 0);
                 note('lazo', sim.lassoMs > 0);

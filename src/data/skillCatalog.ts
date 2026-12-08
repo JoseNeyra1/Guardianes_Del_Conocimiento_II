@@ -245,8 +245,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: largo del cono · el daño sale de lo acumulado
     base: { damage: 0, range: 220, durationMs: 0, manaCost: 0 },
-    tier3Text: 'Tier III desactivada por ahora.',
-    implemented: false
+    tier3Text: 'Tier III desactivada por ahora.'
   },
   {
     id: 'salto',

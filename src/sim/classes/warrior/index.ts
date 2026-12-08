@@ -4,7 +4,7 @@ import type { ClassCtx, ClassMovement } from '../types';
 /**
  * v0.18.0: el GUERRERO INCA (`mejoras/Guerrero inca.md`). Aquí va solo su ESTADO y el despacho;
  * el champi (combo de 2 mazazos) está en `champi.ts` y el mazazo en línea (v0.18.1) en `slam.ts`. Sus 4 habilidades (Provocar, Giro, Castigo
- * y Salto) van cada una en su archivo: v0.18.2 Provocar y la furia (`provocar.ts`), v0.18.3 el Giro (`spin.ts`).
+ * y Salto) van cada una en su archivo: v0.18.2 Provocar y la furia (`provocar.ts`), v0.18.3 el Giro (`spin.ts`), v0.18.4 el Castigo (`castigo.ts`, gasta `storedDamage` del jugador).
  *
  * Armadura de casteo: ningún golpe corta lo que está haciendo. Hoy ninguna clase se interrumpe al
  * recibir daño; las habilidades del guerrero que se preparan (mazazo en línea, giro) no deben

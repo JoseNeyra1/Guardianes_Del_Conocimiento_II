@@ -84,6 +84,8 @@ export type ClassFx =
   | { k: 'slamCrack'; x: number; y: number; angle: number; length: number; width: number; sweetFrom: number }
   /** v0.18.3: el giro del champi alrededor de (x, y); el borde (desde `sweetFrom`) brilla. */
   | { k: 'maceSpin'; x: number; y: number; radius: number; sweetFrom: number }
+  /** v0.18.4: la onda del Castigo, un trapecio desde (x, y) hacia `angle`. */
+  | { k: 'castigoWave'; x: number; y: number; angle: number; length: number; nearWidth: number; farWidth: number }
   | { k: 'floatText'; x: number; y: number; text: string; color: string }
   | { k: 'skillCast'; id: SkillId; tier: number; level: number; charge?: number };
 

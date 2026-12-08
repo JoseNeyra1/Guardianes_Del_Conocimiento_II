@@ -229,11 +229,38 @@ export const BALANCE = {
       sweetDamageMult: 1.5,
       /** Se cura esta parte del daño total que hace el giro. */
       healOfDamage: 0.05
+    },
+    /**
+     * v0.18.4: CASTIGO [F]. Devuelve todo el daño acumulado (`storedDamage`) en un trapecio hacia
+     * el cursor, sin punto dulce. El largo y el enfriamiento están en `skillCatalog.ts`.
+     */
+    castigo: {
+      /** Ancho del trapecio junto al guerrero y al final. */
+      nearWidth: 64,
+      farWidth: 176,
+      /**
+       * Multiplicador según la vida del guerrero (menos vida, más daño): ×1 por encima del 75 %,
+       * ×1,5 entre el 50 y el 75 %, ×2 por debajo del 50 %.
+       */
+      hpTiers: [
+        { above: 0.75, mult: 1 },
+        { above: 0.5, mult: 1.5 },
+        { above: 0, mult: 2 }
+      ]
     }
   },
   /** v0.18.1: estados que cambian el daño. Vulnerable: recibe ×1,25. */
   status: {
     vulnerableDamageMult: 1.25
+  },
+  /**
+   * v0.18.4: DAÑO ACUMULADO, un recurso de cualquier jugador (hoy lo usa el Castigo del
+   * guerrero). Suma el daño que le quitan enemigos y jefes, hasta su vida máxima. Tras 3 s sin
+   * recibir golpes baja un 15 % por segundo de lo acumulado, un poco en cada tick.
+   */
+  storedDamage: {
+    idleMs: 3000,
+    decayPerSec: 0.15
   },
   shield: {
     /** Multiplicador de velocidad mientras se bloquea (más lento a cambio de bloquear). */

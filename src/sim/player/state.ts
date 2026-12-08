@@ -1,4 +1,5 @@
 import { STATUS_TAG, StatusSet } from '../../rules/status';
+import { decayStoredDamage } from './storedDamage';
 
 /** Id de un jugador (en el cooperativo, uno por conexión). */
 export type PlayerId = string;
@@ -31,6 +32,9 @@ export interface PlayerState {
   shieldHeld: boolean;
   /** Momento (ms de la escena) en que se levantó el escudo: define el bloqueo perfecto. */
   shieldRaisedAt: number;
+  /** v0.18.4: daño acumulado de enemigos y jefes (`storedDamage.ts`), y el tiempo sin recibir golpes. */
+  storedDamage: number;
+  storedIdleMs: number;
 }
 
 export function createPlayerState(id: PlayerId): PlayerState {
@@ -47,7 +51,9 @@ export function createPlayerState(id: PlayerId): PlayerState {
     dashDirY: 0,
     status: new StatusSet(),
     shieldHeld: false,
-    shieldRaisedAt: 0
+    shieldRaisedAt: 0,
+    storedDamage: 0,
+    storedIdleMs: 0
   };
 }
 
@@ -79,6 +85,7 @@ export function tickPlayerTimers(p: PlayerState, delta: number): { invulnEnded: 
     p.comboResetMs -= delta;
     if (p.comboResetMs <= 0) p.comboIndex = 0;
   }
+  if (p.storedDamage > 0) decayStoredDamage(p, delta);
   let invulnEnded = false;
   if (p.status.size > 0) {
     const wasImmune = p.status.has(STATUS_TAG.immune);

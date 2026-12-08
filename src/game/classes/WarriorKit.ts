@@ -16,7 +16,8 @@ const SP = BALANCE.warrior.spin;
  * dibuja el efecto `maceArc`). v0.18.1: mientras se prepara el mazazo en línea, el champi sube
  * y se marca la línea que va a golpear. v0.18.2: en furia, un aura roja; sobre los enemigos que él
  * provocó, una marca roja. v0.18.3: el giro marca su radio mientras se prepara y el champi da la
- * vuelta (el barrido lo dibuja el efecto `maceSpin`).
+ * vuelta (el barrido lo dibuja el efecto `maceSpin`). v0.18.4: el daño acumulado se ve en la
+ * ranura del Castigo y su onda es el efecto `castigoWave`.
  */
 export class WarriorKit implements ClassKit {
   readonly classId = 'guerrero' as const;
@@ -178,9 +179,16 @@ export class WarriorKit implements ClassKit {
   }
 
   hud(): ClassKitHud {
-    // v0.18.2: los segundos de furia que quedan, en la ranura de Provocar
+    // v0.18.2: los segundos de furia que quedan, en la ranura de Provocar. v0.18.4: el daño
+    // acumulado, en barra (sobre la vida máxima) y en número, en la ranura del Castigo
     const fury = this.sim.sim.furyMs;
-    return { charge: null, ammo: null, slotBadges: [fury > 0 ? `🔥${Math.ceil(fury / 1000)}s` : null, null, null, null] };
+    const stored = Math.round(this.sim.player.state.storedDamage);
+    const maxHp = this.sim.env.stats().maxHp;
+    return {
+      charge: stored > 0 ? { slot: 2, ratio: Math.min(1, stored / maxHp) } : null,
+      ammo: null,
+      slotBadges: [fury > 0 ? `🔥${Math.ceil(fury / 1000)}s` : null, null, stored > 0 ? `💢${stored}` : null, null]
+    };
   }
 
   showsEquippedSword(): boolean {

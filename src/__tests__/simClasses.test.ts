@@ -7,11 +7,15 @@ import { createRunState, type RunState } from '../rules/runState';
 import {
   GunslingerSim,
   KnightSim,
+  addMatchPlayer,
   advanceTime,
+  applyMatchEvent,
   boundsFromBox,
+  createMatch,
   createPlayer,
   createWorld,
   emptyCommand,
+  runOf,
   setPlayerBounds,
   spawnEnemy,
   stepPlayer,
@@ -426,6 +430,50 @@ describe('pistolero en la simulación', () => {
     expect(g2.deadEyeChanneling).toBe(false);
     expect(g2.gun.ammo).toBe(GS.magazine);
     expect(g2.coinStreak).toBe(3);
+  });
+
+  it('Mostazero v3: fuera de combate el revólver se recarga solo, bala a bala, y disparar lo corta', () => {
+    const r = rig('pistolero');
+    const g = new GunslingerSim(r.ctx);
+    const mostazero = () => fxOf(r.w).filter((f) => f.k === 'floatText' && f.text === 'Mostazero').length;
+    for (let i = 0; i < 3; i++) {
+      g.primary(0);
+      run(r, g, 300);
+    }
+    expect(g.gun.ammo).toBe(GS.magazine - 3);
+    // 2,9 s después del último tiro aún no entra nada; a los 3,2 s ya entró una bala
+    run(r, g, 2600);
+    expect(g.gun.ammo).toBe(3);
+    run(r, g, 300);
+    expect(g.gun.ammo).toBe(4);
+    expect(mostazero()).toBe(1);
+    // Disparar en medio de la recarga pasiva la corta y la espera empieza de nuevo
+    g.primary(0);
+    expect(g.gun.ammo).toBe(3);
+    run(r, g, 2900);
+    expect(g.gun.ammo).toBe(3);
+    // Otra espera: llena el tambor y suena la recarga
+    run(r, g, 100 + GS.mostazero.bulletMs * 3 + 50);
+    expect(g.gun.ammo).toBe(GS.magazine);
+    expect(mostazero()).toBe(2);
+    expect(fxOf(r.w).some((f) => f.k === 'sfx' && f.name === 'reload')).toBe(true);
+  });
+
+  it('Mostazero v3: un golpe hostil la corta, aunque no quite vida', () => {
+    const m = createMatch({ seed: 'mostazero', classId: 'pistolero' });
+    const p = addMatchPlayer(m, 'g:a');
+    const g = (m.kits['g:a'] as unknown as { sim: GunslingerSim }).sim;
+    g.gun.ammo = 3;
+    g.gun.idleMs = GS.mostazero.idleMs;
+    g.gun.passiveMs = 100;
+    g.gun.passiveBullets = 1;
+    m.cheats.infiniteHp = true;
+    const hp = runOf(m, p).hp;
+    applyMatchEvent(m, { type: 'bulletHitPlayer', playerId: 'g:a', damage: 5, fromX: 0, fromY: 0 });
+    expect(runOf(m, p).hp).toBe(hp);
+    expect(g.gun.idleMs).toBe(0);
+    expect(g.gun.passiveMs).toBe(0);
+    expect(g.gun.passiveBullets).toBe(0);
   });
 
   it('limpiar la sala descarta lo pendiente (ni la segunda explosión ni los tiros)', () => {

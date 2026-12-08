@@ -66,6 +66,10 @@ export class GunslingerKitSim implements PlayerKitSim {
   blockFor(): { pct: number; perfect: boolean } {
     return { pct: 0, perfect: false };
   }
+
+  onHostileHit(): void {
+    this.sim.noteHostileHit();
+  }
 }
 
 /**

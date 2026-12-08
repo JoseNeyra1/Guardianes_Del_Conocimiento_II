@@ -18,8 +18,10 @@ import {
   pickDeadEyeTargets,
   planDeadEye,
   readyCoins,
+  resetIdle,
   spendAmmo,
-  tickGun
+  tickGun,
+  tickMostazero
 } from '../rules/gunslinger';
 import { SeededRng } from '../rules/prng';
 
@@ -96,6 +98,49 @@ describe('Fanning', () => {
     expect(fanningAngles(1, 1, 0.4, () => 0.5)).toEqual([1]);
     expect(fanningAngles(1, 1, 0.4, () => 0)[0]).toBeCloseTo(0.6);
     expect(fanningAngles(0, 1, 0.4, () => 0.5)).toEqual([]);
+  });
+});
+
+describe('Mostazero (pasiva)', () => {
+  const M = G.mostazero;
+  it('v3: tras 3 s sin disparar entra 1 bala cada 185 ms hasta llenar el tambor', () => {
+    expect(M.idleMs).toBe(3000);
+    expect(M.bulletMs).toBe(Math.round(G.reloadMs / G.magazine));
+    const g = createGunState();
+    spendAmmo(g, 3);
+    expect(tickMostazero(g, M.idleMs - 1)).toBe(0);
+    expect(tickMostazero(g, 1)).toBe(0);
+    expect(g.ammo).toBe(3);
+    expect(tickMostazero(g, M.bulletMs - 1)).toBe(0);
+    expect(tickMostazero(g, 1)).toBe(1);
+    expect(g.ammo).toBe(4);
+    expect(g.passiveBullets).toBe(1);
+    expect(tickMostazero(g, M.bulletMs * 5)).toBe(2);
+    expect(g.ammo).toBe(G.magazine);
+    expect(tickMostazero(g, 5000)).toBe(0);
+  });
+  it('v3: disparar o recibir un golpe la corta y la espera empieza de nuevo', () => {
+    const g = createGunState();
+    spendAmmo(g, 4);
+    expect(tickMostazero(g, M.idleMs + M.bulletMs)).toBe(1);
+    expect(g.ammo).toBe(3);
+    // Se puede disparar mientras recarga, pero el disparo la corta
+    spendAmmo(g, 1);
+    expect(g.idleMs).toBe(0);
+    expect(tickMostazero(g, M.idleMs - 1)).toBe(0);
+    expect(g.ammo).toBe(2);
+    // Un golpe también
+    resetIdle(g);
+    expect(tickMostazero(g, M.idleMs - 1)).toBe(0);
+    expect(tickMostazero(g, M.bulletMs + 1)).toBe(1);
+    expect(g.ammo).toBe(3);
+  });
+  it('v3: no corre durante la recarga normal', () => {
+    const g = createGunState();
+    spendAmmo(g, G.magazine);
+    expect(g.reloadMs).toBeGreaterThan(0);
+    expect(tickMostazero(g, M.idleMs + 1000)).toBe(0);
+    expect(g.ammo).toBe(0);
   });
 });
 

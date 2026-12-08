@@ -100,6 +100,8 @@ function bot(classId, hostCode) {
                 note('dead eye', sim.deadEyeChanneling);
                 // v0.16.2: racha de monedas acertadas (para el Dead Eye)
                 note('racha', sim.coinStreak > 0);
+                // v0.16.3: balas que entraron con la pasiva Mostazero
+                note('mostazero', sim.gun.passiveBullets > 0);
                 note('recarga', sim.gun.reloadMs > 0);
               }
             }

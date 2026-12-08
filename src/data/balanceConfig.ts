@@ -98,6 +98,15 @@ export const BALANCE = {
     bulletSpeed: 920,
     bulletRange: 640,
     bulletRadius: 7,
+    /**
+     * v0.16.3 (v3): pasiva MOSTAZERO. Tras `idleMs` sin disparar (nada que gaste balas) ni recibir
+     * golpes, el revólver se recarga solo: 1 bala cada `bulletMs` (la recarga de 1110 ms repartida
+     * en 6) hasta llenar el tambor. Disparar o recibir un golpe la corta y la espera empieza de nuevo.
+     */
+    mostazero: {
+      idleMs: 3000,
+      bulletMs: 185
+    },
     lasso: {
       length: 150,
       width: 26,

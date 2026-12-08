@@ -3,7 +3,7 @@ import { BALANCE } from '../data/balanceConfig';
 /**
  * v0.9.0: REGLAS PURAS del pistolero morochuco (sin Phaser, probadas en Vitest).
  * El kit (`game/classes/GunslingerKit.ts`) las usa para el revólver, el qorilazo,
- * el Coin shot, el Fanning y el Dead Eye.
+ * el Coin shot, el Fanning y el Dead Eye (v0.16.3: y la pasiva Mostazero).
  */
 
 const G = BALANCE.gunslinger;
@@ -15,10 +15,16 @@ export interface GunState {
   reloadMs: number;
   /** Espera hasta el siguiente disparo. */
   fireCooldownMs: number;
+  /** v0.16.3 (Mostazero): ms seguidos sin disparar ni recibir golpes (se detiene en `mostazero.idleMs`). */
+  idleMs: number;
+  /** v0.16.3 (Mostazero): ms acumulados hacia la próxima bala de la recarga pasiva. */
+  passiveMs: number;
+  /** v0.16.3 (Mostazero): balas que ya entraron en esta recarga pasiva (0 = aún no empieza). */
+  passiveBullets: number;
 }
 
 export function createGunState(): GunState {
-  return { ammo: G.magazine, reloadMs: 0, fireCooldownMs: 0 };
+  return { ammo: G.magazine, reloadMs: 0, fireCooldownMs: 0, idleMs: 0, passiveMs: 0, passiveBullets: 0 };
 }
 
 export function isReloading(g: GunState): boolean {
@@ -40,11 +46,49 @@ export function canFire(g: GunState, bullets = 1): boolean {
   return !isReloading(g) && g.fireCooldownMs <= 0 && g.ammo >= bullets;
 }
 
-/** Gasta balas; al vaciar el tambor empieza la recarga automática. */
+/**
+ * Gasta balas; al vaciar el tambor empieza la recarga automática.
+ * v0.16.3: disparar corta la recarga pasiva (Mostazero) y su espera empieza de nuevo.
+ */
 export function spendAmmo(g: GunState, bullets: number, cooldownMs: number = G.fireCooldownMs): void {
   g.ammo = Math.max(0, g.ammo - bullets);
   g.fireCooldownMs = cooldownMs;
   if (g.ammo === 0) g.reloadMs = G.reloadMs;
+  resetIdle(g);
+}
+
+// ----------------------------- Mostazero (pasiva) -----------------------------
+/** v0.16.3 (A5): disparar o recibir un golpe corta la recarga pasiva; la espera empieza de nuevo. */
+export function resetIdle(g: GunState): void {
+  g.idleMs = 0;
+  g.passiveMs = 0;
+  g.passiveBullets = 0;
+}
+
+/**
+ * v0.16.3 (A5): la pasiva MOSTAZERO. Tras `mostazero.idleMs` sin disparar ni recibir golpes, entra
+ * 1 bala cada `mostazero.bulletMs` hasta llenar el tambor. No corre durante la recarga normal.
+ * Devuelve cuántas balas entraron en este paso.
+ */
+export function tickMostazero(g: GunState, deltaMs: number): number {
+  const m = G.mostazero;
+  // La parte de este paso que ya cae después de la espera
+  const past = g.idleMs + deltaMs - m.idleMs;
+  g.idleMs = Math.min(m.idleMs, g.idleMs + deltaMs);
+  if (past <= 0 || isReloading(g) || g.ammo >= G.magazine) {
+    g.passiveMs = 0;
+    return 0;
+  }
+  g.passiveMs += Math.min(deltaMs, past);
+  let added = 0;
+  while (g.passiveMs >= m.bulletMs && g.ammo < G.magazine) {
+    g.passiveMs -= m.bulletMs;
+    g.ammo += 1;
+    added += 1;
+  }
+  g.passiveBullets += added;
+  if (g.ammo >= G.magazine) g.passiveMs = 0;
+  return added;
 }
 
 /** Progreso de la recarga (0..1); 1 si no recarga. */

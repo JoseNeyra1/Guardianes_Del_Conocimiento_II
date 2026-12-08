@@ -1,5 +1,5 @@
 import { type SkillId } from '../../../data/skillCatalog';
-import { createGunState, fullShotLevel, tickGun, type DeadEyeShot, type GunState } from '../../../rules/gunslinger';
+import { createGunState, fullShotLevel, resetIdle, tickGun, tickMostazero, type DeadEyeShot, type GunState } from '../../../rules/gunslinger';
 import { computeSkillStats } from '../../../rules/skills';
 import { type ClassCtx, type ClassMovement } from '../types';
 import { fx, runPending, targetPos } from './shared';
@@ -25,6 +25,8 @@ export type { BulletKind, BulletTarget, SimPlayerBullet, SimCoin, MarkedTarget }
  *    (v0.16.1: antes saltan a otra moneda en el aire, y el Full shot hace explotar las monedas).
  *  - X Dead Eye: canaliza, marca hasta 3 objetivos y dispara de 1 a 3 tiros de 2 balas
  *    (v0.16.2: con racha de monedas acertadas, tiros de 1 bala y, con 3, un tiro más gratis).
+ *  - Pasiva MOSTAZERO (v0.16.3): tras 3 s sin disparar ni recibir golpes, el revólver se recarga
+ *    solo, bala a bala; disparar o recibir un golpe la corta.
  * Las cifras salen de `BALANCE.gunslinger`, de `computeSkillStats` y de `rules/gunslinger.ts`.
  * Lo que antes era un `delayedCall` es una acción pendiente con su hora en `world.timeMs`.
  *
@@ -112,6 +114,7 @@ export class GunslingerSim {
     if (this.lassoCooldownMs > 0) this.lassoCooldownMs -= dt;
     if (this.lassoMs > 0) this.lassoMs -= dt;
     if (tickGun(this.gun, dt)) fx(this, { k: 'sfx', name: 'reload' });
+    this.stepMostazero(dt);
 
     if (this.fullCharging) {
       const st = computeSkillStats(this.ctx.run(), 'fullshot');
@@ -127,6 +130,25 @@ export class GunslingerSim {
     stepDeadEye(this, dt);
     stepCoins(this, dt);
     stepBullets(this, dt);
+  }
+
+  /**
+   * v0.16.3 (A5): pasiva MOSTAZERO. Fuera de combate el revólver se recarga solo, bala a bala. La
+   * primera bala lo avisa sobre el jugador y el tambor lleno suena como la recarga.
+   */
+  private stepMostazero(dt: number): void {
+    const added = tickMostazero(this.gun, dt);
+    if (added <= 0) return;
+    if (this.gun.passiveBullets === added) {
+      const p = this.ctx.player.body;
+      fx(this, { k: 'floatText', x: p.x, y: p.y - 40, text: 'Mostazero', color: '#fde68a' });
+    }
+    if (this.gun.ammo >= GS.magazine) fx(this, { k: 'sfx', name: 'reload' });
+  }
+
+  /** v0.16.3: un golpe hostil (aunque no quite vida) también corta la recarga pasiva. */
+  noteHostileHit(): void {
+    resetIdle(this.gun);
   }
 
   movement(): ClassMovement {

@@ -15,6 +15,41 @@ Reglas para versionar:
 
 ---
 
+## [0.16.3] — alpha 0.16.3 — 2026-12-08
+
+Pistolero morochuco v3, fase 4 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): la pasiva Mostazero. Es el punto A5 de `Pistolero morochuco v3.md` y cierra la parte A de la especificación. Rama `pistolero-0.16`. El protocolo sigue en 9.
+
+### Añadido
+- **Pasiva Mostazero (A5).** Es la única pasiva de la clase.
+  - Tras 3 s sin disparar y sin recibir golpes (`mostazero.idleMs`), el revólver se recarga solo. Entra 1 bala cada 185 ms hasta llenar el tambor (`mostazero.bulletMs`, la recarga normal de 1110 ms repartida en 6).
+  - "Disparar" es todo lo que gasta balas: el revólver, el Full shot, el Fanning y el Dead Eye. Lanzar monedas y el qorilazo no cuentan.
+  - Cualquier golpe hostil cuenta, aunque no quite vida: por inmunidad o con la vida infinita de depuración.
+  - Disparar o recibir un golpe corta la recarga pasiva y la espera de 3 s empieza de nuevo. Las balas que ya entraron se quedan, y se puede seguir disparando mientras recarga.
+  - No corre durante la recarga normal (con el tambor vacío).
+  - Aviso: con la primera bala de cada recarga pasiva aparece "Mostazero" sobre el jugador, y al llenarse el tambor suena la recarga.
+- El estado del revólver (`GunState`) tiene los campos `idleMs`, `passiveMs` y `passiveBullets`, que viajan en la foto con el revólver. `idleMs` se detiene en 3000 para no cambiar en cada foto.
+- En `rules/gunslinger.ts`, `tickMostazero` y `resetIdle`. `spendAmmo` llama a `resetIdle`.
+- Los kits pueden enterarse de un golpe hostil con `onHostileHit`, que es opcional. La partida lo llama en cada golpe al jugador.
+- Tests:
+  - la espera de 3 s y luego 1 bala cada 185 ms hasta llenar el tambor;
+  - disparar o recibir un golpe corta la pasiva;
+  - la pasiva no corre durante la recarga normal;
+  - en la simulación: el revólver se recarga solo, el aviso sale una vez por recarga, disparar la corta y al llenarse suena la recarga;
+  - en la partida: un golpe hostil con vida infinita no quita vida pero corta la pasiva.
+- `tools/classBot.mjs` cuenta las fotos con balas de la pasiva (`mostazero`).
+
+### Cambiado
+- La descripción del pistolero en la elección de clase menciona la pasiva.
+
+### Verificación
+- Pasan los 427 tests, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, contra un servidor de prueba aparte (puerto 3005):
+  - **Campamento:** después de 3 disparos, el tambor se quedó en 3 hasta unos 3,2 s después del último tiro. Luego entraron las balas una a una (4, 5 y 6, cada ~185 ms) y apareció "Mostazero" con la primera.
+  - **Disparo en medio de la pasiva:** un disparo justo cuando entró la primera bala la cortó. El tambor quedó en 3 y la pasiva volvió a empezar unos 3,2 s después de ese disparo.
+  - **Sala con 3 enemigos:** con vida infinita y 8 s sin disparar, los golpes cortaron la espera 18 veces y el tambor se quedó en 3.
+  - La tarjeta del pistolero en la elección de clase muestra la pasiva sin desbordarse.
+- `tools/classBot.mjs`: todas las habilidades de las dos clases, sin errores (750 fotos en 25 s). La pasiva se vio en 267 fotos del pistolero.
+
 ## [0.16.2] — alpha 0.16.2 — 2026-12-08
 
 Pistolero morochuco v3, fase 3 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): el Dead Eye se potencia con una racha de monedas acertadas. Es el punto A4 de `Pistolero morochuco v3.md`. Rama `pistolero-0.16`. El protocolo sigue en 9.

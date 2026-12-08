@@ -82,7 +82,7 @@ export const CLASS_CATALOG: readonly ClassDef[] = [
     icon: '🤠',
     tagline: 'Revólver y qorilazo, a distancia',
     description:
-      'Revólver de 6 balas con recarga automática y qorilazo para empujar enemigos y desviar balas. Más rápido y con más maná, pero con menos vida.',
+      'Revólver de 6 balas con recarga automática y qorilazo para empujar enemigos y desviar balas. Pasiva Mostazero: tras 3 s sin disparar ni recibir golpes, el revólver se recarga solo, bala a bala. Más rápido y con más maná, pero con menos vida.',
     base: { maxHp: 85, damage: 20, moveSpeed: 260, maxMana: 120 },
     sheet: {
       key: 'player_gunslinger',

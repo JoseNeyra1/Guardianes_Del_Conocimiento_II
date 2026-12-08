@@ -22,6 +22,17 @@ const MAX_MSGS_PER_SEC = 120;
 export const RECONNECT_GRACE_MS = 30_000;
 /** Cada cuánto se comprueba que la conexión sigue viva (ping del propio WebSocket). */
 const HEARTBEAT_MS = 15_000;
+/**
+ * v0.14.7: CAPACIDAD. Topes por defecto (se cambian con las variables MAX_MATCHES y
+ * MAX_PLAYERS_ONLINE en server.mjs). Salen de la prueba de carga (`tools/loadTest.mjs`), con
+ * margen: ver el CHANGELOG de la 0.14.7.
+ */
+export const DEFAULT_MAX_MATCHES = 20;
+export const DEFAULT_MAX_PLAYERS = 80;
+/** v0.14.7: un tick de una partida que tarda más que esto deja un aviso en el registro. */
+export const TICK_BUDGET_MS = 10;
+/** Como mucho un aviso de tick lento por partida cada tanto. */
+const SLOW_WARN_EVERY_MS = 10_000;
 
 /**
  * ¿El navegador que abre el WebSocket viene de esta misma página? Con cookies de sesión, otra
@@ -42,15 +53,17 @@ export function originAllowed(req, { dev = false } = {}) {
   return dev && (o.hostname === 'localhost' || o.hostname === '127.0.0.1');
 }
 
-export function attachGameServer(httpServer, { game, identify, cronicaOf = null, dev = false, debug = dev, reconnectGraceMs = RECONNECT_GRACE_MS, log = console }) {
+export function attachGameServer(httpServer, { game, identify, cronicaOf = null, dev = false, debug = dev, reconnectGraceMs = RECONNECT_GRACE_MS, maxMatches = DEFAULT_MAX_MATCHES, maxPlayers = DEFAULT_MAX_PLAYERS, tickBudgetMs = TICK_BUDGET_MS, log = console }) {
   const { MSG, PROTOCOL_VERSION, WS_PATH, SERVER_TICK_HZ, MAX_CLIENT_MESSAGE_BYTES, HELLO_TIMEOUT_MS, encode, decodeClient } = game;
   const { Lobby, LOBBY_FAIL_TEXT, isLobbyFail } = game;
+  /** v0.14.7: huella de src/data/ con la que se compiló el servidor ('dev' en los tests). */
+  const DATA_HASH = game.DATA_HASH ?? 'dev';
   /** Azar del servidor para los códigos de sala y las semillas. */
   const lobby = new Lobby(() => crypto.randomInt(0, 2 ** 32) / 2 ** 32);
   const { MatchRunner } = game;
   /** v0.12.4: partidas en curso, por código de sala. */
   const runners = new Map();
-  /** Duración del último tick de todas las partidas (ms), para medir la carga. */
+  /** Duración del último tick de todas las partidas (ms), para medir la carga. v0.14.7: por tick (si la vuelta se puso al día con varios, dividido). */
   let lastTickMs = 0;
   // v0.12.6: las fotos de la partida se comprimen (el JSON se repite mucho: ~5–10 veces menos)
   const wss = new WebSocketServer({
@@ -129,6 +142,14 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
         if (msg.v !== PROTOCOL_VERSION) {
           return fail(ws, 'VERSION', 'Hay una versión nueva del juego: recarga la página.');
         }
+        // v0.14.7: los datos del juego (salas, habilidades, objetos…) deben ser los mismos en los dos lados
+        if (DATA_HASH !== 'dev' && msg.h !== DATA_HASH && !(dev && msg.h === 'dev')) {
+          return fail(ws, 'VERSION', 'Hay una versión nueva del juego: recarga la página.');
+        }
+        // v0.14.7: servidor lleno (quien ya estaba, p. ej. al recargar, siempre puede volver)
+        if (players.size >= maxPlayers && !players.has(conn.id) && !awaiting.has(conn.id)) {
+          return fail(ws, 'FULL', 'El servidor está lleno: intenta en un rato.');
+        }
         conn.ready = true;
         clearTimeout(helloTimer);
         // Una sola conexión por jugador: la nueva reemplaza a la vieja (otra pestaña)
@@ -157,6 +178,7 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
           const room = lobby.roomOfPlayer(conn.id);
           const runner = room ? runners.get(room.code) : null;
           const r2 = (v) => Math.round(v * 100) / 100;
+          if (msg.rtt !== undefined) conn.rttMs = msg.rtt;
           send(ws, { t: MSG.pong, at: msg.at, serverTime: Date.now(), tickMs: r2(lastTickMs), matchTickMs: runner ? r2(runner.tickMs) : null });
           break;
         }
@@ -188,6 +210,11 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
           answer(conn, lobby.setReady(conn.id, msg.ready));
           break;
         case MSG.startMatch: {
+          // v0.14.7: tope de partidas a la vez (las que están arrancando también cuentan)
+          if (playingRooms() >= maxMatches) {
+            answer(conn, { ok: false, reason: 'SERVER_FULL' });
+            break;
+          }
           const res = lobby.start(conn.id);
           if (!isLobbyFail(res)) void startRunner(lobby.roomOfPlayer(conn.id));
           answer(conn, res);
@@ -246,6 +273,13 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
 
   const me = (conn) => ({ id: conn.id, name: conn.name, kind: conn.kind });
 
+  /** v0.14.7: salas con partida en curso (o arrancando). */
+  function playingRooms() {
+    let n = 0;
+    for (const room of lobby.rooms.values()) if (room.state === 'playing') n++;
+    return n;
+  }
+
   /** Manda la sala a todos sus jugadores conectados. */
   function broadcastRoom(room) {
     for (const p of room.players) {
@@ -264,8 +298,22 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
     if (room) broadcastRoom(room);
   }
 
+  /** v0.14.6: el ping de los jugadores conectados (lo que mide cada navegador): mediana y p95. */
+  function pingStats() {
+    const rtts = [...players.values()].map((c) => c.rttMs).filter((v) => typeof v === 'number').sort((a, b) => a - b);
+    if (rtts.length === 0) return null;
+    const at = (q) => Math.round(rtts[Math.min(rtts.length - 1, Math.floor(rtts.length * q))]);
+    return { n: rtts.length, p50: at(0.5), p95: at(0.95), max: Math.round(rtts[rtts.length - 1]) };
+  }
+
+  // Cada minuto, si hay jugadores, el ping queda en el registro (en Railway: la pestaña Logs)
+  let beats = 0;
   // Latido: cierra las conexiones que no responden (wifi caído, pestaña congelada)
   const heartbeat = setInterval(() => {
+    if (++beats % 4 === 0) {
+      const ping = pingStats();
+      if (ping) log.log?.(`[red] jugadores ${ping.n} · ping mediana ${ping.p50} ms · p95 ${ping.p95} ms · máx ${ping.max} ms · tick ${lastTickMs.toFixed(2)} ms`);
+    }
     for (const ws of wss.clients) {
       const conn = [...players.values()].find((c) => c.ws === ws);
       if (conn && !conn.alive) {
@@ -319,6 +367,9 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
   // un tope para no intentar ponerse al día de golpe tras una pausa larga.
   const TICK_MS = 1000 / SERVER_TICK_HZ;
   const MAX_CATCH_UP_TICKS = 4;
+  // v0.14.6: se mira el reloj cada 4 ms (antes cada 25): el tick sale casi justo a su hora y los
+  // comandos que llegan no esperan de más. Sin tick que hacer, la vuelta no hace nada.
+  const LOOP_CHECK_MS = 4;
   let lastLoopAt = performance.now();
   let tickAcc = 0;
   const loop = setInterval(() => {
@@ -349,22 +400,52 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
         const events = [];
         for (let i = 0; i < ticks && !runner.over; i++) events.push(...runner.tick());
         if (events.length) sendToRoom(room, encode({ t: MSG.events, tick: runner.match.world.tick, events }));
-        sendToRoom(room, encode({ t: MSG.snapshot, s: runner.snapshot() }));
+        const raw = encode({ t: MSG.snapshot, s: runner.snapshot() });
+        sendToRoom(room, raw);
         // Carga de la partida: simular y armar la foto, por tick (promedio suave)
-        runner.tickMs = runner.tickMs * 0.9 + ((performance.now() - r0) / ticks) * 0.1;
+        const ms = (performance.now() - r0) / ticks;
+        runner.tickMs = runner.tickMs * 0.9 + ms * 0.1;
+        // v0.14.7: el peor tick reciente (baja a la mitad en ~7 s) y los bytes de la foto (sin comprimir)
+        runner.peakMs = Math.max((runner.peakMs ?? 0) * 0.995, ms);
+        runner.snapBytes = runner.snapBytes === undefined ? raw.length : runner.snapBytes * 0.9 + raw.length * 0.1;
+        if (ms > tickBudgetMs && t0 - (runner.slowWarnAt ?? -Infinity) > SLOW_WARN_EVERY_MS) {
+          runner.slowWarnAt = t0;
+          log.warn?.(`[juego] partida ${code}: tick lento ${ms.toFixed(1)} ms (presupuesto ${tickBudgetMs} ms, ${room.players.length} jugadores)`);
+        }
         if (runner.over) endRunner(code);
       } catch (err) {
         log.error('[juego] partida', code, err);
         endRunner(code);
       }
     }
-    lastTickMs = performance.now() - t0;
-  }, TICK_MS / 2);
+    lastTickMs = (performance.now() - t0) / ticks;
+  }, LOOP_CHECK_MS);
   loop.unref?.();
+
+  /**
+   * Cuántos jugadores, salas y partidas hay y cuánto cuestan. v0.14.7: el tick de las partidas
+   * (promedio y peor), los bytes por foto y los topes. Solo números: ni ids ni códigos de sala.
+   */
+  function stats() {
+    const list = [...runners.values()];
+    const r2 = (v) => Math.round(v * 100) / 100;
+    const avg = (f) => (list.length ? r2(list.reduce((a, r) => a + (f(r) ?? 0), 0) / list.length) : 0);
+    return {
+      players: players.size,
+      sockets: wss.clients.size,
+      rooms: lobby.rooms.size,
+      matches: runners.size,
+      lastTickMs: r2(lastTickMs),
+      matchTickMs: { avg: avg((r) => r.tickMs), worst: r2(Math.max(0, ...list.map((r) => r.peakMs ?? 0))) },
+      snapshotBytes: Math.round(avg((r) => r.snapBytes)),
+      limits: { matches: maxMatches, players: maxPlayers, tickBudgetMs },
+      ping: pingStats()
+    };
+  }
 
   return {
     /** Cuántos jugadores están conectados y presentados. */
-    stats: () => ({ players: players.size, sockets: wss.clients.size, rooms: lobby.rooms.size, matches: runners.size, lastTickMs }),
+    stats,
     runners,
     lobby,
     /** Apagado: avisa a todos y cierra. */

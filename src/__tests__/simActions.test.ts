@@ -14,7 +14,8 @@ import {
   placePlayer,
   stepMatch,
   type SimEvent,
-  type SimMatch
+  type SimMatch,
+  runOf
 } from '../sim';
 
 /** v0.12.1: acciones de menú y consumibles validadas por la partida (Node, sin Phaser). */
@@ -48,67 +49,67 @@ describe('acciones de la partida (v0.12.1)', () => {
     expect(act(m, { type: 'buy', kind: 'potion' })).toEqual({ ok: false, reason: 'NOT_IN_CAMP' });
 
     m.roomId = null; // campamento
-    m.run.gold = 1000;
-    m.run.consumables.potion = BALANCE.economy.maxPotions - 1;
+    runOf(m, m.players[0]).gold = 1000;
+    runOf(m, m.players[0]).consumables.potion = BALANCE.economy.maxPotions - 1;
     expect(act(m, { type: 'buy', kind: 'potion' }).ok).toBe(true);
-    expect(m.run.gold).toBe(1000 - BALANCE.economy.prices.potion);
+    expect(runOf(m, m.players[0]).gold).toBe(1000 - BALANCE.economy.prices.potion);
     expect(act(m, { type: 'buy', kind: 'potion' })).toEqual({ ok: false, reason: 'FULL' });
 
-    m.run.gold = 0;
+    runOf(m, m.players[0]).gold = 0;
     expect(act(m, { type: 'buy', kind: 'bomb' })).toEqual({ ok: false, reason: 'NO_GOLD' });
   });
 
   it('forja: recurso + oro → pieza maestra; sin oro no forja', () => {
     const m = newMatch();
-    const res = addForgeResource(m.run, 'EPICO', 1);
-    m.run.gold = 0;
+    const res = addForgeResource(runOf(m, m.players[0]), 'EPICO', 1);
+    runOf(m, m.players[0]).gold = 0;
     expect(act(m, { type: 'forge', slot: 'armor', resourceUid: res.uid })).toEqual({ ok: false, reason: 'NO_GOLD' });
-    m.run.gold = 10_000;
+    runOf(m, m.players[0]).gold = 10_000;
     const r = act(m, { type: 'forge', slot: 'armor', resourceUid: res.uid });
     if (!r.ok) throw new Error(r.reason);
     expect(r.item?.rarity).toBe('EPICO');
-    expect(m.run.resources).toHaveLength(0);
+    expect(runOf(m, m.players[0]).resources).toHaveLength(0);
     expect(act(m, { type: 'forge', slot: 'armor', resourceUid: res.uid })).toEqual({ ok: false, reason: 'NO_RESOURCE' });
   });
 
   it('equipo: equipar ajusta la vida; la espada no se quita y lo equipado no se descarta', () => {
     const m = newMatch();
-    const armor = addItemToInventory(m.run, 'armor_maestra', 'EPICO');
+    const armor = addItemToInventory(runOf(m, m.players[0]), 'armor_maestra', 'EPICO');
     expect(act(m, { type: 'equip', uid: armor.uid }).ok).toBe(true);
-    expect(m.run.equipped.armor).toBe(armor.uid);
+    expect(runOf(m, m.players[0]).equipped.armor).toBe(armor.uid);
     expect(act(m, { type: 'discard', uid: armor.uid })).toEqual({ ok: false, reason: 'LOCKED' });
     expect(act(m, { type: 'unequip', slot: 'sword' })).toEqual({ ok: false, reason: 'LOCKED' });
-    m.run.hp = computePlayerStats(m.run).maxHp;
+    runOf(m, m.players[0]).hp = computePlayerStats(runOf(m, m.players[0])).maxHp;
     expect(act(m, { type: 'unequip', slot: 'armor' }).ok).toBe(true);
-    expect(m.run.hp).toBeLessThanOrEqual(computePlayerStats(m.run).maxHp);
+    expect(runOf(m, m.players[0]).hp).toBeLessThanOrEqual(computePlayerStats(runOf(m, m.players[0])).maxHp);
     expect(act(m, { type: 'discard', uid: armor.uid }).ok).toBe(true);
     expect(act(m, { type: 'equip', uid: armor.uid })).toEqual({ ok: false, reason: 'NO_ITEM' });
   });
 
   it('habilidad: solo con una elección pendiente y de las ofrecidas', () => {
     const m = newMatch();
-    const skill = skillChoiceOptions(m.run)[0];
+    const skill = skillChoiceOptions(runOf(m, m.players[0]))[0];
     expect(act(m, { type: 'chooseSkill', skill })).toEqual({ ok: false, reason: 'NOT_OFFERED' });
-    m.run.pendingSkillChoices = 1;
+    runOf(m, m.players[0]).pendingSkillChoices = 1;
     expect(act(m, { type: 'chooseSkill', skill }).ok).toBe(true);
-    expect(m.run.skillsUnlocked).toContain(skill);
-    expect(m.run.pendingSkillChoices).toBe(0);
+    expect(runOf(m, m.players[0]).skillsUnlocked).toContain(skill);
+    expect(runOf(m, m.players[0]).pendingSkillChoices).toBe(0);
   });
 
   it('poción con el botón [1]: cura hasta el máximo; con la vida llena no se gasta', () => {
     const m = newMatch();
     enterMatchRoom(m, m.dungeon.startRoomId);
-    const maxHp = computePlayerStats(m.run).maxHp;
-    m.run.hp = maxHp;
+    const maxHp = computePlayerStats(runOf(m, m.players[0])).maxHp;
+    runOf(m, m.players[0]).hp = maxHp;
     expect(act(m, { type: 'potion' })).toEqual({ ok: false, reason: 'HP_FULL' });
-    m.run.hp = 10;
-    m.run.consumables.potion = 1;
+    runOf(m, m.players[0]).hp = 10;
+    runOf(m, m.players[0]).consumables.potion = 1;
     const cmd = emptyCommand(1);
     cmd.pressed = BTN.potion;
     stepMatch(m, [cmd]);
-    expect(m.run.hp).toBe(10 + BALANCE.economy.potionHeal);
-    expect(m.run.consumables.potion).toBe(0);
-    m.run.hp = 10;
+    expect(runOf(m, m.players[0]).hp).toBe(10 + BALANCE.economy.potionHeal);
+    expect(runOf(m, m.players[0]).consumables.potion).toBe(0);
+    runOf(m, m.players[0]).hp = 10;
     expect(act(m, { type: 'potion' })).toEqual({ ok: false, reason: 'NONE_LEFT' });
   });
 
@@ -119,12 +120,12 @@ describe('acciones de la partida (v0.12.1)', () => {
     enterMatchRoom(m, id);
     const e = m.world.enemies[0];
     const p = m.players[0];
-    m.run.consumables.bomb = 1;
+    runOf(m, m.players[0]).consumables.bomb = 1;
     placePlayer(p, e.body.x, e.body.y - 8);
     const hp0 = e.hp;
     expect(act(m, { type: 'bomb' }).ok).toBe(true);
     expect(m.world.bombs).toHaveLength(1);
-    expect(m.run.consumables.bomb).toBe(0);
+    expect(runOf(m, m.players[0]).consumables.bomb).toBe(0);
     // Quieto en el campamento de la bomba hasta que explote
     const events = runFor(m, BALANCE.economy.bombFuseMs + 100);
     expect(m.world.bombs).toHaveLength(0);
@@ -153,7 +154,7 @@ describe('acciones de la partida (v0.12.1)', () => {
     const door = m.world.terrain.doors.find((d) => d.targetRoomId === secret)!;
     expect(door.hiddenSecret).toBe(true);
     placePlayer(m.players[0], door.x + (door.x > 640 ? -60 : door.x < 640 ? 60 : 0), door.y + (door.y > 360 ? -60 : door.y < 360 ? 60 : 0));
-    m.run.consumables.bomb = 1;
+    runOf(m, m.players[0]).consumables.bomb = 1;
     expect(act(m, { type: 'bomb' }).ok).toBe(true);
     const events = runFor(m, BALANCE.economy.bombFuseMs + 100);
     expect(events.some((ev) => ev.type === 'secretRevealed' && ev.targetRoomId === secret)).toBe(true);
@@ -164,14 +165,14 @@ describe('acciones de la partida (v0.12.1)', () => {
   it('el maná se regenera fuera de combate y no en combate', () => {
     const m = newMatch();
     enterMatchRoom(m, m.dungeon.startRoomId);
-    m.run.mana = 0;
+    runOf(m, m.players[0]).mana = 0;
     runFor(m, 1000);
-    expect(m.run.mana).toBeCloseTo(BALANCE.mana.regenOutOfCombatPerSec, 0);
+    expect(runOf(m, m.players[0]).mana).toBeCloseTo(BALANCE.mana.regenOutOfCombatPerSec, 0);
     const id = roomWhere(m, (r) => m.dungeon.rooms[r].kind === 'COMBAT');
     enterMatchRoom(m, id);
     placePlayer(m.players[0], 200, 200);
-    const mana = m.run.mana;
+    const mana = runOf(m, m.players[0]).mana;
     runFor(m, 100);
-    expect(m.run.mana).toBe(mana);
+    expect(runOf(m, m.players[0]).mana).toBe(mana);
   });
 });

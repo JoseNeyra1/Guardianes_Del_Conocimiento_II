@@ -1,5 +1,5 @@
 import type { SkillId } from '../../data/skillCatalog';
-import type { KnightKitSim } from '../../sim/player/playerKit';
+import type { KnightKitSim } from '../../sim/classes/knight/kit';
 import { SkillSystem } from '../SkillSystem';
 import type { ClassKit, ClassKitHost, ClassKitHud } from './types';
 

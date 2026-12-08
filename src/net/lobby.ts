@@ -50,7 +50,9 @@ export type LobbyFail =
   | 'NO_CLASS'
   | 'NOT_HOST'
   | 'NOT_READY'
-  | 'WRONG_STATE';
+  | 'WRONG_STATE'
+  /** v0.14.7: el servidor ya corre el máximo de partidas a la vez. */
+  | 'SERVER_FULL';
 
 /** Mensaje para el jugador de cada fallo. */
 export const LOBBY_FAIL_TEXT: Record<LobbyFail, string> = {
@@ -64,7 +66,8 @@ export const LOBBY_FAIL_TEXT: Record<LobbyFail, string> = {
   NO_CLASS: 'Primero elige una clase.',
   NOT_HOST: 'Solo el anfitrión puede empezar.',
   NOT_READY: 'Todos deben elegir clase y estar listos.',
-  WRONG_STATE: 'Ahora no se puede hacer eso.'
+  WRONG_STATE: 'Ahora no se puede hacer eso.',
+  SERVER_FULL: 'El servidor está lleno: hay muchas partidas en curso. Intenta en un rato.'
 };
 
 export type LobbyResult = { ok: true } | { ok: false; reason: LobbyFail };

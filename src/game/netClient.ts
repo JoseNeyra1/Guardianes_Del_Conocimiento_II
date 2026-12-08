@@ -1,4 +1,4 @@
-import { MSG, PROTOCOL_VERSION, WS_PATH, decodeServer, encode, type ClientMsg, type LobbyRoomView, type ServerMsg, type WelcomeMsg } from '../net/protocol';
+import { DATA_HASH, MSG, PROTOCOL_VERSION, WS_PATH, decodeServer, encode, type ClientMsg, type LobbyRoomView, type ServerMsg, type WelcomeMsg } from '../net/protocol';
 import type { PlayerCommand } from '../sim/commands';
 import type { DebugOp } from '../sim/run/debug';
 import type { RunAction } from '../sim/run/actions';
@@ -115,7 +115,7 @@ export class NetClient {
       return;
     }
     this.ws = ws;
-    ws.addEventListener('open', () => this.send({ t: MSG.hello, v: PROTOCOL_VERSION }));
+    ws.addEventListener('open', () => this.send({ t: MSG.hello, v: PROTOCOL_VERSION, h: DATA_HASH }));
     ws.addEventListener('message', (ev) => {
       if (typeof ev.data !== 'string') return;
       const msg = decodeServer(ev.data);
@@ -181,7 +181,9 @@ export class NetClient {
   }
 
   private ping(): void {
-    this.send({ t: MSG.ping, at: performance.now() });
+    // v0.14.6: con el último ida y vuelta medido, para que el servidor sepa el ping de cada jugador
+    const rtt = this.state.rttMs;
+    this.send(rtt === null ? { t: MSG.ping, at: performance.now() } : { t: MSG.ping, at: performance.now(), rtt });
   }
 
   private send(msg: ClientMsg): void {

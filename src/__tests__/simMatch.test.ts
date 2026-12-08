@@ -9,7 +9,8 @@ import {
   startFloor,
   stepMatch,
   type SimEvent,
-  type SimMatch
+  type SimMatch,
+  runOf
 } from '../sim';
 
 /** v0.11.6: una partida completa corre en Node (sin Phaser ni navegador). */
@@ -55,17 +56,17 @@ describe('partida completa en Node (v0.11.6)', () => {
     const kills = events.filter((e) => e.type === 'enemyKilled').length;
     expect(kills).toBeGreaterThanOrEqual(enemiesAtStart);
     // La run de la partida lleva la cuenta (antes era el `runCtx` global del navegador)
-    expect(m.run.counters.kills).toBe(kills);
-    expect(m.run.xp + (m.run.level - 1)).toBeGreaterThan(0);
+    expect(runOf(m, m.players[0]).counters.kills).toBe(kills);
+    expect(runOf(m, m.players[0]).xp + (runOf(m, m.players[0]).level - 1)).toBeGreaterThan(0);
     // El oro y el maná del botín se recogen con la misma regla que en el navegador
     const gold = events.filter((e) => e.type === 'pickupCollected' && e.kind === 'gold').reduce((s, e) => s + (e.type === 'pickupCollected' ? e.amount : 0), 0);
-    expect(m.run.gold).toBeGreaterThanOrEqual(gold);
+    expect(runOf(m, m.players[0]).gold).toBeGreaterThanOrEqual(gold);
   });
 
   it('es determinista: misma semilla, misma partida', () => {
     const trace = (seed: string) => {
       const r = playCombatRoom(seed);
-      return [r.steps, r.m.run.counters.kills, r.m.run.xp, r.m.run.gold, r.m.run.mana, r.m.run.hp, Math.round(r.p.body.x), Math.round(r.p.body.y), r.events.length].join(',');
+      return [r.steps, runOf(r.m, r.m.players[0]).counters.kills, runOf(r.m, r.m.players[0]).xp, runOf(r.m, r.m.players[0]).gold, runOf(r.m, r.m.players[0]).mana, runOf(r.m, r.m.players[0]).hp, Math.round(r.p.body.x), Math.round(r.p.body.y), r.events.length].join(',');
     };
     expect(trace('det-1')).toBe(trace('det-1'));
   });
@@ -74,29 +75,29 @@ describe('partida completa en Node (v0.11.6)', () => {
     const m = createMatch({ seed: 'golpes', classId: 'caballero' });
     addMatchPlayer(m, 'local');
     enterMatchRoom(m, firstCombatRoom(m).id);
-    const hp0 = m.run.hp;
+    const hp0 = runOf(m, m.players[0]).hp;
     let downed = false;
     // Quieto en el centro: los enemigos se acercan y golpean
     for (let i = 0; i < 4000 && !downed; i++) {
-      const deaths = m.run.counters.deaths;
+      const deaths = runOf(m, m.players[0]).counters.deaths;
       stepMatch(m, [emptyCommand(i + 1)]);
-      if (m.run.counters.deaths > deaths) downed = true;
+      if (runOf(m, m.players[0]).counters.deaths > deaths) downed = true;
     }
-    expect(downed || m.run.hp < hp0).toBe(true);
-    if (downed) expect(m.run.hp).toBeGreaterThan(0);
+    expect(downed || runOf(m, m.players[0]).hp < hp0).toBe(true);
+    if (downed) expect(runOf(m, m.players[0]).hp).toBeGreaterThan(0);
   });
 
   it('cada piso es un mundo nuevo con su mapa; la run sigue', () => {
     const m = createMatch({ seed: 'pisos', classId: 'pistolero' });
     const p = addMatchPlayer(m, 'local');
-    m.run.gold = 77;
+    runOf(m, m.players[0]).gold = 77;
     const w1 = m.world;
     const map1 = m.dungeon;
     startFloor(m, 2);
     expect(m.world).not.toBe(w1);
     expect(m.dungeon).not.toBe(map1);
-    expect(m.run.floor).toBe(2);
-    expect(m.run.gold).toBe(77);
+    expect(runOf(m, m.players[0]).floor).toBe(2);
+    expect(runOf(m, m.players[0]).gold).toBe(77);
     expect(m.world.players).toContain(p);
   });
 });

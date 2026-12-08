@@ -1,16 +1,11 @@
 import type { ClassId } from '../../data/classCatalog';
-import { GunslingerKit } from './GunslingerKit';
-import { KnightKit } from './KnightKit';
+import { CLASS_VIEWS } from './registry';
 import type { ClassKit, ClassKitHost } from './types';
 
-/** v0.9.0: kits de clase. Una clase nueva = su kit aquí + su entrada en `classCatalog.ts`. */
-const KIT_FACTORIES: Record<ClassId, (host: ClassKitHost) => ClassKit> = {
-  caballero: (host) => new KnightKit(host),
-  pistolero: (host) => new GunslingerKit(host)
-};
-
+/** v0.9.0: kits de clase. v0.14.5: una clase nueva = su vista en `registry.ts` (ver la guía). */
 export function createClassKit(classId: ClassId, host: ClassKitHost): ClassKit {
-  return KIT_FACTORIES[classId](host);
+  return CLASS_VIEWS[classId].createKit(host);
 }
 
+export { CLASS_VIEWS, type ClassViewModule } from './registry';
 export type { ClassKit, ClassKitHost, ClassKitHud, KitMovement } from './types';

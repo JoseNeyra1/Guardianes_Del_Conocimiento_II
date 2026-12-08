@@ -40,6 +40,21 @@ export function outOfPlay(p: { downed: boolean; away: boolean }): boolean {
   return p.downed || p.away;
 }
 
+/** El jugador en juego más cercano a (x, y), o null si no queda ninguno (v0.14.2: antes en match.ts). */
+export function nearestPlayer(players: readonly SimPlayer[], x: number, y: number): SimPlayer | null {
+  let best: SimPlayer | null = null;
+  let bestD = Infinity;
+  for (const p of players) {
+    if (outOfPlay(p)) continue;
+    const d = (p.body.x - x) * (p.body.x - x) + (p.body.y - y) * (p.body.y - y);
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
 /**
  * Cómo se mueve este paso. Lo decide la clase (habilidades que bloquean o empujan al jugador);
  * en la fase 4 (v0.11.3) lo calculará la simulación.

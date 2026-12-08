@@ -1,7 +1,7 @@
 {
   "name": "prototipo-isaac-hades-procedural",
   "private": true,
-  "version": "0.13.5",
+  "version": "0.14.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "start": "node server.mjs",
     "test": "vitest run",
-    "build:server": "vite build --config vite.server.config.ts"
+    "build:server": "vite build --config vite.server.config.ts",
+    "bench:net": "npm run build:server && node tools/netBench.mjs",
+    "bench:load": "npm run build:server && node tools/loadTest.mjs"
   },
   "dependencies": {
     "pg": "^8.23.1",

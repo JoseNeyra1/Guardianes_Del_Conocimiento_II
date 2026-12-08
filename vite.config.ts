@@ -1,7 +1,10 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
+import { dataHash } from './vite.dataHash.mjs';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // v0.14.7: huella de src/data/ al compilar (en desarrollo y en los tests, 'dev': no se compara)
+  define: { __DATA_HASH__: JSON.stringify(command === 'build' ? dataHash() : 'dev') },
   server: {
     port: 5176,
     open: false,
@@ -34,4 +37,4 @@ export default defineConfig({
     // Phaser minificado pesa ~1,2 MB; el aviso de 500 KB no aplica a ese archivo.
     chunkSizeWarningLimit: 1500
   }
-});
+}));

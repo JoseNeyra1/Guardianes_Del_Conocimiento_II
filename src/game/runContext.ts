@@ -1,5 +1,5 @@
 import { DEFAULT_CLASS, type ClassId } from '../data/classCatalog';
-import { clearTelemetry } from '../rules/telemetry';
+import { clearTelemetry } from './telemetry';
 import { gameEvents } from './gameEvents';
 
 /**

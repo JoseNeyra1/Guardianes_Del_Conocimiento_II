@@ -15,11 +15,8 @@ import { grantXp, xpForBoss, type XpGrantResult } from '../../rules/progression'
 import type { ChestTier } from '../../rules/puzzleRules';
 import type { ItemInstance, RunState } from '../../rules/runState';
 import { computePlayerStats } from '../../rules/stats';
-import { emit } from '../events';
-import type { SimPlayer } from '../player/playerSim';
 import type { SimWorld } from '../world';
 import type { PuzzleSim } from './puzzle';
-import { roomInteractionAt } from './rooms';
 import { setDoorsLocked } from './terrain';
 
 /**
@@ -98,44 +95,7 @@ export function useAtril(ctx: RoomUseCtx, room: DungeonRoom): RoomUse {
   return { kind: 'atril', roomId: room.id, pages };
 }
 
-/**
- * [E] de un jugador en la sala: resuelve lo que tenga al alcance y lo emite (`roomUsed`).
- * Devuelve null si no había nada (los acertijos que solo cambian el estado del puzle también
- * devuelven null: sus efectos salen como `roomFx`).
- */
-export function useRoom(ctx: RoomUseCtx, room: DungeonRoom, p: SimPlayer, facing = Math.PI / 2): RoomUse | null {
-  let use: RoomUse | null = null;
-  if (room.kind === 'PUZZLE') {
-    if (!room.puzzle) return null;
-    const res = ctx.puzzle.interact(room, p, facing);
-    if (res?.kind === 'note') use = { kind: 'puzzleNote', roomId: room.id };
-    else if (res?.kind === 'chest') use = openPuzzleChest(ctx, room, res.tier);
-  } else {
-    switch (roomInteractionAt(room, p.body.x, p.body.y)) {
-      case 'rewardChest':
-        if (room.rewardChest) room.rewardChest.opened = true;
-        use = openChest(ctx, room, 'combat');
-        break;
-      case 'freeChest':
-        room.chestOpened = true;
-        use = openChest(ctx, room, room.kind === 'SECRET' ? 'secret' : 'treasure');
-        break;
-      case 'shrine':
-        use = useShrine(ctx, room);
-        break;
-      case 'atril':
-        use = useAtril(ctx, room);
-        break;
-      case 'trapdoor':
-        use = { kind: 'trapdoor', roomId: room.id };
-        break;
-      default:
-        use = null;
-    }
-  }
-  if (use) emit(ctx.world.events, { type: 'roomUsed', playerId: p.id, use });
-  return use;
-}
+/** v0.14.2: `useRoom` ([E] en la sala) está en `room/logic/index.ts`: cada tipo de sala resuelve lo suyo. */
 
 export interface BossDefeat {
   xp: number;
@@ -155,6 +115,7 @@ export function defeatRoomBoss(world: SimWorld, runs: readonly RunState[], room:
   const xp = xpForBoss(floor);
   // v0.13.0: la XP del jefe va completa a cada héroe
   const grants = runs.map((run) => grantXp(run, xp));
-  if (final && runs.length > 0) runs[0].finalBossDefeated = true;
+  // `finalBossDefeated` es del grupo (vive en la bolsa común): marcarlo en cualquier héroe lo marca para todos
+  if (final) for (const run of runs) run.finalBossDefeated = true;
   return { xp, grants, final };
 }

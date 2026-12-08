@@ -5,6 +5,7 @@ import { equippedByOther } from '../rules/runState';
 import { getEquipped } from '../rules/equipment';
 import {
   addMatchPlayer,
+  classOf,
   createFlow,
   createMatch,
   enterMatchRoom,
@@ -36,7 +37,7 @@ const combatRoom = (m: SimMatch) =>
     .sort((a, b) => a.id.localeCompare(b.id))[0];
 
 describe('cooperativo: salidas, reconexión y PvP apagado (v0.13.5)', () => {
-  it('si se va el primero, su héroe sale y la run "del primer jugador" pasa al otro', () => {
+  it('si se va el primero, su héroe sale y el otro conserva su run y su clase', () => {
     const m = duo();
     const [a, b] = m.players;
     const sword = getEquipped(runOf(m, a), 'sword')!;
@@ -46,8 +47,8 @@ describe('cooperativo: salidas, reconexión y PvP apagado (v0.13.5)', () => {
     expect(m.world.players).toEqual([b]);
     expect(m.runs[a.id]).toBeUndefined();
     expect(m.kits[a.id]).toBeUndefined();
-    expect(m.run).toBe(runOf(m, b));
-    expect(m.classId).toBe('pistolero');
+    // v0.14.0: el que se queda conserva su run y su clase (no hay "primer jugador" que heredar)
+    expect(classOf(m, b)).toBe('pistolero');
     expect(m.world.events.some((ev) => ev.type === 'playerLeft' && ev.playerId === a.id)).toBe(true);
     // Lo que llevaba puesto queda libre en la mochila común
     expect(equippedByOther(Object.values(m.runs), runOf(m, b), sword.uid)).toBe(false);

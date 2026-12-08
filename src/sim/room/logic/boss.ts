@@ -1,0 +1,31 @@
+import type { SimRoomLogic } from './types';
+import { bossInteract, spawnBoss, stepBoss } from '../../boss/bossSim';
+import { nearestPlayer } from '../../player/playerSim';
+import { roomInteractionAt } from '../rooms';
+import { setDoorsLocked } from '../terrain';
+
+/**
+ * Sala del jefe: su arena, el jefe al entrar y las puertas cerradas hasta vencerlo. [E] usa la
+ * piedra del Amaru mientras pelea y la trampilla al siguiente piso cuando cae.
+ */
+export const BOSS_ROOM: SimRoomLogic = {
+  layout: (room) => room.bossArena ?? null,
+  enter(match, room) {
+    if (!room.cleared) spawnBoss(match.world, match.dungeon.bossProfile);
+    setDoorsLocked(match.world, !room.cleared);
+  },
+  step(match, _room, dtMs) {
+    // El jefe va por el jugador más cercano (en la 0.13.3 sus ataques alcanzan a todos)
+    const b = match.world.boss;
+    const focus = b ? nearestPlayer(match.players, b.body.x, b.body.y) : null;
+    if (focus) stepBoss(match.world, focus, dtMs);
+  },
+  interact(ctx, room, p) {
+    if (!room.cleared) {
+      bossInteract(ctx.world, p);
+      return null;
+    }
+    return roomInteractionAt(room, p.body.x, p.body.y) === 'trapdoor' ? { kind: 'trapdoor', roomId: room.id } : null;
+  },
+  inCombat: (room) => !room.cleared
+};

@@ -4,7 +4,7 @@ import { runLoginFlow } from './ui/loginScreen';
 import { runLobby } from './ui/lobbyScreen';
 import { chooseClass, chooseNet, chooseSeed } from './game/runContext';
 import { net } from './game/netClient';
-import './rules/telemetry';
+import './game/telemetry';
 import { installGameListeners } from './game/listeners';
 import { installNetBadge } from './ui/netBadge';
 

@@ -1,0 +1,156 @@
+import { canFire, spendAmmo } from '../../../rules/gunslinger';
+import { gainManaOnSwordHit } from '../../../rules/mana';
+import { damageEnemy } from '../../enemySim';
+import type { SimEnemy } from '../../enemies/types';
+import { allocId } from '../../world';
+import { dist } from '../types';
+import { fx, isBlocked, muzzle, targetPos } from './shared';
+import { detonate } from './fullShot';
+import { splitCoin } from './coinShot';
+import { BULLET_STEP, GS, type BulletKind, type BulletTarget, type SimPlayerBullet } from './common';
+import type { GunslingerSim } from './index';
+
+/**
+ * Pistolero · Clic / J: REVÓLVER de 6 balas (al vaciarse recarga solo) y el vuelo de todas las
+ * balas del jugador (normales, cargadas, de abanico y mitades de moneda).
+ */
+
+export function primary(k: GunslingerSim, angle: number): void {
+  const boss = k.ctx.boss();
+  const p = k.ctx.player;
+  // Sello 5/5 del Amaru: con la piedra en la mano, el clic la lanza
+  if (boss && boss.carryingStone()) {
+    boss.throwStone(p.body.x, p.body.y, angle);
+    return;
+  }
+  if (k.fullCharging || k.deadEyeChanneling || k.fanAiming) return;
+  if (!canFire(k.gun)) return;
+  spendAmmo(k.gun, 1);
+  p.state.facingAngle = angle;
+  fx(k, { k: 'playerSlash', angle });
+  fx(k, { k: 'sfx', name: 'gunShot' });
+  const m = muzzle(k, angle);
+  fx(k, { k: 'muzzle', x: m.x, y: m.y, color: 0xfde68a });
+  spawnBullet(k, p.body.x, p.body.y, angle, 'normal', k.ctx.swordDamage(), GS.bulletRange);
+}
+
+/**
+ * Las balas del jugador salen de su centro (así aciertan a quemarropa) y se dibujan desde el
+ * cañón: en el primer frame ya lo pasaron.
+ */
+export function spawnBullet(k: GunslingerSim,
+  x: number,
+  y: number,
+  angle: number,
+  kind: BulletKind,
+  damage: number,
+  range: number,
+  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number } = {}
+): void {
+  k.bullets.push({
+    id: allocId(k.ctx.world),
+    x,
+    y,
+    dirX: Math.cos(angle),
+    dirY: Math.sin(angle),
+    speed: opts.speed ?? (kind === 'full' ? GS.bulletSpeed * 0.8 : GS.bulletSpeed),
+    traveled: 0,
+    range,
+    damage,
+    kind,
+    fullLevel: opts.fullLevel ?? 0,
+    target: opts.target ?? null
+  });
+}
+
+export function stepBullets(k: GunslingerSim, dt: number): void {
+  if (k.bullets.length === 0) return;
+  const { world } = k.ctx;
+  const boss = k.ctx.boss();
+  const bounds = world.room.bounds;
+  const survivors: SimPlayerBullet[] = [];
+
+  for (const b of k.bullets) {
+    let alive = true;
+    let remaining = (b.speed * dt) / 1000;
+    // Las mitades de moneda giran hacia su objetivo
+    if (b.kind === 'half' && b.target !== null) {
+      const pos = targetPos(k, b.target);
+      if (pos) {
+        const a = Math.atan2(pos.y - b.y, pos.x - b.x);
+        b.dirX = Math.cos(a);
+        b.dirY = Math.sin(a);
+      } else b.target = null;
+    }
+    while (alive && remaining > 0) {
+      const step = Math.min(BULLET_STEP, remaining);
+      remaining -= step;
+      b.x += b.dirX * step;
+      b.y += b.dirY * step;
+      b.traveled += step;
+
+      // Fin del alcance o choque con roca/muro (las mitades de moneda rebotan por encima de las rocas)
+      const outside = b.x < bounds.minX || b.x > bounds.maxX || b.y < bounds.minY || b.y > bounds.maxY;
+      const blocked = b.kind === 'half' && b.target !== null ? false : isBlocked(k, b.x, b.y);
+      if (b.traveled >= b.range || outside || blocked) {
+        if (b.kind === 'full') detonate(k, b, false);
+        else if (outside || b.traveled < b.range) fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0x9ca3af, n: 3 });
+        alive = false;
+        break;
+      }
+
+      // Monedas en el aire (las mitades no rebotan en otras monedas)
+      if (b.kind !== 'half') {
+        const coin = k.coins.find((c) => dist(b.x, b.y, c.x, c.y) <= GS.coin.hitRadius);
+        if (coin) {
+          splitCoin(k, coin, b.damage);
+          alive = false;
+          break;
+        }
+      }
+
+      // Enemigos
+      let hitEnemy: SimEnemy | null = null;
+      for (const e of world.enemies) {
+        if (e.dead) continue;
+        const r = e.body.r + GS.bulletRadius;
+        if (Math.abs(e.body.x - b.x) > r || Math.abs(e.body.y - b.y) > r) continue;
+        if (dist(b.x, b.y, e.body.x, e.body.y) <= r) {
+          hitEnemy = e;
+          break;
+        }
+      }
+      if (hitEnemy) {
+        if (b.kind === 'full') detonate(k, b, false);
+        else {
+          fx(k, { k: 'sparks', x: b.x, y: b.y, color: b.kind === 'half' ? 0xfacc15 : 0xfef08a, n: 4 });
+          damageEnemy(world, hitEnemy, b.damage, b.x - b.dirX * 30, b.y - b.dirY * 30, 150);
+          if (b.kind === 'normal' || b.kind === 'half') gainManaOnSwordHit(k.ctx.run());
+        }
+        alive = false;
+        break;
+      }
+
+      // Jefe, orbes, tótems y sellos
+      if (boss) {
+        const res = boss.projectile(b.x, b.y, GS.bulletRadius, b.damage);
+        if (res.hit) {
+          if (res.damaged && (b.kind === 'normal' || b.kind === 'half')) gainManaOnSwordHit(k.ctx.run());
+          fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfef08a, n: 4 });
+          if (b.kind === 'full') detonate(k, b, true);
+          alive = false;
+          break;
+        }
+      }
+
+      // Mecanismos de las salas de acertijo
+      if (k.ctx.puzzleHit(b.x, b.y, 4)) {
+        fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfef08a, n: 4 });
+        alive = false;
+        break;
+      }
+    }
+    if (alive) survivors.push(b);
+  }
+  k.bullets = survivors;
+}

@@ -16,7 +16,9 @@ import {
   type MatchFlow,
   type PlayerCommand,
   type SimEvent,
-  type SimMatch
+  type SimMatch,
+  runOf,
+  statsOf
 } from '../sim';
 import { MAX_QUEUED_COMMANDS, MatchRunner, SIM_STEPS_PER_TICK, readAction, readCommand } from '../net/matchRunner';
 import { makeBot } from './helpers/matchBot';
@@ -91,29 +93,29 @@ describe('flujo de la run (v0.12.4)', () => {
   it('caer en combate: renaces en la sala de inicio con la vida llena', () => {
     const { m, flow, step } = setup();
     goToRoom(m, flow, m.dungeon.startRoomId, null);
-    m.run.hp = 1;
+    runOf(m, m.players[0]).hp = 1;
     // Un golpe enemigo que llega en este paso
     m.world.events.push({ type: 'enemyStrike', id: 1, damage: 50, fromX: 0, fromY: 0 });
     const evs = step();
     expect(evs.some((ev) => ev.type === 'playerDowned')).toBe(true);
     expect(m.roomId).toBe(m.dungeon.startRoomId);
-    expect(m.run.hp).toBe(computePlayerStats(m.run).maxHp);
+    expect(runOf(m, m.players[0]).hp).toBe(computePlayerStats(runOf(m, m.players[0])).maxHp);
   });
 
   it('trampilla: baja al campamento del piso siguiente con +25 de vida; del último no baja', () => {
     const { m } = setup();
-    m.run.hp = 10;
+    runOf(m, m.players[0]).hp = 10;
     expect(descend(m)).toBe(true);
     expect(m.floor).toBe(2);
     expect(m.roomId).toBeNull();
-    expect(m.run.hp).toBe(35);
+    expect(runOf(m, m.players[0]).hp).toBe(35);
     m.floor = FINAL_FLOOR;
     expect(descend(m)).toBe(false);
   });
 
   it('victoria: al caer el jefe final la run termina', () => {
     const { m, flow, step } = setup();
-    m.run.finalBossDefeated = true;
+    runOf(m, m.players[0]).finalBossDefeated = true;
     expect(step()).toContainEqual({ type: 'runOver', victory: true });
     expect((flow as MatchFlow).over).toBe(true);
     expect(step()).toEqual([]);
@@ -155,7 +157,7 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     for (let t = 0; t < 20 * 60 && !cleared; t++) {
       r.pushCommands('g:a', Array.from({ length: SIM_STEPS_PER_TICK }, () => bot()));
       const evs = r.tick();
-      enemiesSeen = Math.max(enemiesSeen, (r.snapshot().ent.enemies as unknown[]).length);
+      enemiesSeen = Math.max(enemiesSeen, r.snapshot().ent.enemies.ids.length);
       cleared = evs.some((ev) => ev.type === 'roomCleared');
     }
     expect(enemiesSeen).toBeGreaterThan(0);
@@ -174,8 +176,8 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     const r = new MatchRunner({ seed: 'cola-clic', classId: 'caballero', playerId: 'g:a' });
     const cmds = Array.from({ length: 20 }, (_, i) => emptyCommand(i + 1));
     cmds[2].pressed = BTN.potion;
-    r.match.run.consumables.potion = 1;
-    r.match.run.hp = 10;
+    runOf(r.match, r.match.players[0]).consumables.potion = 1;
+    runOf(r.match, r.match.players[0]).hp = 10;
     r.pushCommands('g:a', cmds);
     const evs = [r.tick(), r.tick()].flat();
     expect(evs.some((ev) => ev.type === 'consumableUsed' && ev.ok)).toBe(true);
@@ -186,14 +188,17 @@ describe('partida en el servidor: MatchRunner (v0.12.4)', () => {
     r.tick();
     const s = r.snapshot();
     expect(s.roomId).toBeNull();
-    expect((s.ent.players as { id: string }[])[0]).toMatchObject({ id: 'g:a' });
+    expect(s.ent.players.ids).toEqual(['g:a']);
+    // v0.14.4: la foto completa trae al jugador entero (con los campos que viajan)
+    expect(s.ent.players.u[0][1]).toMatchObject({ id: 'g:a' });
+    expect(s.ent.players.u[0][1]).not.toHaveProperty('prevX');
     expect(s.full).toBe(true);
     // v0.13.0: la bolsa del grupo y la run de cada héroe
     const run = s.run as { party: { gold: number }; runs: Record<string, { hp: number }> };
-    expect(run.runs['g:a'].hp).toBe(r.match.stats.maxHp);
-    expect(run.party.gold).toBe(r.match.run.gold);
+    expect(run.runs['g:a'].hp).toBe(statsOf(r.match, r.match.players[0]).maxHp);
+    expect(run.party.gold).toBe(runOf(r.match, r.match.players[0]).gold);
     expect(r.action('g:a', { type: 'bomb' })).toEqual({ ok: false, reason: 'IN_CAMP' });
-    r.match.run.gold = 999;
+    runOf(r.match, r.match.players[0]).gold = 999;
     expect(r.action('g:a', { type: 'buy', kind: 'potion' }).ok).toBe(true);
     expect(r.action('g:nadie', { type: 'potion' }).ok).toBe(false);
   });

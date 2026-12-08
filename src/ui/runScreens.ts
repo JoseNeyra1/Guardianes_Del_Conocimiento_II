@@ -24,7 +24,7 @@ import type { ActionResult, RunAction } from '../sim/run/actions';
  */
 export type ActFn = (action: RunAction) => ActionResult;
 import { computeSkillStats } from '../rules/skills';
-import { summarizeTelemetry } from '../rules/telemetry';
+import { summarizeTelemetry } from '../game/telemetry';
 import { gameEvents } from '../game/gameEvents';
 import { LOCAL_PLAYER } from '../scenes/rooms/types';
 import { button, closeGamePanel, h, openGamePanel, refreshGamePanel } from './gamePanel';

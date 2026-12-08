@@ -15,6 +15,326 @@ Reglas para versionar:
 
 ---
 
+## [0.14.8] — alpha 0.14.8 — 2026-12-07
+
+Escalabilidad, fase 8 (`mejoras/Plan_Escalabilidad_v0.14.md`, que la llama 0.14.7): **partir PlayScene y match.ts**. Los dos archivos más grandes del juego quedan divididos en partes con un solo trabajo cada una. Rama `escalabilidad-0.14`. No cambia el juego, el protocolo (sigue en 9) ni la red.
+
+### Cambiado
+- **`src/sim/match.ts` (579 líneas) quedó como índice** de 21 líneas. Sus partes están en `src/sim/match/`:
+  - `types.ts`: `SimMatch` y sus opciones;
+  - `create.ts`: crear la partida, una run nueva y empezar un piso;
+  - `players.ts`: agregar, quitar y adoptar jugadores, `runOf`, `statsOf`, `classOf` y `kitOf`;
+  - `rooms.ts`: entrar a una sala, sólidos, [E] y si hay combate (con `SIM_ROOMS`);
+  - `commands.ts`: lo que hacen los botones de un comando y las acciones de menú;
+  - `events.ts`: `applyMatchEvent` (golpes, caídos, XP, botín, secretos y el jefe);
+  - `step.ts`: `stepMatch`.
+
+  El código se movió sin cambios, y quien importaba de `sim/match` sigue igual.
+- **`PlayScene.ts` bajó de 1975 a 875 líneas** (la meta era menos de 900). Ahora es un coordinador: maneja el ciclo de la escena, el flujo de la run (campamento, salas, run nueva, final) y conecta las partes, que viven en `src/scenes/play/`:
+  - `RoomView.ts`: suelo, muros, puertas, rocas, pinchos, antorchas y el dibujo del campamento;
+  - `InputController.ts`: teclado y mouse convertidos en comandos (con los botones guardados hasta que un paso los usa);
+  - `CameraFx.ts`: la luz del jugador, la viñeta, las chispas, las sacudidas y seguir al jugador en las salas XL;
+  - `SnapshotApplier.ts`: el juego por el servidor (fotos, eventos, reloj de dibujo, predicción y envío de comandos);
+  - `SimEventView.ts`: los eventos de combate (golpes, caídos, compañeros, XP y efectos del jefe, de la sala y de las clases);
+  - `PlayFeedback.ts`: la XP flotante, subir de nivel y sus paneles, el botín del cofre y la pista de la hoja que falta;
+  - `PlayerLook.ts`: cómo se ve el jugador local (caído, parpadeo, animación, espada y escudo);
+  - `hudSnapshot.ts`: lo que se manda al HUD y el título de la sala;
+  - `debugKeys.ts`: las teclas de depuración [V] y [T].
+- **`rules/telemetry.ts` pasó a `game/telemetry.ts`**: usa el reloj real y solo lo usa el navegador, así que no es una regla pura.
+- Las puertas de una sala recién dibujada empiezan abiertas en el dibujo, y la partida las cierra en el mismo cuadro si corresponde. Antes el dibujo arrastraba el estado de la sala anterior. No se notaba, porque de una sala cerrada no se puede salir.
+
+### Verificación
+- 408 tests pasan, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- `tools/classBot.mjs` contra el servidor: todas las habilidades de las dos clases llegan a la copia del navegador, con 0 errores.
+- En el navegador, en solitario con `?debug=1`:
+  - el campamento, el portal y la sala de inicio se dibujan con sus puertas, vasijas y flechas;
+  - en una sala de combate (rocas, pinchos y puertas con reja) las puertas se cierran, se pelea con ataque y Sierra, y al limpiar se abren y aparece el cofre;
+  - el cofre da oro y la hoja, con su aviso;
+  - morir te lleva a la sala de inicio;
+  - F7 sube de nivel, y en el nivel 3 se abre el panel de habilidad;
+  - el inventario y el mapa abren y cierran;
+  - "siguiente piso" lleva al campamento del piso 2 con el aviso de las hojas nuevas;
+  - al recargar la página en plena partida, se retoma donde estaba.
+- En cooperativo, con un bot que se une por código:
+  - se ve al compañero y su vida en el panel de grupo;
+  - con el inventario abierto, el grupo se sigue dibujando;
+  - cuando el bot se va, aparece "salió de la partida".
+
+## [0.14.7] — alpha 0.14.7 — 2026-12-07
+
+Escalabilidad, fase 7 (`mejoras/Plan_Escalabilidad_v0.14.md`; era la 0.14.6, que se usó para la latencia): **capacidad del servidor**. Ahora el servidor tiene topes, avisa cuando una partida se pone lenta y muestra sus cifras. Además, sabemos cuánto aguanta. Rama `escalabilidad-0.14`. No cambia nada del juego. El protocolo sigue en 9.
+
+### Añadido
+- **Topes de capacidad**, configurables con variables de entorno en Railway:
+  - `MAX_PLAYERS_ONLINE`: jugadores conectados a la vez (por defecto **80**). Si se llega al tope, quien entra ve "El servidor está lleno: hay muchos jugadores conectados. Reintentando en unos segundos…" y entra solo cuando se libera un lugar. Quien ya estaba conectado siempre puede volver, por ejemplo al recargar la página o abrir otra pestaña. El código del error es `FULL`.
+  - `MAX_MATCHES`: partidas a la vez (por defecto **20**). Si se llega al tope, "Empezar" responde "El servidor está lleno: hay muchas partidas en curso. Intenta en un rato." (`SERVER_FULL`). Las salas que siguen en el lobby no cuentan.
+- **Aviso de tick lento.** Si un tick de una partida tarda más de 10 ms, queda en el registro esta línea: `[juego] partida XXXXX: tick lento N ms (presupuesto 10 ms, J jugadores)`. Sale como mucho una vez cada 10 s por partida.
+- **`/api/status`** ahora da también `game`. Ahí aparecen los jugadores, las salas y las partidas. También el tick por partida, en promedio y el peor reciente. Además, los bytes de cada foto, los topes y el ping. Son solo números: no muestra ids ni códigos de sala.
+- **Huella de los datos del juego** (`vite.dataHash.mjs`). Es un resumen de `src/data/`, donde están las salas, las habilidades, los objetos y el balance. Vite la pone en el navegador y en `dist-server`, y viaja en el `hello`. Si no coincide con la del servidor, el servidor responde `VERSION` ("recarga la página"), igual que con un protocolo viejo. Así un navegador con datos viejos no simula distinto que el servidor. En desarrollo y en los tests vale `'dev'` y no se compara.
+- **`tools/loadTest.mjs`** (`npm run bench:load`). Es la prueba de carga:
+  - levanta el servidor real en su propio proceso;
+  - va sumando partidas de 2 bots (caballero y pistolero) en combate en el primer piso;
+  - mide el tick con todas las partidas.
+
+  Con `LOAD_PROF=carpeta` guarda también un perfil de CPU del servidor.
+- Tests del servidor:
+  - otra huella, o ninguna, da `VERSION`;
+  - el tercer jugador recibe `FULL`, y el que ya estaba vuelve aunque esté lleno;
+  - la segunda partida recibe `SERVER_FULL`;
+  - se comprueban las cifras de `stats()` y que el aviso de tick lento sale una sola vez.
+
+### Cambiado
+- `lastTickMs` (el "tick" del ping y de la línea `[red]`) ahora es **por tick**. Antes, si el servidor se ponía al día con varios ticks en una vuelta, los sumaba.
+- `coopBot`, `classBot` y `lagBench` mandan la huella en el `hello`.
+- El `Dockerfile` copia `vite.dataHash.mjs` para compilar. Va junto a los `vite.config` y no en `tools/`, porque `tools/` no entra en la imagen de Railway.
+
+### Corregido
+- El navegador descartaba un error con un código que no conocía. Ahora acepta `FULL`, y por eso el aviso de "servidor lleno" se ve.
+
+### Medición (`node tools/loadTest.mjs 40 8`, PC de desarrollo, 2 corridas)
+
+| Partidas (jugadores) | Tick total p50 | Tick total p95 | Tick por partida | Memoria |
+|---|---|---|---|---|
+| 10 (20) | 6,7 ms | 10,5 ms | 0,7 ms | 120–130 MB |
+| 20 (40) | 12,4 ms | 19–20 ms | 0,65 ms | 220 MB |
+| 25 (50) | 15 ms | 21–25 ms | 0,6 ms | 225 MB |
+| 30 (60) | 19 ms | **30–42 ms** | 0,65 ms | 235 MB |
+
+- Un tick tiene 50 ms (20 por segundo). Tomamos como límite sano 25 ms, para dejar la mitad libre a la API y al envío. Con ese límite, **caben ~25 partidas de 2 (50 jugadores) en esta PC**. Los topes por defecto (20 partidas, 80 conectados) dejan margen.
+- Railway puede ser más lento o más rápido que esta PC. Para ajustar `MAX_MATCHES` hay que mirar `/api/status` y la línea `[red] … tick` de los Logs.
+- Según el perfil de CPU, lo que más cuesta es **armar la foto**: revisar en cada tick si la mazmorra cambió (`dungeonKey` y `toWire` en la réplica). Simular cuesta menos. Si hace falta más capacidad, ese es el primer arreglo, y no cambia el protocolo.
+
+### Verificación
+- Pasan 401 tests y `tsc` no da errores.
+- En el navegador:
+  - el `hello` lleva la huella y el servidor lo acepta;
+  - una huella vieja recibe "recarga la página";
+  - con un servidor de prueba con tope de 1 jugador ocupado por un bot, el lobby mostró "El servidor está lleno… Reintentando". Al sacar al bot, el navegador entró solo;
+  - la partida corre normal y `/api/status` muestra su costo.
+
+## [0.14.6] — alpha 0.14.6 — 2026-12-07
+
+Latencia, fase L1 (`mejoras/Plan_Latencia.md`): **menos retraso entre apretar un botón y que el servidor lo aplique**. Rama `escalabilidad-0.14`. Sin cambios de juego. El protocolo sigue en 9: el ping acepta un campo opcional y un navegador viejo sigue funcionando. La fase de capacidad del servidor del plan de escalabilidad pasa a ser la 0.14.7.
+
+### Cambiado
+- **El navegador manda cada comando apenas se genera** (`queueNetCommands` en `PlayScene.ts`). Antes juntaba 3 (hasta 50 ms de espera). Ahora son ~60 mensajes chicos por segundo, dentro del límite del servidor (120).
+- **El servidor mira el reloj cada 4 ms** (antes cada 25 ms). El tick sale casi justo a su hora (`gameServer.mjs`).
+- **Fila de comandos en espera de 6 a 3** (`MAX_QUEUED_COMMANDS`, un tick). Tras un tirón de la red, el retraso vuelve antes a lo normal. Lo apretado en los descartados sigue pasando al siguiente.
+
+### Añadido
+- **El servidor sabe el ping de cada jugador.** El navegador manda en cada ping el último ida y vuelta que midió (`rtt`), y `stats().ping` da la mediana, el p95 y el máximo. Cada minuto, si hay jugadores, queda una línea en el registro (en Railway, la pestaña Logs):
+  `[red] jugadores N · ping mediana X ms · p95 Y ms · máx Z ms · tick T ms`.
+  Con esto se decide si hace falta cambiar de región o de proveedor (fase L3 del plan).
+- `tools/lagBench.mjs`: levanta el servidor real en un puerto libre y mide el retraso de entrada (comando generado → aplicado y de vuelta en una foto), sin red y con red simulada.
+- Test del servidor: el ping con `rtt` llega a las estadísticas, y uno imposible no cuenta.
+
+### Medición (`node tools/lagBench.mjs 10`, retraso de entrada, promedio)
+
+| Caso | Antes (0.14.5, de a 3) | Ahora (0.14.6, de a 1) |
+|---|---|---|
+| Sin red | 68 ms | **27 ms** (−41) |
+| Red simulada 35±15 ms por tramo (~70 ms de ida y vuelta) | 173 ms | **111 ms** (−62) |
+
+Con red, el juego agregaba ~100 ms sobre el ida y vuelta; ahora agrega ~40 ms. El movimiento propio ya se veía al instante (predicción): la mejora se nota en ataques, golpes y habilidades.
+
+### Verificación
+- 398 tests pasan y `tsc` no da errores.
+- En el navegador:
+  - sale 1 comando por mensaje, 60 por segundo, y el ping lleva su medida;
+  - se camina, se entra al piso y se usan las habilidades (la Sierra se ve volando);
+  - el registro del servidor muestra la línea `[red]`.
+
+---
+
+## [0.14.5] — alpha 0.14.5 — 2026-12-07
+
+Escalabilidad, fase 6: **un módulo único por clase** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo: lo que viaja pesa lo mismo que en la 0.14.4.
+
+### Añadido
+- **Registro de clases de la simulación** `SIM_CLASSES` (`src/sim/classes/registry.ts`). Cada clase es un módulo con `createKit` (su kit) y `net` (qué viaja de su estado). `createPlayerKit` y la réplica pasan por aquí.
+- **Registro de vistas** `CLASS_VIEWS` (`src/game/classes/registry.ts`). Lo usa `createClassKit`.
+- **Qué viaja de cada kit, declarado**: `KNIGHT_NET` y `GUNSLINGER_NET` (`satisfies Record<SimFields<T>, NetRole>`). Un campo nuevo en `KnightSim` o `GunslingerSim` no compila hasta decidir si viaja. `SimFields<T>` (en `net/delta.ts`) son los campos de datos sin métodos ni `ctx`.
+- `PlayerKitSim.sim`: el estado de la clase es parte del contrato del kit.
+- `src/__tests__/classRegistry.test.ts` (3 tests): cada clase del catálogo tiene simulación, red y vista; la declaración cubre todo el estado; y con todas las habilidades en uso, el estado de cada kit llega igual al navegador.
+- `tools/classBot.mjs`: dos bots (caballero anfitrión y pistolero) contra el servidor real. Suben de nivel con depuración, eligen y usan todas las habilidades, y arman su copia con las fotos como el navegador. El bundle del servidor exporta `applySnapshot` para esto.
+- Guía `arquitectura-juego-modular.md`: lista "Crear una clase nueva" paso a paso.
+
+### Cambiado
+- **Una habilidad por archivo.**
+  - Caballero (`src/sim/classes/knight/`): `index.ts` (estado, consultas, `tryCast`, `step`), `embiste.ts`, `sierra.ts`, `tajo.ts`, `juicio.ts`, `sword.ts` (combo de espada), `shield.ts` (escudo), `kit.ts`, `shared.ts` y `common.ts`.
+  - Pistolero (`src/sim/classes/gunslinger/`): `index.ts`, `revolver.ts`, `qorilazo.ts`, `fullShot.ts`, `fanning.ts`, `coinShot.ts`, `deadEye.ts`, `kit.ts`, `shared.ts` y `common.ts`.
+  - El código de cada habilidad es el mismo: pasó de métodos a funciones que reciben el estado.
+- `sim/player/playerKit.ts` queda con lo común a todas las clases: `KitEnv`, `PlayerKitSim` y el contexto de las habilidades.
+
+### Eliminado
+- Los dos `KIT_FACTORIES` (simulación y navegador) y los `as unknown as { sim }` de `replica.ts`.
+- `src/sim/classes/knight.ts` y `gunslinger.ts`. Las importaciones de `classes/knight` y `classes/gunslinger` siguen funcionando: ahora apuntan a la carpeta.
+
+### Verificación
+- 398 tests pasan y `tsc` no da errores. `npm run bench:net` da lo mismo que la 0.14.4 (combate con 4 jugadores: 3,8 KB; jefe con 4: 2,0 KB).
+- Contra el servidor real con dos jugadores (`tools/classBot.mjs`): todas las habilidades de las dos clases llegaron a la copia del cliente sin errores. Caballero: embiste, sierra, carga del Tajo, ondas y Juicio. Pistolero: balas, qorilazo, carga de Full shot, abanico, monedas, Dead Eye y recarga.
+- En el navegador solo se comprobó que el cliente compila y se conecta. El panel no dibujaba cuadros (estaba en segundo plano), así que no se vieron los efectos en pantalla.
+
+### Sin hacer (a propósito)
+- Ids numéricos en la red. El tamaño ya cumple la meta y queda para cuando haga falta.
+
+---
+
+## [0.14.4] — alpha 0.14.4 — 2026-12-07
+
+Escalabilidad, fase 5: **réplica declarada** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego. **Protocolo 9** (los navegadores abiertos deben recargar).
+
+### Añadido
+- `src/net/delta.ts`: cada tipo de entidad **declara qué campos viajan** (`PLAYER_NET`, `ENEMY_NET`, `BULLET_NET`, `BOSS_NET`, `PICKUP_NET`, `BOMB_NET`, `BUSH_NET`): `'net'` viaja y `'local'` lo calcula el navegador (dónde se dibujaba antes: `prevX/prevY`). Al ser `Record<keyof T, NetRole>`, un campo nuevo en un enemigo, una bala o el jugador no compila hasta decidir si viaja.
+- **Solo viaja lo que cambió** de cada entidad, jefe y kit (`diffWire` / `applyDelta`): un objeto parcial con `$p`, y `$u` para lo que se borró. Las listas van como `{ ids, u }`: el orden de los ids y solo las entidades nuevas o con cambios. El navegador conserva sus objetos (las vistas guardan referencias).
+- Los **arbustos de la sala viajan con las entidades** (`ent.bushes`), y el mapa ya no cuenta su reloj para decidir si cambió.
+
+### Cambiado
+- La foto completa también sale al cambiar de sala (antes solo al cambiar de piso, al conectarse, tras una acción de menú y cada 40 fotos).
+- `PROTOCOL_VERSION` 8 → 9.
+- `tools/netBench.mjs` cuenta enemigos y arbustos con el formato nuevo.
+- El test del servidor arma los jugadores de cada cliente con cada foto que llega, como el navegador.
+
+### Medición (`npm run bench:net`, 60 ticks de combate activo, por jugador que recibe)
+
+| Caso | Jugadores | Antes (0.14.3) | Ahora | Cambio | KB/s con deflate antes → ahora |
+|---|---|---|---|---|---|
+| Combate | 1 | 25,1 KB | 2,1 KB | −92% | 109 → 18 |
+| Combate | 4 | 30,3 KB | 3,8 KB | **−87%** (meta −80%) | 133 → 31 |
+| Combate XL | 4 | 32,0 KB | 4,5 KB | −86% | 139 → 36 |
+| Jefe | 1 | 3,6 KB | 1,1 KB | −68% | 33 → 13 |
+| Jefe | 4 | 6,5 KB | 2,0 KB | **−69%** (meta −40%) | 46 → 21 |
+
+Armar la foto sigue en 0,6–0,8 ms (meta: menos de 1 ms). La foto completa no cambió (33–46 KB): la mayor parte es el mapa del piso, que va una vez al entrar a cada sala.
+
+### Sin hacer (a propósito)
+- **Ids de red numéricos:** enemigos, balas, bombas y recolectables ya usan números del mundo; los jugadores y los arbustos siguen con su texto. Con las fotos parciales los ids viajan una vez por lista (`ids`), así que el ahorro sería pequeño.
+- **`kit.net`:** los kits viajan con deltas pero sin declarar sus campos; se declaran en la fase 6 (0.14.5, un módulo por clase).
+
+### Tests
+- 4 tests nuevos en `netDelta.test.ts`:
+  - 120 ticks de combate con arbustos y 120 con el jefe, con 2 jugadores: la copia del navegador queda igual que la del servidor en cada tick, y el mapa va en menos de 1 de cada 4 fotos parciales;
+  - un campo no declarado en un enemigo no viaja (ni `prevX`);
+  - en una foto parcial solo va lo que cambió;
+  - `diffWire` / `applyDelta` con campos nuevos, cambiados, anidados y borrados, sin cambiar la identidad de los objetos.
+- 376 tests en verde, `npm run build` correcto. Probado en el navegador en cooperativo (bot anfitrión pistolero + invitado caballero): campamento, portal, sala de combate con arbustos (cambian de estado), enemigos y balas que se mueven sin saltos, "¡Cuarto despejado!" y el cofre de recompensa (+17 de oro en la bolsa común). Sin errores en el servidor. La sala del jefe solo se probó con tests.
+
+---
+
+## [0.14.3] — alpha 0.14.3 — 2026-12-07
+
+Escalabilidad, fase 4: **medir la red antes de cambiarla** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo.
+
+### Añadido
+- `tools/netBench.mjs` (`npm run bench:net`): juega partidas en Node con el mismo `MatchRunner` del servidor, sin navegador ni sockets. Prueba combate normal, combate XL y jefe, con 1, 2 y 4 jugadores (caballeros y pistoleros con bots que caminan y atacan, con vida infinita). Mide por tick:
+  - bytes de la foto y de los eventos;
+  - bytes con deflate (nivel 3, sin memoria entre mensajes: el peor caso de `permessage-deflate`);
+  - ms de simulación y ms para armar la foto;
+  - peso de cada sección (jugadores, enemigos, balas, jefe, kits, run, salas, geometría, acertijo).
+- El conteo por sección vive en la herramienta, no en `SnapshotWriter`: así el juego no cambia nada.
+
+### Línea base (60 ticks = 3 s de combate activo, por jugador que recibe)
+
+| Caso | Jugadores | Foto parcial | Con deflate | Foto completa | KB/s | KB/s con deflate |
+|---|---|---|---|---|---|---|
+| Combate | 1 | 25,1 KB | 5,5 KB | 32,8 KB | 494 | 109 |
+| Combate | 4 | 30,3 KB | 6,7 KB | 38,5 KB | 598 | 133 |
+| Combate XL | 4 | 32,0 KB | 7,0 KB | 46,5 KB | 634 | 139 |
+| Jefe | 1 | 3,6 KB | 1,6 KB | 34,1 KB | 81 | 33 |
+| Jefe | 4 | 6,5 KB | 2,2 KB | 37,5 KB | 142 | 46 |
+
+Simular un tick tarda 0,1–0,2 ms y armar la foto 0,4–0,7 ms: el servidor va sobrado; lo que pesa es la red.
+
+### Hallazgos
+- **El mapa del piso se reenvía en cada foto mientras haya arbustos activos**: unos 22 KB de los ~30 KB (73%). El tiempo de cada arbusto (`elapsedMs`) vive dentro de `dungeon.rooms`, así que la sección `dun` "cambia" en cada tick.
+- Jugadores y kits pesan unos 470 B cada uno por jugador y foto, aunque casi todo es igual entre fotos.
+- La foto completa (cada 40 fotos o al entrar a una sala) pesa 33–46 KB.
+
+### Meta de la fase 5 (0.14.4, réplica declarada)
+- **Combate activo con 4 jugadores: de 30 KB a 6 KB o menos por foto parcial (−80%).** La mayor parte sale de no mandar el mapa por los tiempos de los arbustos.
+- **Jefe con 4 jugadores: de 6,5 KB a 4 KB o menos (−40%)**, mandando solo lo que cambió de cada jugador, kit y bala.
+- Sin subir el tiempo de armar la foto por encima de 1 ms.
+
+---
+
+## [0.14.2] — alpha 0.14.2 — 2026-12-07
+
+Escalabilidad, fase 3: **registro de salas en la simulación** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo.
+
+### Añadido
+- `src/sim/room/logic/`: un archivo por tipo de sala (`start`, `combat`, `chest` para tesoro y secreta, `sanctuary`, `puzzle`, `boss`) con lo que hace en la simulación: rocas y pinchos, qué pasa al entrar, cada paso, al limpiarse, sólidos, [E], golpe de espada y si hay combate.
+- `SIM_ROOMS: Record<RoomKind, SimRoomLogic>`: si se agrega un tipo de sala y no tiene su lógica, TypeScript da error.
+- `ROOM_KIND_STYLE` tiene `floor`: el suelo propio de cada tipo de sala.
+
+### Cambiado
+- `match.ts` ya no pregunta `room.kind === ...`: `roomLayout`, `enterMatchRoom`, `refreshPlayerSolids`, `matchInteract`, `matchInCombat`, `stepMatch` y el golpe al acertijo piden a `SIM_ROOMS[room.kind]`.
+- `useRoom` ([E] en la sala) pasa de `roomUse.ts` a `room/logic/index.ts` y lo resuelve cada sala (antes era un `if` del acertijo y un `switch`). El [E] contra el jefe vivo también va por la sala del jefe.
+- `nearestPlayer` pasa de `match.ts` a `player/playerSim.ts` (lo usa la sala del jefe).
+- PlayScene elige el suelo con `ROOM_KIND_STYLE[kind].floor` en vez de una cadena de `if` (se ve igual que antes).
+- Ahora agregar un tipo de sala = un archivo en `room/logic/` + su fila en `SIM_ROOMS`, `ROOM_HANDLERS` y `ROOM_KIND_STYLE` + su lugar en el generador.
+
+### Tests
+- 5 tests nuevos en `simRoomRegistry.test.ts`: cada tipo de sala tiene lógica, vista y estilo; "hay combate" igual que antes; rocas y pinchos igual que antes; entrar a cada sala del piso (puertas, jefe, enemigos, secreta visible); [E] en el cofre del tesoro.
+- 371 tests en verde, `npm run build` correcto. Probado en el navegador en solitario: atril de inicio, acertijo (pedestales, suelo propio y nota del pilar), sala de combate y sala XL (enemigos, puertas cerradas, "¡Cuarto despejado!" al limpiarla). La sala del jefe solo se probó con tests.
+
+---
+
+## [0.14.1] — alpha 0.14.1 — 2026-12-07
+
+Escalabilidad, fase 2: **la run de cada héroe es un `HeroRun`** con dos partes a la vista (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego ni de protocolo.
+
+### Cambiado
+- `RunState` se divide en `HeroState` (lo de cada héroe: clase, nivel, XP, vida, maná, equipo puesto, habilidades) y `PartyState` (lo del grupo: oro, mochila, hojas, consumibles, bendición, piso, contadores).
+- La run de cada héroe en la partida es una clase `HeroRun` con `hero` y `party`. Cada campo va a su parte con un getter/setter escrito a mano, así se ve de dónde sale cada dato. Antes se usaba `Object.defineProperty` con campos ocultos.
+- `HERO_KEYS` y `PARTY_KEYS` listan los campos de cada lado. Si se agrega un campo y no se pone en su lista, TypeScript da error.
+- `JSON.stringify` de un héroe da solo lo suyo. La foto de red manda la bolsa una vez y lo de cada héroe aparte (`run.hero`), y al aplicarla se actualiza `run.hero` sin cambiar el objeto.
+- `match.runs` está tipado como `Record<string, HeroRun>`.
+
+### Eliminado
+- `blankRun` y los tipos `PartyKey`/`Pick` del truco anterior.
+
+### Tests
+- 5 tests nuevos en `heroRun.test.ts`: la bolsa es común y lo del héroe es de cada uno; el equipo inicial va a la mochila común sin uids repetidos; copiar o pasar a JSON un héroe no arrastra la bolsa; mismas estadísticas que una run plana; la foto de red y su aplicación.
+- 358 tests en verde, `npm run build` correcto. Probado en el navegador: cooperativo con el bot anfitrión (pistolero 85/85) y un invitado caballero (100/100), cada uno con su vida y clase, sin errores en el servidor.
+
+---
+
+## [0.14.0] — alpha 0.14.0 — 2026-12-07
+
+Escalabilidad, fase 1: **la partida ya no tiene "primer jugador"** (`mejoras/Plan_Escalabilidad_v0.14.md`). Rama `escalabilidad-0.14`. Sin cambios de juego.
+
+### Eliminado
+- `match.run`, `match.stats`, `match.classId` y `matchStats()`: la run, las estadísticas y la clase "del primer jugador". Con 2 a 4 jugadores eran una fuente de errores difíciles de ver, como el del invitado que veía negro en la 0.13.3.
+
+### Cambiado
+- Todo se pide por jugador: `runOf`, `statsOf` y `classOf`.
+- `runOf` con un jugador que no está en la partida **lanza un error** en vez de prestar la run de otro. `statsOf` calcula las estadísticas si aún no estaban.
+- `heroRuns` devuelve una lista vacía si todavía no hay jugadores. Ya no inventa una run de reserva.
+- La partida se crea **sin runs**: cada héroe recibe la suya al entrar (`addMatchPlayer`), con su clase y su equipo inicial en la mochila común. Se quita el caso especial "el primero con otra clase".
+- Cuando alguien se va, los demás no cambian nada. Ya no se pasa la run "del primero" al siguiente.
+- El piso y "jefe final vencido" se leen y escriben en la bolsa del grupo (`match.party.floor`, `match.party.finalBossDefeated`). Ya eran del grupo. El plan proponía un `MatchProgress` aparte, pero no hizo falta.
+- `defeatRoomBoss` marca el jefe final en todos los héroes en vez de en `runs[0]`. Es el mismo dato del grupo, sin el índice del "primero".
+- `createMatch({ classId })` ahora solo fija `match.defaultClassId`: la clase de quien entra sin elegir una.
+- `tools/coopBot.mjs` acepta `GAME_PORT` para conectarse a un servidor en otro puerto (por defecto 3001).
+
+### Corregido
+- Si un jugador recoge oro o maná justo cuando se va, el recolectable ya no se le da al "primer jugador": se pierde.
+
+### Tests
+- 4 tests nuevos en `coopNoLeader.test.ts`:
+  - si sale el primero a mitad del piso, los otros dos conservan su run, su clase, su vida y sus estadísticas, y la partida sigue sin errores;
+  - pedir la run de un jugador que no está es un error;
+  - el recolectable de quien se fue no se le da a nadie;
+  - una partida sin jugadores no tiene runs.
+- Los tests que usaban `match.run` ahora usan `runOf(m, m.players[0])`, y el test del servidor usa `match.party`. Ahora son 353.
+
+### Probado
+- `tsc`, 353 tests y build del cliente y del servidor en verde.
+- **En el navegador, en solitario:** partida como pistolero (el primer jugador con otra clase que la predeterminada), combate, caída y renacer en la sala de inicio.
+- **En cooperativo, con el bot de anfitrión:** el invitado juega como caballero con su propia vida. Cuando el anfitrión se desconecta y pasan los 30 s de espera, sale de la partida y el invitado sigue con su clase y su vida, y entra al piso solo. Sin errores en el servidor.
+
+---
+
 ## [0.13.5] — alpha 0.13.5 — 2026-12-07
 
 Cooperativo, fase 5: **salidas, reconexión y PvP apagado** (`mejoras/Plan_Coop_v0.13.md`).

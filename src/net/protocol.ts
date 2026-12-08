@@ -17,8 +17,8 @@ import type { DebugOp } from '../sim/run/debug';
 import { readAction, readCommand, readDebug } from './matchRunner';
 import type { MatchSnapshot } from './replica';
 
-/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). v3: partida en el servidor (0.12.4). v4: réplica completa y depuración (0.12.6). v5: carga en el pong (0.12.8). v6: cooperativo, la foto trae `acks` por jugador y la bolsa del grupo (0.13.1). v7: caer y revivir, `downed` en cada jugador y los eventos `playerRevived` y `partyWiped` (0.13.2). v8: salidas, `away` en cada jugador y el evento `playerLeft` (0.13.5). */
-export const PROTOCOL_VERSION = 8;
+/** Súbela cuando cambie la forma de un mensaje (el cliente viejo deberá recargar). v2: lobby (0.12.3). v3: partida en el servidor (0.12.4). v4: réplica completa y depuración (0.12.6). v5: carga en el pong (0.12.8). v6: cooperativo, la foto trae `acks` por jugador y la bolsa del grupo (0.13.1). v7: caer y revivir, `downed` en cada jugador y los eventos `playerRevived` y `partyWiped` (0.13.2). v8: salidas, `away` en cada jugador y el evento `playerLeft` (0.13.5). v9: réplica declarada, las entidades viajan como lista de ids + solo lo que cambió, y los arbustos aparte del mapa (0.14.4). */
+export const PROTOCOL_VERSION = 9;
 
 /** Ruta del WebSocket en el mismo servidor y puerto que el juego y la API. */
 export const WS_PATH = '/ws';
@@ -31,6 +31,14 @@ export const MAX_INPUT_COMMANDS = 8;
 
 /** Tamaño máximo de un mensaje del cliente (bytes). Uno más grande cierra la conexión. */
 export const MAX_CLIENT_MESSAGE_BYTES = 4096;
+
+declare const __DATA_HASH__: string | undefined;
+/**
+ * v0.14.7: huella de los datos del juego (`src/data/`, ver `vite.dataHash.mjs`), puesta por Vite
+ * al compilar. Va en el `hello`: si no coincide con la del servidor, hay que recargar la página.
+ * En desarrollo y en los tests vale 'dev' y no se compara.
+ */
+export const DATA_HASH: string = typeof __DATA_HASH__ === 'string' ? __DATA_HASH__ : 'dev';
 
 /** Tiempo que tiene el cliente para presentarse (`hello`) al conectar. */
 export const HELLO_TIMEOUT_MS = 5000;
@@ -92,11 +100,15 @@ export type NetErrorCode =
   /** Demasiados mensajes por segundo. */
   | 'FLOOD'
   /** El servidor se está apagando (redespliegue). */
-  | 'SHUTDOWN';
+  | 'SHUTDOWN'
+  /** v0.14.7: hay demasiados jugadores conectados; el navegador reintenta solo. */
+  | 'FULL';
 
 export type ClientMsg =
-  | { t: typeof MSG.hello; v: number }
-  | { t: typeof MSG.ping; at: number }
+  /** v0.14.7: `h` = huella de los datos del juego (`DATA_HASH`). */
+  | { t: typeof MSG.hello; v: number; h?: string }
+  /** v0.14.6: `rtt` = el último ida y vuelta que midió el navegador (el servidor lo junta para medir). */
+  | { t: typeof MSG.ping; at: number; rtt?: number }
   | { t: typeof MSG.createRoom }
   | { t: typeof MSG.joinRoom; code: string }
   | { t: typeof MSG.leaveRoom }
@@ -141,7 +153,7 @@ export function encode(msg: ClientMsg | ServerMsg): string {
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isStr = (x: unknown, max: number): x is string => typeof x === 'string' && x.length <= max;
-const ERROR_CODES: readonly NetErrorCode[] = ['VERSION', 'BAD_MESSAGE', 'HELLO_TIMEOUT', 'FLOOD', 'SHUTDOWN'];
+const ERROR_CODES: readonly NetErrorCode[] = ['VERSION', 'BAD_MESSAGE', 'HELLO_TIMEOUT', 'FLOOD', 'SHUTDOWN', 'FULL'];
 
 function parse(raw: string): Record<string, unknown> | null {
   try {
@@ -159,9 +171,11 @@ export function decodeClient(raw: string): ClientMsg | null {
   if (!m) return null;
   switch (m.t) {
     case MSG.hello:
-      return isNum(m.v) ? { t: MSG.hello, v: m.v } : null;
+      if (!isNum(m.v)) return null;
+      return typeof m.h === 'string' && m.h.length <= 64 ? { t: MSG.hello, v: m.v, h: m.h } : { t: MSG.hello, v: m.v };
     case MSG.ping:
-      return isNum(m.at) ? { t: MSG.ping, at: m.at } : null;
+      if (!isNum(m.at)) return null;
+      return isNum(m.rtt) && m.rtt >= 0 && m.rtt < 60_000 ? { t: MSG.ping, at: m.at, rtt: m.rtt } : { t: MSG.ping, at: m.at };
     case MSG.createRoom:
     case MSG.leaveRoom:
     case MSG.startMatch:

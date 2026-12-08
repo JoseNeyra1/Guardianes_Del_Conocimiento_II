@@ -206,7 +206,7 @@ export function stepMatchFlow(match: SimMatch, flow: MatchFlow, cmds: readonly (
   };
 
   // Ganaste: la run termina
-  if (match.run.finalBossDefeated) {
+  if (match.party.finalBossDefeated) {
     flow.over = true;
     events.push({ type: 'runOver', victory: true });
     return events;

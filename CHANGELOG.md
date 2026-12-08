@@ -15,6 +15,38 @@ Reglas para versionar:
 
 ---
 
+## [0.16.0] — alpha 0.16 — 2026-12-08
+
+Pistolero morochuco v3, fase 1 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): el Fanning rebota y sale al azar en un cono más cerrado. Son los puntos A1 y A2 de `Pistolero morochuco v3.md`. Rama nueva `pistolero-0.16`, creada desde `main`. El protocolo sigue en 9.
+
+### Añadido
+- **Las balas del Fanning rebotan.**
+  - Rebotan en muros, rocas, puertas cerradas y el borde de la sala, hasta 2 veces cada una (`fanning.maxBounces`).
+  - Invierten el eje con el que chocan, o los dos si entran de esquina. Cada rebote saca chispas.
+  - El rebote no alarga el alcance (300 px en total) ni cambia el daño.
+- **El Fanning y las monedas.** Si una bala del abanico toca una moneda, la parte como un disparo normal: las mitades salen con el multiplicador de la moneda. La bala rebota en la moneda y sigue, sin gastar uno de sus 2 rebotes.
+- Campo `bounces` en las balas del jugador. Viaja en la foto junto con las balas.
+- Tests:
+  - el cono al 35 %, con ángulos al azar que se repiten con la misma semilla;
+  - las balas que rebotan en una roca hieren a un enemigo que está detrás del jugador;
+  - entre dos rocas, cada bala gasta sus 2 rebotes y se detiene;
+  - la bala parte la moneda y sigue sin gastar rebote.
+- `tools/classBot.mjs` cuenta las fotos con balas del abanico que ya rebotaron (`rebote`).
+
+### Cambiado
+- **La dispersión del Fanning es al azar y más cerrada.**
+  - El cono queda al 35 % del de antes: 7,7° a cada lado del cursor (antes 22°).
+  - Cada bala sale en un ángulo al azar dentro del cono, en vez de repartidas parejo.
+  - El azar es el de combate del servidor, con semilla, así que todos los jugadores ven lo mismo. `fanningAngles` recibe la fuente de azar.
+- La descripción y el rol del Fanning en la elección de habilidad ("Ráfaga con rebote").
+
+### Verificación
+- Pasan los 413 tests, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, contra el servidor, con el pistolero: [R] junto al muro izquierdo del primer cuarto del piso 1.
+  - Las 6 balas llegaron al muro, rebotaron (les quedaba 1 rebote) y volvieron unos 200 px.
+  - El desvío de cada bala quedó dentro del cono de 7,7°.
+- `tools/classBot.mjs`: todas las habilidades de las dos clases, sin errores (750 fotos en 25 s). En 5 fotos hay balas del abanico que ya rebotaron.
+
 ## [0.15.1] — alpha 0.15.1 — 2026-12-08
 
 Correcciones de `mejoras/mejoras4.md`: el Fanning sin cono previo y las rocas juntas dibujadas como una sola. Rama `latencia-0.15`. El protocolo sigue en 9.

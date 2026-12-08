@@ -19,7 +19,8 @@ export type { BulletKind, BulletTarget, SimPlayerBullet, SimCoin, MarkedTarget }
  *  - Clic derecho: qorilazo. Empuja según la vida del enemigo (los jefes no se mueven), la punta
  *    además aturde y deshace las balas que toca. No hace daño.
  *  - Q Full shot (mantener): bala cargada que explota 1 o 2 veces.
- *  - R Fanning: al apretar, vacía el tambor en abanico (sin cono previo desde la v0.15.1).
+ *  - R Fanning: al apretar, vacía el tambor en abanico (sin cono previo desde la v0.15.1;
+ *    desde la v0.16.0 cada bala sale al azar en un cono más cerrado y rebota).
  *  - F Coin shot: lanza un real; si una bala lo golpea, se parte y las mitades buscan enemigos.
  *  - X Dead Eye: canaliza, marca hasta 3 objetivos y dispara de 1 a 3 tiros de 2 balas.
  * Las cifras salen de `BALANCE.gunslinger`, de `computeSkillStats` y de `rules/gunslinger.ts`.

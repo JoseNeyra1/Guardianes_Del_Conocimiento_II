@@ -129,7 +129,10 @@ export const BALANCE = {
       glowMs: 500
     },
     fanning: {
-      halfAngleDeg: 22
+      /** v0.16.0 (v3): cono al 35 % del de antes (22°); cada bala sale en un ángulo al azar dentro. */
+      halfAngleDeg: 7.7,
+      /** Rebotes de cada bala en muros, rocas y el borde de la sala (las monedas no cuentan). */
+      maxBounces: 2
     },
     deadEye: {
       maxTargets: 3,

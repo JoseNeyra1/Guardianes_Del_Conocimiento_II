@@ -139,9 +139,9 @@ export const SKILL_CATALOG: SkillDef[] = [
     key: 'R',
     name: 'Fanning',
     icon: '🔥',
-    role: 'Ráfaga en cono',
+    role: 'Ráfaga con rebote',
     description:
-      'Al apretar [R] vacía el revólver en abanico hacia el cursor, como una escopeta. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
+      'Al apretar [R] vacía el revólver hacia el cursor en un abanico cerrado: cada bala sale con un desvío al azar. Las balas rebotan hasta 2 veces en muros y rocas, y si tocan una moneda la parten y siguen rebotando. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
     affinity: 'paracas',
     cooldownMs: 1200,
     choosable: true,

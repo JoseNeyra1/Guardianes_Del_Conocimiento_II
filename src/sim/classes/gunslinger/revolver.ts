@@ -45,7 +45,7 @@ export function spawnBullet(k: GunslingerSim,
   kind: BulletKind,
   damage: number,
   range: number,
-  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number } = {}
+  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number; bounces?: number } = {}
 ): void {
   k.bullets.push({
     id: allocId(k.ctx.world),
@@ -59,7 +59,8 @@ export function spawnBullet(k: GunslingerSim,
     damage,
     kind,
     fullLevel: opts.fullLevel ?? 0,
-    target: opts.target ?? null
+    target: opts.target ?? null,
+    bounces: opts.bounces ?? 0
   });
 }
 
@@ -85,6 +86,8 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
     while (alive && remaining > 0) {
       const step = Math.min(BULLET_STEP, remaining);
       remaining -= step;
+      const prevX = b.x;
+      const prevY = b.y;
       b.x += b.dirX * step;
       b.y += b.dirY * step;
       b.traveled += step;
@@ -92,6 +95,11 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
       // Fin del alcance o choque con roca/muro (las mitades de moneda rebotan por encima de las rocas)
       const outside = b.x < bounds.minX || b.x > bounds.maxX || b.y < bounds.minY || b.y > bounds.maxY;
       const blocked = b.kind === 'half' && b.target !== null ? false : isBlocked(k, b.x, b.y);
+      // v0.16.0: las balas del Fanning rebotan mientras les queden rebotes (sin pasar su alcance)
+      if ((outside || blocked) && b.bounces > 0 && b.traveled < b.range) {
+        bounceOffTerrain(k, b, prevX, prevY);
+        continue;
+      }
       if (b.traveled >= b.range || outside || blocked) {
         if (b.kind === 'full') detonate(k, b, false);
         else if (outside || b.traveled < b.range) fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0x9ca3af, n: 3 });
@@ -104,6 +112,11 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
         const coin = k.coins.find((c) => dist(b.x, b.y, c.x, c.y) <= GS.coin.hitRadius);
         if (coin) {
           splitCoin(k, coin, b.damage);
+          // v0.16.0: la bala del Fanning solo parte la moneda: rebota en ella y sigue (no gasta rebote)
+          if (b.kind === 'fan') {
+            reflectOffPoint(b, coin.x, coin.y);
+            continue;
+          }
           alive = false;
           break;
         }
@@ -153,4 +166,40 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
     if (alive) survivors.push(b);
   }
   k.bullets = survivors;
+}
+
+/**
+ * v0.16.0: rebote en un muro, una roca o el borde de la sala. Invierte el eje con el que chocó
+ * (los dos si entró de esquina) y vuelve al punto de antes, que estaba libre.
+ */
+function bounceOffTerrain(k: GunslingerSim, b: SimPlayerBullet, prevX: number, prevY: number): void {
+  const bounds = k.ctx.world.room.bounds;
+  const solid = (x: number, y: number): boolean =>
+    x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY || isBlocked(k, x, y);
+  let flipX = solid(b.x, prevY);
+  let flipY = solid(prevX, b.y);
+  if (!flipX && !flipY) flipX = flipY = true;
+  if (flipX) b.dirX = -b.dirX;
+  if (flipY) b.dirY = -b.dirY;
+  b.x = prevX;
+  b.y = prevY;
+  b.bounces -= 1;
+  fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfde68a, n: 3 });
+}
+
+/** v0.16.0: rebote en una moneda: refleja la dirección con la normal que sale del centro de la moneda. */
+function reflectOffPoint(b: SimPlayerBullet, cx: number, cy: number): void {
+  const len = Math.hypot(b.x - cx, b.y - cy);
+  if (len < 1e-6) {
+    b.dirX = -b.dirX;
+    b.dirY = -b.dirY;
+    return;
+  }
+  const nx = (b.x - cx) / len;
+  const ny = (b.y - cy) / len;
+  const dot = b.dirX * nx + b.dirY * ny;
+  // Ya se aleja de la moneda: sigue igual
+  if (dot >= 0) return;
+  b.dirX -= 2 * dot * nx;
+  b.dirY -= 2 * dot * ny;
 }

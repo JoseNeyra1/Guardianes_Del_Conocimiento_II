@@ -19,6 +19,7 @@ import {
   spendAmmo,
   tickGun
 } from '../rules/gunslinger';
+import { SeededRng } from '../rules/prng';
 
 const G = BALANCE.gunslinger;
 
@@ -81,13 +82,18 @@ describe('Coin shot', () => {
 });
 
 describe('Fanning', () => {
-  it('reparte las balas en el cono', () => {
-    const a = fanningAngles(6, 0, 0.4);
+  it('v3: el cono queda al 35 % y cada bala sale al azar dentro, igual con la misma semilla', () => {
+    expect(G.fanning.halfAngleDeg).toBeCloseTo(22 * 0.35);
+    const rng = new SeededRng('abanico');
+    const a = fanningAngles(6, 1, 0.4, () => rng.next());
     expect(a).toHaveLength(6);
-    expect(a[0]).toBeCloseTo(-0.4);
-    expect(a[5]).toBeCloseTo(0.4);
-    expect(fanningAngles(1, 1, 0.4)).toEqual([1]);
-    expect(fanningAngles(0, 1, 0.4)).toEqual([]);
+    for (const x of a) expect(Math.abs(x - 1)).toBeLessThanOrEqual(0.4);
+    expect(new Set(a).size).toBe(6);
+    const again = new SeededRng('abanico');
+    expect(fanningAngles(6, 1, 0.4, () => again.next())).toEqual(a);
+    expect(fanningAngles(1, 1, 0.4, () => 0.5)).toEqual([1]);
+    expect(fanningAngles(1, 1, 0.4, () => 0)[0]).toBeCloseTo(0.6);
+    expect(fanningAngles(0, 1, 0.4, () => 0.5)).toEqual([]);
   });
 });
 

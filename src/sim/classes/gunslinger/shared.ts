@@ -9,7 +9,7 @@ import { emitFx, type ClassFx } from '../types';
 import { spawnBullet } from './revolver';
 import { explode } from './fullShot';
 import { deadEyeShot } from './deadEye';
-import { type BulletTarget, type DistributiveOmit, type PendingAction } from './common';
+import { GS, type BulletTarget, type DistributiveOmit, type PendingAction } from './common';
 import type { GunslingerSim } from './index';
 
 /**
@@ -106,7 +106,7 @@ export function runPending(k: GunslingerSim): void {
       const p = k.ctx.player.body;
       fx(k, { k: 'sfx', name: 'gunShot' });
       fx(k, { k: 'muzzle', x: act.mx, y: act.my, color: 0xfde68a });
-      spawnBullet(k, p.x, p.y, act.angle, 'fan', act.damage, act.range);
+      spawnBullet(k, p.x, p.y, act.angle, 'fan', act.damage, act.range, { bounces: GS.fanning.maxBounces });
     } else {
       deadEyeShot(k, act.enemyId, act.damage);
     }

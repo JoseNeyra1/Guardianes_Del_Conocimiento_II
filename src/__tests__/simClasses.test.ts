@@ -243,6 +243,54 @@ describe('pistolero en la simulación', () => {
     expect(fxOf(r.w).filter((f) => f.k === 'sfx' && f.name === 'gunShot')).toHaveLength(GS.magazine);
   });
 
+  it('Fanning v3: las balas rebotan en una roca y hieren a quien está detrás del jugador', () => {
+    const r = rig('pistolero', ['fanning']);
+    // Roca alta a 80 px a la derecha; el enemigo está a la izquierda del jugador
+    r.w.room.solids = [{ x: 380, y: 300, w: 40, h: 200 }];
+    const e = spawnEnemy(r.w, 230, 400, 'melee');
+    e.hp = e.maxHp = 9999;
+    const g = new GunslingerSim(r.ctx);
+    r.aim.a = 0;
+    g.skillDown('fanning');
+    run(r, g, 150);
+    const back = g.bullets.filter((b) => b.kind === 'fan' && b.dirX < 0);
+    expect(back.length).toBeGreaterThan(0);
+    for (const b of back) expect(b.bounces).toBe(GS.fanning.maxBounces - 1);
+    run(r, g, 450);
+    expect(e.hp).toBeLessThan(9999);
+    expect(g.bullets).toHaveLength(0);
+  });
+
+  it('Fanning v3: entre dos rocas cada bala rebota hasta gastar sus rebotes y se detiene', () => {
+    const r = rig('pistolero', ['fanning']);
+    r.w.room.solids = [
+      { x: 260, y: 300, w: 20, h: 200 },
+      { x: 320, y: 300, w: 20, h: 200 }
+    ];
+    const g = new GunslingerSim(r.ctx);
+    r.aim.a = 0;
+    g.skillDown('fanning');
+    run(r, g, 400);
+    expect(g.bullets).toHaveLength(0);
+    const bounceSparks = fxOf(r.w).filter((f) => f.k === 'sparks' && f.color === 0xfde68a);
+    expect(bounceSparks).toHaveLength(GS.magazine * GS.fanning.maxBounces);
+  });
+
+  it('Fanning v3: la bala parte la moneda, rebota en ella y sigue sin gastar rebote', () => {
+    const r = rig('pistolero', ['fanning']);
+    const g = new GunslingerSim(r.ctx);
+    // Moneda quieta delante del jugador y una bala del abanico hacia ella
+    g.coins.push({ id: 900, startX: 400, startY: 400, dirX: 0, dirY: 0, dist: 0, ageMs: 0, lifeMs: 100000, x: 400, y: 400, groundX: 400, groundY: 400, stopped: true });
+    g.bullets.push({ id: 901, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed, traveled: 0, range: 300, damage: 20, kind: 'fan', fullLevel: 0, target: null, bounces: GS.fanning.maxBounces });
+    run(r, g, 100);
+    expect(g.coins).toHaveLength(0);
+    expect(g.bullets.filter((b) => b.kind === 'half')).toHaveLength(2);
+    const fan = g.bullets.find((b) => b.kind === 'fan');
+    expect(fan).toBeDefined();
+    expect(fan!.dirX).toBeLessThan(0);
+    expect(fan!.bounces).toBe(GS.fanning.maxBounces);
+  });
+
   it('Dead Eye: marca, canaliza y dispara al soltar [X] otra vez', () => {
     const r = rig('pistolero', ['deadeye']);
     const e = spawnEnemy(r.w, 420, 400, 'melee');

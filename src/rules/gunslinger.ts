@@ -101,12 +101,13 @@ export function readyCoins(cooldowns: readonly number[]): number {
 }
 
 // ----------------------------- Fanning -----------------------------
-/** Ángulos de `n` balas repartidas en el cono (una sola va al centro). */
-export function fanningAngles(n: number, center: number, halfAngleRad: number): number[] {
-  if (n <= 0) return [];
-  if (n === 1) return [center];
+/**
+ * v0.16.0 (v3): ángulos de `n` balas, cada una al azar dentro del cono. `rand` da un número de
+ * 0 a 1: en la partida es el azar de combate del servidor (con semilla), así es igual para todos.
+ */
+export function fanningAngles(n: number, center: number, halfAngleRad: number, rand: () => number): number[] {
   const out: number[] = [];
-  for (let i = 0; i < n; i++) out.push(center - halfAngleRad + (2 * halfAngleRad * i) / (n - 1));
+  for (let i = 0; i < n; i++) out.push(center + (rand() * 2 - 1) * halfAngleRad);
   return out;
 }
 

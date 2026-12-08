@@ -8,6 +8,8 @@ import type { GunslingerSim } from './index';
 /**
  * Pistolero · R FANNING: al apretar [R] vacía el tambor en abanico hacia el cursor.
  * v0.15.1 (mejoras4): dispara en el momento, sin mantener la tecla ni mostrar el cono antes.
+ * v0.16.0 (pistolero v3): cono al 35 % con cada bala al azar dentro, y las balas rebotan
+ * (el rebote está en `stepBullets`, de `revolver.ts`).
  */
 
 export function fireFanning(k: GunslingerSim): void {
@@ -25,7 +27,8 @@ export function fireFanning(k: GunslingerSim): void {
   k.ctx.player.state.facingAngle = angle;
   fx(k, { k: 'playerSlash', angle });
   const m = muzzle(k, angle);
-  const angles = fanningAngles(n, angle, (GS.fanning.halfAngleDeg * Math.PI) / 180);
+  const rng = k.ctx.world.rng.combat;
+  const angles = fanningAngles(n, angle, (GS.fanning.halfAngleDeg * Math.PI) / 180, () => rng.next());
   angles.forEach((a, i) => later(k, i * 28, { a: 'fan', angle: a, damage: st.damage, range: st.range, mx: m.x, my: m.y }));
   fx(k, { k: 'shake', ms: 110, intensity: 0.005 });
   castDone(k, 'fanning', n);

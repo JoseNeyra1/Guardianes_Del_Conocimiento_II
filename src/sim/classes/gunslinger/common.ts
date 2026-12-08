@@ -26,6 +26,8 @@ export interface SimPlayerBullet {
   fullLevel: 0 | 1 | 2;
   /** Las mitades de una moneda persiguen a su objetivo. */
   target: BulletTarget;
+  /** v0.16.0: rebotes que le quedan en muros, rocas y el borde (solo las balas del Fanning). */
+  bounces: number;
 }
 
 export interface SimCoin {

@@ -15,6 +15,53 @@ Reglas para versionar:
 
 ---
 
+## [0.18.5] — alpha 0.18.5 — 2026-12-08
+
+Sexta y última fase del **Guerrero inca**: su definitiva, el **Salto del Inti**. Con esto el guerrero tiene sus 4 habilidades. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Salto del Inti [X]** (definitiva) en `sim/classes/warrior/salto.ts`.
+  - **Salto:** hacia el cursor, a su distancia, entre 48 px y el alcance (320 px). Dura 0,52 s en el aire.
+  - **En el aire:** es invulnerable, no ataca y pasa por encima de las rocas.
+  - **Si el punto cae en una roca o fuera de la sala:** aterriza en lo libre más cercano de la misma línea, sin salir de la sala.
+  - **Al caer:**
+    - **Justo debajo** (56 px): daño ×1,6, el stun largo (1,5 s) y vulnerable lo que dure. No los mueve.
+    - **El resto del radio** (170 px): daño normal, los atrae hacia el punto de caída y quedan con un stun corto (0,6 s) y vulnerables lo que dure.
+    - **Rocas:** rompe las de justo debajo. Quedan rotas en la sala (también al volver) y dejan de frenar.
+    - **Jefes:** el del radio es atraído (hasta 90 px), aturdido y vulnerable. El jefe final (Amaru) recibe la atracción, el daño y el vulnerable, pero no se aturde.
+    - **Daño:** el mismo para cada uno (60, crece con el nivel y las hojas). No crece con la cantidad de enemigos. Suma la furia si está activa.
+    - No deja furia después.
+  - **Costo:** la barra de maná llena, con 12 s de enfriamiento.
+  - Se otorga en el nivel 10, como las definitivas de las otras clases.
+  - Cifras en `BALANCE.warrior.salto`.
+- **Distancia al cursor en el comando** (`PlayerCommand.aimDist`, opcional). El servidor la acota entre 0 y 4000 px. Si falta, la habilidad usa su alcance máximo.
+- **Movimiento en el aire** (`mode: 'aire'`): el jugador se mueve sin chocar con las rocas, solo con los bordes de la sala.
+- **Rocas rotas:**
+  - `DungeonRoom.brokenRocks` (viaja con el mapa) y `breakRoomRocks` en `sim/match/rooms.ts`.
+  - La vista (`RoomView`) vuelve a dibujar las rocas cuando cambia la lista.
+- **Atraer al jefe:** `pullBoss` lo desliza hacia un punto, solo en combate.
+- **Vista:**
+  - En el salto, el sprite sube y baja en parábola sobre su sombra, que se achica en lo alto.
+  - Se marca dónde caerá: el radio en naranja y el punto dulce en dorado.
+  - La caída es una onda que se abre (efecto `saltoImpact`), con polvo.
+- `tools/classBot.mjs` anota el salto. Contra el servidor usó Provocar, Giro y Salto con 0 errores.
+- **Pruebas** en `warrior.test.ts`:
+  - las 4 habilidades hechas y la definitiva otorgada en el nivel 10;
+  - distancia del cursor y alcance máximo;
+  - invulnerable en el aire;
+  - roca en el punto de caída y borde de la sala;
+  - daño, stun y atracción al caer;
+  - maná lleno;
+  - jefe final atraído pero no aturdido;
+  - rocas rotas que no vuelven.
+
+### Pendiente
+- **Revisión a ojo:** el salto, la parábola y las rocas rotas no se revisaron en el navegador. En el campamento no se lanzan habilidades.
+- **Castigo sin probar con el bot:** el bot sigue sin probar el Castigo contra el servidor, porque juega con vida infinita y nunca acumula daño.
+- **Armadura de casteo:** sigue pendiente, porque el juego no tiene un sistema de interrupciones.
+
+---
+
 ## [0.18.4] — alpha 0.18.4 — 2026-12-08
 
 Quinta fase del **Guerrero inca**: el **daño acumulado** y la habilidad **Castigo**. Rama `guerrero-0.18`. Todas las cifras son de prueba.

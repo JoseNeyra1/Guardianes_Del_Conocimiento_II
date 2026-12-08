@@ -167,13 +167,35 @@ export function rockBodyInTile(mask: number): { offX: number; offY: number; w: n
   return { offX: left, offY: top, w: right - left, h: bottom - top };
 }
 
-/** Rocas (sólidas) y pinchos (dañan) en celdas de la cuadrícula. */
-export function addTerrainLayout(t: SimTerrain, layout: { obstacles: readonly GridPos[]; hazards: readonly GridPos[] }): void {
-  for (const rock of rockTiles(layout.obstacles)) {
+/** v0.18.5: clave de una roca en `DungeonRoom.brokenRocks`. */
+export function rockKey(o: GridPos): string {
+  return `${o.col},${o.row}`;
+}
+
+/** v0.18.5: las rocas de la sala que siguen en pie. */
+export function standingRocks(obstacles: readonly GridPos[], broken: readonly string[] | undefined): readonly GridPos[] {
+  if (!broken || broken.length === 0) return obstacles;
+  const gone = new Set(broken);
+  return obstacles.filter((o) => !gone.has(rockKey(o)));
+}
+
+/** Los cuerpos de las rocas (las juntas se estiran hacia sus vecinas). */
+export function setTerrainRocks(t: SimTerrain, obstacles: readonly GridPos[]): void {
+  t.rocks = [];
+  for (const rock of rockTiles(obstacles)) {
     const p = tileToWorld(rock.col, rock.row);
     const b = rockBodyInTile(rock.mask);
     t.rocks.push({ x: p.x - TILE_SIZE / 2 + b.offX, y: p.y - TILE_SIZE / 2 + b.offY, w: b.w, h: b.h });
   }
+}
+
+/** Rocas (sólidas) y pinchos (dañan) en celdas de la cuadrícula. v0.18.5: sin las rotas. */
+export function addTerrainLayout(
+  t: SimTerrain,
+  layout: { obstacles: readonly GridPos[]; hazards: readonly GridPos[] },
+  broken?: readonly string[]
+): void {
+  setTerrainRocks(t, standingRocks(layout.obstacles, broken));
   for (const haz of layout.hazards) {
     const p = tileToWorld(haz.col, haz.row);
     t.spikes.push(centered(p.x, p.y, SPIKE_SIZE, SPIKE_SIZE));

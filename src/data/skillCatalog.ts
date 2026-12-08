@@ -262,8 +262,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: true,
     // range: alcance del salto · durationMs: stun en el punto dulce
     base: { damage: 60, range: 320, durationMs: 1500, manaCost: 80 },
-    tier3Text: 'Tier III desactivada por ahora.',
-    implemented: false
+    tier3Text: 'Tier III desactivada por ahora.'
   }
 ];
 

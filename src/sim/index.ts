@@ -23,6 +23,7 @@ export * from './classes/warrior/provocar';
 export * from './classes/warrior/shared';
 export * from './classes/warrior/spin';
 export * from './classes/warrior/castigo';
+export * from './classes/warrior/salto';
 export * from './player/storedDamage';
 export * from './classes/registry';
 export * from './room/layout';

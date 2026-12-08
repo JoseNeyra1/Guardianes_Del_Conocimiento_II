@@ -247,6 +247,27 @@ export const BALANCE = {
         { above: 0.5, mult: 1.5 },
         { above: 0, mult: 2 }
       ]
+    },
+    /**
+     * v0.18.5: SALTO DEL INTI [X] (definitiva). Salta hacia el cursor (hasta el alcance de
+     * `skillCatalog.ts`), invulnerable en el aire. Al caer atrae a los del radio; los de justo
+     * debajo no se mueven, reciben más daño y el stun largo (`durationMs` del catálogo).
+     */
+    salto: {
+      /** Tiempo en el aire. */
+      airMs: 520,
+      /** Salto mínimo (con el cursor encima del guerrero). */
+      minRange: 48,
+      /** Radio de atracción al caer, y el punto dulce (justo debajo) dentro de él. */
+      landRadius: 170,
+      sweetRadius: 56,
+      sweetDamageMult: 1.6,
+      /** Los atraídos quedan a esta distancia del punto de caída, aturdidos (y vulnerables) este tiempo. */
+      pullStopDist: 52,
+      pullStunMs: 600,
+      /** Cuánto se puede atraer a un jefe (px) y en cuánto tiempo. */
+      bossPullMax: 90,
+      bossPullMs: 220
     }
   },
   /** v0.18.1: estados que cambian el daño. Vulnerable: recibe ×1,25. */

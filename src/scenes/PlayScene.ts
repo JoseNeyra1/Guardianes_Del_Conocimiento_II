@@ -573,7 +573,7 @@ export class PlayScene extends Phaser.Scene {
       setDoorsLocked: (locked) => this.roomView.setDoorsLocked(locked),
       spawnPixelSparks: (x, y, color, count) => this.fx.sparks(x, y, color, count),
       spawnDecorativeCornerPots: () => this.roomView.spawnCornerPots(),
-      spawnTerrain: (terrain) => this.roomView.spawnTerrain(terrain),
+      spawnTerrain: (terrain) => this.roomView.spawnTerrain(terrain, this.currentRoom.brokenRocks),
       collideWithWalls: (obj) => this.roomView.collideWithWalls(obj),
       refreshStats: () => this.refreshStats(),
       syncHud: () => this.syncHud(),
@@ -750,7 +750,7 @@ export class PlayScene extends Phaser.Scene {
     }
 
     // v0.11.2: el teclado y el mouse se traducen a UN comando por cuadro.
-    const cmd = ctl.build(this.getAimAngle());
+    const cmd = ctl.build(this.getAimAngle(), this.controls.aimDistFrom(this.player.x, this.player.y));
 
     // v0.6: inventario y depuración
     if (ctl.justDown('I')) {
@@ -823,6 +823,7 @@ export class PlayScene extends Phaser.Scene {
     // En el campamento no hay enemigos ni puertas; en un piso, cada sala se dibuja sola.
     if (!this.inHub) {
       this.enemySystem.render(this.simFrame.alpha);
+      this.roomView.syncBrokenRocks(this.currentRoom.brokenRocks);
       const locked = this.simWorld.terrain.doorsLocked;
       if (locked !== this.roomView.doorsLocked) this.roomView.setDoorsLocked(locked);
       ROOM_HANDLERS[this.currentRoom.kind].update?.(delta, this.currentRoom, this.roomCtx);

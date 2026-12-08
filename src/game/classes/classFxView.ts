@@ -260,6 +260,28 @@ export function playClassFx(host: ClassFxHost, by: PlayerId, fx: ClassFx): void 
       });
       break;
     }
+    case 'saltoImpact': {
+      // v0.18.5: la caída del Salto del Inti: onda que se abre hasta el radio de atracción,
+      // el punto dulce dorado y polvo
+      const { x, y, radius, sweetRadius } = fx;
+      const g = scene.add.graphics().setDepth(3);
+      const grow = { t: 0 };
+      const draw = () => {
+        g.clear();
+        g.fillStyle(0xfacc15, 0.45 * (1 - grow.t));
+        g.fillCircle(x, y, sweetRadius);
+        g.lineStyle(6, 0xfb923c, 0.9 * (1 - grow.t));
+        g.strokeCircle(x, y, radius * (0.3 + 0.7 * grow.t));
+        g.lineStyle(2, 0xfef3c7, 0.8 * (1 - grow.t));
+        g.strokeCircle(x, y, radius * (0.2 + 0.8 * grow.t) - 8);
+      };
+      scene.tweens.add({ targets: grow, t: 1, duration: 420, onUpdate: draw, onComplete: () => g.destroy() });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        host.sparks(x + Math.cos(a) * sweetRadius, y + Math.sin(a) * sweetRadius, 0xd6d3d1, 3);
+      }
+      break;
+    }
     case 'floatText': {
       const t = scene.add
         .text(fx.x, fx.y, fx.text, { fontFamily: 'monospace', fontSize: '13px', color: fx.color, stroke: '#000000', strokeThickness: 3 })

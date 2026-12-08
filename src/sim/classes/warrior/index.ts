@@ -4,7 +4,7 @@ import type { ClassCtx, ClassMovement } from '../types';
 /**
  * v0.18.0: el GUERRERO INCA (`mejoras/Guerrero inca.md`). Aquí va solo su ESTADO y el despacho;
  * el champi (combo de 2 mazazos) está en `champi.ts` y el mazazo en línea (v0.18.1) en `slam.ts`. Sus 4 habilidades (Provocar, Giro, Castigo
- * y Salto) van cada una en su archivo: v0.18.2 Provocar y la furia (`provocar.ts`), v0.18.3 el Giro (`spin.ts`), v0.18.4 el Castigo (`castigo.ts`, gasta `storedDamage` del jugador).
+ * y Salto) van cada una en su archivo: v0.18.2 Provocar y la furia (`provocar.ts`), v0.18.3 el Giro (`spin.ts`), v0.18.4 el Castigo (`castigo.ts`, gasta `storedDamage` del jugador), v0.18.5 el Salto (`salto.ts`).
  *
  * Armadura de casteo: ningún golpe corta lo que está haciendo. Hoy ninguna clase se interrumpe al
  * recibir daño; las habilidades del guerrero que se preparan (mazazo en línea, giro) no deben
@@ -25,6 +25,17 @@ export class WarriorSim {
   spinRadius = 0;
   spinDamage = 0;
 
+  // Salto del Inti [X]: en el aire, de dónde a dónde, y lo que hará al caer
+  saltoAir = false;
+  saltoMs = 0;
+  saltoStepMs = 0;
+  saltoFromX = 0;
+  saltoFromY = 0;
+  saltoToX = 0;
+  saltoToY = 0;
+  saltoDamage = 0;
+  saltoStunMs = 0;
+
   // Furia (Provocar): lo que queda y los enemigos golpeados en ella (curan si mueren)
   furyMs = 0;
   furyHit = new Set<number>();
@@ -37,7 +48,7 @@ export class WarriorSim {
 
   /** El mazazo en línea y el giro lo dejan quieto mientras se preparan y golpean. */
   isLockingMovement(): boolean {
-    return this.slamWindupMs > 0 || this.slamStrikeMs > 0 || this.spinWindupMs > 0 || this.spinStrikeMs > 0;
+    return this.slamWindupMs > 0 || this.slamStrikeMs > 0 || this.spinWindupMs > 0 || this.spinStrikeMs > 0 || this.saltoAir;
   }
 
   movement(): ClassMovement {
@@ -45,8 +56,9 @@ export class WarriorSim {
     return { mode: 'libre', speedFactor: 1 };
   }
 
+  /** En el aire del Salto es invulnerable. */
   isInvulnerable(): boolean {
-    return false;
+    return this.saltoAir;
   }
 
   /** Limpia todo al cambiar de sala. */
@@ -56,6 +68,8 @@ export class WarriorSim {
     this.slamCooldownMs = 0;
     this.spinWindupMs = 0;
     this.spinStrikeMs = 0;
+    this.saltoAir = false;
+    this.saltoMs = 0;
     this.furyHit.clear();
   }
 

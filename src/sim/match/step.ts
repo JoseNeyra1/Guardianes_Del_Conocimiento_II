@@ -61,6 +61,7 @@ export function stepMatch(match: SimMatch, cmds: readonly (PlayerCommand | undef
     if (!cmd || !kit) return;
     const fresh = cmd.seq !== p.lastSeq;
     kit.aim = cmd.aim;
+    kit.aimDist = cmd.aimDist;
     if (fresh) dispatchCommand(match, p, kit, cmd);
     reconcileKit(match, p, kit, cmd, fresh);
     kit.step(dtMs);

@@ -77,6 +77,23 @@ export function stunBoss(world: SimWorld, ms: number): boolean {
   return true;
 }
 
+/**
+ * v0.18.5: atrae al jefe hacia (x, y) hasta quedar a `stopDist`, como mucho `maxDist` px, en
+ * `ms` (desliza como en el bloqueo). Solo en combate; también al jefe final.
+ */
+export function pullBoss(world: SimWorld, x: number, y: number, stopDist: number, maxDist: number, ms: number): boolean {
+  const b = bossAlive(world);
+  if (!b || b.state.phase !== 'COMBAT' || b.glide) return false;
+  const dx = x - b.body.x;
+  const dy = y - b.body.y;
+  const d = Math.hypot(dx, dy);
+  const move = Math.min(maxDist, d - stopDist);
+  if (move <= 1) return false;
+  b.glide = { fromX: b.body.x, fromY: b.body.y, toX: b.body.x + (dx / d) * move, toY: b.body.y + (dy / d) * move, durMs: ms, elapsedMs: 0 };
+  setVelocity(b, 0, 0);
+  return true;
+}
+
 /** v0.18.2: provoca al jefe `ms`: va por `playerId` (también el jefe final). */
 export function tauntBoss(world: SimWorld, playerId: string, ms: number): boolean {
   const b = bossAlive(world);

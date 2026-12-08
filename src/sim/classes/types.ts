@@ -86,6 +86,8 @@ export type ClassFx =
   | { k: 'maceSpin'; x: number; y: number; radius: number; sweetFrom: number }
   /** v0.18.4: la onda del Castigo, un trapecio desde (x, y) hacia `angle`. */
   | { k: 'castigoWave'; x: number; y: number; angle: number; length: number; nearWidth: number; farWidth: number }
+  /** v0.18.5: la caída del Salto en (x, y): onda del radio de atracción y el punto dulce. */
+  | { k: 'saltoImpact'; x: number; y: number; radius: number; sweetRadius: number }
   | { k: 'floatText'; x: number; y: number; text: string; color: string }
   | { k: 'skillCast'; id: SkillId; tier: number; level: number; charge?: number };
 

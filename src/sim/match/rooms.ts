@@ -7,7 +7,8 @@ import type { SimPlayer } from '../player/playerSim';
 import { setBushes } from '../room/bushes';
 import type { RoomUse } from '../room/roomUse';
 import { SIM_ROOMS, useRoom, type RoomLayout } from '../room/logic';
-import { addTerrainLayout, applyTerrain, buildRoomTerrain } from '../room/terrain';
+import { addTerrainLayout, applyTerrain, buildRoomTerrain, rockKey, setTerrainRocks, standingRocks, syncTerrainSolids } from '../room/terrain';
+import { TILE_SIZE, tileToWorld } from '../room/layout';
 import type { SimMatch } from './types';
 import { runOf, clearKits } from './players';
 
@@ -46,12 +47,35 @@ export function enterMatchRoom(match: SimMatch, roomId: string): DungeonRoom | n
     return r ? { kind: r.kind, secretHidden: r.secretHidden } : undefined;
   });
   const layout = roomLayout(room);
-  if (layout) addTerrainLayout(terrain, layout);
+  if (layout) addTerrainLayout(terrain, layout, room.brokenRocks);
   applyTerrain(world, terrain);
 
   // v0.14.2: enemigos, jefe, acertijo y puertas los pone el tipo de sala
   SIM_ROOMS[room.kind].enter(match, room);
   return room;
+}
+
+/**
+ * v0.18.5: rompe las rocas de la sala activa cuyo centro está a `r` o menos de (x, y) (más
+ * media baldosa). Quedan rotas en la sala (`brokenRocks`) y dejan de frenar. Devuelve los
+ * centros de las que rompió.
+ */
+export function breakRoomRocks(match: SimMatch, x: number, y: number, r: number): { x: number; y: number }[] {
+  const room = currentRoom(match);
+  const layout = room ? roomLayout(room) : null;
+  if (!room || !layout) return [];
+  const broken: { x: number; y: number }[] = [];
+  for (const o of standingRocks(layout.obstacles, room.brokenRocks)) {
+    const p = tileToWorld(o.col, o.row);
+    if (Math.hypot(p.x - x, p.y - y) > r + TILE_SIZE / 2) continue;
+    (room.brokenRocks ??= []).push(rockKey(o));
+    broken.push(p);
+  }
+  if (broken.length > 0) {
+    setTerrainRocks(match.world.terrain, standingRocks(layout.obstacles, room.brokenRocks));
+    syncTerrainSolids(match.world);
+  }
+  return broken;
 }
 
 /** Sólidos que solo frenan a los jugadores (el pilar del problema y los pedestales del acertijo). */

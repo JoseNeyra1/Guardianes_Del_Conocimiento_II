@@ -8,6 +8,9 @@ import type { ClassKit, ClassKitHost, ClassKitHud } from './types';
 const C = BALANCE.warrior.champi;
 const S = BALANCE.warrior.slam;
 const SP = BALANCE.warrior.spin;
+const J = BALANCE.warrior.salto;
+/** Altura máxima del salto en la vista (px). */
+const JUMP_HEIGHT = 80;
 
 /**
  * v0.18.0: GUERRERO INCA (`mejoras/Guerrero inca.md`). La lógica es del kit de la partida
@@ -17,7 +20,8 @@ const SP = BALANCE.warrior.spin;
  * y se marca la línea que va a golpear. v0.18.2: en furia, un aura roja; sobre los enemigos que él
  * provocó, una marca roja. v0.18.3: el giro marca su radio mientras se prepara y el champi da la
  * vuelta (el barrido lo dibuja el efecto `maceSpin`). v0.18.4: el daño acumulado se ve en la
- * ranura del Castigo y su onda es el efecto `castigoWave`.
+ * ranura del Castigo y su onda es el efecto `castigoWave`. v0.18.5: en el Salto, el sprite sube y
+ * baja en parábola sobre su sombra, se marca dónde caerá, y la caída es el efecto `saltoImpact`.
  */
 export class WarriorKit implements ClassKit {
   readonly classId = 'guerrero' as const;
@@ -42,6 +46,7 @@ export class WarriorKit implements ClassKit {
     const k = this.sim.sim;
     this.drawSlamLine(k.slamWindupMs, k.slamAngle);
     this.drawSpinRing(k.spinWindupMs, k.spinRadius);
+    this.drawJump();
     this.drawFury(k.furyMs);
     // Ángulo del mango: en reposo, hacia donde apunta y algo a la derecha; en un mazazo, barre
     // de +arco a −arco alrededor de la dirección del golpe
@@ -124,6 +129,28 @@ export class WarriorKit implements ClassKit {
     g.fillPoints(quad(0, S.length * t), true);
     g.fillStyle(0xfacc15, 0.3);
     g.fillPoints(quad(S.length - S.sweetLength, S.length), true);
+  }
+
+  /** Salto: sombra en el suelo, marca de caída y el sprite en parábola (la física no lo sube). */
+  private drawJump(): void {
+    const k = this.sim.sim;
+    if (!k.saltoAir) return;
+    const g = this.lineGfx;
+    const p = this.host.sprite;
+    const t = Math.min(1, 1 - k.saltoMs / J.airMs);
+    // Marca de caída: el radio de atracción y el punto dulce en dorado
+    g.lineStyle(2, 0xfb923c, 0.7);
+    g.strokeCircle(k.saltoToX, k.saltoToY, J.landRadius);
+    g.fillStyle(0xfb923c, 0.06 + 0.1 * t);
+    g.fillCircle(k.saltoToX, k.saltoToY, J.landRadius);
+    g.fillStyle(0xfacc15, 0.25 + 0.25 * t);
+    g.fillCircle(k.saltoToX, k.saltoToY, J.sweetRadius);
+    // Sombra donde está el cuerpo, más chica cuanto más alto
+    const lift = JUMP_HEIGHT * Math.sin(Math.PI * t);
+    const s = 1 - (0.45 * lift) / JUMP_HEIGHT;
+    g.fillStyle(0x000000, 0.35);
+    g.fillEllipse(p.x, p.y + 18, 34 * s, 12 * s);
+    p.y -= lift;
   }
 
   /** Radio del giro mientras se prepara: el borde (la cabeza del mazo) en dorado, se llena hacia el giro. */

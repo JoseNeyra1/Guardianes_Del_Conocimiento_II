@@ -27,6 +27,8 @@ export interface KitEnv {
   roomKind(): string | null;
   /** Golpe a los mecanismos del acertijo de la sala; true si chocó con uno. */
   puzzleSwordHit(x: number, y: number, r: number): boolean;
+  /** v0.18.5: rompe las rocas de la sala cerca de (x, y); devuelve los centros de las que rompió. */
+  breakRocks?(x: number, y: number, r: number): { x: number; y: number }[];
 }
 
 export interface PlayerKitSim {
@@ -35,6 +37,8 @@ export interface PlayerKitSim {
   readonly sim: object;
   /** Ángulo de apuntado del comando del paso (lo usan las habilidades). */
   aim: number;
+  /** v0.18.5: distancia al cursor del comando del paso (sin ella: el alcance máximo). */
+  aimDist?: number;
   primary(angle: number): void;
   secondaryDown(): void;
   secondaryUp(): void;

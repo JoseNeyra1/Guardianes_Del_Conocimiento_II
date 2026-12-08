@@ -7,7 +7,7 @@ import type { KitEnv, PlayerKitSim } from '../player/playerKit';
 import { SIM_ROOMS } from '../room/logic';
 import { ROOM_CENTER_X, ROOM_CENTER_Y } from '../room/layout';
 import type { SimMatch } from './types';
-import { currentRoom } from './rooms';
+import { breakRoomRocks, currentRoom } from './rooms';
 
 // v0.14.8: los jugadores de la partida: agregar, quitar, adoptar, su run, sus estadísticas y su kit.
 
@@ -88,7 +88,8 @@ function kitEnv(match: SimMatch, p: { id: string }): KitEnv {
     puzzleSwordHit: (x, y, r) => {
       const room = currentRoom(match);
       return Boolean(room && SIM_ROOMS[room.kind].swordHit?.(match, room, x, y, r));
-    }
+    },
+    breakRocks: (x, y, r) => breakRoomRocks(match, x, y, r)
   };
 }
 

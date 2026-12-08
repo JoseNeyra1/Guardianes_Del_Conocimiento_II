@@ -103,6 +103,8 @@ function bot(classId, hostCode) {
                 // v0.18.4: daño acumulado para el Castigo
                 note('acumulado', p.state.storedDamage > 0);
                 note('castigo', (sim.cooldowns.castigo ?? 0) > 0);
+                // v0.18.5: Salto del Inti (definitiva): en el aire
+                note('salto', sim.saltoAir);
               } else {
                 note('balas', sim.bullets.length > 0);
                 note('lazo', sim.lassoMs > 0);

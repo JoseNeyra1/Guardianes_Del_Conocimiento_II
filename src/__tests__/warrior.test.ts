@@ -27,6 +27,14 @@ import {
   castigoHpMult,
   inCastigo,
   storeDamage,
+  saltoLanding,
+  stepPlayer,
+  emptyCommand,
+  enterMatchRoom,
+  roomLayout,
+  breakRoomRocks,
+  setRoomGeometry,
+  tileToWorld,
   spawnBoss,
   stepBoss,
   boundsFromBox,
@@ -91,17 +99,16 @@ describe('guerrero inca: catálogo', () => {
     expect(s.shield).toBeNull();
   });
 
-  it('solo se ofrecen las habilidades hechas (v0.18.4: Provocar, Giro y Castigo); la definitiva sin hacer no se otorga', () => {
-    for (const id of ['provocar', 'giro', 'castigo'] as const) expect(isSkillImplemented(id)).toBe(true);
-    expect(isSkillImplemented('salto')).toBe(false);
+  it('v0.18.5: sus 4 habilidades están hechas: 3 elecciones y la definitiva (Salto) en el nivel 10', () => {
+    for (const id of ['provocar', 'giro', 'castigo', 'salto'] as const) expect(isSkillImplemented(id)).toBe(true);
     expect(choosableSkillsOf('guerrero')).toEqual(['provocar', 'giro', 'castigo']);
     const run = createRunState('guerrero');
     const res = grantXp(run, 1e7);
     expect(run.level).toBe(BALANCE.levels.maxLevel);
-    // Las 3 elecciones (niveles 3, 5 y 8); la definitiva todavía no
     expect(res.newSkillChoices).toBe(3);
     expect(run.pendingSkillChoices).toBe(3);
-    expect(res.ultimateUnlocked).toBe(false);
+    expect(res.ultimateUnlocked).toBe(true);
+    expect(run.skillsUnlocked).toContain('salto');
     expect(skillChoiceOptions(run)).toEqual(['provocar', 'giro', 'castigo']);
   });
 
@@ -571,5 +578,142 @@ describe('guerrero inca: daño acumulado y Castigo (v0.18.4)', () => {
     runOf(m, g).hp = 1;
     applyMatchEvent(m, { type: 'enemyStrike', id: 1, damage: 40, fromX: 520, fromY: 400 });
     expect(g.state.storedDamage).toBe(0);
+  });
+});
+
+describe('guerrero inca: Salto del Inti (v0.18.5)', () => {
+  const X = SKILL_BY_ID.salto;
+  const J = BALANCE.warrior.salto;
+
+  function cast(kit: WarriorKitSim, run: RunState, aim = 0, dist?: number): void {
+    run.skillsUnlocked = ['salto'];
+    run.mana = computePlayerStats(run).maxMana;
+    kit.aim = aim;
+    kit.aimDist = dist;
+    kit.skillDown('salto');
+  }
+
+  /** Avanza el kit y mueve al jugador como la partida (kit, luego el paso del jugador). */
+  function fly(w: SimWorld, kit: WarriorKitSim, ms: number): void {
+    for (let t = 0; t < ms; t += w.stepMs) {
+      kit.step(w.stepMs);
+      stepPlayer(w, kit.player, emptyCommand(), w.stepMs, { moveSpeed: 200, movement: kit.movement() });
+      advanceTime(w);
+    }
+  }
+
+  it('salta a la distancia del cursor (hasta su alcance), invulnerable en el aire, y gasta todo el maná', () => {
+    const { w, kit, run } = rig('COMBAT', 300, 400);
+    cast(kit, run, 0, 200);
+    expect(run.mana).toBe(0);
+    expect(kit.cooldownRemaining('salto')).toBe(X.cooldownMs);
+    expect(kit.isInvulnerable()).toBe(true);
+    expect(kit.movement().mode).toBe('aire');
+    // Sin ataque básico en el aire
+    kit.primary(0);
+    expect(kit.player.state.attackCooldownMs).toBe(0);
+    fly(w, kit, J.airMs + 2 * w.stepMs);
+    expect(kit.isInvulnerable()).toBe(false);
+    expect(kit.player.body.x).toBeCloseTo(500, 0);
+    expect(kit.player.body.y).toBeCloseTo(400, 0);
+    // Más allá del alcance: llega solo hasta el alcance
+    const r2 = rig('COMBAT', 250, 400);
+    cast(r2.kit, r2.run, 0, 2000);
+    fly(r2.w, r2.kit, J.airMs + 2 * r2.w.stepMs);
+    expect(r2.kit.player.body.x).toBeCloseTo(250 + X.base.range, 0);
+  });
+
+  it('pasa por encima de las rocas; si cae en una, aterriza antes, y nunca sale de la sala', () => {
+    const { w } = rig('COMBAT', 300, 400);
+    const rock = { x: 480, y: 370, w: 64, h: 64 };
+    setRoomGeometry(w, w.room.bounds, [rock]);
+    // El punto (512, 400) está dentro de la roca: cae antes de ella, en la misma línea
+    const to = saltoLanding(w, 300, 400, 14, 0, 212);
+    expect(to.y).toBe(400);
+    expect(to.x).toBeLessThanOrEqual(rock.x - 14);
+    expect(to.x).toBeGreaterThan(440);
+    // Más allá de la roca está libre: la salta
+    expect(saltoLanding(w, 300, 400, 14, 0, 300).x).toBe(600);
+    // Contra el borde de la sala: se queda dentro
+    const edge = saltoLanding(w, 300, 400, 14, Math.PI, 300);
+    expect(edge.x - 14).toBeGreaterThanOrEqual(w.room.bounds.minX);
+  });
+
+  it('al caer: el de justo debajo recibe más daño y el stun largo sin moverse; los del radio son atraídos', () => {
+    const { w, kit, run } = rig('COMBAT', 300, 400);
+    const st = computeSkillStats(run, 'salto');
+    const under = spawnEnemy(w, 510, 410, 'melee');
+    const ring = spawnEnemy(w, 500 + J.landRadius - 20, 400, 'melee');
+    const out = spawnEnemy(w, 500 + J.landRadius + 80, 400, 'melee');
+    for (const e of [under, ring, out]) e.hp = e.maxHp = 1000;
+    cast(kit, run, 0, 200);
+    fly(w, kit, J.airMs + 2 * w.stepMs);
+    expect(1000 - under.hp).toBe(Math.round(st.damage * J.sweetDamageMult));
+    expect(1000 - ring.hp).toBe(st.damage);
+    expect(out.hp).toBe(1000);
+    expect(under.status.has(STATUS_TAG.stunned)).toBe(true);
+    expect(under.status.has(STATUS_TAG.vulnerable)).toBe(true);
+    expect(ring.status.has(STATUS_TAG.vulnerable)).toBe(true);
+    expect(Math.hypot(under.body.vx, under.body.vy)).toBe(0);
+    // El del radio va hacia el punto de caída
+    expect(ring.body.vx).toBeLessThan(0);
+    const before = ring.body.x;
+    for (let t = 0; t < 150; t += w.stepMs) {
+      stepEnemies(w, [], w.stepMs);
+      advanceTime(w);
+    }
+    expect(ring.body.x).toBeLessThan(before - 40);
+    expect(fxOf(w).some((f) => f.k === 'saltoImpact')).toBe(true);
+    // Stun: el largo dura más que el corto
+    for (let t = 0; t < J.pullStunMs + 100; t += w.stepMs) {
+      stepEnemies(w, [], w.stepMs);
+      advanceTime(w);
+    }
+    expect(ring.status.has(STATUS_TAG.stunned)).toBe(false);
+    expect(under.status.has(STATUS_TAG.stunned)).toBe(true);
+  });
+
+  it('sin la barra de maná llena no salta', () => {
+    const { kit, run } = rig();
+    run.skillsUnlocked = ['salto'];
+    run.mana = computePlayerStats(run).maxMana - 1;
+    kit.skillDown('salto');
+    expect(kit.sim.saltoAir).toBe(false);
+  });
+
+  it('el jefe final recibe la atracción y el daño, pero no se aturde', () => {
+    const { w, kit, run } = rig('BOSS', ROOM_CENTER_X - 200, ROOM_CENTER_Y);
+    const b = spawnBoss(w, buildFloorBossProfile(FINAL_FLOOR, new SeededRng('amaru-salto')));
+    b.body.x = ROOM_CENTER_X + 120;
+    b.body.y = ROOM_CENTER_Y;
+    const hp = b.state.hp;
+    cast(kit, run, 0, 200);
+    fly(w, kit, J.airMs + 2 * w.stepMs);
+    expect(b.state.hp).toBeLessThan(hp);
+    expect(b.status.has(STATUS_TAG.stunned)).toBe(false);
+    expect(b.glide).not.toBeNull();
+    expect(b.glide!.toX).toBeLessThan(b.glide!.fromX);
+  });
+
+  it('rompe las rocas de justo debajo: dejan de frenar y no vuelven al regresar a la sala', () => {
+    const m = createMatch({ seed: 'salto-rocas', classId: 'guerrero' });
+    addMatchPlayer(m, 'g', 500, 400, 'guerrero');
+    const room = Object.values(m.dungeon.rooms).find((r) => (roomLayout(r)?.obstacles.length ?? 0) > 0);
+    expect(room).toBeDefined();
+    enterMatchRoom(m, room!.id);
+    const o = roomLayout(room!)!.obstacles[0];
+    const c = tileToWorld(o.col, o.row);
+    const solidsBefore = m.world.room.solids.length;
+    const rocksBefore = m.world.terrain.rocks.length;
+    const broken = breakRoomRocks(m, c.x, c.y, 10);
+    expect(broken.length).toBeGreaterThan(0);
+    expect(room!.brokenRocks).toContain(`${o.col},${o.row}`);
+    expect(m.world.terrain.rocks.length).toBe(rocksBefore - broken.length);
+    expect(m.world.room.solids.length).toBe(solidsBefore - broken.length);
+    // Lejos de las rocas no rompe nada
+    expect(breakRoomRocks(m, -1000, -1000, 10)).toEqual([]);
+    // Al volver a entrar siguen rotas
+    enterMatchRoom(m, room!.id);
+    expect(m.world.terrain.rocks.length).toBe(rocksBefore - broken.length);
   });
 });

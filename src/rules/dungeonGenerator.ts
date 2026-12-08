@@ -121,6 +121,8 @@ export interface DungeonRoom {
    * una celda extra de una XL). Las puertas de la celda ancla siguen en `doors`.
    */
   cellDoors?: CellDoor[];
+  /** v0.18.5: rocas rotas (`"col,row"`, por el Salto del guerrero); no vuelven al regresar a la sala. */
+  brokenRocks?: string[];
 }
 
 /** v0.17.0: puerta en una celda de la sala (`dx`, `dy` desde la ancla), en el lado `dir`. */

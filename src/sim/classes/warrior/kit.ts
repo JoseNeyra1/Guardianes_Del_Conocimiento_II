@@ -9,15 +9,17 @@ import { castProvocar, stepFury } from './provocar';
 import { startSlam, stepSlam } from './slam';
 import { castGiro, stepSpin } from './spin';
 import { castCastigo } from './castigo';
+import { castSalto, saltoMovement, stepSalto } from './salto';
 import { WarriorSim } from './index';
 
 /**
  * v0.18.0: Guerrero inca: combo de champi. v0.18.1: mazazo en línea (clic derecho). Provocar ·
- * v0.18.2: Provocar y furia. v0.18.3: Giro. v0.18.4: Castigo. El Salto llega en la fase siguiente.
+ * v0.18.2: Provocar y furia. v0.18.3: Giro. v0.18.4: Castigo. v0.18.5: Salto del Inti (definitiva).
  */
 export class WarriorKitSim implements PlayerKitSim {
   readonly classId = 'guerrero' as const;
   aim = 0;
+  aimDist?: number;
   readonly sim: WarriorSim;
   readonly ctx: ClassCtx;
 
@@ -45,7 +47,7 @@ export class WarriorKitSim implements PlayerKitSim {
     if (id === 'provocar') castProvocar(this);
     else if (id === 'giro') castGiro(this);
     else if (id === 'castigo') castCastigo(this);
-    // 0.18.5: Salto
+    else if (id === 'salto') castSalto(this);
   }
 
   skillUp(_id: SkillId): void {}
@@ -56,10 +58,12 @@ export class WarriorKitSim implements PlayerKitSim {
     this.sim.step(dtMs);
     stepSlam(this, dtMs);
     stepSpin(this, dtMs);
+    stepSalto(this, dtMs);
     stepFury(this, dtMs);
   }
 
   movement(): PlayerMovement {
+    if (this.sim.saltoAir) return saltoMovement(this);
     return this.sim.movement();
   }
 
@@ -93,6 +97,15 @@ export const WARRIOR_NET = {
   spinStrikeMs: 'net',
   spinRadius: 'net',
   spinDamage: 'net',
+  saltoAir: 'net',
+  saltoMs: 'net',
+  saltoStepMs: 'net',
+  saltoFromX: 'net',
+  saltoFromY: 'net',
+  saltoToX: 'net',
+  saltoToY: 'net',
+  saltoDamage: 'net',
+  saltoStunMs: 'net',
   furyMs: 'net',
   furyHit: 'net'
 } as const satisfies Record<SimFields<WarriorSim>, NetRole>;

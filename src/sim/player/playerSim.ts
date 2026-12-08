@@ -62,7 +62,9 @@ export function nearestPlayer(players: readonly SimPlayer[], x: number, y: numbe
 export type PlayerMovement =
   | { mode: 'libre'; speedFactor: number }
   | { mode: 'bloqueado' }
-  | { mode: 'forzado'; vx: number; vy: number };
+  | { mode: 'forzado'; vx: number; vy: number }
+  /** v0.18.5: en el aire (Salto del guerrero): se mueve sin chocar con rocas, solo con los bordes. */
+  | { mode: 'aire'; vx: number; vy: number };
 
 export interface PlayerStepOpts {
   /** Velocidad al caminar (px/s), de las estadísticas del jugador. */
@@ -126,7 +128,7 @@ export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dt
   }
 
   const move = opts.movement;
-  if (move.mode === 'forzado') {
+  if (move.mode === 'forzado' || move.mode === 'aire') {
     body.vx = move.vx;
     body.vy = move.vy;
   } else if (move.mode === 'bloqueado') {
@@ -153,7 +155,9 @@ export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dt
 
   geo.bounds = world.playerBounds;
   const extra = world.room.playerSolids;
-  if (extra.length === 0) {
+  if (move.mode === 'aire') {
+    geo.solids = [];
+  } else if (extra.length === 0) {
     geo.solids = world.room.solids;
   } else {
     solidsScratch.length = 0;

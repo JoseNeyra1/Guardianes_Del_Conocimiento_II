@@ -1,0 +1,39 @@
+import type { SkillId } from '../../../data/skillCatalog';
+import type { ClassCtx, ClassMovement } from '../types';
+
+/**
+ * v0.18.0: el GUERRERO INCA (`mejoras/Guerrero inca.md`). Aquí va solo su ESTADO y el despacho;
+ * el champi (combo de 2 mazazos) está en `champi.ts`. Sus 4 habilidades (Provocar, Giro, Castigo
+ * y Salto) llegan en las fases 0.18.2–0.18.5, cada una en su archivo.
+ *
+ * Armadura de casteo: ningún golpe corta lo que está haciendo. Hoy ninguna clase se interrumpe al
+ * recibir daño; las habilidades del guerrero que se preparan (mazazo en línea, giro) no deben
+ * mirar los golpes recibidos para cortarse.
+ */
+export class WarriorSim {
+  readonly cooldowns: Partial<Record<SkillId, number>> = { provocar: 0, giro: 0, castigo: 0, salto: 0 };
+
+  constructor(readonly ctx: ClassCtx) {}
+
+  cooldownRemaining(id: SkillId): number {
+    return Math.max(0, this.cooldowns[id] ?? 0);
+  }
+
+  movement(): ClassMovement {
+    return { mode: 'libre', speedFactor: 1 };
+  }
+
+  isInvulnerable(): boolean {
+    return false;
+  }
+
+  /** Limpia todo al cambiar de sala. */
+  clear(): void {}
+
+  step(dt: number): void {
+    for (const id of Object.keys(this.cooldowns) as SkillId[]) {
+      const cd = this.cooldowns[id] ?? 0;
+      if (cd > 0) this.cooldowns[id] = cd - dt;
+    }
+  }
+}

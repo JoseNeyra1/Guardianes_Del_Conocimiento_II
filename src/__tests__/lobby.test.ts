@@ -43,15 +43,15 @@ describe('lobby (v0.12.3)', () => {
     const r = room(lobby.create(who(1)));
     for (let i = 2; i <= MAX_ROOM_PLAYERS; i++) room(lobby.join(r.code, who(i)));
     expect(lobby.join(r.code, who(9))).toEqual({ ok: false, reason: 'ROOM_FULL' });
-    // Con solo 2 clases, los jugadores 3 y 4 entran sin clase y no pueden tomar una ocupada
-    expect(r.players[2].classId).toBeNull();
-    expect(lobby.pickClass('g:3', 'caballero')).toEqual({ ok: false, reason: 'CLASS_TAKEN' });
-    expect(lobby.pickClass('g:3', 'mago')).toEqual({ ok: false, reason: 'BAD_CLASS' });
-    expect(lobby.setReady('g:3', true)).toEqual({ ok: false, reason: 'NO_CLASS' });
+    // Con 3 clases (v0.18.0: el guerrero), el jugador 4 entra sin clase y no puede tomar una ocupada
+    expect(r.players.map((p) => p.classId)).toEqual(['caballero', 'pistolero', 'guerrero', null]);
+    expect(lobby.pickClass('g:4', 'caballero')).toEqual({ ok: false, reason: 'CLASS_TAKEN' });
+    expect(lobby.pickClass('g:4', 'mago')).toEqual({ ok: false, reason: 'BAD_CLASS' });
+    expect(lobby.setReady('g:4', true)).toEqual({ ok: false, reason: 'NO_CLASS' });
     // Cambiar de clase libera la anterior
     expect(lobby.pickClass('g:1', 'caballero').ok).toBe(true);
     lobby.leave('g:2');
-    expect(lobby.pickClass('g:3', 'pistolero').ok).toBe(true);
+    expect(lobby.pickClass('g:4', 'pistolero').ok).toBe(true);
   });
 
   it('solo el anfitrión empieza, con todos listos; el servidor elige la semilla', () => {

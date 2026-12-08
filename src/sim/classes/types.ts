@@ -78,6 +78,8 @@ export type ClassFx =
   | { k: 'playerSlash'; angle: number }
   /** v0.12.5: arco del tajo de espada alrededor del jugador (combo; el final es dorado). */
   | { k: 'swordArc'; angle: number; radius: number; arcHalf: number; finisher: boolean }
+  /** v0.18.0: barrido del champi de derecha a izquierda; la cabeza del mazo (desde `sweetFrom`) brilla. */
+  | { k: 'maceArc'; angle: number; radius: number; arcHalf: number; sweetFrom: number }
   | { k: 'floatText'; x: number; y: number; text: string; color: string }
   | { k: 'skillCast'; id: SkillId; tier: number; level: number; charge?: number };
 

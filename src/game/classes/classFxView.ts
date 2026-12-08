@@ -113,6 +113,41 @@ export function playClassFx(host: ClassFxHost, by: PlayerId, fx: ClassFx): void 
       scene.tweens.add({ targets: g, alpha: 0, duration: 155, onComplete: () => g.destroy() });
       break;
     }
+    case 'maceArc': {
+      // v0.18.0: barrido del champi de derecha a izquierda (del lado derecho del que mira al
+      // izquierdo). Una banda gruesa de piedra y bronce, con la cabeza del mazo en dorado.
+      const { x, y } = host.sprite;
+      const { angle, radius, arcHalf, sweetFrom } = fx;
+      const g = scene.add.graphics().setDepth(13);
+      const sweep = { t: 0 };
+      const draw = () => {
+        g.clear();
+        const from = angle + arcHalf;
+        const to = from - arcHalf * 2 * sweep.t;
+        g.lineStyle(radius - sweetFrom + 6, 0x110c15, 0.35);
+        g.beginPath();
+        g.arc(x, y, (radius + sweetFrom) / 2, to, from, false);
+        g.strokePath();
+        g.lineStyle(radius - sweetFrom - 4, 0xa8a29e, 0.55);
+        g.beginPath();
+        g.arc(x, y, (radius + sweetFrom) / 2, to, from, false);
+        g.strokePath();
+        g.lineStyle(7, 0xfacc15, 0.95);
+        g.beginPath();
+        g.arc(x, y, radius - 4, to, from, false);
+        g.strokePath();
+        g.fillStyle(0xfef3c7, 1);
+        g.fillCircle(x + Math.cos(to) * (radius - 4), y + Math.sin(to) * (radius - 4), 6);
+      };
+      scene.tweens.add({
+        targets: sweep,
+        t: 1,
+        duration: 110,
+        onUpdate: draw,
+        onComplete: () => scene.tweens.add({ targets: g, alpha: 0, duration: 170, onComplete: () => g.destroy() })
+      });
+      break;
+    }
     case 'floatText': {
       const t = scene.add
         .text(fx.x, fx.y, fx.text, { fontFamily: 'monospace', fontSize: '13px', color: fx.color, stroke: '#000000', strokeThickness: 3 })

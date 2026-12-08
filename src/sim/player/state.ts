@@ -88,17 +88,26 @@ export function tickPlayerTimers(p: PlayerState, delta: number): { invulnEnded: 
   return { invulnEnded };
 }
 
+/** v0.18.0: golpes del combo y esperas (la espada usa el de 3; el champi, el suyo de 2). */
+export interface ComboTiming {
+  hits: number;
+  hitCooldownMs: number;
+  finisherCooldownMs: number;
+}
+
+const SWORD_COMBO: ComboTiming = { hits: 3, hitCooldownMs: PLAYER_TIMING.hitCooldownMs, finisherCooldownMs: PLAYER_TIMING.finisherCooldownMs };
+
 /**
- * Empieza un golpe del combo si se puede. Devuelve si es el remate (3.er golpe), o null si
+ * Empieza un golpe del combo si se puede. Devuelve si es el remate (último golpe), o null si
  * todavía hay espera.
  */
-export function startComboSwing(p: PlayerState, angle: number): { isFinisher: boolean } | null {
+export function startComboSwing(p: PlayerState, angle: number, combo: ComboTiming = SWORD_COMBO): { isFinisher: boolean } | null {
   if (p.attackCooldownMs > 0) return null;
   p.facingAngle = angle;
-  p.comboIndex = (p.comboIndex + 1) % 3;
+  p.comboIndex = (p.comboIndex + 1) % combo.hits;
   p.comboResetMs = PLAYER_TIMING.comboResetMs;
   const isFinisher = p.comboIndex === 0;
-  p.attackCooldownMs = isFinisher ? PLAYER_TIMING.finisherCooldownMs : PLAYER_TIMING.hitCooldownMs;
+  p.attackCooldownMs = isFinisher ? combo.finisherCooldownMs : combo.hitCooldownMs;
   p.attackLungeMs = PLAYER_TIMING.lungeMs;
   return { isFinisher };
 }

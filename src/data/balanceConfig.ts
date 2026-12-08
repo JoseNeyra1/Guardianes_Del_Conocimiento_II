@@ -164,6 +164,27 @@ export const BALANCE = {
       streakBonusShots: 1
     }
   },
+  /**
+   * v0.18.0: GUERRERO INCA (`mejoras/Guerrero inca.md`, cifras de prueba de
+   * `mejoras/Plan_Guerrero_Inca_0.18.md`). El champi pega 35 % más lento y con un arco 35 % más
+   * grande que la espada del caballero (215 ms, radio 70, medio arco 0,92); el daño base (+35 %)
+   * está en `classCatalog.ts`.
+   */
+  warrior: {
+    champi: {
+      /** Golpes del combo (los dos iguales). */
+      comboHits: 2,
+      /** Espera tras cada golpe: 215 × 1,35. */
+      hitCooldownMs: 290,
+      radius: 95,
+      arcHalf: 1.24,
+      /** Punto dulce: la cabeza del mazo, el último tramo del alcance (desde esta distancia). */
+      sweetSpotFrom: 60,
+      sweetSpotMult: 1.3,
+      /** Empuje: el de la espada (290) × 1,25. */
+      knockback: 362
+    }
+  },
   shield: {
     /** Multiplicador de velocidad mientras se bloquea (más lento a cambio de bloquear). */
     moveSpeedFactor: 0.55,

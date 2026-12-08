@@ -7,7 +7,7 @@ import type { SkillId } from './skillCatalog';
  * `game/classes/` + sus habilidades en `skillCatalog.ts`.
  */
 
-export type ClassId = 'caballero' | 'pistolero';
+export type ClassId = 'caballero' | 'pistolero' | 'guerrero';
 
 export interface ClassBaseStats {
   maxHp: number;
@@ -99,6 +99,32 @@ export const CLASS_CATALOG: readonly ClassDef[] = [
     secondaryName: 'Qorilazo',
     controls:
       'WASD Mover · Clic/J Disparar · Clic der. Qorilazo · Espacio Dash · Q R F X Habilidades · E Interactuar · I Inventario · 1 Poción · 2 Bomba'
+  },
+  {
+    // v0.18.0 (`mejoras/Guerrero inca.md`): tanque berserker con champi. Las habilidades llegan
+    // en las fases 0.18.1–0.18.5; mientras tanto no se ofrecen al subir de nivel.
+    id: 'guerrero',
+    name: 'Guerrero inca',
+    icon: '🪓',
+    tagline: 'Champi y control, tanque berserker',
+    description:
+      'Combo de 2 mazazos con el champi: pega lento pero duro y con mucho alcance. La cabeza del mazo es su punto dulce (más daño). Sus habilidades no se cortan al recibir golpes. Más vida, pero más lento y con menos maná.',
+    base: { maxHp: 140, damage: 32, moveSpeed: 230, maxMana: 80 },
+    sheet: {
+      key: 'player_warrior',
+      url: 'lpc/warrior.png',
+      json: 'lpc/warrior.json',
+      animPrefix: 'war',
+      attackFrames: 6,
+      attackFrameRate: 21
+    },
+    skills: ['provocar', 'giro', 'castigo', 'salto'],
+    ultimate: 'salto',
+    usesShield: false,
+    weaponName: 'Champi',
+    secondaryName: 'Mazazo en línea',
+    controls:
+      'WASD Mover · Clic/J Champi · Espacio Dash · Q R F X Habilidades · E Interactuar · I Inventario · 1 Poción · 2 Bomba'
   }
 ];
 

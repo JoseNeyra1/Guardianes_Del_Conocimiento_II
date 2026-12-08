@@ -15,6 +15,38 @@ Reglas para versionar:
 
 ---
 
+## [0.18.0] — alpha 0.18 — 2026-12-08
+
+Primera fase del **Guerrero inca** (`mejoras/Guerrero inca.md`, plan en `mejoras/Plan_Guerrero_Inca_0.18.md`): la clase base con su champi. Sus habilidades llegan en las fases 0.18.1–0.18.5. Rama `guerrero-0.18`. Todas las cifras son de prueba.
+
+### Añadido
+- **Clase `guerrero`** en `classCatalog.ts`: 140 de vida, 32 de daño base (+35 % sobre el caballero), velocidad 230 y 80 de maná. Se puede elegir en el lobby.
+- **Champi (clic / J):** combo de 2 mazazos iguales, de derecha a izquierda (`sim/classes/warrior/champi.ts`).
+  - Cada golpe espera 290 ms (35 % más lento que los 215 ms de la espada).
+  - El alcance es de 95 px y el medio arco de 1,24 rad: los dos, 35 % más grandes que los de la espada.
+  - **Punto dulce:** la cabeza del mazo, desde 60 px del guerrero, pega ×1,3, también al jefe.
+  - Empuja con 362, un 25 % más que la espada (290).
+  - Igual que la espada: un pequeño impulso hacia adelante, maná por golpe acertado, y golpea a los jefes, los tótems y los mecanismos de los acertijos. Con la piedra del Amaru en la mano, la lanza.
+- Cifras en `BALANCE.warrior.champi` (`balanceConfig.ts`).
+- **Sus 4 habilidades en el catálogo**, con sus cifras de prueba: Provocar [Q], Giro [R], Castigo [F] y Salto del Inti [X], la definitiva. Están marcadas como no hechas (`implemented: false`).
+  - El Salto pide la barra de maná llena: el plan decía 100 de maná, pero el guerrero solo tiene 80.
+- **Vista** (`game/classes/WarriorKit.ts`): el champi en la mano (mango de madera y cabeza estrellada de bronce), que barre de derecha a izquierda en cada mazazo. El efecto `maceArc` dibuja una banda de piedra con la cabeza del mazo en dorado.
+- **Sprite LPC** (`tools/lpc/compose-warrior.mjs` → `public/lpc/warrior.png` y `warrior.json`): piel morena, unku dorado, falda y faja rojas, llautu (cintillo rojo), orejeras, collar y brazaletes de oro, y sandalias. Los créditos de las 11 capas nuevas están en `CREDITS.txt`.
+- `tools/classBot.mjs`: un segundo argumento elige la clase del invitado (`node tools/classBot.mjs 25 guerrero`).
+- Tests en `warrior.test.ts`: estadísticas, el combo de 2 golpes con su espera, el punto dulce, el empuje, el alcance, y que no se ofrecen ni se otorgan habilidades sin hacer.
+
+### Cambiado
+- **Habilidades sin hacer:** `choosableSkillsOf` solo da las que ya están hechas, y la definitiva solo se otorga al nivel 10 si está hecha (`isSkillImplemented`).
+- **Subir de nivel:** una elección de habilidad solo se suma si queda alguna para elegir. Si no, el panel de elección se abriría vacío y no se puede cerrar.
+- `startComboSwing` (`sim/player/state.ts`) recibe el combo (golpes y esperas). Por defecto sigue siendo el de 3 golpes de la espada.
+- Tests: `lobby.test.ts` cuenta 3 clases (el cuarto jugador entra sin clase). `classes.test.ts` pide 3 habilidades elegibles por clase en el catálogo, y que solo se ofrezcan las hechas.
+
+### Pendiente
+- **Armadura de casteo:** hoy ningún golpe interrumpe a ninguna clase, así que todavía no hay nada que proteger. Importará con el mazazo en línea y el giro, que se preparan quietos (0.18.1 y 0.18.3).
+- Clic derecho (mazazo en línea y vulnerable): fase 0.18.1.
+
+---
+
 ## [0.17.0] — alpha 0.17 — 2026-12-08
 
 Salas XL con entradas por varios lados: el último punto de mapa de `mejoras/mejoras4.md`. Antes todas las puertas de una sala XL estaban en su celda ancla, y donde una celda extra tocaba otra sala solo había pared. Rama `salas-xl-0.17`. El protocolo sigue en 9 (el mapa sale de la semilla en el cliente y en el servidor).

@@ -4,6 +4,7 @@ import type { KitEnv, PlayerKitSim } from '../player/playerKit';
 import type { SimPlayer } from '../player/playerSim';
 import { GUNSLINGER_CLASS } from './gunslinger/kit';
 import { KNIGHT_CLASS } from './knight/kit';
+import { WARRIOR_CLASS } from './warrior/kit';
 
 /**
  * v0.14.5: REGISTRO DE CLASES de la simulación. Cada clase es un módulo con su kit (lo que hace
@@ -22,7 +23,8 @@ export interface ClassSimModule<K extends PlayerKitSim = PlayerKitSim> {
 
 export const SIM_CLASSES: Record<ClassId, ClassSimModule> = {
   caballero: KNIGHT_CLASS,
-  pistolero: GUNSLINGER_CLASS
+  pistolero: GUNSLINGER_CLASS,
+  guerrero: WARRIOR_CLASS
 };
 
 export function createPlayerKit(classId: ClassId, env: KitEnv, p: SimPlayer): PlayerKitSim {

@@ -1,6 +1,7 @@
 import type { ClassId } from '../../data/classCatalog';
 import { GunslingerKit } from './GunslingerKit';
 import { KnightKit } from './KnightKit';
+import { WarriorKit } from './WarriorKit';
 import type { ClassKit, ClassKitHost } from './types';
 
 /**
@@ -14,5 +15,6 @@ export interface ClassViewModule {
 
 export const CLASS_VIEWS: Record<ClassId, ClassViewModule> = {
   caballero: { createKit: (host) => new KnightKit(host) },
-  pistolero: { createKit: (host) => new GunslingerKit(host) }
+  pistolero: { createKit: (host) => new GunslingerKit(host) },
+  guerrero: { createKit: (host) => new WarriorKit(host) }
 };

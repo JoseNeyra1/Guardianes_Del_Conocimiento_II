@@ -386,3 +386,111 @@ describe('servidor de partidas (v0.12.2)', () => {
     await b.closedP;
   });
 });
+
+describe('capacidad del servidor (v0.14.7)', () => {
+  let srv2;
+  let gs2;
+  let url2;
+  const warns = [];
+  beforeAll(async () => {
+    srv2 = http.createServer((_req, res) => res.end('ok'));
+    gs2 = attachGameServer(srv2, {
+      // Servidor compilado: con huella de datos
+      game: { ...game, DATA_HASH: 'huella000001' },
+      maxPlayers: 2,
+      maxMatches: 1,
+      tickBudgetMs: -1, // todo tick "se pasa": para ver el aviso
+      log: { error() {}, warn: (...a) => warns.push(a.join(' ')), log() {} },
+      async identify(req) {
+        const id = req.headers['x-test-id'] || 'cap000000001';
+        return { id: `g:${id}`, kind: 'invitado', name: `J-${id}` };
+      }
+    });
+    await new Promise((r) => srv2.listen(0, '127.0.0.1', r));
+    url2 = `ws://127.0.0.1:${srv2.address().port}${WS_PATH}`;
+  });
+  afterAll(async () => {
+    gs2.close();
+    await new Promise((r) => srv2.close(r));
+  });
+
+  /** Cliente contra el segundo servidor (mismo armado que `connect`). */
+  function connect2(id, h = 'huella000001') {
+    const ws = new WebSocket(url2, { headers: { 'x-test-id': id } });
+    const msgs = [];
+    const waiters = [];
+    const c = { ws, msgs };
+    ws.on('message', (d) => {
+      msgs.push(decodeServer(d.toString()));
+      waiters.splice(0).forEach((w) => w());
+    });
+    c.closedP = new Promise((res) => ws.on('close', (code) => res(code)));
+    c.until = async (pred) => {
+      for (;;) {
+        const m = msgs.find((x) => x && pred(x));
+        if (m) return m;
+        await new Promise((r) => waiters.push(r));
+      }
+    };
+    ws.on('open', () => ws.send(encode({ t: MSG.hello, v: PROTOCOL_VERSION, ...(h === null ? {} : { h }) })));
+    return c;
+  }
+
+  it('otra huella de datos (o ninguna) → VERSION, como un protocolo viejo', async () => {
+    const a = connect2('cap000000010', 'otra00000000');
+    expect(await a.until((m) => m.t === MSG.error)).toMatchObject({ code: 'VERSION' });
+    expect(await a.closedP).toBe(1008);
+    const b = connect2('cap000000011', null);
+    expect(await b.until((m) => m.t === MSG.error)).toMatchObject({ code: 'VERSION' });
+    await b.closedP;
+  });
+
+  it('tope de jugadores: el tercero recibe FULL; quien ya estaba puede volver', async () => {
+    const a = connect2('cap000000001');
+    const b = connect2('cap000000002');
+    await a.until((m) => m.t === MSG.welcome);
+    await b.until((m) => m.t === MSG.welcome);
+    const c = connect2('cap000000003');
+    expect(await c.until((m) => m.t === MSG.error)).toMatchObject({ code: 'FULL' });
+    expect(await c.closedP).toBe(1008);
+    // Otra pestaña del mismo jugador: reemplaza a la vieja aunque esté lleno
+    const a2 = connect2('cap000000001');
+    await a2.until((m) => m.t === MSG.welcome);
+    expect(await a.closedP).toBe(4000);
+    expect(gs2.stats().players).toBe(2);
+    a2.ws.close();
+    b.ws.close();
+    await a2.closedP;
+    await b.closedP;
+  });
+
+  it('tope de partidas: la segunda sala no puede empezar (SERVER_FULL); stats y aviso de tick lento', async () => {
+    const a = connect2('cap000000004');
+    await a.until((m) => m.t === MSG.welcome);
+    a.ws.send(encode({ t: MSG.createRoom }));
+    await a.until((m) => m.t === MSG.room && m.room);
+    a.ws.send(encode({ t: MSG.startMatch }));
+    await a.until((m) => m.t === MSG.snapshot);
+
+    const b = connect2('cap000000005');
+    await b.until((m) => m.t === MSG.welcome);
+    b.ws.send(encode({ t: MSG.createRoom }));
+    await b.until((m) => m.t === MSG.room && m.room);
+    b.ws.send(encode({ t: MSG.startMatch }));
+    const err = await b.until((m) => m.t === MSG.lobbyError);
+    expect(err).toMatchObject({ code: 'SERVER_FULL' });
+    expect(err.msg).toContain('lleno');
+
+    const s = gs2.stats();
+    expect(s).toMatchObject({ players: 2, matches: 1, limits: { matches: 1, players: 2, tickBudgetMs: -1 } });
+    expect(s.matchTickMs.avg).toBeGreaterThan(0);
+    expect(s.matchTickMs.worst).toBeGreaterThanOrEqual(s.matchTickMs.avg);
+    expect(s.snapshotBytes).toBeGreaterThan(100);
+    // Un solo aviso por partida cada 10 s, con el código de la sala
+    expect(warns.filter((w) => w.includes('tick lento'))).toHaveLength(1);
+    a.ws.close();
+    b.ws.close();
+    await a.closedP;
+    await b.closedP;
+  });
+});

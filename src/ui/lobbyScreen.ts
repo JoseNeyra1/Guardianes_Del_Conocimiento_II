@@ -81,14 +81,16 @@ export function runLobby(): Promise<LobbyStart> {
         }
       }
       // Solo se redibuja si cambió algo visible (el ping cambia cada 2 s)
-      const key = JSON.stringify([s.status, room, s.lobbyError, myId]);
+      const key = JSON.stringify([s.status, room, s.lobbyError, myId, s.lastError]);
       if (key === lastKey) return;
       lastKey = key;
 
       card.replaceChildren();
       card.appendChild(el('div', 'login-title', room ? `Partida ${room.code}` : 'Partida'));
       if (s.status !== 'online') {
-        card.appendChild(el('p', 'login-hint', NET_TEXT[s.status]));
+        // v0.14.7: el servidor rechazó la conexión por estar lleno (el navegador reintenta solo)
+        const full = s.status !== 'outdated' && s.lastError?.startsWith('FULL');
+        card.appendChild(el('p', 'login-hint', full ? 'El servidor está lleno: hay muchos jugadores conectados. Reintentando en unos segundos…' : NET_TEXT[s.status]));
         // En depuración se puede jugar sin servidor (la partida corre en el navegador)
         if (DEBUG_MODE && s.status !== 'outdated') {
           const skip = button('⚙ Jugar sin servidor (debug)');

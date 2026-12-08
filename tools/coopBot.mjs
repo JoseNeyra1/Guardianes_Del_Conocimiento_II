@@ -12,7 +12,7 @@ const secs = Number(process.argv[3] ?? 60);
 const ws = new WebSocket(`ws://localhost:${process.env.GAME_PORT ?? 3001}/ws`);
 let seq = 0, playing = false, t0 = 0, snaps = 0, me = '';
 const send = (m) => ws.send(encode(m));
-ws.on('open', () => send({ t: MSG.hello, v: PROTOCOL_VERSION }));
+ws.on('open', () => send({ t: MSG.hello, v: PROTOCOL_VERSION, h: game.DATA_HASH }));
 ws.on('message', (d) => {
   const m = decodeServer(d.toString());
   if (!m) return;

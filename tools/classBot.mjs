@@ -31,7 +31,7 @@ function bot(classId, hostCode) {
     let actionId = 1;
     let errors = 0;
     let snaps = 0;
-    ws.on('open', () => send({ t: MSG.hello, v: PROTOCOL_VERSION }));
+    ws.on('open', () => send({ t: MSG.hello, v: PROTOCOL_VERSION, h: game.DATA_HASH }));
     ws.on('message', (d) => {
       const m = decodeServer(d.toString());
       if (!m) return;

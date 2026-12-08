@@ -164,7 +164,17 @@ const route = (method, pattern, handler) => {
   routes.push({ method, re, keys, handler });
 };
 
-route('GET', '/api/status', async () => ({ db: hasDb() }));
+/** v0.14.7: de dónde salen las cifras del servidor de partidas (lo conecta server.mjs). */
+let gameStats = null;
+export function setGameStats(fn) {
+  gameStats = fn;
+}
+
+// v0.14.7: además, cuánta gente juega y cuánto cuesta (solo números: sin ids ni códigos de sala)
+route('GET', '/api/status', async () => {
+  const g = gameStats?.();
+  return { db: hasDb(), game: g ? { players: g.players, rooms: g.rooms, matches: g.matches, matchTickMs: g.matchTickMs, snapshotBytes: g.snapshotBytes, limits: g.limits, ping: g.ping } : null };
+});
 
 // ── Alumno ──
 route('POST', '/api/student/login', async (req, res, body) => {

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { handleApi, studentCronica } from './server/api.mjs';
+import { handleApi, setGameStats, studentCronica } from './server/api.mjs';
 import { guestId, newGuestCookie, sessionId } from './server/auth.mjs';
 import { migrate, pool, query } from './server/db.mjs';
 import { attachGameServer } from './server/game/gameServer.mjs';
@@ -206,11 +206,19 @@ async function migrateWithRetry(attempt = 1) {
 // v0.12.2: servidor de partidas por WebSocket (/ws) en el mismo puerto. Usa el protocolo y la
 // simulación compilados en dist-server/ (`npm run build:server`); sin ellos, el juego por red no arranca.
 let gameServer = null;
+/** v0.14.7: un tope de capacidad desde una variable de entorno (entero positivo, o se ignora). */
+function envLimit(key, raw) {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? { [key]: n } : {};
+}
 try {
   const game = await import('./dist-server/game.mjs');
   gameServer = attachGameServer(server, {
     game,
     dev: process.env.NODE_ENV !== 'production',
+    // v0.14.7: topes de capacidad (sin variable, los de gameServer.mjs)
+    ...envLimit('maxMatches', process.env.MAX_MATCHES),
+    ...envLimit('maxPlayers', process.env.MAX_PLAYERS_ONLINE),
     // v0.12.6: el panel de depuración (?debug=1) actúa en el servidor: en desarrollo, o con GAME_DEBUG=1
     debug: process.env.NODE_ENV !== 'production' || process.env.GAME_DEBUG === '1',
     // v0.12.6: la Crónica del alumno (temas de su clase); el invitado usa todos los temas
@@ -231,6 +239,7 @@ try {
       return { id: `g:${id}`, kind: 'invitado', name: `Invitado ${id.slice(0, 4).toUpperCase()}`, setCookie: fresh?.cookie };
     }
   });
+  setGameStats(() => gameServer.stats());
 } catch (err) {
   console.warn('[juego] Sin servidor de partidas (¿falta `npm run build:server`?):', err.message);
 }

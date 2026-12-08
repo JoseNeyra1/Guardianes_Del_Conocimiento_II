@@ -52,7 +52,7 @@ function run({ batch, oneWayMs, jitterMs }) {
     let t0 = 0;
     let next = 0;
     const out = [];
-    ws.on('open', () => send({ t: MSG.hello, v: PROTOCOL_VERSION }));
+    ws.on('open', () => send({ t: MSG.hello, v: PROTOCOL_VERSION, h: game.DATA_HASH }));
     ws.on('message', (d) =>
       down(() => {
         const m = decodeServer(d.toString());

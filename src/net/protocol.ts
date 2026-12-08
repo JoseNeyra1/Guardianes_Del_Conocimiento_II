@@ -32,6 +32,14 @@ export const MAX_INPUT_COMMANDS = 8;
 /** Tamaño máximo de un mensaje del cliente (bytes). Uno más grande cierra la conexión. */
 export const MAX_CLIENT_MESSAGE_BYTES = 4096;
 
+declare const __DATA_HASH__: string | undefined;
+/**
+ * v0.14.7: huella de los datos del juego (`src/data/`, ver `vite.dataHash.mjs`), puesta por Vite
+ * al compilar. Va en el `hello`: si no coincide con la del servidor, hay que recargar la página.
+ * En desarrollo y en los tests vale 'dev' y no se compara.
+ */
+export const DATA_HASH: string = typeof __DATA_HASH__ === 'string' ? __DATA_HASH__ : 'dev';
+
 /** Tiempo que tiene el cliente para presentarse (`hello`) al conectar. */
 export const HELLO_TIMEOUT_MS = 5000;
 
@@ -92,10 +100,13 @@ export type NetErrorCode =
   /** Demasiados mensajes por segundo. */
   | 'FLOOD'
   /** El servidor se está apagando (redespliegue). */
-  | 'SHUTDOWN';
+  | 'SHUTDOWN'
+  /** v0.14.7: hay demasiados jugadores conectados; el navegador reintenta solo. */
+  | 'FULL';
 
 export type ClientMsg =
-  | { t: typeof MSG.hello; v: number }
+  /** v0.14.7: `h` = huella de los datos del juego (`DATA_HASH`). */
+  | { t: typeof MSG.hello; v: number; h?: string }
   /** v0.14.6: `rtt` = el último ida y vuelta que midió el navegador (el servidor lo junta para medir). */
   | { t: typeof MSG.ping; at: number; rtt?: number }
   | { t: typeof MSG.createRoom }
@@ -142,7 +153,7 @@ export function encode(msg: ClientMsg | ServerMsg): string {
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isStr = (x: unknown, max: number): x is string => typeof x === 'string' && x.length <= max;
-const ERROR_CODES: readonly NetErrorCode[] = ['VERSION', 'BAD_MESSAGE', 'HELLO_TIMEOUT', 'FLOOD', 'SHUTDOWN'];
+const ERROR_CODES: readonly NetErrorCode[] = ['VERSION', 'BAD_MESSAGE', 'HELLO_TIMEOUT', 'FLOOD', 'SHUTDOWN', 'FULL'];
 
 function parse(raw: string): Record<string, unknown> | null {
   try {
@@ -160,7 +171,8 @@ export function decodeClient(raw: string): ClientMsg | null {
   if (!m) return null;
   switch (m.t) {
     case MSG.hello:
-      return isNum(m.v) ? { t: MSG.hello, v: m.v } : null;
+      if (!isNum(m.v)) return null;
+      return typeof m.h === 'string' && m.h.length <= 64 ? { t: MSG.hello, v: m.v, h: m.h } : { t: MSG.hello, v: m.v };
     case MSG.ping:
       if (!isNum(m.at)) return null;
       return isNum(m.rtt) && m.rtt >= 0 && m.rtt < 60_000 ? { t: MSG.ping, at: m.at, rtt: m.rtt } : { t: MSG.ping, at: m.at };

@@ -15,6 +15,58 @@ Reglas para versionar:
 
 ---
 
+## [0.14.7] — alpha 0.14.7 — 2026-12-07
+
+Escalabilidad, fase 7 (`mejoras/Plan_Escalabilidad_v0.14.md`; era la 0.14.6, que se usó para la latencia): **capacidad del servidor**. Ahora el servidor tiene topes, avisa cuando una partida se pone lenta y muestra sus cifras. Además, sabemos cuánto aguanta. Rama `escalabilidad-0.14`. No cambia nada del juego. El protocolo sigue en 9.
+
+### Añadido
+- **Topes de capacidad**, configurables con variables de entorno en Railway:
+  - `MAX_PLAYERS_ONLINE`: jugadores conectados a la vez (por defecto **80**). Si se llega al tope, quien entra ve "El servidor está lleno: hay muchos jugadores conectados. Reintentando en unos segundos…" y entra solo cuando se libera un lugar. Quien ya estaba conectado siempre puede volver, por ejemplo al recargar la página o abrir otra pestaña. El código del error es `FULL`.
+  - `MAX_MATCHES`: partidas a la vez (por defecto **20**). Si se llega al tope, "Empezar" responde "El servidor está lleno: hay muchas partidas en curso. Intenta en un rato." (`SERVER_FULL`). Las salas que siguen en el lobby no cuentan.
+- **Aviso de tick lento.** Si un tick de una partida tarda más de 10 ms, queda en el registro esta línea: `[juego] partida XXXXX: tick lento N ms (presupuesto 10 ms, J jugadores)`. Sale como mucho una vez cada 10 s por partida.
+- **`/api/status`** ahora da también `game`. Ahí aparecen los jugadores, las salas y las partidas. También el tick por partida, en promedio y el peor reciente. Además, los bytes de cada foto, los topes y el ping. Son solo números: no muestra ids ni códigos de sala.
+- **Huella de los datos del juego** (`vite.dataHash.mjs`). Es un resumen de `src/data/`, donde están las salas, las habilidades, los objetos y el balance. Vite la pone en el navegador y en `dist-server`, y viaja en el `hello`. Si no coincide con la del servidor, el servidor responde `VERSION` ("recarga la página"), igual que con un protocolo viejo. Así un navegador con datos viejos no simula distinto que el servidor. En desarrollo y en los tests vale `'dev'` y no se compara.
+- **`tools/loadTest.mjs`** (`npm run bench:load`). Es la prueba de carga:
+  - levanta el servidor real en su propio proceso;
+  - va sumando partidas de 2 bots (caballero y pistolero) en combate en el primer piso;
+  - mide el tick con todas las partidas.
+
+  Con `LOAD_PROF=carpeta` guarda también un perfil de CPU del servidor.
+- Tests del servidor:
+  - otra huella, o ninguna, da `VERSION`;
+  - el tercer jugador recibe `FULL`, y el que ya estaba vuelve aunque esté lleno;
+  - la segunda partida recibe `SERVER_FULL`;
+  - se comprueban las cifras de `stats()` y que el aviso de tick lento sale una sola vez.
+
+### Cambiado
+- `lastTickMs` (el "tick" del ping y de la línea `[red]`) ahora es **por tick**. Antes, si el servidor se ponía al día con varios ticks en una vuelta, los sumaba.
+- `coopBot`, `classBot` y `lagBench` mandan la huella en el `hello`.
+- El `Dockerfile` copia `vite.dataHash.mjs` para compilar. Va junto a los `vite.config` y no en `tools/`, porque `tools/` no entra en la imagen de Railway.
+
+### Corregido
+- El navegador descartaba un error con un código que no conocía. Ahora acepta `FULL`, y por eso el aviso de "servidor lleno" se ve.
+
+### Medición (`node tools/loadTest.mjs 40 8`, PC de desarrollo, 2 corridas)
+
+| Partidas (jugadores) | Tick total p50 | Tick total p95 | Tick por partida | Memoria |
+|---|---|---|---|---|
+| 10 (20) | 6,7 ms | 10,5 ms | 0,7 ms | 120–130 MB |
+| 20 (40) | 12,4 ms | 19–20 ms | 0,65 ms | 220 MB |
+| 25 (50) | 15 ms | 21–25 ms | 0,6 ms | 225 MB |
+| 30 (60) | 19 ms | **30–42 ms** | 0,65 ms | 235 MB |
+
+- Un tick tiene 50 ms (20 por segundo). Tomamos como límite sano 25 ms, para dejar la mitad libre a la API y al envío. Con ese límite, **caben ~25 partidas de 2 (50 jugadores) en esta PC**. Los topes por defecto (20 partidas, 80 conectados) dejan margen.
+- Railway puede ser más lento o más rápido que esta PC. Para ajustar `MAX_MATCHES` hay que mirar `/api/status` y la línea `[red] … tick` de los Logs.
+- Según el perfil de CPU, lo que más cuesta es **armar la foto**: revisar en cada tick si la mazmorra cambió (`dungeonKey` y `toWire` en la réplica). Simular cuesta menos. Si hace falta más capacidad, ese es el primer arreglo, y no cambia el protocolo.
+
+### Verificación
+- Pasan 401 tests y `tsc` no da errores.
+- En el navegador:
+  - el `hello` lleva la huella y el servidor lo acepta;
+  - una huella vieja recibe "recarga la página";
+  - con un servidor de prueba con tope de 1 jugador ocupado por un bot, el lobby mostró "El servidor está lleno… Reintentando". Al sacar al bot, el navegador entró solo;
+  - la partida corre normal y `/api/status` muestra su costo.
+
 ## [0.14.6] — alpha 0.14.6 — 2026-12-07
 
 Latencia, fase L1 (`mejoras/Plan_Latencia.md`): **menos retraso entre apretar un botón y que el servidor lo aplique**. Rama `escalabilidad-0.14`. Sin cambios de juego. El protocolo sigue en 9: el ping acepta un campo opcional y un navegador viejo sigue funcionando. La fase de capacidad del servidor del plan de escalabilidad pasa a ser la 0.14.7.

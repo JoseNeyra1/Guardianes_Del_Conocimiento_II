@@ -31,6 +31,8 @@ function bot(classId, hostCode) {
     let actionId = 1;
     let errors = 0;
     let snaps = 0;
+    // v0.16.0: rebotes con que se vio por primera vez cada bala del Fanning
+    const fanBounces = new Map();
     ws.on('open', () => send({ t: MSG.hello, v: PROTOCOL_VERSION, h: game.DATA_HASH }));
     ws.on('message', (d) => {
       const m = decodeServer(d.toString());
@@ -90,8 +92,16 @@ function bot(classId, hostCode) {
                 note('lazo', sim.lassoMs > 0);
                 note('carga full', sim.fullCharging);
                 note('abanico', (sim.cooldowns.get('fanning') ?? 0) > 0);
+                for (const b of sim.bullets) if (b.kind === 'fan' && !fanBounces.has(b.id)) fanBounces.set(b.id, b.bounces);
+                note('rebote', sim.bullets.some((b) => b.kind === 'fan' && b.bounces < fanBounces.get(b.id)));
                 note('monedas', sim.coins.length > 0);
+                // v0.16.1: mitad que salta de una moneda a otra
+                note('salto', sim.bullets.some((b) => b.kind === 'half' && b.target !== null && typeof b.target === 'object'));
                 note('dead eye', sim.deadEyeChanneling);
+                // v0.16.2: racha de monedas acertadas (para el Dead Eye)
+                note('racha', sim.coinStreak > 0);
+                // v0.16.3: balas que entraron con la pasiva Mostazero
+                note('mostazero', sim.gun.passiveBullets > 0);
                 note('recarga', sim.gun.reloadMs > 0);
               }
             }

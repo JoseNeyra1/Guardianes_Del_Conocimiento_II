@@ -98,6 +98,15 @@ export const BALANCE = {
     bulletSpeed: 920,
     bulletRange: 640,
     bulletRadius: 7,
+    /**
+     * v0.16.3 (v3): pasiva MOSTAZERO. Tras `idleMs` sin disparar (nada que gaste balas) ni recibir
+     * golpes, el revólver se recarga solo: 1 bala cada `bulletMs` (la recarga de 1110 ms repartida
+     * en 6) hasta llenar el tambor. Disparar o recibir un golpe la corta y la espera empieza de nuevo.
+     */
+    mostazero: {
+      idleMs: 3000,
+      bulletMs: 185
+    },
     lasso: {
       length: 150,
       width: 26,
@@ -126,17 +135,33 @@ export const BALANCE = {
       riseMult: 1.5,
       glowMult: 2.25,
       glowStartMs: 650,
-      glowMs: 500
+      glowMs: 500,
+      /**
+       * v0.16.1 (v3): si hay otra moneda en el aire a `seekRadius`, una mitad salta a ella antes que a
+       * un enemigo y su daño se multiplica por esto (el multiplicador por tiempo cuenta una sola vez).
+       */
+      chainMult: 1.25
     },
     fanning: {
-      halfAngleDeg: 22
+      /** v0.16.0 (v3): cono al 35 % del de antes (22°); cada bala sale en un ángulo al azar dentro. */
+      halfAngleDeg: 7.7,
+      /** Rebotes de cada bala en muros, rocas y el borde de la sala (las monedas no cuentan). */
+      maxBounces: 2
     },
     deadEye: {
       maxTargets: 3,
       maxShots: 3,
       bulletsPerShot: 2,
       /** Un tiro nunca quita más de esta fracción de la vida máxima de un jefe (menos que una fase). */
-      bossCapPct: 0.2
+      bossCapPct: 0.2,
+      /**
+       * v0.16.2 (v3): racha de monedas acertadas (tope `streakMax`; una moneda que cae sin que le
+       * den la reinicia). Con racha, cada tiro gasta `streakBulletsPerShot` balas, y con la racha
+       * completa se suman `streakBonusShots` tiros gratis (sin bala ni maná). El Dead Eye la gasta.
+       */
+      streakMax: 3,
+      streakBulletsPerShot: 1,
+      streakBonusShots: 1
     }
   },
   shield: {

@@ -124,7 +124,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '💥',
     role: 'Disparo cargado explosivo',
     description:
-      'Mantén [Q] para canalizar maná en una bala y suelta para dispararla. Explota al impactar: carga 1 = una explosión, carga 2 = dos. Gasta 1 bala y su costo de maná completo; si sueltas antes de la carga 1, no se dispara ni gasta nada.',
+      'Mantén [Q] para canalizar maná en una bala y suelta para dispararla. Explota al impactar: carga 1 = una explosión, carga 2 = dos. Si da en una moneda, la moneda explota con su multiplicador, y las monedas que alcanza una explosión también explotan. Gasta 1 bala y su costo de maná completo; si sueltas antes de la carga 1, no se dispara ni gasta nada.',
     affinity: 'chavin',
     cooldownMs: 900,
     choosable: true,
@@ -139,9 +139,9 @@ export const SKILL_CATALOG: SkillDef[] = [
     key: 'R',
     name: 'Fanning',
     icon: '🔥',
-    role: 'Ráfaga en cono',
+    role: 'Ráfaga con rebote',
     description:
-      'Al apretar [R] vacía el revólver en abanico hacia el cursor, como una escopeta. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
+      'Al apretar [R] vacía el revólver hacia el cursor en un abanico cerrado: cada bala sale con un desvío al azar. Las balas rebotan hasta 2 veces en muros y rocas, y si tocan una moneda la parten y siguen rebotando. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
     affinity: 'paracas',
     cooldownMs: 1200,
     choosable: true,
@@ -158,7 +158,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '✨',
     role: 'Rebote con reales españoles',
     description:
-      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte y las mitades buscan a los enemigos cercanos. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla.',
+      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte y las mitades buscan a los enemigos cercanos. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla. Si hay otra moneda en el aire cerca, una mitad salta primero a ella y la parte con +25 % de daño. Cada moneda acertada suma a la racha del Dead Eye.',
     affinity: 'mochica',
     cooldownMs: 4000,
     choosable: true,
@@ -175,7 +175,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🎯',
     role: 'Definitiva: ejecución a distancia',
     description:
-      'Pulsa [X] para canalizar: marcas hasta 3 enemigos y el daño asegurado sube hasta la vida del más fuerte. Pulsa [X] otra vez (o espera) y disparas de 1 a 3 tiros de 2 balas; cada tiro va al que más daño necesita. 1/3 del maná máximo por tiro; los tiros que sobran no se gastan.',
+      'Pulsa [X] para canalizar: marcas hasta 3 enemigos y el daño asegurado sube hasta la vida del más fuerte. Pulsa [X] otra vez (o espera) y disparas de 1 a 3 tiros de 2 balas; cada tiro va al que más daño necesita. 1/3 del maná máximo por tiro; los tiros que sobran no se gastan. Racha de monedas (●●○): cada moneda que aciertas suma 1 y una que cae sin que le des la reinicia. Con racha, cada tiro gasta 1 bala; con 3, se suma un tiro gratis. Al disparar, la racha se gasta.',
     affinity: 'inca',
     cooldownMs: 1500,
     choosable: false,

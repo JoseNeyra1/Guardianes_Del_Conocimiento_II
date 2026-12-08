@@ -9,7 +9,7 @@ import { emitFx, type ClassFx } from '../types';
 import { spawnBullet } from './revolver';
 import { explode } from './fullShot';
 import { deadEyeShot } from './deadEye';
-import { type BulletTarget, type DistributiveOmit, type PendingAction } from './common';
+import { GS, type BulletTarget, type DistributiveOmit, type PendingAction } from './common';
 import type { GunslingerSim } from './index';
 
 /**
@@ -86,6 +86,10 @@ export function enemyById(k: GunslingerSim, id: number): SimEnemy | null {
 export function targetPos(k: GunslingerSim, t: BulletTarget): { x: number; y: number } | null {
   if (t === 'boss') return bossAlive(k) ? (k.ctx.boss()?.position() ?? null) : null;
   if (t === null) return null;
+  if (typeof t === 'object') {
+    const c = k.coins.find((x) => x.id === t.coin);
+    return c ? { x: c.x, y: c.y } : null;
+  }
   const e = enemyById(k, t);
   return e ? { x: e.body.x, y: e.body.y } : null;
 }
@@ -106,9 +110,9 @@ export function runPending(k: GunslingerSim): void {
       const p = k.ctx.player.body;
       fx(k, { k: 'sfx', name: 'gunShot' });
       fx(k, { k: 'muzzle', x: act.mx, y: act.my, color: 0xfde68a });
-      spawnBullet(k, p.x, p.y, act.angle, 'fan', act.damage, act.range);
+      spawnBullet(k, p.x, p.y, act.angle, 'fan', act.damage, act.range, { bounces: GS.fanning.maxBounces });
     } else {
-      deadEyeShot(k, act.enemyId, act.damage);
+      deadEyeShot(k, act.enemyId, act.damage, act.free);
     }
   }
 }

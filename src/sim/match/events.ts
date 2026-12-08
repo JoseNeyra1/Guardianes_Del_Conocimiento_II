@@ -18,6 +18,8 @@ function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: 
   if (outOfPlay(p)) return;
   const stats = statsOf(match, p);
   const kit = kitOf(match, p);
+  // v0.16.3: el golpe le llega aunque no le quite vida (sigue en combate: corta la pasiva Mostazero)
+  kit?.onHostileHit?.();
   hitIds.length = 0;
   if (match.cheats.infiniteHp) hitIds.push('depuracion');
   if (kit?.isInvulnerable()) hitIds.push('habilidad');

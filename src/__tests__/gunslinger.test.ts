@@ -3,9 +3,11 @@ import { BALANCE } from '../data/balanceConfig';
 import { CLASS_BY_ID } from '../data/classCatalog';
 import { SKILL_BY_ID } from '../data/skillCatalog';
 import {
+  addCoinStreak,
   canFire,
   coinMultiplier,
   createGunState,
+  deadEyeBudget,
   deadEyeSecured,
   deadEyeShotsAvailable,
   fanningAngles,
@@ -16,9 +18,12 @@ import {
   pickDeadEyeTargets,
   planDeadEye,
   readyCoins,
+  resetIdle,
   spendAmmo,
-  tickGun
+  tickGun,
+  tickMostazero
 } from '../rules/gunslinger';
+import { SeededRng } from '../rules/prng';
 
 const G = BALANCE.gunslinger;
 
@@ -81,13 +86,61 @@ describe('Coin shot', () => {
 });
 
 describe('Fanning', () => {
-  it('reparte las balas en el cono', () => {
-    const a = fanningAngles(6, 0, 0.4);
+  it('v3: el cono queda al 35 % y cada bala sale al azar dentro, igual con la misma semilla', () => {
+    expect(G.fanning.halfAngleDeg).toBeCloseTo(22 * 0.35);
+    const rng = new SeededRng('abanico');
+    const a = fanningAngles(6, 1, 0.4, () => rng.next());
     expect(a).toHaveLength(6);
-    expect(a[0]).toBeCloseTo(-0.4);
-    expect(a[5]).toBeCloseTo(0.4);
-    expect(fanningAngles(1, 1, 0.4)).toEqual([1]);
-    expect(fanningAngles(0, 1, 0.4)).toEqual([]);
+    for (const x of a) expect(Math.abs(x - 1)).toBeLessThanOrEqual(0.4);
+    expect(new Set(a).size).toBe(6);
+    const again = new SeededRng('abanico');
+    expect(fanningAngles(6, 1, 0.4, () => again.next())).toEqual(a);
+    expect(fanningAngles(1, 1, 0.4, () => 0.5)).toEqual([1]);
+    expect(fanningAngles(1, 1, 0.4, () => 0)[0]).toBeCloseTo(0.6);
+    expect(fanningAngles(0, 1, 0.4, () => 0.5)).toEqual([]);
+  });
+});
+
+describe('Mostazero (pasiva)', () => {
+  const M = G.mostazero;
+  it('v3: tras 3 s sin disparar entra 1 bala cada 185 ms hasta llenar el tambor', () => {
+    expect(M.idleMs).toBe(3000);
+    expect(M.bulletMs).toBe(Math.round(G.reloadMs / G.magazine));
+    const g = createGunState();
+    spendAmmo(g, 3);
+    expect(tickMostazero(g, M.idleMs - 1)).toBe(0);
+    expect(tickMostazero(g, 1)).toBe(0);
+    expect(g.ammo).toBe(3);
+    expect(tickMostazero(g, M.bulletMs - 1)).toBe(0);
+    expect(tickMostazero(g, 1)).toBe(1);
+    expect(g.ammo).toBe(4);
+    expect(g.passiveBullets).toBe(1);
+    expect(tickMostazero(g, M.bulletMs * 5)).toBe(2);
+    expect(g.ammo).toBe(G.magazine);
+    expect(tickMostazero(g, 5000)).toBe(0);
+  });
+  it('v3: disparar o recibir un golpe la corta y la espera empieza de nuevo', () => {
+    const g = createGunState();
+    spendAmmo(g, 4);
+    expect(tickMostazero(g, M.idleMs + M.bulletMs)).toBe(1);
+    expect(g.ammo).toBe(3);
+    // Se puede disparar mientras recarga, pero el disparo la corta
+    spendAmmo(g, 1);
+    expect(g.idleMs).toBe(0);
+    expect(tickMostazero(g, M.idleMs - 1)).toBe(0);
+    expect(g.ammo).toBe(2);
+    // Un golpe también
+    resetIdle(g);
+    expect(tickMostazero(g, M.idleMs - 1)).toBe(0);
+    expect(tickMostazero(g, M.bulletMs + 1)).toBe(1);
+    expect(g.ammo).toBe(3);
+  });
+  it('v3: no corre durante la recarga normal', () => {
+    const g = createGunState();
+    spendAmmo(g, G.magazine);
+    expect(g.reloadMs).toBeGreaterThan(0);
+    expect(tickMostazero(g, M.idleMs + 1000)).toBe(0);
+    expect(g.ammo).toBe(0);
   });
 });
 
@@ -128,5 +181,29 @@ describe('Dead Eye', () => {
     expect(deadEyeShotsAvailable(3, maxMana, cost)).toBe(1);
     expect(deadEyeShotsAvailable(6, cost * 2, cost)).toBe(2);
     expect(deadEyeShotsAvailable(1, maxMana, cost)).toBe(0);
+  });
+  it('v3: con racha de monedas cada tiro gasta 1 bala y con 3 se suma un tiro gratis', () => {
+    const maxMana = CLASS_BY_ID.pistolero.base.maxMana;
+    const cost = maxMana / 3;
+    // Sin racha: 2 balas por tiro (la impar no entra)
+    expect(deadEyeBudget(3, maxMana, cost, 0)).toEqual({ paid: 1, free: 0, bulletsPerShot: 2 });
+    // Racha 1 o 2: 1 bala por tiro (las impares sirven); siguen el tope de 3 tiros y el maná
+    expect(deadEyeBudget(3, maxMana, cost, 1)).toEqual({ paid: 3, free: 0, bulletsPerShot: 1 });
+    expect(deadEyeBudget(1, maxMana, cost, 2)).toEqual({ paid: 1, free: 0, bulletsPerShot: 1 });
+    expect(deadEyeBudget(6, maxMana, cost, 2).paid).toBe(3);
+    expect(deadEyeBudget(6, cost * 2, cost, 2).paid).toBe(2);
+    // Racha 3: un tiro más gratis (máximo 4)
+    expect(deadEyeShotsAvailable(6, maxMana, cost, 3)).toBe(4);
+    expect(deadEyeBudget(1, maxMana, cost, 3)).toEqual({ paid: 1, free: 1, bulletsPerShot: 1 });
+    // Sin balas o sin maná no hay ni el tiro gratis
+    expect(deadEyeShotsAvailable(0, maxMana, cost, 3)).toBe(0);
+    expect(deadEyeShotsAvailable(6, cost / 2, cost, 3)).toBe(0);
+  });
+  it('v3: la racha sube de 1 en 1 hasta 3', () => {
+    expect(G.deadEye.streakMax).toBe(3);
+    expect(addCoinStreak(0)).toBe(1);
+    expect(addCoinStreak(2)).toBe(3);
+    expect(addCoinStreak(3)).toBe(3);
+    expect(addCoinStreak(1, 5)).toBe(3);
   });
 });

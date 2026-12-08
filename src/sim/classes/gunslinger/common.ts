@@ -9,8 +9,8 @@ export const GS = BALANCE.gunslinger;
 export const BULLET_STEP = 12;
 
 export type BulletKind = 'normal' | 'full' | 'fan' | 'half';
-/** Id de un enemigo, el jefe o nada. */
-export type BulletTarget = number | 'boss' | null;
+/** Id de un enemigo, el jefe, otra moneda (v0.16.1: una mitad que salta de moneda en moneda) o nada. */
+export type BulletTarget = number | 'boss' | { coin: number } | null;
 
 export interface SimPlayerBullet {
   id: number;
@@ -26,6 +26,8 @@ export interface SimPlayerBullet {
   fullLevel: 0 | 1 | 2;
   /** Las mitades de una moneda persiguen a su objetivo. */
   target: BulletTarget;
+  /** v0.16.0: rebotes que le quedan en muros, rocas y el borde (solo las balas del Fanning). */
+  bounces: number;
 }
 
 export interface SimCoin {
@@ -55,6 +57,7 @@ export type PendingAction =
   | { at: number; a: 'stun'; enemyId: number; ms: number }
   | { at: number; a: 'blast'; x: number; y: number; damage: number }
   | { at: number; a: 'fan'; angle: number; damage: number; range: number; mx: number; my: number }
-  | { at: number; a: 'deadeye'; enemyId: number | null; damage: number };
+  /** v0.16.2: `free` = el tiro gratis de la racha de monedas. */
+  | { at: number; a: 'deadeye'; enemyId: number | null; damage: number; free: boolean };
 
 export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;

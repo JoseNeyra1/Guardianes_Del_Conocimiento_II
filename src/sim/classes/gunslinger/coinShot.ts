@@ -1,5 +1,5 @@
 import { SKILL_BY_ID } from '../../../data/skillCatalog';
-import { coinMultiplier, isCoinGlowing } from '../../../rules/gunslinger';
+import { addCoinStreak, coinMultiplier, isCoinGlowing } from '../../../rules/gunslinger';
 import { trySpendMana } from '../../../rules/mana';
 import { computeSkillStats } from '../../../rules/skills';
 import { allocId } from '../../world';
@@ -11,7 +11,8 @@ import type { GunslingerSim } from './index';
 
 /**
  * Pistolero · F COIN SHOT: lanza un real; si una bala lo golpea, se parte y las mitades buscan
- * enemigos.
+ * enemigos. v0.16.1 (pistolero v3): si hay otra moneda en el aire, una mitad salta a ella primero.
+ * v0.16.2: cada moneda acertada sube la racha del Dead Eye y una que cae sin que le den la reinicia.
  */
 
 export function throwCoin(k: GunslingerSim): void {
@@ -64,13 +65,34 @@ export function stepCoins(k: GunslingerSim, dt: number): void {
     c.x = c.groundX;
     c.y = c.groundY - Math.sin(Math.PI * t) * 46;
   }
-  if (k.coins.some((c) => c.ageMs >= c.lifeMs)) k.coins = k.coins.filter((c) => c.ageMs < c.lifeMs);
+  const fallen = k.coins.filter((c) => c.ageMs >= c.lifeMs);
+  if (fallen.length === 0) return;
+  k.coins = k.coins.filter((c) => c.ageMs < c.lifeMs);
+  // v0.16.2 (A4): la moneda cayó sin que le dieran: es una falla y la racha vuelve a 0
+  if (k.coinStreak > 0) {
+    const c = fallen[0];
+    fx(k, { k: 'floatText', x: c.groundX, y: c.groundY - 12, text: 'racha ✕', color: '#9ca3af' });
+  }
+  k.coinStreak = 0;
 }
 
-/** Una bala le dio a la moneda: se parte en dos y cada mitad busca un enemigo cercano. */
-export function splitCoin(k: GunslingerSim, c: SimCoin, baseDamage: number): void {
-  const mult = coinMultiplier(c.ageMs, c.lifeMs);
+/** v0.16.2 (A4): `n` monedas acertadas (partidas o explotadas) suben la racha del Dead Eye. */
+export function countCoinHits(k: GunslingerSim, n = 1): void {
+  k.coinStreak = addCoinStreak(k.coinStreak, n);
+}
+
+/**
+ * Una bala le dio a la moneda: se parte en dos y cada mitad busca un enemigo cercano.
+ * v0.16.1 (A6): prioridad 1, las monedas antes que los enemigos. Si hay otra moneda en el aire a
+ * `seekRadius`, la primera mitad salta a ella y la otra va al enemigo más cercano. `hop`: a esta
+ * moneda la partió una mitad que saltó desde otra; su daño sube ×`chainMult` en vez de usar el
+ * multiplicador por tiempo, que ya se contó en la primera moneda.
+ */
+export function splitCoin(k: GunslingerSim, c: SimCoin, baseDamage: number, hop = false): void {
+  const mult = hop ? GS.coin.chainMult : coinMultiplier(c.ageMs, c.lifeMs);
   const damage = Math.round(baseDamage * mult);
+  k.coins = k.coins.filter((x) => x !== c);
+  countCoinHits(k);
   const candidates: { target: BulletTarget; d: number }[] = [];
   for (const e of k.ctx.world.enemies) {
     if (e.dead) continue;
@@ -83,17 +105,26 @@ export function splitCoin(k: GunslingerSim, c: SimCoin, baseDamage: number): voi
     if (d <= GS.coin.seekRadius * 1.4) candidates.push({ target: 'boss', d });
   }
   candidates.sort((a, b) => a.d - b.d);
-  const targets: BulletTarget[] =
-    candidates.length === 0
+  const enemies = candidates.map((x) => x.target);
+  const next = nearestCoin(k, c.x, c.y);
+  const targets: BulletTarget[] = next
+    ? [{ coin: next.id }, enemies[0] ?? null]
+    : enemies.length === 0
       ? [null, null]
-      : candidates.length === 1
-        ? [candidates[0].target, candidates[0].target]
-        : [candidates[0].target, candidates[1].target];
+      : enemies.length === 1
+        ? [enemies[0], enemies[0]]
+        : [enemies[0], enemies[1]];
 
   const glow = isCoinGlowing(c.ageMs);
   fx(k, { k: 'sfx', name: 'ricochet' });
   fx(k, { k: 'sparks', x: c.x, y: c.y, color: glow ? 0xffffff : 0xfacc15, n: glow ? 10 : 6 });
-  fx(k, { k: 'floatText', x: c.x, y: c.y - 12, text: `×${mult.toFixed(2)}`, color: glow ? '#ffffff' : '#fde047' });
+  fx(k, {
+    k: 'floatText',
+    x: c.x,
+    y: c.y - 12,
+    text: `×${mult.toFixed(2)}`,
+    color: hop ? '#fb923c' : glow ? '#ffffff' : '#fde047'
+  });
   const spread = k.ctx.world.rng.combat.next() * Math.PI;
   targets.forEach((target, i) => {
     const pos = targetPos(k, target);
@@ -103,5 +134,18 @@ export function splitCoin(k: GunslingerSim, c: SimCoin, baseDamage: number): voi
       speed: GS.bulletSpeed * 1.4
     });
   });
-  k.coins = k.coins.filter((x) => x !== c);
+}
+
+/** v0.16.1: la moneda en el aire más cercana a (x, y), a `seekRadius` como mucho. */
+function nearestCoin(k: GunslingerSim, x: number, y: number): SimCoin | null {
+  let best: SimCoin | null = null;
+  let bestD = GS.coin.seekRadius;
+  for (const o of k.coins) {
+    const d = dist(x, y, o.x, o.y);
+    if (d <= bestD) {
+      best = o;
+      bestD = d;
+    }
+  }
+  return best;
 }

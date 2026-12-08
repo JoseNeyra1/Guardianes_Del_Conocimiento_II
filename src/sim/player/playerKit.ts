@@ -52,6 +52,11 @@ export interface PlayerKitSim {
   cooldownRemaining(id: SkillId): number;
   /** % de daño bloqueado según el origen del golpe (0 sin escudo o fuera del arco). */
   blockFor(srcX?: number, srcY?: number): { pct: number; perfect: boolean };
+  /**
+   * v0.16.3: le llegó un golpe hostil, aunque no le quite vida (inmune o con vida infinita): sigue
+   * en combate. El pistolero corta su recarga pasiva (Mostazero).
+   */
+  onHostileHit?(): void;
 }
 
 /** El jefe visto por las habilidades (solo en su sala). */

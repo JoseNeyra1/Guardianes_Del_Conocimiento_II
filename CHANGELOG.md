@@ -15,6 +15,145 @@ Reglas para versionar:
 
 ---
 
+## [0.16.3] — alpha 0.16.3 — 2026-12-08
+
+Pistolero morochuco v3, fase 4 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): la pasiva Mostazero. Es el punto A5 de `Pistolero morochuco v3.md` y cierra la parte A de la especificación. Rama `pistolero-0.16`. El protocolo sigue en 9.
+
+### Añadido
+- **Pasiva Mostazero (A5).** Es la única pasiva de la clase.
+  - Tras 3 s sin disparar y sin recibir golpes (`mostazero.idleMs`), el revólver se recarga solo. Entra 1 bala cada 185 ms hasta llenar el tambor (`mostazero.bulletMs`, la recarga normal de 1110 ms repartida en 6).
+  - "Disparar" es todo lo que gasta balas: el revólver, el Full shot, el Fanning y el Dead Eye. Lanzar monedas y el qorilazo no cuentan.
+  - Cualquier golpe hostil cuenta, aunque no quite vida: por inmunidad o con la vida infinita de depuración.
+  - Disparar o recibir un golpe corta la recarga pasiva y la espera de 3 s empieza de nuevo. Las balas que ya entraron se quedan, y se puede seguir disparando mientras recarga.
+  - No corre durante la recarga normal (con el tambor vacío).
+  - Aviso: con la primera bala de cada recarga pasiva aparece "Mostazero" sobre el jugador, y al llenarse el tambor suena la recarga.
+- El estado del revólver (`GunState`) tiene los campos `idleMs`, `passiveMs` y `passiveBullets`, que viajan en la foto con el revólver. `idleMs` se detiene en 3000 para no cambiar en cada foto.
+- En `rules/gunslinger.ts`, `tickMostazero` y `resetIdle`. `spendAmmo` llama a `resetIdle`.
+- Los kits pueden enterarse de un golpe hostil con `onHostileHit`, que es opcional. La partida lo llama en cada golpe al jugador.
+- Tests:
+  - la espera de 3 s y luego 1 bala cada 185 ms hasta llenar el tambor;
+  - disparar o recibir un golpe corta la pasiva;
+  - la pasiva no corre durante la recarga normal;
+  - en la simulación: el revólver se recarga solo, el aviso sale una vez por recarga, disparar la corta y al llenarse suena la recarga;
+  - en la partida: un golpe hostil con vida infinita no quita vida pero corta la pasiva.
+- `tools/classBot.mjs` cuenta las fotos con balas de la pasiva (`mostazero`).
+
+### Cambiado
+- La descripción del pistolero en la elección de clase menciona la pasiva.
+
+### Verificación
+- Pasan los 427 tests, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, contra un servidor de prueba aparte (puerto 3005):
+  - **Campamento:** después de 3 disparos, el tambor se quedó en 3 hasta unos 3,2 s después del último tiro. Luego entraron las balas una a una (4, 5 y 6, cada ~185 ms) y apareció "Mostazero" con la primera.
+  - **Disparo en medio de la pasiva:** un disparo justo cuando entró la primera bala la cortó. El tambor quedó en 3 y la pasiva volvió a empezar unos 3,2 s después de ese disparo.
+  - **Sala con 3 enemigos:** con vida infinita y 8 s sin disparar, los golpes cortaron la espera 18 veces y el tambor se quedó en 3.
+  - La tarjeta del pistolero en la elección de clase muestra la pasiva sin desbordarse.
+- `tools/classBot.mjs`: todas las habilidades de las dos clases, sin errores (750 fotos en 25 s). La pasiva se vio en 267 fotos del pistolero.
+
+## [0.16.2] — alpha 0.16.2 — 2026-12-08
+
+Pistolero morochuco v3, fase 3 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): el Dead Eye se potencia con una racha de monedas acertadas. Es el punto A4 de `Pistolero morochuco v3.md`. Rama `pistolero-0.16`. El protocolo sigue en 9.
+
+### Añadido
+- **Racha de monedas (A4).** Es un contador por jugador, de 0 a 3 (`deadEye.streakMax`).
+  - **Acierto:** suma 1 cada moneda que una bala parte o hace explotar. También cuentan las que parte una mitad al saltar y las que hace explotar una explosión del Full shot: una cadena de 2 monedas suma 2.
+  - **Falla:** una moneda que cae sin que le den reinicia la racha. Si la racha no estaba en 0, aparece "racha ✕" en gris donde cayó.
+  - Las monedas que se descartan al cambiar de sala no cuentan como falla.
+- **Dead Eye con racha.**
+  - Con racha de 1 a 3, cada tiro gasta 1 bala en vez de 2, así que las balas impares también sirven. Cada tiro sigue costando 1/3 del maná máximo.
+  - Con la racha en 3 se suma un tiro gratis, sin bala ni maná, hasta 4 tiros.
+    - Va al final: solo se usa si el reparto necesita más tiros que los pagados.
+    - Necesita al menos un tiro pagado, porque el Dead Eye sigue dependiendo de tener balas y maná.
+    - Se ve en dorado: la línea del tiro y el daño.
+  - Al disparar, la racha se gasta. Si el Dead Eye termina sin objetivos, no se gasta.
+- **HUD:** la ranura [X] muestra la racha con puntos: ○○○, ●○○, ●●○ y ●●●.
+- El estado del pistolero tiene el campo `coinStreak`, que viaja en la foto, y los tiros pendientes del Dead Eye llevan `free`.
+- En `rules/gunslinger.ts`, las funciones puras `deadEyeBudget` (tiros pagados, tiros gratis y balas por tiro) y `addCoinStreak`.
+- Tests:
+  - sin racha, 2 balas por tiro; con racha, 1 bala por tiro; con racha 3, un tiro gratis; sin balas o sin maná, ninguno;
+  - la racha sube de 1 en 1 hasta 3;
+  - en la simulación, la cadena de monedas y el Full shot suman a la racha hasta el tope;
+  - una moneda que cae reinicia la racha, y cambiar de sala no;
+  - Dead Eye con racha 3: 4 tiros con el último gratis, 3 balas y todo el maná gastados, y la racha en 0;
+  - con racha 1 y 3 balas dispara 3 tiros, y sin objetivos la racha no se gasta;
+  - réplica: la racha llega a la copia del navegador.
+- `tools/classBot.mjs` cuenta las fotos con racha (`racha`).
+
+### Cambiado
+- Las descripciones del Dead Eye y del Coin Shot en la elección de habilidad.
+
+### Verificación
+- Pasan los 422 tests, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, contra un servidor de prueba aparte (puerto 3005), con el pistolero en el piso 1:
+  - La ranura [X] empezó en ○○○.
+  - Una cadena de 2 monedas la dejó en ●●○, y una moneda que cayó sola la volvió a ○○○ con "racha ✕".
+  - Una cadena de 3 monedas la llenó: ●●●.
+  - En una sala con 5 enemigos, con 3 balas y racha 3, disparé el Dead Eye a media canalización. Salieron 4 tiros: 3 en rojo (-36) y el cuarto, gratis, en dorado (-32). Gastó las 3 balas, empezó a recargar y la racha volvió a ○○○.
+  - El gasto de maná no se pudo ver ahí porque estaba activo el maná infinito; lo cubren los tests.
+- `tools/classBot.mjs`: todas las habilidades de las dos clases, sin errores (752 fotos en 25 s). El bot no le apunta a las monedas, así que no arma rachas.
+
+## [0.16.1] — alpha 0.16.1 — 2026-12-08
+
+Pistolero morochuco v3, fase 2 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): las monedas se encadenan y el Full shot las hace explotar. Son los puntos A6 y A3 de `Pistolero morochuco v3.md`. Rama `pistolero-0.16`. El protocolo sigue en 9.
+
+### Añadido
+- **Moneda con moneda (A6).** Cuando una bala parte una moneda y hay otra moneda en el aire a 380 px o menos (`coin.seekRadius`), una mitad salta primero a esa moneda. Es la prioridad 1: las monedas antes que los enemigos.
+  - Al llegar, la parte con su daño ×1,25 (`coin.chainMult`), y aparece "×1.25" en naranja.
+  - La última moneda de la cadena se parte hacia los enemigos, como siempre.
+  - El multiplicador por tiempo cuenta una sola vez: el de la primera moneda.
+  - En el camino, la mitad que salta atraviesa enemigos, rocas y mecanismos.
+- **Full shot sobre monedas (A3).**
+  - Si la bala cargada da en una moneda, la moneda explota con el daño del Full shot por su multiplicador, que aparece en naranja. Con la carga 2, la explosión se repite.
+  - Toda explosión del Full shot hace explotar las monedas que alcanza, con el mismo daño y en cadena.
+- Las mitades pueden tener como objetivo otra moneda (`{ coin: id }` en `BulletTarget`). Viaja en la foto como cualquier otro campo.
+- Tests:
+  - la mitad salta a la otra moneda y la parte con +25 %, y el enemigo recibe el daño exacto esperado;
+  - el Full shot hace explotar la moneda con su multiplicador, y esa explosión hace explotar a la moneda de al lado pero no a la lejana;
+  - réplica: la mitad que va hacia una moneda llega igual a la copia del navegador.
+- `tools/classBot.mjs` cuenta las fotos con mitades que saltan (`salto`).
+
+### Cambiado
+- Las descripciones del Coin Shot y del Full Shot en la elección de habilidad.
+
+### Verificación
+- Pasan los 416 tests, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, contra un servidor de prueba aparte (puerto 3005), con el pistolero en el campamento:
+  - **Cadena de monedas:** dos monedas en el aire a unos 75 px y un disparo a la que brillaba. Salió ×2.25 en blanco y ×1.25 en naranja en la otra, y hubo 3 mitades sueltas: una de la primera moneda y dos de la segunda.
+  - **Full shot:** de carga 1, a la moneda que brillaba. Salió ×2.25 en naranja y las dos monedas desaparecieron juntas 243 ms después de soltar [Q], antes de que la segunda cayera sola.
+- `tools/classBot.mjs`: todas las habilidades de las dos clases, sin errores (751 fotos en 25 s). El bot no le apunta a las monedas, así que no arma cadenas.
+
+## [0.16.0] — alpha 0.16 — 2026-12-08
+
+Pistolero morochuco v3, fase 1 de 4 (`mejoras/Plan_Pistolero_v3_0.16.md`): el Fanning rebota y sale al azar en un cono más cerrado. Son los puntos A1 y A2 de `Pistolero morochuco v3.md`. Rama nueva `pistolero-0.16`, creada desde `main`. El protocolo sigue en 9.
+
+### Añadido
+- **Las balas del Fanning rebotan.**
+  - Rebotan en muros, rocas, puertas cerradas y el borde de la sala, hasta 2 veces cada una (`fanning.maxBounces`).
+  - Invierten el eje con el que chocan, o los dos si entran de esquina. Cada rebote saca chispas.
+  - El rebote no alarga el alcance (300 px en total) ni cambia el daño.
+- **El Fanning y las monedas.** Si una bala del abanico toca una moneda, la parte como un disparo normal: las mitades salen con el multiplicador de la moneda. La bala rebota en la moneda y sigue, sin gastar uno de sus 2 rebotes.
+- Campo `bounces` en las balas del jugador. Viaja en la foto junto con las balas.
+- Tests:
+  - el cono al 35 %, con ángulos al azar que se repiten con la misma semilla;
+  - las balas que rebotan en una roca hieren a un enemigo que está detrás del jugador;
+  - entre dos rocas, cada bala gasta sus 2 rebotes y se detiene;
+  - la bala parte la moneda y sigue sin gastar rebote.
+- `tools/classBot.mjs` cuenta las fotos con balas del abanico que ya rebotaron (`rebote`).
+
+### Cambiado
+- **La dispersión del Fanning es al azar y más cerrada.**
+  - El cono queda al 35 % del de antes: 7,7° a cada lado del cursor (antes 22°).
+  - Cada bala sale en un ángulo al azar dentro del cono, en vez de repartidas parejo.
+  - El azar es el de combate del servidor, con semilla, así que todos los jugadores ven lo mismo. `fanningAngles` recibe la fuente de azar.
+- La descripción y el rol del Fanning en la elección de habilidad ("Ráfaga con rebote").
+
+### Verificación
+- Pasan los 413 tests, `tsc` no da errores y `npm run build` compila el cliente y el servidor.
+- En el navegador, contra el servidor, con el pistolero: [R] junto al muro izquierdo del primer cuarto del piso 1.
+  - Las 6 balas llegaron al muro, rebotaron (les quedaba 1 rebote) y volvieron unos 200 px.
+  - El desvío de cada bala quedó dentro del cono de 7,7°.
+- `tools/classBot.mjs`: todas las habilidades de las dos clases, sin errores (750 fotos en 25 s). En 5 fotos hay balas del abanico que ya rebotaron.
+
 ## [0.15.1] — alpha 0.15.1 — 2026-12-08
 
 Correcciones de `mejoras/mejoras4.md`: el Fanning sin cono previo y las rocas juntas dibujadas como una sola. Rama `latencia-0.15`. El protocolo sigue en 9.

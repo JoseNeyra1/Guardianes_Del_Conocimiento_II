@@ -3,7 +3,7 @@ import { BALANCE } from '../data/balanceConfig';
 /**
  * v0.9.0: REGLAS PURAS del pistolero morochuco (sin Phaser, probadas en Vitest).
  * El kit (`game/classes/GunslingerKit.ts`) las usa para el revólver, el qorilazo,
- * el Coin shot, el Fanning y el Dead Eye.
+ * el Coin shot, el Fanning y el Dead Eye (v0.16.3: y la pasiva Mostazero).
  */
 
 const G = BALANCE.gunslinger;
@@ -15,10 +15,16 @@ export interface GunState {
   reloadMs: number;
   /** Espera hasta el siguiente disparo. */
   fireCooldownMs: number;
+  /** v0.16.3 (Mostazero): ms seguidos sin disparar ni recibir golpes (se detiene en `mostazero.idleMs`). */
+  idleMs: number;
+  /** v0.16.3 (Mostazero): ms acumulados hacia la próxima bala de la recarga pasiva. */
+  passiveMs: number;
+  /** v0.16.3 (Mostazero): balas que ya entraron en esta recarga pasiva (0 = aún no empieza). */
+  passiveBullets: number;
 }
 
 export function createGunState(): GunState {
-  return { ammo: G.magazine, reloadMs: 0, fireCooldownMs: 0 };
+  return { ammo: G.magazine, reloadMs: 0, fireCooldownMs: 0, idleMs: 0, passiveMs: 0, passiveBullets: 0 };
 }
 
 export function isReloading(g: GunState): boolean {
@@ -40,11 +46,49 @@ export function canFire(g: GunState, bullets = 1): boolean {
   return !isReloading(g) && g.fireCooldownMs <= 0 && g.ammo >= bullets;
 }
 
-/** Gasta balas; al vaciar el tambor empieza la recarga automática. */
+/**
+ * Gasta balas; al vaciar el tambor empieza la recarga automática.
+ * v0.16.3: disparar corta la recarga pasiva (Mostazero) y su espera empieza de nuevo.
+ */
 export function spendAmmo(g: GunState, bullets: number, cooldownMs: number = G.fireCooldownMs): void {
   g.ammo = Math.max(0, g.ammo - bullets);
   g.fireCooldownMs = cooldownMs;
   if (g.ammo === 0) g.reloadMs = G.reloadMs;
+  resetIdle(g);
+}
+
+// ----------------------------- Mostazero (pasiva) -----------------------------
+/** v0.16.3 (A5): disparar o recibir un golpe corta la recarga pasiva; la espera empieza de nuevo. */
+export function resetIdle(g: GunState): void {
+  g.idleMs = 0;
+  g.passiveMs = 0;
+  g.passiveBullets = 0;
+}
+
+/**
+ * v0.16.3 (A5): la pasiva MOSTAZERO. Tras `mostazero.idleMs` sin disparar ni recibir golpes, entra
+ * 1 bala cada `mostazero.bulletMs` hasta llenar el tambor. No corre durante la recarga normal.
+ * Devuelve cuántas balas entraron en este paso.
+ */
+export function tickMostazero(g: GunState, deltaMs: number): number {
+  const m = G.mostazero;
+  // La parte de este paso que ya cae después de la espera
+  const past = g.idleMs + deltaMs - m.idleMs;
+  g.idleMs = Math.min(m.idleMs, g.idleMs + deltaMs);
+  if (past <= 0 || isReloading(g) || g.ammo >= G.magazine) {
+    g.passiveMs = 0;
+    return 0;
+  }
+  g.passiveMs += Math.min(deltaMs, past);
+  let added = 0;
+  while (g.passiveMs >= m.bulletMs && g.ammo < G.magazine) {
+    g.passiveMs -= m.bulletMs;
+    g.ammo += 1;
+    added += 1;
+  }
+  g.passiveBullets += added;
+  if (g.ammo >= G.magazine) g.passiveMs = 0;
+  return added;
 }
 
 /** Progreso de la recarga (0..1); 1 si no recarga. */
@@ -101,12 +145,13 @@ export function readyCoins(cooldowns: readonly number[]): number {
 }
 
 // ----------------------------- Fanning -----------------------------
-/** Ángulos de `n` balas repartidas en el cono (una sola va al centro). */
-export function fanningAngles(n: number, center: number, halfAngleRad: number): number[] {
-  if (n <= 0) return [];
-  if (n === 1) return [center];
+/**
+ * v0.16.0 (v3): ángulos de `n` balas, cada una al azar dentro del cono. `rand` da un número de
+ * 0 a 1: en la partida es el azar de combate del servidor (con semilla), así es igual para todos.
+ */
+export function fanningAngles(n: number, center: number, halfAngleRad: number, rand: () => number): number[] {
   const out: number[] = [];
-  for (let i = 0; i < n; i++) out.push(center - halfAngleRad + (2 * halfAngleRad * i) / (n - 1));
+  for (let i = 0; i < n; i++) out.push(center + (rand() * 2 - 1) * halfAngleRad);
   return out;
 }
 
@@ -167,9 +212,36 @@ export function planDeadEye(
   return shots;
 }
 
-/** Cuántos tiros se pueden hacer con las balas y el maná que hay. */
-export function deadEyeShotsAvailable(ammo: number, mana: number, costPerShot: number): number {
-  const byAmmo = Math.floor(ammo / G.deadEye.bulletsPerShot);
-  const byMana = costPerShot > 0 ? Math.floor((mana + 1e-6) / costPerShot) : G.deadEye.maxShots;
-  return Math.max(0, Math.min(G.deadEye.maxShots, byAmmo, byMana));
+/** Tiros del Dead Eye: los que se pagan (balas y maná) y los gratis de la racha de monedas. */
+export interface DeadEyeBudget {
+  paid: number;
+  free: number;
+  bulletsPerShot: number;
+}
+
+/**
+ * Cuántos tiros se pueden hacer con las balas y el maná que hay (2 balas y 1/3 del maná por tiro).
+ * v0.16.2 (A4): con racha de monedas cada tiro gasta 1 bala, así que las impares también sirven,
+ * y con la racha completa se suma un tiro gratis. El gratis va al final y necesita al menos un
+ * tiro pagado: el Dead Eye sigue dependiendo de tener balas y maná.
+ */
+export function deadEyeBudget(ammo: number, mana: number, costPerShot: number, streak = 0): DeadEyeBudget {
+  const d = G.deadEye;
+  const bulletsPerShot = streak > 0 ? d.streakBulletsPerShot : d.bulletsPerShot;
+  const byAmmo = Math.floor(ammo / bulletsPerShot);
+  const byMana = costPerShot > 0 ? Math.floor((mana + 1e-6) / costPerShot) : d.maxShots;
+  const paid = Math.max(0, Math.min(d.maxShots, byAmmo, byMana));
+  const free = paid > 0 && streak >= d.streakMax ? d.streakBonusShots : 0;
+  return { paid, free, bulletsPerShot };
+}
+
+/** Total de tiros (pagados y gratis). */
+export function deadEyeShotsAvailable(ammo: number, mana: number, costPerShot: number, streak = 0): number {
+  const b = deadEyeBudget(ammo, mana, costPerShot, streak);
+  return b.paid + b.free;
+}
+
+/** v0.16.2 (A4): una moneda acertada más en la racha (con tope). */
+export function addCoinStreak(streak: number, hits = 1): number {
+  return Math.min(G.deadEye.streakMax, streak + hits);
 }

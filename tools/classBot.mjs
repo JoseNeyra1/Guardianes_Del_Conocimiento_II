@@ -12,6 +12,8 @@ const { MSG, PROTOCOL_VERSION, BTN, encode, decodeServer, createMatch, addMatchP
 const SECS = Number(process.argv[2] ?? 25);
 const GUEST = process.argv[3] ?? 'pistolero';
 const URL = `ws://localhost:${process.env.GAME_PORT ?? 3001}/ws`;
+// v0.20.0: TIER3=1 da todas las hojas del Códice (las habilidades en Tier III)
+const TIER3 = process.env.TIER3 === '1';
 const SKILLS = { caballero: ['embiste', 'sierra', 'tajo', 'juicio'], pistolero: ['fullshot', 'fanning', 'coinshot', 'deadeye'], guerrero: ['provocar', 'giro', 'castigo', 'salto'] };
 // Dead Eye antes del abanico (que vacía el tambor)
 const BUTTONS = [BTN.attack, BTN.secondary, BTN.skill4, BTN.skill3, BTN.skill1, BTN.skill2];
@@ -63,6 +65,7 @@ function bot(classId, hostCode) {
             const fights = true;
             send({ t: MSG.debug, op: { op: 'cheats', infiniteHp: !fights, infiniteMana: true } });
             for (let i = 0; i < 4; i++) send({ t: MSG.debug, op: { op: 'xp', amount: 5000 } });
+            if (TIER3) send({ t: MSG.debug, op: { op: 'codexPages' } });
             if (fights) setTimeout(() => send({ t: MSG.debug, op: { op: 'combatRoom' } }), 4000);
           }
           // Las elecciones de habilidad (el servidor responde NOT_OFFERED si ya no quedan)
@@ -126,6 +129,10 @@ function bot(classId, hostCode) {
                 note('abanico', (sim.cooldowns.get('fanning') ?? 0) > 0);
                 for (const b of sim.bullets) if (b.kind === 'fan' && !fanBounces.has(b.id)) fanBounces.set(b.id, b.bounces);
                 note('rebote', sim.bullets.some((b) => b.kind === 'fan' && b.bounces < fanBounces.get(b.id)));
+                // v0.20.0 Tier III: Full shot perforante, rebote cazador, doble moneda
+                note('perfora', sim.bullets.some((b) => b.kind === 'full' && b.pierced?.length > 0));
+                note('cazador', sim.bullets.some((b) => b.seek));
+                note('2 monedas', sim.coins.length >= 2);
                 note('monedas', sim.coins.length > 0);
                 // v0.16.1: mitad que salta de una moneda a otra
                 note('salto', sim.bullets.some((b) => b.kind === 'half' && b.target !== null && typeof b.target === 'object'));

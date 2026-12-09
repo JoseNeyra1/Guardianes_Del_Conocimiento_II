@@ -125,7 +125,9 @@ export const BALANCE = {
       /** La carga 1 llega a esta fracción del tiempo total de la habilidad (durationMs). */
       charge1Fraction: 0.5,
       radius: 72,
-      secondBlastDelayMs: 230
+      secondBlastDelayMs: 230,
+      /** v0.20.0 Tier III (perforante): enemigos que atraviesa explotando en cada uno antes de la explosión final. */
+      tier3Pierce: 2
     },
     coin: {
       max: 4,
@@ -140,13 +142,22 @@ export const BALANCE = {
        * v0.16.1 (v3): si hay otra moneda en el aire a `seekRadius`, una mitad salta a ella antes que a
        * un enemigo y su daño se multiplica por esto (el multiplicador por tiempo cuenta una sola vez).
        */
-      chainMult: 1.25
+      chainMult: 1.25,
+      /** v0.20.0 Tier III (doble moneda): lanza 2 monedas separadas por este ángulo (en grados). */
+      tier3SpreadDeg: 24
     },
     fanning: {
       /** v0.16.0 (v3): cono al 35 % del de antes (22°); cada bala sale en un ángulo al azar dentro. */
       halfAngleDeg: 7.7,
       /** Rebotes de cada bala en muros, rocas y el borde de la sala (las monedas no cuentan). */
-      maxBounces: 2
+      maxBounces: 2,
+      /**
+       * v0.20.0 Tier III (rebote cazador): un rebote más y, tras cada rebote, la bala va hacia el
+       * enemigo más cercano dentro de un cono de `tier3SeekHalfAngleDeg` y a `tier3SeekRange`.
+       */
+      tier3ExtraBounces: 1,
+      tier3SeekHalfAngleDeg: 40,
+      tier3SeekRange: 280
     },
     deadEye: {
       maxTargets: 3,

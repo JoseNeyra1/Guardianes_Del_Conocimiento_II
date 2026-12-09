@@ -140,7 +140,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // durationMs: tiempo hasta la carga 2 (la carga 1 llega a la mitad)
     base: { damage: 38, range: 560, durationMs: 900, manaCost: 35 },
-    tier3Text: 'Pendiente: lo define el autor.'
+    tier3Text: 'Perforante: la bala atraviesa hasta 2 enemigos y explota en cada uno antes de la explosión final.'
   },
   {
     id: 'fanning',
@@ -157,7 +157,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // damage: por bala · range: alcance del cono · manaCost: por bala (se recalcula con el maná máximo)
     base: { damage: 20, range: 300, durationMs: 0, manaCost: 20 },
-    tier3Text: 'Pendiente: lo define el autor.'
+    tier3Text: 'Rebote cazador: cada bala rebota una vez más y, al rebotar, va hacia el enemigo más cercano que tenga delante.'
   },
   {
     id: 'coinshot',
@@ -174,7 +174,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: distancia del lanzamiento · durationMs: vida de la moneda
     base: { damage: 0, range: 230, durationMs: 1700, manaCost: 6 },
-    tier3Text: 'Pendiente: lo define el autor.'
+    tier3Text: 'Doble moneda: lanza 2 monedas abiertas en V de una vez. Al partir una, la mitad salta a la otra (+25 %), y cuentan 2 en la racha del Dead Eye.'
   },
   {
     id: 'deadeye',

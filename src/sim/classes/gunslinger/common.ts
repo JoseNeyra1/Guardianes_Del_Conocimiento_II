@@ -28,6 +28,11 @@ export interface SimPlayerBullet {
   target: BulletTarget;
   /** v0.16.0: rebotes que le quedan en muros, rocas y el borde (solo las balas del Fanning). */
   bounces: number;
+  /** v0.20.0: Full shot Tier III: enemigos que aún puede atravesar explotando, y los ya atravesados. */
+  pierceLeft: number;
+  pierced: number[];
+  /** v0.20.0: Fanning Tier III: tras rebotar busca al enemigo más cercano en un cono. */
+  seek: boolean;
 }
 
 export interface SimCoin {
@@ -56,7 +61,7 @@ export interface MarkedTarget extends DeadEyeTarget {
 export type PendingAction =
   | { at: number; a: 'stun'; enemyId: number; ms: number }
   | { at: number; a: 'blast'; x: number; y: number; damage: number }
-  | { at: number; a: 'fan'; angle: number; damage: number; range: number; mx: number; my: number }
+  | { at: number; a: 'fan'; angle: number; damage: number; range: number; mx: number; my: number; t3?: boolean }
   /** v0.16.2: `free` = el tiro gratis de la racha de monedas. */
   | { at: number; a: 'deadeye'; enemyId: number | null; damage: number; free: boolean };
 

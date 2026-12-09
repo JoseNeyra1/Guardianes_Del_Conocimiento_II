@@ -45,7 +45,7 @@ export function spawnBullet(k: GunslingerSim,
   kind: BulletKind,
   damage: number,
   range: number,
-  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number; bounces?: number } = {}
+  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number; bounces?: number; pierce?: number; seek?: boolean } = {}
 ): void {
   k.bullets.push({
     id: allocId(k.ctx.world),
@@ -60,7 +60,10 @@ export function spawnBullet(k: GunslingerSim,
     kind,
     fullLevel: opts.fullLevel ?? 0,
     target: opts.target ?? null,
-    bounces: opts.bounces ?? 0
+    bounces: opts.bounces ?? 0,
+    pierceLeft: opts.pierce ?? 0,
+    pierced: [],
+    seek: opts.seek ?? false
   });
 }
 
@@ -100,6 +103,7 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
       // v0.16.0: las balas del Fanning rebotan mientras les queden rebotes (sin pasar su alcance)
       if ((outside || blocked) && b.bounces > 0 && b.traveled < b.range) {
         bounceOffTerrain(k, b, prevX, prevY);
+        if (b.seek) seekAfterBounce(k, b);
         continue;
       }
       if (b.traveled >= b.range || outside || blocked) {
@@ -145,7 +149,7 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
       // Enemigos
       let hitEnemy: SimEnemy | null = null;
       for (const e of world.enemies) {
-        if (e.dead) continue;
+        if (e.dead || b.pierced.includes(e.id)) continue;
         const r = e.body.r + GS.bulletRadius;
         if (Math.abs(e.body.x - b.x) > r || Math.abs(e.body.y - b.y) > r) continue;
         if (dist(b.x, b.y, e.body.x, e.body.y) <= r) {
@@ -154,6 +158,13 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
         }
       }
       if (hitEnemy) {
+        // v0.20.0 Tier III: el Full shot perforante explota en el enemigo y sigue volando
+        if (b.kind === 'full' && b.pierceLeft > 0) {
+          b.pierceLeft -= 1;
+          b.pierced.push(hitEnemy.id);
+          detonate(k, b, false);
+          continue;
+        }
         if (b.kind === 'full') detonate(k, b, false);
         else {
           fx(k, { k: 'sparks', x: b.x, y: b.y, color: b.kind === 'half' ? 0xfacc15 : 0xfef08a, n: 4 });
@@ -205,6 +216,30 @@ function bounceOffTerrain(k: GunslingerSim, b: SimPlayerBullet, prevX: number, p
   b.y = prevY;
   b.bounces -= 1;
   fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfde68a, n: 3 });
+}
+
+/**
+ * v0.20.0 Fanning Tier III (rebote cazador): tras rebotar, la bala gira hacia el enemigo más cercano
+ * que esté dentro de un cono alrededor de su nueva dirección.
+ */
+function seekAfterBounce(k: GunslingerSim, b: SimPlayerBullet): void {
+  const minCos = Math.cos((GS.fanning.tier3SeekHalfAngleDeg * Math.PI) / 180);
+  let best: SimEnemy | null = null;
+  let bestD = GS.fanning.tier3SeekRange;
+  for (const e of k.ctx.world.enemies) {
+    if (e.dead) continue;
+    const dx = e.body.x - b.x;
+    const dy = e.body.y - b.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 1e-6 || d > bestD) continue;
+    if ((dx * b.dirX + dy * b.dirY) / d < minCos) continue;
+    best = e;
+    bestD = d;
+  }
+  if (!best) return;
+  b.dirX = (best.body.x - b.x) / bestD;
+  b.dirY = (best.body.y - b.y) / bestD;
+  fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0x67e8f9, n: 3 });
 }
 
 /** v0.16.0: rebote en una moneda: refleja la dirección con la normal que sale del centro de la moneda. */

@@ -15,6 +15,35 @@ Reglas para versionar:
 
 ---
 
+## [0.20.0] — alpha 0.20.0 — 2026-12-08
+
+Tier III del **pistolero morochuco**: fase 1 del plan `mejoras/Plan_Tier3_0.20.md`. Rama `tier3-0.20`. Como en el caballero, una habilidad llega a Tier III con 4 hojas de su sección del Códice.
+
+### Añadido
+- **Full Shot Tier III: perforante.**
+  - La bala atraviesa hasta 2 enemigos y explota en cada uno.
+  - Después sigue hasta la explosión final: 3 explosiones como máximo.
+  - Con la carga 2, cada punto repite su explosión.
+- **Fanning Tier III: rebote cazador.**
+  - Cada bala rebota una vez más (3 rebotes).
+  - Después de cada rebote gira hacia el enemigo más cercano dentro de un cono de 40°, a 280 px como máximo.
+- **Coin Shot Tier III: doble moneda.**
+  - Un lanzamiento tira 2 monedas abiertas en V (24°), con un solo costo y un solo uso.
+  - Al partir una, la mitad salta a la otra con +25 %; las dos cuentan en la racha del Dead Eye.
+- El Dead Eye sigue sin Tier III, por decisión de diseño.
+- Los textos de Tier III de las fichas describen cada cambio; antes decían «Pendiente».
+- **Orden de depuración `codexPages`** («📜 Todas las hojas» en el panel ⚙ DEBUG): el grupo recibe todas las hojas del Códice, así que todas las habilidades pasan a Tier III.
+- `tools/classBot.mjs`:
+  - con `TIER3=1` usa esa orden;
+  - cuenta «perfora», «cazador» y «2 monedas».
+- Pruebas en `src/__tests__/gunslingerTier3.test.ts` y la de la orden en `replica.test.ts`.
+- Los números nuevos están en `BALANCE.gunslinger`:
+  - `fullShot.tier3Pierce`;
+  - `fanning.tier3ExtraBounces`, `tier3SeekHalfAngleDeg` y `tier3SeekRange`;
+  - `coin.tier3SpreadDeg`.
+
+---
+
 ## [0.19.1] — alpha 0.19.1 — 2026-12-08
 
 Revisión del **Guerrero inca** en el navegador. Se vieron bien el combo del champi, el mazazo en línea, Provocar, el Giro, el Castigo y el Salto del Inti. La revisión encontró dos errores, ninguno propio del guerrero. Rama `revision-guerrero`.

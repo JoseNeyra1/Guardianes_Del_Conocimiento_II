@@ -265,6 +265,7 @@ export function readDebug(x: unknown): DebugOp | null {
     case 'openDoors':
     case 'nextFloor':
     case 'combatRoom':
+    case 'codexPages':
       return { op: x.op };
     case 'lowHp':
       return typeof x.all === 'boolean' ? { op: 'lowHp', all: x.all } : null;

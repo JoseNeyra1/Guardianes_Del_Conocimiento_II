@@ -1,3 +1,4 @@
+import { CODEX_PAGES } from '../../data/codexPages';
 import { FINAL_FLOOR, type MapSizePreset } from '../../rules/dungeonGenerator';
 import { grantXp } from '../../rules/progression';
 import { bossAlive, debugForceNextLock } from '../boss/bossSim';
@@ -18,6 +19,8 @@ export type DebugOp =
   | { op: 'nextFloor' }
   /** v0.18.6: lleva al grupo a una sala de combate del piso que no esté limpia (con enemigos). */
   | { op: 'combatRoom' }
+  /** v0.20.0: el grupo recibe todas las hojas del Códice (todas las habilidades en Tier III). */
+  | { op: 'codexPages' }
   | { op: 'xp'; amount: number }
   | { op: 'cheats'; infiniteHp: boolean; infiniteMana: boolean }
   /** v0.13.2: deja con 1 de vida a quien la pide (o a todos), para probar caer y revivir. */
@@ -94,6 +97,10 @@ function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp, by?: string):
       toast(match, '[DEBUG] A una sala de combate.');
       return;
     }
+    case 'codexPages':
+      match.party.pagesOwned = CODEX_PAGES.map((pg) => pg.id);
+      toast(match, '[DEBUG] Todas las hojas del Códice: habilidades en Tier III.');
+      return;
     case 'xp': {
       // v0.13.0: a cada héroe del grupo
       const amount = Math.max(0, Math.min(5000, Math.round(op.amount)));

@@ -3,7 +3,7 @@ import { MatchRunner, SIM_STEPS_PER_TICK, readDebug } from '../net/matchRunner';
 import { applySnapshot, fromWire, mergeWire, toWire, type MatchSnapshot } from '../net/replica';
 import { STATUS } from '../data/statusCatalog';
 import { StatusSet } from '../rules/status';
-import { BTN, addMatchPlayer, createMatch, emptyCommand, goToRoom, type GunslingerSim, type PlayerCommand, type SimMatch, runOf } from '../sim';
+import { BTN, addMatchPlayer, circleRectContact, createMatch, emptyCommand, goToRoom, type GunslingerSim, type PlayerCommand, type SimMatch, runOf } from '../sim';
 import type { ClassId } from '../data/classCatalog';
 
 /**
@@ -172,6 +172,23 @@ describe('réplica de la partida (v0.12.6)', () => {
     // Otra vez: a otra sala de combate (no a la misma)
     r.debug('g:a', { op: 'combatRoom' });
     expect(r.match.roomId).not.toBe(room.id);
+  });
+
+  it('v0.19.1: al entrar sin puerta de llegada el héroe no queda dentro de una roca ni sobre pinchos', () => {
+    let checked = 0;
+    for (const seed of ['combate', 'rocas-1', 'rocas-2', 'rocas-3', 'rocas-4']) {
+      const r = new MatchRunner({ seed, classId: 'guerrero', playerId: 'g:a' });
+      const p = r.match.players[0];
+      for (const room of Object.values(r.match.dungeon.rooms)) {
+        if (room.kind !== 'COMBAT') continue;
+        goToRoom(r.match, r.flow, room.id, null);
+        const w = r.match.world;
+        const body = { x: p.body.x, y: p.body.y, r: p.body.r };
+        for (const s of [...w.room.solids, ...w.room.playerSolids, ...w.terrain.spikes]) expect(circleRectContact(body, s)).toBeNull();
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(10);
   });
 
   it('la Crónica: la da el servidor al llegar a cada campamento (los temas menos vistos)', () => {

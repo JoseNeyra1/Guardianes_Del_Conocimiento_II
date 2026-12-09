@@ -130,7 +130,12 @@ export class MatchRunner {
 
   /** Volvió (recargó la página): sigue, y su próxima foto va completa. */
   reconnected(playerId: string): void {
-    if (!this.queues.has(playerId)) return;
+    const q = this.queues.get(playerId);
+    if (!q) return;
+    // v0.19.1: la página recargada numera sus comandos otra vez desde 1; con el número viejo
+    // el servidor los tomaba por repetidos y el héroe no respondía hasta alcanzarlo
+    q.lastQueuedSeq = 0;
+    q.queue.length = 0;
     this.paused = false;
     const p = this.heroOf(playerId);
     if (p) p.away = false;

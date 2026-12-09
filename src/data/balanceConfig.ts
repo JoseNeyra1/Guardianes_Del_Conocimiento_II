@@ -125,7 +125,9 @@ export const BALANCE = {
       /** La carga 1 llega a esta fracción del tiempo total de la habilidad (durationMs). */
       charge1Fraction: 0.5,
       radius: 72,
-      secondBlastDelayMs: 230
+      secondBlastDelayMs: 230,
+      /** v0.20.0 Tier III (perforante): enemigos que atraviesa explotando en cada uno antes de la explosión final. */
+      tier3Pierce: 2
     },
     coin: {
       max: 4,
@@ -140,13 +142,22 @@ export const BALANCE = {
        * v0.16.1 (v3): si hay otra moneda en el aire a `seekRadius`, una mitad salta a ella antes que a
        * un enemigo y su daño se multiplica por esto (el multiplicador por tiempo cuenta una sola vez).
        */
-      chainMult: 1.25
+      chainMult: 1.25,
+      /** v0.20.0 Tier III (doble moneda): lanza 2 monedas separadas por este ángulo (en grados). */
+      tier3SpreadDeg: 24
     },
     fanning: {
       /** v0.16.0 (v3): cono al 35 % del de antes (22°); cada bala sale en un ángulo al azar dentro. */
       halfAngleDeg: 7.7,
       /** Rebotes de cada bala en muros, rocas y el borde de la sala (las monedas no cuentan). */
-      maxBounces: 2
+      maxBounces: 2,
+      /**
+       * v0.20.0 Tier III (rebote cazador): un rebote más y, tras cada rebote, la bala va hacia el
+       * enemigo más cercano dentro de un cono de `tier3SeekHalfAngleDeg` y a `tier3SeekRange`.
+       */
+      tier3ExtraBounces: 1,
+      tier3SeekHalfAngleDeg: 40,
+      tier3SeekRange: 280
     },
     deadEye: {
       maxTargets: 3,
@@ -213,7 +224,9 @@ export const BALANCE = {
      */
     fury: {
       damageBonus: 0.1,
-      healPerKill: 0.06
+      healPerKill: 0.06,
+      /** v0.20.1 Provocar Tier III (grito que quiebra): los provocados quedan vulnerables mientras dura la furia. */
+      tier3Vulnerable: true
     },
     /**
      * v0.18.3: GIRO [R]. Sigue el recorrido del mazazo en línea: se prepara quieto, gira y vuelve a
@@ -228,7 +241,13 @@ export const BALANCE = {
       sweetWidth: 40,
       sweetDamageMult: 1.5,
       /** Se cura esta parte del daño total que hace el giro. */
-      healOfDamage: 0.05
+      healOfDamage: 0.05,
+      /**
+       * v0.20.2 Tier III (torbellino): golpes seguidos (cada uno a `strikeMs`, 0,35 s) y velocidad
+       * mientras gira. Cada golpe cura su `healOfDamage`.
+       */
+      tier3Hits: 3,
+      tier3MoveFactor: 0.5
     },
     /**
      * v0.18.4: CASTIGO [F]. Devuelve todo el daño acumulado (`storedDamage`) en un trapecio hacia
@@ -246,7 +265,9 @@ export const BALANCE = {
         { above: 0.75, mult: 1 },
         { above: 0.5, mult: 1.5 },
         { above: 0, mult: 2 }
-      ]
+      ],
+      /** v0.20.1 Tier III (rencor): lo acumulado no baja con el tiempo y el golpe aturde esto a los que toca. */
+      tier3StunMs: 600
     },
     /**
      * v0.18.5: SALTO DEL INTI [X] (definitiva). Salta hacia el cursor (hasta el alcance de
@@ -267,12 +288,17 @@ export const BALANCE = {
       pullStunMs: 600,
       /** Cuánto se puede atraer a un jefe (px) y en cuánto tiempo. */
       bossPullMax: 90,
-      bossPullMs: 220
+      bossPullMs: 220,
+      /** v0.20.2 Tier III (tierra rota): grietas al caer, cuánto duran y su radio. Frenan con el estado «lento». */
+      tier3CrackMs: 3000,
+      tier3CrackRadius: 150
     }
   },
   /** v0.18.1: estados que cambian el daño. Vulnerable: recibe ×1,25. */
   status: {
-    vulnerableDamageMult: 1.25
+    vulnerableDamageMult: 1.25,
+    /** v0.20.2: lento: se mueve al 60 % (−40 %). */
+    slowedSpeedMult: 0.6
   },
   /**
    * v0.18.4: DAÑO ACUMULADO, un recurso de cualquier jugador (hoy lo usa el Castigo del

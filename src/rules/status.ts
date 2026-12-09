@@ -19,7 +19,9 @@ export const STATUS_TAG = {
   /** v0.18.1: recibe más daño (`BALANCE.status.vulnerableDamageMult`). */
   vulnerable: 'dano.vulnerable',
   /** v0.18.2: provocado: persigue y ataca a quien lo provocó (`tauntedBy`). */
-  taunted: 'control.provocado'
+  taunted: 'control.provocado',
+  /** v0.20.2: se mueve más lento (`BALANCE.status.slowedSpeedMult`). */
+  slowed: 'control.lento'
 } as const;
 
 export interface StatusDef {

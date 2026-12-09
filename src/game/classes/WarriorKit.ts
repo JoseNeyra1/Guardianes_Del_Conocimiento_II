@@ -45,6 +45,7 @@ export class WarriorKit implements ClassKit {
     g.setVisible(p.visible);
     const k = this.sim.sim;
     this.drawSlamLine(k.slamWindupMs, k.slamAngle);
+    this.drawCracks();
     this.drawSpinRing(k.spinWindupMs, k.spinRadius);
     this.drawJump();
     this.drawFury(k.furyMs);
@@ -129,6 +130,43 @@ export class WarriorKit implements ClassKit {
     g.fillPoints(quad(0, S.length * t), true);
     g.fillStyle(0xfacc15, 0.3);
     g.fillPoints(quad(S.length - S.sweetLength, S.length), true);
+  }
+
+  /**
+   * v0.20.2: grietas del Salto Tier III (tierra rota): mancha oscura y grietas que salen del centro,
+   * con la forma fija según el punto (no tiemblan entre fotos). Se apagan el último medio segundo.
+   */
+  private drawCracks(): void {
+    const g = this.lineGfx;
+    for (const c of this.sim.sim.cracks) {
+      const alpha = Math.min(1, c.ms / 500);
+      if (alpha <= 0) continue;
+      g.fillStyle(0x3f2a1a, 0.22 * alpha);
+      g.fillCircle(c.x, c.y, c.r);
+      let seed = (Math.round(c.x) * 73856093) ^ (Math.round(c.y) * 19349663);
+      const rnd = () => {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        return seed / 0x7fffffff;
+      };
+      g.lineStyle(3, 0x1c1108, 0.75 * alpha);
+      for (let i = 0; i < 9; i++) {
+        let a = (i / 9) * Math.PI * 2 + rnd() * 0.5;
+        let x = c.x;
+        let y = c.y;
+        const steps = 3 + Math.floor(rnd() * 2);
+        for (let s = 0; s < steps; s++) {
+          const len = (c.r / steps) * (0.7 + rnd() * 0.5);
+          a += (rnd() - 0.5) * 0.8;
+          const nx = x + Math.cos(a) * len;
+          const ny = y + Math.sin(a) * len;
+          g.lineBetween(x, y, nx, ny);
+          x = nx;
+          y = ny;
+        }
+      }
+      g.lineStyle(1, 0xd6a35c, 0.35 * alpha);
+      g.strokeCircle(c.x, c.y, c.r);
+    }
   }
 
   /** Salto: sombra en el suelo, marca de caída y el sprite en parábola (la física no lo sube). */

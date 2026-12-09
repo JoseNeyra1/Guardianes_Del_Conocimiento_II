@@ -28,6 +28,11 @@ export function clearStoredDamage(p: PlayerState): void {
   p.storedIdleMs = 0;
 }
 
+/** v0.20.1: Castigo Tier III (rencor): lo acumulado no baja; se llama en cada tick del kit. */
+export function holdStoredDamage(p: PlayerState): void {
+  p.storedIdleMs = 0;
+}
+
 /** Lo llama `tickPlayerTimers`: tras la espera, lo acumulado se va gastando. */
 export function decayStoredDamage(p: PlayerState, dtMs: number): void {
   p.storedIdleMs += dtMs;

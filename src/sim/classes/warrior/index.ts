@@ -1,5 +1,14 @@
+import { BALANCE } from '../../../data/balanceConfig';
 import type { SkillId } from '../../../data/skillCatalog';
 import type { ClassCtx, ClassMovement } from '../types';
+
+/** v0.20.2: grietas del Salto del Inti en Tier III: frenan a los enemigos que las pisan. */
+export interface SaltoCrack {
+  x: number;
+  y: number;
+  r: number;
+  ms: number;
+}
 
 /**
  * v0.18.0: el GUERRERO INCA (`mejoras/Guerrero inca.md`). Aquí va solo su ESTADO y el despacho;
@@ -23,6 +32,9 @@ export class WarriorSim {
   spinStrikeMs = 0;
   spinRadius = 0;
   spinDamage = 0;
+  /** v0.20.2 Tier III (torbellino): golpes que quedan tras el actual; mientras gira se mueve. */
+  spinHitsLeft = 0;
+  spinTier3 = false;
 
   // Salto del Inti [X]: en el aire, de dónde a dónde, y lo que hará al caer
   saltoAir = false;
@@ -34,6 +46,9 @@ export class WarriorSim {
   saltoToY = 0;
   saltoDamage = 0;
   saltoStunMs = 0;
+  /** v0.20.2 Tier III (tierra rota): el salto deja grietas al caer, y las que hay en la sala. */
+  saltoTier3 = false;
+  cracks: SaltoCrack[] = [];
 
   // Furia (Provocar): lo que queda y los enemigos golpeados en ella (curan si mueren)
   furyMs = 0;
@@ -51,6 +66,9 @@ export class WarriorSim {
   }
 
   movement(): ClassMovement {
+    // v0.20.2: en el torbellino (Giro Tier III) se mueve a la mitad mientras gira
+    const others = this.slamWindupMs > 0 || this.slamStrikeMs > 0 || this.spinWindupMs > 0 || this.saltoAir;
+    if (this.spinTier3 && this.spinStrikeMs > 0 && !others) return { mode: 'libre', speedFactor: BALANCE.warrior.spin.tier3MoveFactor };
     if (this.isLockingMovement()) return { mode: 'bloqueado' };
     return { mode: 'libre', speedFactor: 1 };
   }
@@ -72,8 +90,11 @@ export class WarriorSim {
     this.slamCooldownMs = 0;
     this.spinWindupMs = 0;
     this.spinStrikeMs = 0;
+    this.spinHitsLeft = 0;
+    this.spinTier3 = false;
     this.saltoAir = false;
     this.saltoMs = 0;
+    this.cracks = [];
     this.furyHit.clear();
   }
 

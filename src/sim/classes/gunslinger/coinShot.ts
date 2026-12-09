@@ -26,22 +26,27 @@ export function throwCoin(k: GunslingerSim): void {
   if (!trySpendMana(k.ctx.run(), st.manaCost)) return failMana(k, 'coinshot');
   k.coinCooldowns[slot] = SKILL_BY_ID.coinshot.cooldownMs;
   const p = k.ctx.player.body;
-  const angle = k.ctx.aim();
-  k.coins.push({
-    id: allocId(k.ctx.world),
-    startX: p.x,
-    startY: p.y + 6,
-    dirX: Math.cos(angle),
-    dirY: Math.sin(angle),
-    dist: st.range,
-    ageMs: 0,
-    lifeMs: st.durationMs,
-    x: p.x,
-    y: p.y,
-    groundX: p.x,
-    groundY: p.y + 6,
-    stopped: false
-  });
+  const aim = k.ctx.aim();
+  // v0.20.0 Tier III (doble moneda): dos monedas abiertas en V con un solo lanzamiento
+  const half = (GS.coin.tier3SpreadDeg * Math.PI) / 360;
+  const angles = st.hasTier3 ? [aim - half, aim + half] : [aim];
+  for (const angle of angles) {
+    k.coins.push({
+      id: allocId(k.ctx.world),
+      startX: p.x,
+      startY: p.y + 6,
+      dirX: Math.cos(angle),
+      dirY: Math.sin(angle),
+      dist: st.range,
+      ageMs: 0,
+      lifeMs: st.durationMs,
+      x: p.x,
+      y: p.y,
+      groundX: p.x,
+      groundY: p.y + 6,
+      stopped: false
+    });
+  }
   fx(k, { k: 'sfx', name: 'coin' });
   castDone(k, 'coinshot');
 }

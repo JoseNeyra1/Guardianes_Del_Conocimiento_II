@@ -5,6 +5,7 @@ import { STATUS } from '../data/statusCatalog';
 import { StatusSet } from '../rules/status';
 import { BTN, addMatchPlayer, circleRectContact, createMatch, emptyCommand, goToRoom, type GunslingerSim, type PlayerCommand, type SimMatch, runOf } from '../sim';
 import type { ClassId } from '../data/classCatalog';
+import { computeSkillStats } from '../rules/skills';
 
 /**
  * v0.12.6: RÉPLICA. El servidor simula; el navegador aplica sus fotos sobre su copia de la
@@ -117,7 +118,7 @@ describe('réplica de la partida (v0.12.6)', () => {
     const p = r.match.players[0].body;
     // Una moneda a 200 px y una mitad que va hacia ella (no llega en un tick)
     sim.coins.push({ id: 9001, startX: p.x + 200, startY: p.y, dirX: 0, dirY: 0, dist: 0, ageMs: 0, lifeMs: 100000, x: p.x + 200, y: p.y, groundX: p.x + 200, groundY: p.y, stopped: true });
-    sim.bullets.push({ id: 9002, x: p.x, y: p.y, dirX: 1, dirY: 0, speed: 900, traveled: 0, range: 760, damage: 10, kind: 'half', fullLevel: 0, target: { coin: 9001 }, bounces: 0 });
+    sim.bullets.push({ id: 9002, x: p.x, y: p.y, dirX: 1, dirY: 0, speed: 900, traveled: 0, range: 760, damage: 10, kind: 'half', fullLevel: 0, target: { coin: 9001 }, bounces: 0, pierceLeft: 0, pierced: [], seek: false });
     // v0.16.2: la racha de monedas también viaja (la HUD la muestra en la ranura del Dead Eye)
     sim.coinStreak = 2;
     tickAndApply();
@@ -172,6 +173,15 @@ describe('réplica de la partida (v0.12.6)', () => {
     // Otra vez: a otra sala de combate (no a la misma)
     r.debug('g:a', { op: 'combatRoom' });
     expect(r.match.roomId).not.toBe(room.id);
+  });
+
+  it('v0.20.0: la orden codexPages da todas las hojas y deja las habilidades en Tier III', () => {
+    const r = new MatchRunner({ seed: 'hojas', classId: 'pistolero', playerId: 'g:a' });
+    const run = runOf(r.match, r.match.players[0]);
+    expect(computeSkillStats(run, 'fullshot').hasTier3).toBe(false);
+    expect(readDebug({ op: 'codexPages' })).toEqual({ op: 'codexPages' });
+    r.debug('g:a', { op: 'codexPages' });
+    for (const id of ['fullshot', 'fanning', 'coinshot'] as const) expect(computeSkillStats(run, id).hasTier3).toBe(true);
   });
 
   it('v0.19.1: al entrar sin puerta de llegada el héroe no queda dentro de una roca ni sobre pinchos', () => {

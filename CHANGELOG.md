@@ -15,6 +15,91 @@ Reglas para versionar:
 
 ---
 
+## [0.20.2] — alpha 0.20.2 — 2026-12-08
+
+Tier III del **guerrero inca**, segunda parte: fase 3 y última del plan `mejoras/Plan_Tier3_0.20.md`. Con esto las cuatro habilidades del guerrero tienen Tier III (el Salto también, por decisión del autor). Rama `tier3-0.20`. El protocolo sigue en 9.
+
+### Añadido
+- **Giro Tier III: torbellino.**
+  - Se prepara quieto como siempre (con la armadura de casteo) y luego da **3 golpes seguidos**, uno cada 0,35 s.
+  - Mientras gira **se mueve al 50 %**; cada golpe sale donde está en ese momento.
+  - Cada golpe cura su 5 % del daño, como el giro normal.
+  - Mientras gira no hay champi ni mazazo en línea.
+- **Salto del Inti Tier III: tierra rota.**
+  - Al caer deja **grietas durante 3 s** en un círculo de 150 px.
+  - Los enemigos que las pisan quedan **lentos (−40 %)**; el efecto dura 0,3 s después de salir.
+  - Al caer aparece «Tierra rota». Las grietas se borran al cambiar de sala.
+  - La vista dibuja una mancha oscura con grietas que salen del centro y se apagan el último medio segundo. Las rocas quedan por encima.
+- **Estado nuevo «lento»** (`control.lento` en `rules/status.ts`, `STATUS.lento`): el enemigo avanza al 60 % sin cambiar la velocidad que eligió (`stepEnemies`). Sirve para cualquier efecto futuro que frene.
+- Los textos de Tier III de las fichas del Giro y del Salto describen cada cambio.
+- Números nuevos:
+  - `BALANCE.warrior.spin`: `tier3Hits` y `tier3MoveFactor`;
+  - `BALANCE.warrior.salto`: `tier3CrackMs` y `tier3CrackRadius`;
+  - `BALANCE.status.slowedSpeedMult`.
+- Estado del guerrero que viaja en la foto: `spinHitsLeft`, `spinTier3`, `saltoTier3` y `cracks`.
+- Pruebas: 7 más en `src/__tests__/warriorTier3.test.ts` (509 en total).
+- `tools/classBot.mjs` cuenta «torbellino», «grietas» y «lentos». Con `TIER3=1` el bot guerrero vio las tres contra el servidor, sin errores.
+
+### Revisado en el navegador
+- La elección de habilidad y el aviso de la definitiva muestran los textos nuevos del Tier III, y las 4 casillas del guerrero muestran «III».
+- El Salto deja las grietas dibujadas en el suelo, bajo las rocas.
+- El torbellino mata a los enemigos cercanos y el héroe se mueve mientras gira.
+- No se midió a ojo la velocidad del 50 % ni el −40 % de los enemigos: los cubren las pruebas.
+
+---
+
+## [0.20.1] — alpha 0.20.1 — 2026-12-08
+
+Tier III del **guerrero inca**, primera parte: fase 2 del plan `mejoras/Plan_Tier3_0.20.md`. Rama `tier3-0.20`. Como en las otras clases, una habilidad llega a Tier III con 4 hojas de su sección del Códice.
+
+### Añadido
+- **Provocar Tier III: grito que quiebra.**
+  - Los enemigos provocados también quedan **vulnerables** (reciben ×1,25 de daño) mientras dura la furia.
+  - Vale también para los jefes, incluido el final.
+  - El texto del grito dice «¡QUIEBRA!» en vez de «¡FURIA!».
+- **Castigo Tier III: rencor.**
+  - El daño acumulado **ya no baja con el tiempo** (`holdStoredDamage` en `sim/player/storedDamage.ts`).
+  - El golpe **aturde 0,6 s** a los enemigos que toca y al jefe de piso. El jefe final no se aturde, como con el resto de aturdimientos.
+  - El número del daño lleva «· aturde».
+- Los textos de Tier III de las fichas de Provocar y Castigo describen cada cambio; el Giro y el Salto siguen «desactivados» hasta la 0.20.2.
+- Números nuevos en `BALANCE.warrior`: `fury.tier3Vulnerable` y `castigo.tier3StunMs`.
+- Pruebas en `src/__tests__/warriorTier3.test.ts` (8).
+- `tools/classBot.mjs` cuenta «quiebra» y «castigo aturde». Con `TIER3=1` el bot guerrero vio las dos contra el servidor, sin errores.
+
+### Pendiente
+- **Revisión a ojo:** el vulnerable de Provocar y el aturdimiento del Castigo no se revisaron en el navegador.
+
+---
+
+## [0.20.0] — alpha 0.20.0 — 2026-12-08
+
+Tier III del **pistolero morochuco**: fase 1 del plan `mejoras/Plan_Tier3_0.20.md`. Rama `tier3-0.20`. Como en el caballero, una habilidad llega a Tier III con 4 hojas de su sección del Códice.
+
+### Añadido
+- **Full Shot Tier III: perforante.**
+  - La bala atraviesa hasta 2 enemigos y explota en cada uno.
+  - Después sigue hasta la explosión final: 3 explosiones como máximo.
+  - Con la carga 2, cada punto repite su explosión.
+- **Fanning Tier III: rebote cazador.**
+  - Cada bala rebota una vez más (3 rebotes).
+  - Después de cada rebote gira hacia el enemigo más cercano dentro de un cono de 40°, a 280 px como máximo.
+- **Coin Shot Tier III: doble moneda.**
+  - Un lanzamiento tira 2 monedas abiertas en V (24°), con un solo costo y un solo uso.
+  - Al partir una, la mitad salta a la otra con +25 %; las dos cuentan en la racha del Dead Eye.
+- El Dead Eye sigue sin Tier III, por decisión de diseño.
+- Los textos de Tier III de las fichas describen cada cambio; antes decían «Pendiente».
+- **Orden de depuración `codexPages`** («📜 Todas las hojas» en el panel ⚙ DEBUG): el grupo recibe todas las hojas del Códice, así que todas las habilidades pasan a Tier III.
+- `tools/classBot.mjs`:
+  - con `TIER3=1` usa esa orden;
+  - cuenta «perfora», «cazador» y «2 monedas».
+- Pruebas en `src/__tests__/gunslingerTier3.test.ts` y la de la orden en `replica.test.ts`.
+- Los números nuevos están en `BALANCE.gunslinger`:
+  - `fullShot.tier3Pierce`;
+  - `fanning.tier3ExtraBounces`, `tier3SeekHalfAngleDeg` y `tier3SeekRange`;
+  - `coin.tier3SpreadDeg`.
+
+---
+
 ## [0.19.1] — alpha 0.19.1 — 2026-12-08
 
 Revisión del **Guerrero inca** en el navegador. Se vieron bien el combo del champi, el mazazo en línea, Provocar, el Giro, el Castigo y el Salto del Inti. La revisión encontró dos errores, ninguno propio del guerrero. Rama `revision-guerrero`.

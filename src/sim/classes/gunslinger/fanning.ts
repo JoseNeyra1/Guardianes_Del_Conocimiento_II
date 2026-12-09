@@ -29,7 +29,8 @@ export function fireFanning(k: GunslingerSim): void {
   const m = muzzle(k, angle);
   const rng = k.ctx.world.rng.combat;
   const angles = fanningAngles(n, angle, (GS.fanning.halfAngleDeg * Math.PI) / 180, () => rng.next());
-  angles.forEach((a, i) => later(k, i * 28, { a: 'fan', angle: a, damage: st.damage, range: st.range, mx: m.x, my: m.y }));
+  // v0.20.0 Tier III: rebote cazador (un rebote más y busca enemigos al rebotar)
+  angles.forEach((a, i) => later(k, i * 28, { a: 'fan', angle: a, damage: st.damage, range: st.range, mx: m.x, my: m.y, t3: st.hasTier3 }));
   fx(k, { k: 'shake', ms: 110, intensity: 0.005 });
   castDone(k, 'fanning', n);
 }

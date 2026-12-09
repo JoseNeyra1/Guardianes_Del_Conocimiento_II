@@ -444,6 +444,11 @@ export class PlayScene extends Phaser.Scene {
     this.debugOp({ op: 'combatRoom' });
   }
 
+  /** v0.20.0: todas las hojas del Códice (para probar el Tier III). */
+  public debugCodexPages(): void {
+    this.debugOp({ op: 'codexPages' });
+  }
+
   private debugOp(op: DebugOp): void {
     if (!this.netPlay) {
       applyDebugOp(this.match, this.flow, op, this.pSim.id);

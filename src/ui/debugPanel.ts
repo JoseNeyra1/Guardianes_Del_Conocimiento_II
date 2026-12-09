@@ -19,6 +19,8 @@ export interface DebugActions {
   nextFloor: () => void;
   /** v0.18.6: a una sala de combate sin limpiar. */
   combatRoom: () => void;
+  /** v0.20.0: todas las hojas del Códice (Tier III). */
+  codexPages: () => void;
 }
 
 type ToggleKey = keyof typeof debugCheats;
@@ -94,6 +96,7 @@ export function initDebugPanel(actions: DebugActions): void {
   makeButton('🚪 Abrir puertas', () => actions.openDoors());
   makeButton('⬇ Siguiente piso', () => actions.nextFloor());
   makeButton('⚔ Sala de combate', () => actions.combatRoom());
+  makeButton('📜 Todas las hojas', () => actions.codexPages());
   makeButton('💔 1 de vida', () => actions.lowHp(false));
   makeButton('💔 Todos a 1', () => actions.lowHp(true));
 

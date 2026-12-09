@@ -9,7 +9,9 @@ import { castProvocar, stepFury } from './provocar';
 import { startSlam, stepSlam } from './slam';
 import { castGiro, stepSpin } from './spin';
 import { castCastigo } from './castigo';
-import { castSalto, saltoMovement, stepSalto } from './salto';
+import { computeSkillStats } from '../../../rules/skills';
+import { holdStoredDamage } from '../../player/storedDamage';
+import { castSalto, saltoMovement, stepCracks, stepSalto } from './salto';
 import { WarriorSim } from './index';
 
 /**
@@ -59,7 +61,11 @@ export class WarriorKitSim implements PlayerKitSim {
     stepSlam(this, dtMs);
     stepSpin(this, dtMs);
     stepSalto(this, dtMs);
+    stepCracks(this, dtMs);
     stepFury(this, dtMs);
+    // v0.20.1 Castigo Tier III (rencor): lo acumulado no baja con el tiempo
+    const p = this.player.state;
+    if (p.storedDamage > 0 && computeSkillStats(this.ctx.run(), 'castigo').hasTier3) holdStoredDamage(p);
   }
 
   movement(): PlayerMovement {
@@ -102,6 +108,10 @@ export const WARRIOR_NET = {
   spinStrikeMs: 'net',
   spinRadius: 'net',
   spinDamage: 'net',
+  spinHitsLeft: 'net',
+  spinTier3: 'net',
+  saltoTier3: 'net',
+  cracks: 'net',
   saltoAir: 'net',
   saltoMs: 'net',
   saltoStepMs: 'net',

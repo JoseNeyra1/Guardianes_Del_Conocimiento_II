@@ -15,5 +15,7 @@ export const STATUS = {
   /** v0.18.1: mazazo en línea del guerrero (dura lo que su aturdimiento). */
   vulnerable: { id: 'vulnerable', tags: [STATUS_TAG.vulnerable], durationMs: 1000, stacking: 'refrescar' },
   /** v0.18.2: Provocar del guerrero: el objetivo va por quien lo provocó (`tauntedBy`). */
-  provocado: { id: 'provocado', tags: [STATUS_TAG.taunted], durationMs: 5000, stacking: 'refrescar' }
+  provocado: { id: 'provocado', tags: [STATUS_TAG.taunted], durationMs: 5000, stacking: 'refrescar' },
+  /** v0.20.2: grietas del Salto del Inti en Tier III (dura un poco más que el paso por ellas). */
+  lento: { id: 'lento', tags: [STATUS_TAG.slowed], durationMs: 300, stacking: 'refrescar' }
 } as const satisfies Record<string, StatusDef>;

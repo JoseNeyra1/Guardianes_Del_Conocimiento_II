@@ -255,7 +255,7 @@ describe('pistolero en la simulación', () => {
     // El enemigo solo está al alcance de la explosión de la segunda moneda
     const e = spawnEnemy(r.w, 540, 400, 'melee');
     e.hp = e.maxHp = 9999;
-    g.bullets.push({ id: 950, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed * 0.8, traveled: 0, range: 560, damage: 40, kind: 'full', fullLevel: 1, target: null, bounces: 0 });
+    g.bullets.push({ id: 950, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed * 0.8, traveled: 0, range: 560, damage: 40, kind: 'full', fullLevel: 1, target: null, bounces: 0, pierceLeft: 0, pierced: [], seek: false });
     run(r, g, 300);
     expect(g.coins.map((c) => c.id)).toEqual([902]);
     expect(e.hp).toBe(9999 - Math.round(40 * GS.coin.glowMult));
@@ -329,7 +329,7 @@ describe('pistolero en la simulación', () => {
     const g = new GunslingerSim(r.ctx);
     // Moneda quieta delante del jugador y una bala del abanico hacia ella
     g.coins.push({ id: 900, startX: 400, startY: 400, dirX: 0, dirY: 0, dist: 0, ageMs: 0, lifeMs: 100000, x: 400, y: 400, groundX: 400, groundY: 400, stopped: true });
-    g.bullets.push({ id: 901, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed, traveled: 0, range: 300, damage: 20, kind: 'fan', fullLevel: 0, target: null, bounces: GS.fanning.maxBounces });
+    g.bullets.push({ id: 901, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed, traveled: 0, range: 300, damage: 20, kind: 'fan', fullLevel: 0, target: null, bounces: GS.fanning.maxBounces, pierceLeft: 0, pierced: [], seek: false });
     run(r, g, 100);
     expect(g.coins).toHaveLength(0);
     expect(g.bullets.filter((b) => b.kind === 'half')).toHaveLength(2);
@@ -366,7 +366,7 @@ describe('pistolero en la simulación', () => {
     expect(g.coinStreak).toBe(2);
     // El Full shot hace explotar dos monedas más: la racha queda en el tope
     g.coins.push(coinAt(910, 420, 300, age), coinAt(911, 480, 300, age));
-    g.bullets.push({ id: 950, x: 300, y: 300, dirX: 1, dirY: 0, speed: GS.bulletSpeed * 0.8, traveled: 0, range: 560, damage: 40, kind: 'full', fullLevel: 1, target: null, bounces: 0 });
+    g.bullets.push({ id: 950, x: 300, y: 300, dirX: 1, dirY: 0, speed: GS.bulletSpeed * 0.8, traveled: 0, range: 560, damage: 40, kind: 'full', fullLevel: 1, target: null, bounces: 0, pierceLeft: 0, pierced: [], seek: false });
     run(r, g, 300);
     expect(g.coins).toHaveLength(0);
     expect(g.coinStreak).toBe(GS.deadEye.streakMax);

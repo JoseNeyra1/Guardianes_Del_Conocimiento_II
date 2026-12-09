@@ -42,7 +42,8 @@ export function releaseFullShot(k: GunslingerSim): void {
   const m = muzzle(k, angle);
   fx(k, { k: 'muzzle', x: m.x, y: m.y, color: 0xfb923c });
   fx(k, { k: 'shake', ms: 90, intensity: 0.004 });
-  spawnBullet(k, p.body.x, p.body.y, angle, 'full', st.damage, st.range, { fullLevel: level });
+  // v0.20.0 Tier III: perforante (explota en cada enemigo que atraviesa)
+  spawnBullet(k, p.body.x, p.body.y, angle, 'full', st.damage, st.range, { fullLevel: level, pierce: st.hasTier3 ? GS.fullShot.tier3Pierce : 0 });
   castDone(k, 'fullshot', level);
 }
 

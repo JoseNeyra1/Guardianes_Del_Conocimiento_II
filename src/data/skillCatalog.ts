@@ -140,7 +140,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // durationMs: tiempo hasta la carga 2 (la carga 1 llega a la mitad)
     base: { damage: 38, range: 560, durationMs: 900, manaCost: 35 },
-    tier3Text: 'Pendiente: lo define el autor.'
+    tier3Text: 'Perforante: la bala atraviesa hasta 2 enemigos y explota en cada uno antes de la explosión final.'
   },
   {
     id: 'fanning',
@@ -157,7 +157,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // damage: por bala · range: alcance del cono · manaCost: por bala (se recalcula con el maná máximo)
     base: { damage: 20, range: 300, durationMs: 0, manaCost: 20 },
-    tier3Text: 'Pendiente: lo define el autor.'
+    tier3Text: 'Rebote cazador: cada bala rebota una vez más y, al rebotar, va hacia el enemigo más cercano que tenga delante.'
   },
   {
     id: 'coinshot',
@@ -174,7 +174,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: distancia del lanzamiento · durationMs: vida de la moneda
     base: { damage: 0, range: 230, durationMs: 1700, manaCost: 6 },
-    tier3Text: 'Pendiente: lo define el autor.'
+    tier3Text: 'Doble moneda: lanza 2 monedas abiertas en V de una vez. Al partir una, la mitad salta a la otra (+25 %), y cuentan 2 en la racha del Dead Eye.'
   },
   {
     id: 'deadeye',
@@ -211,7 +211,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: radio del grito · durationMs: furia y provocación
     base: { damage: 0, range: 280, durationMs: 5000, manaCost: 25 },
-    tier3Text: 'Tier III desactivada por ahora.'
+    tier3Text: 'Grito que quiebra: los enemigos provocados también quedan vulnerables mientras dura la furia.'
   },
   {
     id: 'giro',
@@ -228,7 +228,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // damage: 1,4 × el daño base de 32 · range: radio del giro
     base: { damage: 45, range: 130, durationMs: 0, manaCost: 20 },
-    tier3Text: 'Tier III desactivada por ahora.'
+    tier3Text: 'Torbellino: gira 3 veces seguidas (un golpe cada 0,35 s) y puedes moverte a la mitad de velocidad mientras gira. Cada golpe cura su 5 %.'
   },
   {
     id: 'castigo',
@@ -245,7 +245,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: largo del cono · el daño sale de lo acumulado
     base: { damage: 0, range: 220, durationMs: 0, manaCost: 0 },
-    tier3Text: 'Tier III desactivada por ahora.'
+    tier3Text: 'Rencor: lo acumulado ya no baja con el tiempo, y el Castigo aturde 0,6 s a los que toca.'
   },
   {
     id: 'salto',
@@ -262,7 +262,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: true,
     // range: alcance del salto · durationMs: stun en el punto dulce
     base: { damage: 60, range: 320, durationMs: 1500, manaCost: 80 },
-    tier3Text: 'Tier III desactivada por ahora.'
+    tier3Text: 'Tierra rota: al caer deja grietas 3 s en el área; los enemigos que las pisan van un 40 % más lentos.'
   }
 ];
 

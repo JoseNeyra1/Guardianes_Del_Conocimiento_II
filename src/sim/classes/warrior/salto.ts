@@ -73,6 +73,7 @@ export function castSalto(kit: WarriorKitSim): void {
   k.saltoToY = to.y;
   k.saltoDamage = Math.round(st.damage * furyMult(kit));
   k.saltoStunMs = st.durationMs;
+  k.saltoTier3 = st.hasTier3;
   k.cooldowns.salto = SKILL_BY_ID.salto.cooldownMs;
   emitFx(kit.ctx, { k: 'skillCast', id: 'salto', tier: st.tier, level: run.level });
   emitFx(kit.ctx, { k: 'sfx', name: 'skillCast' });
@@ -136,6 +137,26 @@ function land(kit: WarriorKitSim): void {
     }
   }
   if (env.roomKind() === 'PUZZLE') env.puzzleSwordHit(x, y, J.sweetRadius);
+  // v0.20.2 Tier III (tierra rota): deja grietas que frenan a los enemigos que las pisan
+  if (k.saltoTier3) {
+    k.cracks.push({ x, y, r: J.tier3CrackRadius, ms: J.tier3CrackMs });
+    emitFx(ctx, { k: 'floatText', x, y: y - 50, text: 'Tierra rota', color: '#d6a35c' });
+  }
+}
+
+/** v0.20.2: las grietas se gastan; los enemigos que están encima quedan lentos (un poco después también). */
+export function stepCracks(kit: WarriorKitSim, dt: number): void {
+  const k = kit.sim;
+  if (k.cracks.length === 0) return;
+  const world = kit.env.world();
+  for (const c of k.cracks) {
+    c.ms -= dt;
+    for (const e of world.enemies) {
+      if (e.dead || Math.hypot(e.body.x - c.x, e.body.y - c.y) > c.r) continue;
+      e.status.add(STATUS.lento, STATUS.lento.durationMs);
+    }
+  }
+  if (k.cracks.some((c) => c.ms <= 0)) k.cracks = k.cracks.filter((c) => c.ms > 0);
 }
 
 export function stepSalto(kit: WarriorKitSim, dt: number): void {

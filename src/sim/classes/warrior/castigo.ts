@@ -1,8 +1,8 @@
 import { BALANCE } from '../../../data/balanceConfig';
 import { SKILL_BY_ID } from '../../../data/skillCatalog';
 import { computeSkillStats } from '../../../rules/skills';
-import { bossAlive, damageBoss } from '../../boss/bossSim';
-import { damageEnemy } from '../../enemySim';
+import { bossAlive, damageBoss, stunBoss } from '../../boss/bossSim';
+import { damageEnemy, stunEnemy } from '../../enemySim';
 import { spendStoredDamage } from '../../player/storedDamage';
 import { emitFx } from '../types';
 import type { WarriorKitSim } from './kit';
@@ -55,19 +55,25 @@ export function castCastigo(kit: WarriorKitSim): void {
   const damage = Math.round(spendStoredDamage(p.state) * mult * furyMult(kit));
   kit.sim.cooldowns.castigo = SKILL_BY_ID.castigo.cooldownMs;
 
+  // v0.20.1 Tier III (rencor): además aturde a los que toca (el jefe final no se aturde)
+  const stunMs = st.hasTier3 ? K.tier3StunMs : 0;
   for (const e of world.enemies) {
     if (e.dead || !inCastigo(x, y, a, st.range, e.body.x, e.body.y, e.body.r)) continue;
     noteWarriorHit(kit, e.id);
     damageEnemy(world, e, damage, x, y, 0);
+    if (stunMs > 0 && !e.dead) stunEnemy(e, stunMs);
     emitFx(ctx, { k: 'sparks', x: e.body.x, y: e.body.y, color: 0xef4444, n: 10 });
   }
   const b = ctx.boss() ? bossAlive(world) : null;
-  if (b && inCastigo(x, y, a, st.range, b.body.x, b.body.y, b.body.r)) damageBoss(world, damage);
+  if (b && inCastigo(x, y, a, st.range, b.body.x, b.body.y, b.body.r)) {
+    damageBoss(world, damage);
+    if (stunMs > 0) stunBoss(world, stunMs);
+  }
 
   emitFx(ctx, { k: 'skillCast', id: 'castigo', tier: st.tier, level: run.level });
   emitFx(ctx, { k: 'playerSlash', angle: a });
   emitFx(ctx, { k: 'castigoWave', x, y, angle: a, length: st.range, nearWidth: K.nearWidth, farWidth: K.farWidth });
   emitFx(ctx, { k: 'sfx', name: 'explosion' });
   emitFx(ctx, { k: 'shake', ms: 130, intensity: 0.004 + Math.min(0.006, damage / 20000) });
-  emitFx(ctx, { k: 'floatText', x, y: y - 40, text: `💢 ${damage}${mult > 1 ? ` ×${mult}` : ''}`, color: '#f87171' });
+  emitFx(ctx, { k: 'floatText', x, y: y - 40, text: `💢 ${damage}${mult > 1 ? ` ×${mult}` : ''}${stunMs > 0 ? ' · aturde' : ''}`, color: '#f87171' });
 }

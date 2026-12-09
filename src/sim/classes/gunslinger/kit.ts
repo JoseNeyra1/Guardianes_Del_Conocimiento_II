@@ -1,6 +1,6 @@
 import type { SkillId } from '../../../data/skillCatalog';
 import type { NetRole, SimFields } from '../../../net/delta';
-import { kitClassCtx, type KitEnv, type PlayerKitSim } from '../../player/playerKit';
+import { kitClassCtx, type HitInterrupt, type KitEnv, type PlayerKitSim } from '../../player/playerKit';
 import type { PlayerMovement, SimPlayer } from '../../player/playerSim';
 import type { ClassSimModule } from '../registry';
 import { GunslingerSim } from './index';
@@ -69,6 +69,11 @@ export class GunslingerKitSim implements PlayerKitSim {
 
   onHostileHit(): void {
     this.sim.noteHostileHit();
+  }
+
+  /** v0.19.0: un golpe que quita vida corta la carga del Full shot y el Dead Eye (sin disparar ni gastar). */
+  onDamaged(): HitInterrupt {
+    return this.sim.interruptCharge() ? 'interrumpido' : null;
   }
 }
 

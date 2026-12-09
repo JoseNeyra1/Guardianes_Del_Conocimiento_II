@@ -58,9 +58,9 @@ function bot(classId, hostCode) {
           playing = true;
           t0 = Date.now();
           if (!hostCode) {
-            // v0.18.6: con el guerrero de invitado, el grupo recibe daño de verdad (él lo acumula para el
-            // Castigo) y pelea en una sala de combate; si no, vida infinita en el campamento
-            const fights = GUEST === 'guerrero';
+            // v0.18.6: el grupo recibe daño de verdad (el guerrero lo acumula para el Castigo) y pelea en
+            // una sala de combate. v0.19.0: siempre, así los golpes también interrumpen cargas y canalizaciones
+            const fights = true;
             send({ t: MSG.debug, op: { op: 'cheats', infiniteHp: !fights, infiniteMana: true } });
             for (let i = 0; i < 4; i++) send({ t: MSG.debug, op: { op: 'xp', amount: 5000 } });
             if (fights) setTimeout(() => send({ t: MSG.debug, op: { op: 'combatRoom' } }), 4000);
@@ -71,6 +71,14 @@ function bot(classId, hostCode) {
             for (const skill of SKILLS[classId]) send({ t: MSG.action, id: actionId++, action: { type: 'chooseSkill', skill } });
             if (++tries > 6) clearInterval(pick);
           }, 500);
+        }
+      }
+      // v0.19.0: los avisos de interrupción y de armadura de casteo llegan como eventos
+      if (m.t === MSG.events) {
+        for (const ev of m.events) {
+          if (ev.type !== 'classFx' || ev.by !== me || ev.fx.k !== 'floatText') continue;
+          if (ev.fx.text === '¡Interrumpido!') note('interrumpido', true);
+          if (ev.fx.text === 'Armadura') note('armadura', true);
         }
       }
       if (m.t === MSG.snapshot) {

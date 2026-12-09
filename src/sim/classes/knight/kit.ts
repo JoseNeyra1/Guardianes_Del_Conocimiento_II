@@ -1,7 +1,7 @@
 import { BALANCE } from '../../../data/balanceConfig';
 import type { SkillId } from '../../../data/skillCatalog';
 import type { NetRole, SimFields } from '../../../net/delta';
-import { kitClassCtx, type KitEnv, type PlayerKitSim } from '../../player/playerKit';
+import { kitClassCtx, type HitInterrupt, type KitEnv, type PlayerKitSim } from '../../player/playerKit';
 import type { PlayerMovement, SimPlayer } from '../../player/playerSim';
 import type { ClassCtx } from '../types';
 import type { ClassSimModule } from '../registry';
@@ -68,6 +68,11 @@ export class KnightKitSim implements PlayerKitSim {
 
   cancelHeld(): void {
     this.secondaryUp();
+  }
+
+  /** v0.19.0: un golpe que quita vida corta la carga del Tajo (sin onda y sin gastar maná). */
+  onDamaged(): HitInterrupt {
+    return this.sim.interruptCharge() ? 'interrumpido' : null;
   }
 
   clear(): void {

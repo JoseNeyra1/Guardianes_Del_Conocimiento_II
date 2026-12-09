@@ -1,6 +1,6 @@
 import type { SkillId } from '../../../data/skillCatalog';
 import type { NetRole, SimFields } from '../../../net/delta';
-import { kitClassCtx, type KitEnv, type PlayerKitSim } from '../../player/playerKit';
+import { kitClassCtx, type HitInterrupt, type KitEnv, type PlayerKitSim } from '../../player/playerKit';
 import type { PlayerMovement, SimPlayer } from '../../player/playerSim';
 import type { ClassCtx } from '../types';
 import type { ClassSimModule } from '../registry';
@@ -72,6 +72,11 @@ export class WarriorKitSim implements PlayerKitSim {
   }
 
   cancelHeld(): void {}
+
+  /** v0.19.0: armadura de casteo: el golpe no corta la preparación del mazazo en línea ni del giro. */
+  onDamaged(): HitInterrupt {
+    return this.sim.hasCastArmor() ? 'armadura' : null;
+  }
 
   clear(): void {
     this.sim.clear();

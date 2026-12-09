@@ -18,6 +18,12 @@ import type { PlayerMovement, SimPlayer } from './playerSim';
  * `classes/gunslinger/kit.ts`) y se crea por el registro `SIM_CLASSES` (`classes/registry.ts`).
  */
 
+/**
+ * v0.19.0: lo que le hace a la clase un golpe que le quita vida. 'interrumpido': cortó lo que cargaba
+ * o canalizaba; 'armadura': lo aguantó con armadura de casteo; null: no hacía nada que se corte.
+ */
+export type HitInterrupt = 'interrumpido' | 'armadura' | null;
+
 /** Lo que el kit necesita de la partida (sin importar `match.ts`: evita el ciclo). */
 export interface KitEnv {
   world(): SimWorld;
@@ -61,6 +67,11 @@ export interface PlayerKitSim {
    * en combate. El pistolero corta su recarga pasiva (Mostazero).
    */
   onHostileHit?(): void;
+  /**
+   * v0.19.0: un golpe le quitó vida (y no lo dejó caído). Corta cargas y canalizaciones, salvo que
+   * la clase tenga armadura de casteo en ese momento.
+   */
+  onDamaged?(): HitInterrupt;
 }
 
 /** El jefe visto por las habilidades (solo en su sala). */

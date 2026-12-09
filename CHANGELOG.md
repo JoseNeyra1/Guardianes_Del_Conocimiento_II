@@ -15,6 +15,29 @@ Reglas para versionar:
 
 ---
 
+## [0.19.0] — alpha 0.19.0 — 2026-12-08
+
+Pendiente del **Guerrero inca**: sistema de interrupciones y **armadura de casteo**. Rama `pendientes-guerrero`.
+
+### Añadido
+- **Interrupciones.** Un golpe que quita vida (de enemigos, del jefe o de trampas) corta lo que el héroe carga o canaliza:
+  - la carga del **Tajo** del caballero;
+  - la carga del **Full shot** del pistolero;
+  - la canalización del **Dead Eye** del pistolero.
+- Lo cortado no se lanza y no gasta maná ni balas. Para volver a cargarlo hay que soltar la tecla y apretarla otra vez.
+- Sobre el héroe aparece «¡Interrumpido!» en rojo.
+- **Armadura de casteo del guerrero.** El golpe no corta la preparación del mazazo en línea ni la del Giro. Sobre el guerrero aparece «Armadura» en dorado.
+- Un golpe que no quita vida (vida infinita, inmunidad, bloqueo total) no interrumpe nada.
+- En el código, `PlayerKitSim.onDamaged()` devuelve `'interrumpido' | 'armadura' | null`. Lo llama `hitMatchPlayer` cuando el golpe quita vida y no deja caído al héroe.
+- Pruebas nuevas en `src/__tests__/interrupt.test.ts`.
+
+### Cambiado
+- `tools/classBot.mjs`:
+  - el grupo siempre juega sin vida infinita y va a una sala de combate;
+  - cuenta los avisos «interrumpido» y «armadura» que llegan como eventos.
+
+---
+
 ## [0.18.6] — alpha 0.18.6 — 2026-12-08
 
 Pendiente del **Guerrero inca**: el bot ya prueba el Castigo contra el servidor. Rama `pendientes-guerrero`.

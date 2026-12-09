@@ -93,6 +93,14 @@ export class KnightSim {
     return { mode: 'libre', speedFactor: libreFactor };
   }
 
+  /** v0.19.0: corta la carga del Tajo; true si estaba cargando. */
+  interruptCharge(): boolean {
+    if (!this.tajoCharging) return false;
+    this.tajoCharging = false;
+    this.tajoChargeMs = 0;
+    return true;
+  }
+
   /** Limpia todo al cambiar de sala. */
   clear(): void {
     this.embisteMs = 0;

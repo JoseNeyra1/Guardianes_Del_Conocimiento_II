@@ -15,6 +15,18 @@ Reglas para versionar:
 
 ---
 
+## [0.21.0] — alpha 0.21 — 2026-12-09
+
+Oracle se actualiza solo con cada push a `main`, igual que Railway. No cambia el código del juego ni el protocolo. Rama `auto-oracle-0.21.0`.
+
+### Añadido
+- `.github/workflows/deploy-oracle.yml`: en cada push a `main` (o a mano con «Run workflow») empaqueta el código, lo copia por SSH al servidor de Oracle, corre `actualizar.sh` y comprueba `/health`. Usa una llave SSH solo para GitHub y fija la huella del servidor (`ORACLE_KNOWN_HOSTS`). Sin el secreto `ORACLE_HOST` no hace nada.
+- `deploy/oracle/actualizar.sh`: compila la versión nueva en `~/gdc.new` mientras la actual sigue en línea; solo si compila cambia de carpeta y reinicia. Conserva el `.env` del servidor y espera a que el juego quede sano.
+- `.gitattributes`: los `.sh` siempre con saltos de línea de Linux.
+
+### Cambiado
+- `deploy/oracle/GUIA.md`, sección 8: actualización automática, sus tres secretos y cómo hacerlo a mano.
+
 ## [0.20.4] — alpha 0.20.4 — 2026-12-09
 
 ### Añadido

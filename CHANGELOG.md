@@ -15,6 +15,12 @@ Reglas para versionar:
 
 ---
 
+## [0.20.4] — alpha 0.20.4 — 2026-12-09
+
+### Añadido
+- `deploy/oracle/docker-compose.yml` pasa `GAME_DEBUG` al juego: con `GAME_DEBUG=1` en `.env`, el panel de depuración (`?debug=1`) actúa también en el servidor de Oracle (vida infinita y demás).
+- `deploy/oracle/.env.example`: línea `GAME_DEBUG` (vacía = apagado) con su aviso.
+
 ## [0.20.3] — alpha 0.20.3 — 2026-12-09
 
 Preparación para montar el juego en **Oracle Cloud Always Free (Santiago de Chile)**, fase L3 del plan de latencia (`mejoras/Plan_Latencia.md`): desde Perú, Railway (California) da ~170 ms y Santiago ~37 ms. Railway sigue igual; esto es para una copia de prueba. No cambia el código del juego ni el protocolo (sigue en 9). Rama `oracle-0.20.3`.

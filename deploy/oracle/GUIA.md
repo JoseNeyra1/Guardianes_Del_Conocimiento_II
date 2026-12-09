@@ -90,12 +90,27 @@ El servidor también escribe `[red] … ping mediana` cada minuto en el log.
 
 ## 8. Actualizar a una versión nueva
 
+**Automático (desde la 0.21.0):** cada push a `main` corre `.github/workflows/deploy-oracle.yml`. GitHub empaqueta el código, lo copia por SSH y corre `deploy/oracle/actualizar.sh` en el servidor: compila en `~/gdc.new` (si falla, la versión en línea sigue igual), cambia de carpeta y reinicia el juego. El servidor no necesita acceso al repositorio. Se ve en GitHub → Actions → «Desplegar en Oracle», y se puede lanzar a mano con «Run workflow».
+
+Necesita tres secretos en GitHub → Settings → Secrets and variables → Actions:
+
+| Secreto | Valor |
+|---|---|
+| `ORACLE_HOST` | la IP pública del servidor |
+| `ORACLE_SSH_KEY` | la llave privada solo para GitHub (`ssh-keygen -t ed25519 -N "" -f oracle_gh_deploy`; su `.pub` va en `~/.ssh/authorized_keys` del servidor con el prefijo `restrict `) |
+| `ORACLE_KNOWN_HOSTS` | la salida de `ssh-keyscan -t ed25519 IP` |
+
+Sin `ORACLE_HOST` el workflow solo avisa y no hace nada.
+
+**A mano** (desde tu PC, en la carpeta del repo):
+
 ```bash
-cd ~/gdc && git pull
-docker compose -f deploy/oracle/docker-compose.yml --env-file deploy/oracle/.env up -d --build
+git archive --format=tar.gz -o gdc.tgz main
+scp gdc.tgz ubuntu@IP:/tmp/gdc.tgz
+ssh ubuntu@IP 'bash -s' < deploy/oracle/actualizar.sh
 ```
 
-Las partidas en curso se cortan al reiniciar, igual que en Railway: hacerlo fuera del horario de clases.
+Las partidas en curso se cortan al reiniciar, igual que en Railway: subir a `main` fuera del horario de clases.
 
 ## 9. Copias de la base de datos
 

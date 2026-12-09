@@ -1,0 +1,80 @@
+# v0.21.0: cada push a main actualiza el servidor de Oracle (Santiago), igual que Railway.
+# GitHub no entra al repo desde el servidor: empaqueta main aquí, lo copia por SSH
+# y corre deploy/oracle/actualizar.sh allá. Secretos del repo (Settings → Secrets → Actions):
+#   ORACLE_HOST         IP pública del servidor
+#   ORACLE_SSH_KEY      llave privada solo para GitHub (~/.ssh/oracle_gh_deploy)
+#   ORACLE_KNOWN_HOSTS  línea de ssh-keyscan del servidor (evita aceptar un servidor falso)
+name: Desplegar en Oracle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Un despliegue a la vez; si llegan dos pushes seguidos, el segundo espera.
+concurrency:
+  group: deploy-oracle
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Revisar secretos
+        id: check
+        env:
+          HOST: ${{ secrets.ORACLE_HOST }}
+        run: |
+          if [ -z "$HOST" ]; then
+            echo "::warning::Falta el secreto ORACLE_HOST: no se despliega en Oracle."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ok == 'true'
+
+      - name: Empaquetar el código
+        if: steps.check.outputs.ok == 'true'
+        run: git archive --format=tar.gz -o "$RUNNER_TEMP/gdc.tgz" HEAD
+
+      - name: Preparar SSH
+        if: steps.check.outputs.ok == 'true'
+        env:
+          KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          KNOWN: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+
+      - name: Copiar y actualizar en el servidor
+        if: steps.check.outputs.ok == 'true'
+        env:
+          HOST: ${{ secrets.ORACLE_HOST }}
+        run: |
+          SSH="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30"
+          scp -o BatchMode=yes -o StrictHostKeyChecking=yes "$RUNNER_TEMP/gdc.tgz" "ubuntu@$HOST:/tmp/gdc.tgz"
+          $SSH "ubuntu@$HOST" 'bash -s' < deploy/oracle/actualizar.sh
+
+      - name: Comprobar la página
+        if: steps.check.outputs.ok == 'true'
+        env:
+          HOST: ${{ secrets.ORACLE_HOST }}
+        run: |
+          URL="https://$(echo "$HOST" | tr . -).sslip.io/health"
+          for i in $(seq 1 12); do
+            if curl -fsS -m 10 "$URL"; then echo; exit 0; fi
+            sleep 5
+          done
+          echo "::error::$URL no responde"; exit 1
+
+      - name: Borrar la llave
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

@@ -15,6 +15,24 @@ Reglas para versionar:
 
 ---
 
+## [0.20.3] — alpha 0.20.3 — 2026-12-09
+
+Preparación para montar el juego en **Oracle Cloud Always Free (Santiago de Chile)**, fase L3 del plan de latencia (`mejoras/Plan_Latencia.md`): desde Perú, Railway (California) da ~170 ms y Santiago ~37 ms. Railway sigue igual; esto es para una copia de prueba. No cambia el código del juego ni el protocolo (sigue en 9). Rama `oracle-0.20.3`.
+
+### Añadido
+- **`deploy/oracle/`:**
+  - `docker-compose.yml`: el juego (el mismo `Dockerfile`), Postgres 17 y Caddy en una sola máquina.
+  - `Caddyfile`: HTTPS automático (Let's Encrypt) y proxy al juego, WebSocket incluido. Sin dominio propio sirve `IP.sslip.io`.
+  - `.env.example`: las variables a completar (dominio, claves de Postgres, `SESSION_SECRET`).
+  - `GUIA.md`: los pasos (cuenta, llave SSH, máquina ARM gratis, los dos cortafuegos, Docker, encender, medir el ping, actualizar, copias diarias de la base de datos y mudanza desde Railway).
+- La base de datos local va sin SSL con `?sslmode=disable` en `DATABASE_URL` (pg lo aplica antes que `server/db.mjs`).
+
+### Cambiado
+- `.gitignore`: deja subir `deploy/oracle/.env.example`; el `.env` real sigue fuera.
+- `.dockerignore`: la carpeta `deploy` no entra en la imagen del juego.
+
+---
+
 ## [0.20.2] — alpha 0.20.2 — 2026-12-08
 
 Tier III del **guerrero inca**, segunda parte: fase 3 y última del plan `mejoras/Plan_Tier3_0.20.md`. Con esto las cuatro habilidades del guerrero tienen Tier III (el Salto también, por decisión del autor). Rama `tier3-0.20`. El protocolo sigue en 9.

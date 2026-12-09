@@ -8,3 +8,6 @@ dist-server/
 
 # Estado interno de herramientas del editor (no es parte del juego)
 .omc/
+
+# v0.20.3: plantilla de variables del despliegue en Oracle (sí se sube)
+!deploy/oracle/.env.example

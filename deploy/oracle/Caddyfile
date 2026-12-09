@@ -1,0 +1,7 @@
+# HTTPS automático (Let's Encrypt) y proxy al juego. Los WebSocket (/ws) pasan solos.
+# Caddy agrega X-Forwarded-For / -Proto / -Host, que el servidor ya usa
+# (cookies Secure, IP real del cliente y chequeo de origen del WebSocket).
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3001
+}

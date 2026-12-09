@@ -231,6 +231,20 @@ describe('cooperativo: todos juegan en el servidor (v0.13.1)', () => {
     expect(solo.match.world.tick).toBe(t0);
   });
 
+  it('al recargar la página sus comandos vuelven a contar desde 1 (v0.19.1)', () => {
+    const solo = new MatchRunner({ seed: 'servidor-coop', classId: 'caballero', playerId: 'g:a' });
+    const a = solo.match.players[0];
+    solo.pushCommands('g:a', walk(500, SIM_STEPS_PER_TICK, 0));
+    solo.tick();
+    solo.disconnected('g:a');
+    solo.reconnected('g:a');
+    const x = a.body.x;
+    solo.pushCommands('g:a', walk(0, SIM_STEPS_PER_TICK, 1));
+    solo.tick();
+    expect(a.body.x).toBeGreaterThan(x);
+    expect(solo.snapshot().acks['g:a']).toBe(SIM_STEPS_PER_TICK);
+  });
+
   it('si se corta uno, la partida sigue y su héroe se queda quieto', () => {
     const r = mk();
     const a = r.match.players[0];

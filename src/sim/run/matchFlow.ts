@@ -9,6 +9,8 @@ import { clearEnemies } from '../enemySim';
 import type { SimEvent } from '../events';
 import { allDowned, clearKits, enterMatchRoom, newRun, reviveDowned, runOf, startFloor, statsOf, stepMatch, type SimMatch } from '../match';
 import { clearPickups } from '../pickups';
+import { circleRectContact } from '../physics';
+import type { SimWorld } from '../world';
 import { outOfPlay, teleportPlayer, type SimPlayer } from '../player/playerSim';
 import { setBushes } from '../room/bushes';
 import { ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X, ROOM_INNER_Y, TILE_SIZE } from '../room/layout';
@@ -134,6 +136,33 @@ export function roomEntryPoint(room: DungeonRoom, from: Direction | null, fromRo
   }
 }
 
+/**
+ * v0.19.1: el punto libre más cercano a (x, y) para un héroe de radio `r` (sin rocas, muros ni
+ * pinchos), buscando en anillos alrededor. La entrada por defecto de una sala (sin puerta de
+ * llegada, como la orden de depuración) podía caer sobre una roca y dejar al héroe atrapado.
+ */
+export function freeSpotNear(world: SimWorld, x: number, y: number, r = 16): { x: number; y: number } {
+  const b = world.room.bounds;
+  const free = (px: number, py: number): boolean => {
+    if (px - r < b.minX || px + r > b.maxX || py - r < b.minY || py + r > b.maxY) return false;
+    const c = { x: px, y: py, r };
+    const hits = (rects: readonly { x: number; y: number; w: number; h: number }[]) => rects.some((s) => circleRectContact(c, s));
+    return !hits(world.room.solids) && !hits(world.room.playerSolids) && !hits(world.terrain.spikes);
+  };
+  if (free(x, y)) return { x, y };
+  for (let ring = 1; ring <= 16; ring++) {
+    const d = ring * 16;
+    const n = 8 * ring;
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI / 2 + (i / n) * Math.PI * 2;
+      const px = x + Math.cos(a) * d;
+      const py = y + Math.sin(a) * d;
+      if (free(px, py)) return { x: px, y: py };
+    }
+  }
+  return { x, y };
+}
+
 /** Entra a una sala y pone a los jugadores en la entrada. `from`: lado por el que llegan; `fromRoomId`: de qué sala. */
 export function goToRoom(match: SimMatch, flow: MatchFlow, roomId: string, from: Direction | null, fromRoomId: string | null = null): DungeonRoom | null {
   const room = enterMatchRoom(match, roomId);
@@ -141,7 +170,8 @@ export function goToRoom(match: SimMatch, flow: MatchFlow, roomId: string, from:
   revealNeighbors(match.dungeon.rooms, room);
   // v0.13.2: los caídos reviven al pasar el grupo a otra sala
   reviveDowned(match);
-  const at = roomEntryPoint(room, from, fromRoomId);
+  const entry = roomEntryPoint(room, from, fromRoomId);
+  const at = freeSpotNear(match.world, entry.x, entry.y);
   for (const p of match.players) {
     teleportPlayer(p, at.x, at.y);
     p.body.vx = 0;

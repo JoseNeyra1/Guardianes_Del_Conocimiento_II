@@ -15,6 +15,26 @@ Reglas para versionar:
 
 ---
 
+## [0.19.1] — alpha 0.19.1 — 2026-12-08
+
+Revisión del **Guerrero inca** en el navegador. Se vieron bien el combo del champi, el mazazo en línea, Provocar, el Giro, el Castigo y el Salto del Inti. La revisión encontró dos errores, ninguno propio del guerrero. Rama `revision-guerrero`.
+
+### Corregido
+- **Al recargar la página en plena partida, el héroe no respondía.**
+  - La página nueva vuelve a numerar sus comandos desde 1, pero el servidor recordaba el número más alto de la sesión anterior y descartaba los nuevos como repetidos.
+  - El héroe quedaba sin control tanto tiempo como se había jugado antes de recargar.
+  - Ahora el servidor olvida ese número al reconectarse el jugador (`MatchRunner.reconnected`).
+  - Venía desde que se retoma la partida al recargar (0.12.8).
+- **El héroe podía quedar atrapado dentro de una roca** al entrar a una sala sin puerta de llegada, por ejemplo con la orden de depuración «⚔ Sala de combate».
+  - Ahora la entrada busca el punto libre más cercano, sin rocas, muros ni pinchos (`freeSpotNear` en `goToRoom`).
+
+### Añadido
+- Pruebas de los dos casos.
+  - Comandos que vuelven a contar desde 1 tras reconectar (`coop.test.ts`).
+  - Entrada sin puerta en todas las salas de combate de 5 semillas: el héroe nunca queda sobre un sólido ni sobre pinchos (`replica.test.ts`).
+
+---
+
 ## [0.19.0] — alpha 0.19.0 — 2026-12-08
 
 Pendiente del **Guerrero inca**: sistema de interrupciones y **armadura de casteo**. Rama `pendientes-guerrero`.

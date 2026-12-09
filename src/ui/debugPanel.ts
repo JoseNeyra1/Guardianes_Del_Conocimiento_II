@@ -17,6 +17,8 @@ export interface DebugActions {
   /** v0.13.2: 1 de vida (para probar caer y revivir). */
   lowHp: (all: boolean) => void;
   nextFloor: () => void;
+  /** v0.18.6: a una sala de combate sin limpiar. */
+  combatRoom: () => void;
 }
 
 type ToggleKey = keyof typeof debugCheats;
@@ -91,6 +93,7 @@ export function initDebugPanel(actions: DebugActions): void {
   makeButton('☠ Matar enemigos', () => actions.killAll());
   makeButton('🚪 Abrir puertas', () => actions.openDoors());
   makeButton('⬇ Siguiente piso', () => actions.nextFloor());
+  makeButton('⚔ Sala de combate', () => actions.combatRoom());
   makeButton('💔 1 de vida', () => actions.lowHp(false));
   makeButton('💔 Todos a 1', () => actions.lowHp(true));
 

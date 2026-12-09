@@ -58,8 +58,12 @@ function bot(classId, hostCode) {
           playing = true;
           t0 = Date.now();
           if (!hostCode) {
-            send({ t: MSG.debug, op: { op: 'cheats', infiniteHp: true, infiniteMana: true } });
+            // v0.18.6: el grupo recibe daño de verdad (el guerrero lo acumula para el Castigo) y pelea en
+            // una sala de combate. v0.19.0: siempre, así los golpes también interrumpen cargas y canalizaciones
+            const fights = true;
+            send({ t: MSG.debug, op: { op: 'cheats', infiniteHp: !fights, infiniteMana: true } });
             for (let i = 0; i < 4; i++) send({ t: MSG.debug, op: { op: 'xp', amount: 5000 } });
+            if (fights) setTimeout(() => send({ t: MSG.debug, op: { op: 'combatRoom' } }), 4000);
           }
           // Las elecciones de habilidad (el servidor responde NOT_OFFERED si ya no quedan)
           let tries = 0;
@@ -67,6 +71,14 @@ function bot(classId, hostCode) {
             for (const skill of SKILLS[classId]) send({ t: MSG.action, id: actionId++, action: { type: 'chooseSkill', skill } });
             if (++tries > 6) clearInterval(pick);
           }, 500);
+        }
+      }
+      // v0.19.0: los avisos de interrupción y de armadura de casteo llegan como eventos
+      if (m.t === MSG.events) {
+        for (const ev of m.events) {
+          if (ev.type !== 'classFx' || ev.by !== me || ev.fx.k !== 'floatText') continue;
+          if (ev.fx.text === '¡Interrumpido!') note('interrumpido', true);
+          if (ev.fx.text === 'Armadura') note('armadura', true);
         }
       }
       if (m.t === MSG.snapshot) {
@@ -101,6 +113,8 @@ function bot(classId, hostCode) {
                 // v0.18.3: el Giro (preparación o giro)
                 note('giro', sim.spinWindupMs > 0 || sim.spinStrikeMs > 0);
                 // v0.18.4: daño acumulado para el Castigo
+                note('en sala', match.roomId !== null);
+                note('enemigos', match.world.enemies.length > 0);
                 note('acumulado', p.state.storedDamage > 0);
                 note('castigo', (sim.cooldowns.castigo ?? 0) > 0);
                 // v0.18.5: Salto del Inti (definitiva): en el aire

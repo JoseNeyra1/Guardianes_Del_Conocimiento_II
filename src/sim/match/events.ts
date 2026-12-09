@@ -6,6 +6,7 @@ import { nearestPlayer, outOfPlay, type SimPlayer } from '../player/playerSim';
 import { defeatRoomBoss } from '../room/roomUse';
 import { applyPlayerHit, collectPickup, rewardEnemyKill } from '../run/runRules';
 import { clearStoredDamage, storeDamage } from '../player/storedDamage';
+import type { HitInterrupt } from '../player/playerKit';
 import type { SimMatch } from './types';
 import { runOf, statsOf, heroRuns, kitOf } from './players';
 import { currentRoom } from './rooms';
@@ -39,9 +40,20 @@ function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: 
   // v0.18.4: el daño de enemigos y jefes se acumula (Castigo del guerrero); al caer se pierde
   if (res.downed) clearStoredDamage(p.state);
   else if (fromFoe && res.taken > 0) storeDamage(p.state, res.taken, stats.maxHp);
+  // v0.19.0: un golpe que quita vida corta cargas y canalizaciones (salvo armadura de casteo)
+  if (!res.downed && res.taken > 0) showInterrupt(out, p, kit?.onDamaged?.() ?? null);
   // v0.13.2: en cooperativo queda caído con 0 de vida (la regla del golpe ya la había repuesto)
   if (res.downed && match.players.length > 1) knockDown(match, p);
   out.push({ type: 'playerHit', playerId: p.id, taken: res.taken, blockedPct: r.blockedPct, perfect: r.perfect, downed: res.downed });
+}
+
+/** v0.19.0: el aviso sobre el jugador cuando un golpe lo interrumpe o lo aguanta con armadura. */
+function showInterrupt(out: SimEvent[], p: SimPlayer, what: HitInterrupt): void {
+  if (!what) return;
+  const cut = what === 'interrumpido';
+  const text = cut ? '¡Interrumpido!' : 'Armadura';
+  out.push({ type: 'classFx', by: p.id, fx: { k: 'floatText', x: p.body.x, y: p.body.y - 46, text, color: cut ? '#f87171' : '#fbbf24' } });
+  if (cut) out.push({ type: 'classFx', by: p.id, fx: { k: 'sparks', x: p.body.x, y: p.body.y - 10, color: 0xf87171, n: 6 } });
 }
 
 /** v0.13.2: un héroe cae (cooperativo): 0 de vida, quieto y fuera del alcance de todo. */

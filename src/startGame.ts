@@ -52,6 +52,7 @@ export function startGame(): void {
     killAll: withPlay((p) => p.debugKillAll()),
     openDoors: withPlay((p) => p.debugOpenDoors()),
     nextFloor: withPlay((p) => p.debugNextFloor()),
+    combatRoom: withPlay((p) => p.debugCombatRoom()),
     lowHp: (all) => withPlay((p) => p.debugLowHp(all))()
   });
 }

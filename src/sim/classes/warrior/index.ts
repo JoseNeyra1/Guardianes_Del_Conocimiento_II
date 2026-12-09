@@ -6,9 +6,8 @@ import type { ClassCtx, ClassMovement } from '../types';
  * el champi (combo de 2 mazazos) está en `champi.ts` y el mazazo en línea (v0.18.1) en `slam.ts`. Sus 4 habilidades (Provocar, Giro, Castigo
  * y Salto) van cada una en su archivo: v0.18.2 Provocar y la furia (`provocar.ts`), v0.18.3 el Giro (`spin.ts`), v0.18.4 el Castigo (`castigo.ts`, gasta `storedDamage` del jugador), v0.18.5 el Salto (`salto.ts`).
  *
- * Armadura de casteo: ningún golpe corta lo que está haciendo. Hoy ninguna clase se interrumpe al
- * recibir daño; las habilidades del guerrero que se preparan (mazazo en línea, giro) no deben
- * mirar los golpes recibidos para cortarse.
+ * Armadura de casteo (v0.19.0): un golpe que quita vida corta las cargas y canalizaciones de las
+ * otras clases (Tajo, Full shot, Dead Eye), pero no la preparación del mazazo en línea ni del giro.
  */
 export class WarriorSim {
   readonly cooldowns: Partial<Record<SkillId, number>> = { provocar: 0, giro: 0, castigo: 0, salto: 0 };
@@ -54,6 +53,11 @@ export class WarriorSim {
   movement(): ClassMovement {
     if (this.isLockingMovement()) return { mode: 'bloqueado' };
     return { mode: 'libre', speedFactor: 1 };
+  }
+
+  /** v0.19.0: se está preparando un golpe que la armadura de casteo protege. */
+  hasCastArmor(): boolean {
+    return this.slamWindupMs > 0 || this.spinWindupMs > 0;
   }
 
   /** En el aire del Salto es invulnerable. */

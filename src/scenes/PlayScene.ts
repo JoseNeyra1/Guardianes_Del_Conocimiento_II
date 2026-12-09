@@ -439,6 +439,11 @@ export class PlayScene extends Phaser.Scene {
     this.debugOp({ op: 'nextFloor' });
   }
 
+  /** v0.18.6: a una sala de combate del piso que siga con enemigos. */
+  public debugCombatRoom(): void {
+    this.debugOp({ op: 'combatRoom' });
+  }
+
   private debugOp(op: DebugOp): void {
     if (!this.netPlay) {
       applyDebugOp(this.match, this.flow, op, this.pSim.id);

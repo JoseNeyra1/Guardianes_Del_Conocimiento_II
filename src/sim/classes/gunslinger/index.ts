@@ -157,6 +157,15 @@ export class GunslingerSim {
     return { mode: 'libre', speedFactor: 1 };
   }
 
+  /** v0.19.0: corta la carga del Full shot o el Dead Eye; true si había algo que cortar. */
+  interruptCharge(): boolean {
+    if (!this.fullCharging && !this.deadEyeChanneling) return false;
+    this.cancelHeld();
+    this.fullChargeMs = 0;
+    this.deadEyeMs = 0;
+    return true;
+  }
+
   cancelHeld(): void {
     this.fullCharging = false;
     if (this.deadEyeChanneling) {

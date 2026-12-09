@@ -15,6 +15,39 @@ Reglas para versionar:
 
 ---
 
+## [0.20.2] — alpha 0.20.2 — 2026-12-08
+
+Tier III del **guerrero inca**, segunda parte: fase 3 y última del plan `mejoras/Plan_Tier3_0.20.md`. Con esto las cuatro habilidades del guerrero tienen Tier III (el Salto también, por decisión del autor). Rama `tier3-0.20`. El protocolo sigue en 9.
+
+### Añadido
+- **Giro Tier III: torbellino.**
+  - Se prepara quieto como siempre (con la armadura de casteo) y luego da **3 golpes seguidos**, uno cada 0,35 s.
+  - Mientras gira **se mueve al 50 %**; cada golpe sale donde está en ese momento.
+  - Cada golpe cura su 5 % del daño, como el giro normal.
+  - Mientras gira no hay champi ni mazazo en línea.
+- **Salto del Inti Tier III: tierra rota.**
+  - Al caer deja **grietas durante 3 s** en un círculo de 150 px.
+  - Los enemigos que las pisan quedan **lentos (−40 %)**; el efecto dura 0,3 s después de salir.
+  - Al caer aparece «Tierra rota». Las grietas se borran al cambiar de sala.
+  - La vista dibuja una mancha oscura con grietas que salen del centro y se apagan el último medio segundo. Las rocas quedan por encima.
+- **Estado nuevo «lento»** (`control.lento` en `rules/status.ts`, `STATUS.lento`): el enemigo avanza al 60 % sin cambiar la velocidad que eligió (`stepEnemies`). Sirve para cualquier efecto futuro que frene.
+- Los textos de Tier III de las fichas del Giro y del Salto describen cada cambio.
+- Números nuevos:
+  - `BALANCE.warrior.spin`: `tier3Hits` y `tier3MoveFactor`;
+  - `BALANCE.warrior.salto`: `tier3CrackMs` y `tier3CrackRadius`;
+  - `BALANCE.status.slowedSpeedMult`.
+- Estado del guerrero que viaja en la foto: `spinHitsLeft`, `spinTier3`, `saltoTier3` y `cracks`.
+- Pruebas: 7 más en `src/__tests__/warriorTier3.test.ts` (509 en total).
+- `tools/classBot.mjs` cuenta «torbellino», «grietas» y «lentos». Con `TIER3=1` el bot guerrero vio las tres contra el servidor, sin errores.
+
+### Revisado en el navegador
+- La elección de habilidad y el aviso de la definitiva muestran los textos nuevos del Tier III, y las 4 casillas del guerrero muestran «III».
+- El Salto deja las grietas dibujadas en el suelo, bajo las rocas.
+- El torbellino mata a los enemigos cercanos y el héroe se mueve mientras gira.
+- No se midió a ojo la velocidad del 50 % ni el −40 % de los enemigos: los cubren las pruebas.
+
+---
+
 ## [0.20.1] — alpha 0.20.1 — 2026-12-08
 
 Tier III del **guerrero inca**, primera parte: fase 2 del plan `mejoras/Plan_Tier3_0.20.md`. Rama `tier3-0.20`. Como en las otras clases, una habilidad llega a Tier III con 4 hojas de su sección del Códice.

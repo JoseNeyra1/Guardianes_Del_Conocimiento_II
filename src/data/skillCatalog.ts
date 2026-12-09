@@ -228,7 +228,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // damage: 1,4 × el daño base de 32 · range: radio del giro
     base: { damage: 45, range: 130, durationMs: 0, manaCost: 20 },
-    tier3Text: 'Tier III desactivada por ahora.'
+    tier3Text: 'Torbellino: gira 3 veces seguidas (un golpe cada 0,35 s) y puedes moverte a la mitad de velocidad mientras gira. Cada golpe cura su 5 %.'
   },
   {
     id: 'castigo',
@@ -262,7 +262,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: true,
     // range: alcance del salto · durationMs: stun en el punto dulce
     base: { damage: 60, range: 320, durationMs: 1500, manaCost: 80 },
-    tier3Text: 'Tier III desactivada por ahora.'
+    tier3Text: 'Tierra rota: al caer deja grietas 3 s en el área; los enemigos que las pisan van un 40 % más lentos.'
   }
 ];
 

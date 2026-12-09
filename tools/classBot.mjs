@@ -125,6 +125,10 @@ function bot(classId, hostCode) {
                 note('castigo', (sim.cooldowns.castigo ?? 0) > 0);
                 // v0.18.5: Salto del Inti (definitiva): en el aire
                 note('salto', sim.saltoAir);
+                // v0.20.2 Tier III: torbellino (golpes que quedan) y grietas del salto que frenan
+                note('torbellino', sim.spinHitsLeft > 0);
+                note('grietas', sim.cracks.length > 0);
+                note('lentos', match.world.enemies.some((e) => e.status.has('control.lento')));
               } else {
                 note('balas', sim.bullets.length > 0);
                 note('lazo', sim.lassoMs > 0);

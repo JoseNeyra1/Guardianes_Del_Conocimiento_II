@@ -16,6 +16,8 @@ const S = BALANCE.warrior.spin;
  * Guerrero · [R] GIRO: sigue el recorrido del mazazo en línea (se prepara quieto, gira y vuelve a
  * la postura sin moverse). Pega a todo lo que está en el radio, solo daño (sin empuje). El borde
  * del giro, donde pasa la cabeza del mazo, pega ×1,5. Se cura el 5 % del daño que hace.
+ * v0.20.2 Tier III (torbellino): tras prepararse quieto da 3 golpes seguidos (uno cada 0,35 s),
+ * moviéndose a la mitad de velocidad; cada golpe sale donde está y cura su 5 %.
  */
 
 /** ¿El giro está en curso (preparación o giro)? El guerrero queda quieto. */
@@ -39,6 +41,9 @@ export function castGiro(kit: WarriorKitSim): void {
   k.spinWindupMs = S.windupMs;
   k.spinRadius = st.range;
   k.spinDamage = st.damage;
+  // v0.20.2 Tier III (torbellino): golpes seguidos y se mueve a la mitad mientras gira
+  k.spinTier3 = st.hasTier3;
+  k.spinHitsLeft = st.hasTier3 ? S.tier3Hits - 1 : 0;
   k.cooldowns.giro = SKILL_BY_ID.giro.cooldownMs;
   setPlayerVelocity(kit.player, 0, 0);
   emitFx(kit.ctx, { k: 'skillCast', id: 'giro', tier: st.tier, level: run.level });
@@ -102,5 +107,14 @@ export function stepSpin(kit: WarriorKitSim, dt: number): void {
     }
   } else if (k.spinStrikeMs > 0) {
     k.spinStrikeMs = Math.max(0, k.spinStrikeMs - dt);
+    if (k.spinStrikeMs > 0) return;
+    if (k.spinHitsLeft > 0) {
+      // Torbellino: el siguiente golpe sale donde está ahora
+      k.spinHitsLeft--;
+      k.spinStrikeMs = S.strikeMs;
+      strike(kit);
+    } else {
+      k.spinTier3 = false;
+    }
   }
 }

@@ -241,7 +241,13 @@ export const BALANCE = {
       sweetWidth: 40,
       sweetDamageMult: 1.5,
       /** Se cura esta parte del daño total que hace el giro. */
-      healOfDamage: 0.05
+      healOfDamage: 0.05,
+      /**
+       * v0.20.2 Tier III (torbellino): golpes seguidos (cada uno a `strikeMs`, 0,35 s) y velocidad
+       * mientras gira. Cada golpe cura su `healOfDamage`.
+       */
+      tier3Hits: 3,
+      tier3MoveFactor: 0.5
     },
     /**
      * v0.18.4: CASTIGO [F]. Devuelve todo el daño acumulado (`storedDamage`) en un trapecio hacia
@@ -282,12 +288,17 @@ export const BALANCE = {
       pullStunMs: 600,
       /** Cuánto se puede atraer a un jefe (px) y en cuánto tiempo. */
       bossPullMax: 90,
-      bossPullMs: 220
+      bossPullMs: 220,
+      /** v0.20.2 Tier III (tierra rota): grietas al caer, cuánto duran y su radio. Frenan con el estado «lento». */
+      tier3CrackMs: 3000,
+      tier3CrackRadius: 150
     }
   },
   /** v0.18.1: estados que cambian el daño. Vulnerable: recibe ×1,25. */
   status: {
-    vulnerableDamageMult: 1.25
+    vulnerableDamageMult: 1.25,
+    /** v0.20.2: lento: se mueve al 60 % (−40 %). */
+    slowedSpeedMult: 0.6
   },
   /**
    * v0.18.4: DAÑO ACUMULADO, un recurso de cualquier jugador (hoy lo usa el Castigo del

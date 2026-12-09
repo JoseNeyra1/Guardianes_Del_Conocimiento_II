@@ -82,6 +82,9 @@ function bot(classId, hostCode) {
           if (ev.type !== 'classFx' || ev.by !== me || ev.fx.k !== 'floatText') continue;
           if (ev.fx.text === '¡Interrumpido!') note('interrumpido', true);
           if (ev.fx.text === 'Armadura') note('armadura', true);
+          // v0.20.1 Tier III del guerrero: Provocar que quiebra y Castigo que aturde
+          if (ev.fx.text.startsWith('¡QUIEBRA!')) note('quiebra', true);
+          if (ev.fx.text.startsWith('💢') && ev.fx.text.endsWith('aturde')) note('castigo aturde', true);
         }
       }
       if (m.t === MSG.snapshot) {

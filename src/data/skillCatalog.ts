@@ -211,7 +211,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: radio del grito · durationMs: furia y provocación
     base: { damage: 0, range: 280, durationMs: 5000, manaCost: 25 },
-    tier3Text: 'Tier III desactivada por ahora.'
+    tier3Text: 'Grito que quiebra: los enemigos provocados también quedan vulnerables mientras dura la furia.'
   },
   {
     id: 'giro',
@@ -245,7 +245,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: largo del cono · el daño sale de lo acumulado
     base: { damage: 0, range: 220, durationMs: 0, manaCost: 0 },
-    tier3Text: 'Tier III desactivada por ahora.'
+    tier3Text: 'Rencor: lo acumulado ya no baja con el tiempo, y el Castigo aturde 0,6 s a los que toca.'
   },
   {
     id: 'salto',

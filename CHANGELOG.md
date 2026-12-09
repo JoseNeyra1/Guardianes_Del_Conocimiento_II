@@ -15,6 +15,29 @@ Reglas para versionar:
 
 ---
 
+## [0.20.1] — alpha 0.20.1 — 2026-12-08
+
+Tier III del **guerrero inca**, primera parte: fase 2 del plan `mejoras/Plan_Tier3_0.20.md`. Rama `tier3-0.20`. Como en las otras clases, una habilidad llega a Tier III con 4 hojas de su sección del Códice.
+
+### Añadido
+- **Provocar Tier III: grito que quiebra.**
+  - Los enemigos provocados también quedan **vulnerables** (reciben ×1,25 de daño) mientras dura la furia.
+  - Vale también para los jefes, incluido el final.
+  - El texto del grito dice «¡QUIEBRA!» en vez de «¡FURIA!».
+- **Castigo Tier III: rencor.**
+  - El daño acumulado **ya no baja con el tiempo** (`holdStoredDamage` en `sim/player/storedDamage.ts`).
+  - El golpe **aturde 0,6 s** a los enemigos que toca y al jefe de piso. El jefe final no se aturde, como con el resto de aturdimientos.
+  - El número del daño lleva «· aturde».
+- Los textos de Tier III de las fichas de Provocar y Castigo describen cada cambio; el Giro y el Salto siguen «desactivados» hasta la 0.20.2.
+- Números nuevos en `BALANCE.warrior`: `fury.tier3Vulnerable` y `castigo.tier3StunMs`.
+- Pruebas en `src/__tests__/warriorTier3.test.ts` (8).
+- `tools/classBot.mjs` cuenta «quiebra» y «castigo aturde». Con `TIER3=1` el bot guerrero vio las dos contra el servidor, sin errores.
+
+### Pendiente
+- **Revisión a ojo:** el vulnerable de Provocar y el aturdimiento del Castigo no se revisaron en el navegador.
+
+---
+
 ## [0.20.0] — alpha 0.20.0 — 2026-12-08
 
 Tier III del **pistolero morochuco**: fase 1 del plan `mejoras/Plan_Tier3_0.20.md`. Rama `tier3-0.20`. Como en el caballero, una habilidad llega a Tier III con 4 hojas de su sección del Códice.

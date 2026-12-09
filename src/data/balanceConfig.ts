@@ -224,7 +224,9 @@ export const BALANCE = {
      */
     fury: {
       damageBonus: 0.1,
-      healPerKill: 0.06
+      healPerKill: 0.06,
+      /** v0.20.1 Provocar Tier III (grito que quiebra): los provocados quedan vulnerables mientras dura la furia. */
+      tier3Vulnerable: true
     },
     /**
      * v0.18.3: GIRO [R]. Sigue el recorrido del mazazo en línea: se prepara quieto, gira y vuelve a
@@ -257,7 +259,9 @@ export const BALANCE = {
         { above: 0.75, mult: 1 },
         { above: 0.5, mult: 1.5 },
         { above: 0, mult: 2 }
-      ]
+      ],
+      /** v0.20.1 Tier III (rencor): lo acumulado no baja con el tiempo y el golpe aturde esto a los que toca. */
+      tier3StunMs: 600
     },
     /**
      * v0.18.5: SALTO DEL INTI [X] (definitiva). Salta hacia el cursor (hasta el alcance de

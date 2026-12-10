@@ -331,6 +331,11 @@ export const BALANCE = {
       string,
       [number, number]
     >,
+    /**
+     * v0.22.1: Altar de Sacrificio (una sola oportunidad). Acertar: oro ×1,5 y un recurso de forja
+     * más; fallar: cofre COMÚN con la mitad de oro. Montos provisionales hasta rehacer la economía de cofres.
+     */
+    altarSacrifice: { winGoldMult: 1.5, winExtraResources: 1, failGoldMult: 0.5 },
     enemyGoldChance: 0.35,
     enemyGold: [2, 5] as [number, number],
     /** Probabilidad de que un cofre de sala de combate incluya una pieza de equipo. */

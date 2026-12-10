@@ -15,6 +15,50 @@ Reglas para versionar:
 
 ---
 
+## [0.22.1] — alpha 0.22.1 — 2026-12-10
+
+Segunda fase del **Códice modular** (rama `codice-0.22`): dos formatos nuevos, el **Altar de Sacrificio** y las **Líneas de Nazca**. Por ahora solo salen con la depuración (orden `puzzleRoom` o [T] en la sala); las partidas normales siguen con Interruptores, Antorchas y Pedestales hasta la 0.22.3. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Añadido
+- **Altar de Sacrificio** (`rules/puzzles/altar.ts`): de 3 a 6 estatuas con glifos alrededor del cofre. Hay que **romper con el arma** (espada, maza, balas) las que **no** cumplen la regla de la nota y dejar en pie las que sí. **Una sola oportunidad:** romper una que debía quedar abre el cofre en COMÚN y empobrecido; acertar lo abre en ÉPICO con más botín. Las estatuas en pie frenan al jugador.
+- **Líneas de Nazca** (`rules/puzzles/nazca.ts`): tablero de 4×4 o 5×5 a un lado del cofre (al lado contrario de la puerta este u oeste). Al pisar la **S** se enciende la estela; hay que llegar a la **E** en línea recta (sin diagonales), pisando **todas** las baldosas de culturas que cumplen la regla y ninguna otra. Pisar una prohibida, cruzar la propia estela o llegar a la E sin haberlas pisado todas cuenta como error y reinicia. Salir del tablero o ir en diagonal borra la estela sin contar error. El tablero se genera al revés (primero el camino, luego el relleno), así que siempre tiene solución.
+- Economía provisional del altar en `balanceConfig.ts` (`altarSacrifice`): acertar da oro ×1,5 y un recurso de forja más; fallar da la mitad de oro. Se ajusta cuando cambie la economía de cofres.
+- `src/__tests__/codexPuzzles2.test.ts`: 1000 semillas de cada formato nuevo, una sola oportunidad del altar, errores de Nazca, posición del tablero y botín del altar.
+- `tools/puzzleBot.mjs` también rompe estatuas y traza Nazca contra el servidor (las 5 salas, sin errores).
+
+### Cambiado
+- La hoja clave «Mapa de Regiones y Eras» sirve también para el Altar y Nazca.
+- El aviso del cofre muestra cuántos recursos da (×2 en coop, más en el altar acertado).
+
+### Corregido
+- La orden de depuración `puzzleRoom` reutiliza salas (hay 3 salas y 5 formatos): ahora arma un acertijo nuevo y vuelve a cerrar el cofre si ya estaba abierto.
+
+## [0.22.0] — alpha 0.22 — 2026-12-10
+
+Primera fase del **Códice modular** (etapa 0.22, rama `codice-0.22`). Las salas de acertijo dejan de estar fijas en 4 culturas y 4 espacios: ahora se arman con las fichas del Códice, tienen de 3 a 6 nodos y pueden traer distractores. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Añadido
+- `src/data/codexEntities.ts`: las **10 culturas de prueba** del Códice (Caral, Chavín, Paracas, Nazca, Mochica, Lima, Tiahuanaco, Wari, Chimú, Inca) con glifo, color, periodo, año, región, zona, era, reliquia e hito; y los 6 criterios de las antorchas (costa, sierra, norte, sur, a.C., d.C.). Las fechas y zonas son de prueba, para revisar.
+- `src/rules/puzzles/`: **registro de formatos**. Cada formato (`interruptores.ts`, `antorchas.ts`, `pedestales.ts`) dice cómo se arma, cómo se comprueba que tiene solución y qué hoja clave usa.
+  - **Interruptores:** culturas de periodos distintos (nunca empatan), en orden de antigüedad o al revés.
+  - **Antorchas:** un criterio al azar; siempre hay que encender al menos una y dejar al menos una apagada (las que no cumplen son los distractores).
+  - **Pedestales:** una reliquia por base y 1–2 reliquias de más que no tienen base.
+- Regla **«avisar y rellenar»**: si las fichas no alcanzan, la sala baja de nodos (hasta 3), luego rellena con otras fichas y, si aun así no alcanza, pasa a Interruptores de 3 (marca `fallback`). Cada sala armada se comprueba: nunca sale una sin solución.
+- `src/sim/room/puzzleLayout.ts`: los nodos van en **círculo alrededor del cofre** (triángulo, cuadrado, pentágono o hexágono), con el norte libre para el pilar; si un nodo queda pegado a la puerta, la figura gira o se ensancha hasta que quepa.
+- `src/data/codexKeyPages.ts`: las 3 hojas clave (Línea del Tiempo, Mapa de Regiones y Eras, Reliquias) se arman con las fichas, así que siempre dicen lo mismo que piden las salas.
+- Depuración: orden `puzzleRoom` (lleva al grupo a una sala de acertijo, con el formato pedido).
+- `tools/puzzleBot.mjs`: anfitrión e invitado contra el servidor real; resuelven una sala de cada formato caminando y con [E], y comprueban el cofre doble.
+- `src/__tests__/codexPuzzles.test.ts`: 1000 semillas por formato (todas con solución y de 3 a 6 nodos), distractores, relleno, posiciones lejos de puertas, pilar y cofre, y el cofre doble en coop.
+
+### Cambiado
+- **El cofre hace de altar:** con [E] junto al cofre cerrado se validan Antorchas y Pedestales (ya no hay altar aparte). Si todos los pedestales están bien puestos, la sala se resuelve sola.
+- Formatos renombrados: `SECUENCIAL` → `INTERRUPTORES`, `BOOLEANO` → `ANTORCHAS`, `PARES` → `PEDESTALES`. Los nodos se numeran I a VI.
+- **Cooperativo:** los errores de la sala son del grupo y el cofre del acertijo da el **doble** (2 recursos de forja y el doble de oro) cuando hay más de un jugador.
+- El cartel de la sala dice el formato y cuántos nodos tiene; [T] de depuración pasa por los formatos del registro.
+
+### Sin cambios
+- Los jefes siguen usando los glifos ◆▲●✦ y ☽⬢✧❖ y las 4 secciones del Códice para los Tiers (eso cambia en las etapas 0.27 y 0.28).
+
 ## [0.21.0] — alpha 0.21 — 2026-12-09
 
 Oracle se actualiza solo con cada push a `main`, igual que Railway. No cambia el código del juego ni el protocolo. Rama `auto-oracle-0.21.0`.

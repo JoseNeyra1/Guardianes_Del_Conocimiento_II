@@ -33,7 +33,7 @@ export type RoomUse =
   /** Cofre normal: el de tesoro, el secreto o el de recompensa de una sala de combate. */
   | { kind: 'chest'; roomId: string; chest: ChestKind; gold: number; item: ItemInstance | null; pageId: string | null }
   /** Cofre del acertijo resuelto: recurso de forja (calidad según errores) y oro. */
-  | { kind: 'puzzleChest'; roomId: string; gold: number; quality: Rarity; mistakes: number; puzzleKind: string }
+  | { kind: 'puzzleChest'; roomId: string; gold: number; quality: Rarity; mistakes: number; puzzleKind: string; resources: number }
   /** Enunciado del acertijo (la vista lo abre). */
   | { kind: 'puzzleNote'; roomId: string }
   | { kind: 'shrine'; roomId: string; heal: number; damage: number; pageId: string | null }
@@ -49,6 +49,8 @@ export interface RoomUseCtx {
   dungeon: DungeonMap;
   floor: number;
   puzzle: PuzzleSim;
+  /** v0.22.0: jugadores en la partida (en coop el cofre del acertijo da el doble). */
+  partySize?: number;
 }
 
 /** Semilla del botín de un cofre: por piso, sala y tipo (la misma de siempre). */
@@ -67,14 +69,21 @@ export function openChest(ctx: RoomUseCtx, room: DungeonRoom, chest: ChestKind):
 export function openPuzzleChest(ctx: RoomUseCtx, room: DungeonRoom, tier: ChestTier): RoomUse {
   const run = ctx.run;
   const quality = qualityFromChestTier(tier);
-  addForgeResource(run, quality, ctx.floor);
+  // v0.22.0: en cooperativo los errores son del grupo y el cofre da el doble (recurso y oro)
+  const mult = (ctx.partySize ?? 1) > 1 ? 2 : 1;
+  // v0.22.1: el Altar de Sacrificio da más botín si se acierta y menos si se falla
+  const altar = room.puzzle?.kind === 'ALTAR' ? BALANCE.economy.altarSacrifice : null;
+  const altarFailed = Boolean(altar && room.puzzle?.failed);
+  const extra = altar && !altarFailed ? altar.winExtraResources : 0;
+  const goldMult = altar ? (altarFailed ? altar.failGoldMult : altar.winGoldMult) : 1;
+  for (let i = 0; i < mult * (1 + extra); i++) addForgeResource(run, quality, ctx.floor);
   const [gMin, gMax] = BALANCE.economy.chestGold.puzzle;
-  const gold = chestRng(ctx.dungeon, ctx.floor, room.id, 'puzzle').int(gMin, gMax);
+  const gold = Math.round(chestRng(ctx.dungeon, ctx.floor, room.id, 'puzzle').int(gMin, gMax) * goldMult) * mult;
   addGold(run, gold);
   run.counters.puzzlesSolved += 1;
   const mistakes = room.puzzle?.mistakes ?? 0;
   run.counters.puzzleMistakes += mistakes;
-  return { kind: 'puzzleChest', roomId: room.id, gold, quality, mistakes, puzzleKind: room.puzzle?.kind ?? '' };
+  return { kind: 'puzzleChest', roomId: room.id, gold, quality, mistakes, puzzleKind: room.puzzle?.kind ?? '', resources: mult * (1 + extra) };
 }
 
 /** Santuario: +daño de espada (capa plana), cura y su hoja clave. */

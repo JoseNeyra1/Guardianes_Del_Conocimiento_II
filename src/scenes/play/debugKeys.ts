@@ -1,5 +1,5 @@
 import { revealEntireMap } from '../../rules/dungeonGenerator';
-import { createPuzzleInstance, type PuzzleKind } from '../../rules/puzzleRules';
+import { ALL_PUZZLE_KINDS, createPuzzleInstance, type PuzzleKind } from '../../rules/puzzleRules';
 import type { DungeonRoom } from '../../rules/dungeonGenerator';
 import { syncGeneratorModalFields } from '../../ui/generatorModal';
 import type { PlayScene } from '../PlayScene';
@@ -21,10 +21,10 @@ export function toggleRevealMap(scene: PlayScene): void {
   );
 }
 
-/** [T] (partida local): el acertijo de la sala pasa al tipo siguiente; `rebuild` lo vuelve a armar. */
+/** [T] (partida local): el acertijo de la sala pasa al formato siguiente; `rebuild` lo vuelve a armar. */
 export function cyclePuzzleKind(room: DungeonRoom, seed: string, rebuild: (room: DungeonRoom) => void): void {
   if (!room.puzzle) return;
-  const order: PuzzleKind[] = ['SECUENCIAL', 'BOOLEANO', 'PARES'];
+  const order: PuzzleKind[] = ALL_PUZZLE_KINDS;
   const nextKind = order[(order.indexOf(room.puzzle.kind) + 1) % order.length];
   room.chestOpened = false;
   room.puzzle = createPuzzleInstance(nextKind, `${seed}_manual_${Date.now()}`);

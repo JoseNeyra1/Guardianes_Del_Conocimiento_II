@@ -3,6 +3,7 @@ import { KEY_PAGE_FOR_PUZZLE } from '../../data/codexPages';
 import { DEBUG_MODE } from '../../game/debugMode';
 import { gameEvents } from '../../game/gameEvents';
 import type { DungeonRoom } from '../../rules/dungeonGenerator';
+import { PUZZLE_FORMATS } from '../../rules/puzzleRules';
 import type { RoomCtx, RoomHandler } from './types';
 
 /**
@@ -30,7 +31,8 @@ export const PuzzleRoom: RoomHandler = {
     }
     else if (use.kind === 'puzzleChest') {
       gameEvents.emit('puzzle-solved', { by, kind: use.puzzleKind, mistakes: use.mistakes, quality: use.quality });
-      ctx.showToast(`⚒️ Recurso de forja ${RARITY_LABEL[use.quality]} + 💰 ${use.gold} oro. Fórjalo en el campamento entre pisos.`);
+      const times = use.resources > 1 ? ` ×${use.resources}` : '';
+      ctx.showToast(`⚒️ Recurso de forja ${RARITY_LABEL[use.quality]}${times} + 💰 ${use.gold} oro. Fórjalo en el campamento entre pisos.`);
       ctx.syncHud();
     }
     puzzles.afterInteract(room);
@@ -38,8 +40,8 @@ export const PuzzleRoom: RoomHandler = {
 
   header(room) {
     return {
-      title: `❓ Sala de Acertijo — ${room.puzzle?.kind ?? ''}`,
-      subtitle: `4 espacios (I–IV) + Pilar del problema [E] + Cofre central${DEBUG_MODE ? ' ([T] cambiar tipo)' : ''}`
+      title: `❓ Sala de Acertijo — ${room.puzzle ? PUZZLE_FORMATS[room.puzzle.kind].title : ''}`,
+      subtitle: `${room.puzzle?.board ? `Tablero ${room.puzzle.board.size}×${room.puzzle.board.size}` : `${room.puzzle?.nodes.length ?? 0} nodos`} + Pilar del problema [E] + Cofre central (altar)${DEBUG_MODE ? ' ([T] cambiar formato)' : ''}`
     };
   }
 };

@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
-import { ROMAN_SLOTS, type RomanSlot } from '../data/codexData';
 import type { DungeonRoom } from '../rules/dungeonGenerator';
-import type { MovablePedestalState, PuzzleRoomState } from '../rules/puzzleRules';
+import { NODE_LABELS, PUZZLE_FORMATS, type MovablePedestalState, type PuzzleRoomState } from '../rules/puzzleRules';
 import type { SimPlayer } from '../sim/player/playerSim';
-import { PROBLEM_PILLAR, type PuzzleSim } from '../sim/room/puzzle';
-import { ROOM_CENTER_X, ROOM_CENTER_Y, getRomanSlotWorldPos } from './roomGeometry';
+import { PROBLEM_PILLAR, PUZZLE_CHEST, type PuzzleSim } from '../sim/room/puzzle';
+import { nazcaCellCenter, roomNazcaLayout, roomNodePositions } from '../sim/room/puzzleLayout';
+import { ROOM_CENTER_X, ROOM_CENTER_Y } from './roomGeometry';
 import { hideNoteBanner, openPuzzleNoteModal } from '../ui/codexModal';
 
 const PROBLEM_PILLAR_X = PROBLEM_PILLAR.x;
@@ -21,6 +21,7 @@ interface PedestalVisual {
  * Vista de las salas de acertijo. Desde la v0.11.4 la lógica (pilares que frenan, botones,
  * antorchas, pedestales que se cargan) vive en `sim/room/puzzle.ts` (`PuzzleSim`); esto solo
  * dibuja, abre el enunciado y repinta cuando cambia el estado.
+ * v0.22.0: de 3 a 6 nodos en círculo (`sim/room/puzzleLayout.ts`); el cofre hace de altar.
  */
 export class PuzzleRoomSystem {
   private scene: Phaser.Scene;
@@ -31,8 +32,12 @@ export class PuzzleRoomSystem {
   /** v0.6: aviso extra del Pilar (p. ej. "Te falta la hoja X"). Lo asigna PlayScene. */
   public pillarExtraHint: ((room: DungeonRoom) => string | null) | null = null;
   private objects: Phaser.GameObjects.GameObject[] = [];
-  private slotGraphics: Partial<Record<RomanSlot, Phaser.GameObjects.Graphics>> = {};
-  private slotStatusTexts: Partial<Record<RomanSlot, Phaser.GameObjects.Text>> = {};
+  private nodeGraphics: Phaser.GameObjects.Graphics[] = [];
+  private nodeStatusTexts: Phaser.GameObjects.Text[] = [];
+  private nodeGlyphTexts: Phaser.GameObjects.Text[] = [];
+  /** v0.22.1: tablero de Nazca (baldosas y estela). */
+  private boardGraphics: Phaser.GameObjects.Graphics | null = null;
+  private boardTexts: Phaser.GameObjects.Text[] = [];
   private problemPillarLabel: Phaser.GameObjects.Text | null = null;
   private chestSprite: Phaser.GameObjects.Image | null = null;
   private chestLabel: Phaser.GameObjects.Text | null = null;
@@ -52,8 +57,11 @@ export class PuzzleRoomSystem {
       obj.destroy();
     }
     this.objects = [];
-    this.slotGraphics = {};
-    this.slotStatusTexts = {};
+    this.nodeGraphics = [];
+    this.nodeStatusTexts = [];
+    this.nodeGlyphTexts = [];
+    this.boardGraphics = null;
+    this.boardTexts = [];
     this.problemPillarLabel = null;
     this.chestSprite = null;
     this.chestLabel = null;
@@ -81,9 +89,7 @@ export class PuzzleRoomSystem {
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(3);
 
-    const pillarSprite = this.scene.add
-      .image(PROBLEM_PILLAR_X, PROBLEM_PILLAR_Y, 'puzzle_problem_pillar')
-      .setDepth(6);
+    const pillarSprite = this.scene.add.image(PROBLEM_PILLAR_X, PROBLEM_PILLAR_Y, 'puzzle_problem_pillar').setDepth(6);
 
     this.problemPillarLabel = this.scene.add
       .text(PROBLEM_PILLAR_X, PROBLEM_PILLAR_Y - 38, '🗿 Leer Problema [E]', {
@@ -98,17 +104,13 @@ export class PuzzleRoomSystem {
       .setOrigin(0.5)
       .setDepth(9);
 
-    this.objects.push(
-      pillarGlow,
-      pillarSprite,
-      this.problemPillarLabel
-    );
+    this.objects.push(pillarGlow, pillarSprite, this.problemPillarLabel);
 
-    // 2. Alfombra ceremonial Pixel Art + Tarima de piedra 3/4 + Cofre en medio
+    // 2. Alfombra ceremonial Pixel Art + Tarima de piedra 3/4 + Cofre en medio (también es el altar)
     const rug = this.scene.add.image(ROOM_CENTER_X, ROOM_CENTER_Y + 14, 'rug_ceremonial').setDepth(1);
     const dais = this.scene.add.image(ROOM_CENTER_X, ROOM_CENTER_Y + 14, 'dais_stone').setDepth(2);
     const chestGlow = this.scene.add
-      .image(ROOM_CENTER_X, ROOM_CENTER_Y + 8, 'light_glow_soft')
+      .image(PUZZLE_CHEST.x, PUZZLE_CHEST.y - 2, 'light_glow_soft')
       .setTint(puzzle.solved ? 0xfacc15 : 0x38bdf8)
       .setAlpha(puzzle.solved ? 0.42 : 0.22)
       .setScale(1.45)
@@ -116,19 +118,13 @@ export class PuzzleRoomSystem {
       .setDepth(3);
     this.objects.push(rug, dais, chestGlow);
 
-    const chestTex = room.chestOpened
-      ? 'chest_open'
-      : puzzle.solved
-        ? 'chest_unlocked'
-        : 'chest_locked';
-    this.chestSprite = this.scene.add
-      .image(ROOM_CENTER_X, ROOM_CENTER_Y + 6, chestTex)
-      .setDepth(6);
+    this.chestSprite = this.scene.add.image(ROOM_CENTER_X, ROOM_CENTER_Y + 6, this.chestTexture(room, puzzle)).setDepth(6);
     this.chestLabel = this.scene.add
       .text(ROOM_CENTER_X, ROOM_CENTER_Y + 46, this.getChestCaption(room, puzzle), {
         fontFamily: 'Segoe UI, sans-serif',
         fontSize: '11.5px',
         fontStyle: 'bold',
+        align: 'center',
         color: puzzle.solved ? '#fde047' : '#cbd5e1',
         backgroundColor: '#0f172acc',
         padding: { x: 6, y: 2 }
@@ -137,53 +133,32 @@ export class PuzzleRoomSystem {
       .setDepth(7);
     this.objects.push(this.chestSprite, this.chestLabel);
 
-    // Altar/Palanca de validación junto al cofre para Booleano y Pares
-    if (puzzle.kind === 'BOOLEANO' || puzzle.kind === 'PARES') {
-      const altarX = ROOM_CENTER_X;
-      const altarY = ROOM_CENTER_Y + 86;
-      const altar = this.scene.add
-        .rectangle(altarX, altarY, 134, 26, 0x3b283d, 0.95)
-        .setStrokeStyle(2, 0xf59e0b)
-        .setDepth(4);
-      const altarTxt = this.scene.add
-        .text(altarX, altarY, '⚙️ Validar [E]', {
-          fontFamily: 'Segoe UI, sans-serif',
-          fontSize: '11.5px',
-          fontStyle: 'bold',
-          color: '#fef08a'
-        })
-        .setOrigin(0.5)
-        .setDepth(5);
-      this.objects.push(altar, altarTxt);
-    }
-
-    // 3. Los 4 espacios en las esquinas: I, II, III y IV
-    for (const slot of ROMAN_SLOTS) {
-      const pos = getRomanSlotWorldPos(slot);
-      const concept = puzzle.slots[slot];
-
+    // 3. Los N nodos en círculo (I, II, III…)
+    const positions = roomNodePositions(room);
+    puzzle.nodes.forEach((node, idx) => {
+      const pos = positions[idx];
       const sg = this.scene.add.graphics().setDepth(3);
-      this.slotGraphics[slot] = sg;
+      this.nodeGraphics[idx] = sg;
       this.objects.push(sg);
 
       const romanTxt = this.scene.add
-        .text(pos.x - 30, pos.y - 34, slot, {
+        .text(pos.x - 30, pos.y - 34, NODE_LABELS[idx], {
           fontFamily: 'Georgia, serif',
-          fontSize: '17px',
+          fontSize: '15px',
           fontStyle: 'bold',
           color: '#f8fafc',
           backgroundColor: '#0f172acc',
-          padding: { x: 5, y: 1 }
+          padding: { x: 4, y: 1 }
         })
         .setOrigin(0.5)
         .setDepth(5);
 
       const glyphTxt = this.scene.add
-        .text(pos.x, pos.y - 2, concept.symbol, {
+        .text(pos.x, pos.y - 2, node.symbol, {
           fontFamily: 'Segoe UI Symbol, sans-serif',
           fontSize: '30px',
           fontStyle: 'bold',
-          color: concept.color
+          color: node.color
         })
         .setOrigin(0.5)
         .setDepth(5);
@@ -191,7 +166,7 @@ export class PuzzleRoomSystem {
       const statusTxt = this.scene.add
         .text(pos.x, pos.y + 36, '', {
           fontFamily: 'Segoe UI, sans-serif',
-          fontSize: '11.5px',
+          fontSize: '11px',
           fontStyle: 'bold',
           color: '#e2e8f0',
           backgroundColor: '#0f172acc',
@@ -200,12 +175,35 @@ export class PuzzleRoomSystem {
         .setOrigin(0.5)
         .setDepth(5);
 
-      this.slotStatusTexts[slot] = statusTxt;
+      this.nodeStatusTexts[idx] = statusTxt;
+      this.nodeGlyphTexts[idx] = glyphTxt;
       this.objects.push(romanTxt, glyphTxt, statusTxt);
+    });
+
+    // 3b. v0.22.1 NAZCA: el tablero con sus glifos (la estela se pinta en refreshVisuals)
+    const layout = roomNazcaLayout(room);
+    if (puzzle.board && layout) {
+      this.boardGraphics = this.scene.add.graphics().setDepth(2);
+      this.objects.push(this.boardGraphics);
+      puzzle.board.cells.forEach((cell, i) => {
+        const c = nazcaCellCenter(layout, i);
+        const special = i === puzzle.board!.start || i === puzzle.board!.end;
+        const t = this.scene.add
+          .text(c.x, c.y, cell.symbol, {
+            fontFamily: special ? 'Georgia, serif' : 'Segoe UI Symbol, sans-serif',
+            fontSize: special ? '22px' : '24px',
+            fontStyle: 'bold',
+            color: cell.color
+          })
+          .setOrigin(0.5)
+          .setDepth(4);
+        this.boardTexts.push(t);
+        this.objects.push(t);
+      });
     }
 
-    // 4. Si es PARES, los 4 pilares de reliquia (la posición la lleva la simulación)
-    if (puzzle.kind === 'PARES') {
+    // 4. En PEDESTALES, las reliquias que se cargan (la posición la lleva la simulación)
+    if (puzzle.kind === 'PEDESTALES') {
       for (const ped of this.sim.pedestals) {
         const pState = puzzle.pedestals.find((q) => q.id === ped.id);
         if (!pState) continue;
@@ -229,26 +227,32 @@ export class PuzzleRoomSystem {
 
     this.refreshVisuals(room, puzzle);
     this.drawnVersion = this.sim.version;
-    onToast(`Sala de Acertijo: ${puzzle.kind} — Acércate al Pilar [E] para leer el problema`);
+    onToast(`Sala de Acertijo: ${PUZZLE_FORMATS[puzzle.kind].title} — Acércate al Pilar [E] para leer el problema`);
+  }
+
+  private chestTexture(room: DungeonRoom, puzzle: PuzzleRoomState): string {
+    return room.chestOpened ? 'chest_open' : puzzle.solved ? 'chest_unlocked' : 'chest_locked';
   }
 
   private getChestCaption(room: DungeonRoom, puzzle: PuzzleRoomState): string {
     if (room.chestOpened) return 'Cofre Abierto';
+    if (puzzle.solved && puzzle.failed) return `🔓 Abrir Cofre ${puzzle.chestTier} (empobrecido) [E]`;
     if (puzzle.solved) return `🔓 Abrir Cofre ${puzzle.chestTier} [E]`;
-    return `🔒 Cofre (${puzzle.chestTier})`;
+    if (puzzle.kind !== 'ANTORCHAS' && puzzle.kind !== 'PEDESTALES') return `🔒 Cofre (${puzzle.chestTier})`;
+    return `🔒 Cofre (${puzzle.chestTier})\n⚙️ Validar [E]`;
   }
 
   private refreshVisuals(room: DungeonRoom, puzzle: PuzzleRoomState): void {
-    for (const slot of ROMAN_SLOTS) {
-      const sg = this.slotGraphics[slot];
-      const st = this.slotStatusTexts[slot];
-      if (!sg || !st) continue;
-
-      const pos = getRomanSlotWorldPos(slot);
+    const positions = roomNodePositions(room);
+    puzzle.nodes.forEach((_, idx) => {
+      const sg = this.nodeGraphics[idx];
+      const st = this.nodeStatusTexts[idx];
+      const pos = positions[idx];
+      if (!sg || !st || !pos) return;
       sg.clear();
 
-      if (puzzle.kind === 'SECUENCIAL') {
-        const orderIdx = puzzle.pressedSequence.indexOf(slot);
+      if (puzzle.kind === 'INTERRUPTORES') {
+        const orderIdx = puzzle.pressedSequence.indexOf(idx);
         const active = orderIdx !== -1 || puzzle.solved;
         sg.fillStyle(0x110c15, 1);
         sg.fillRect(pos.x - 44, pos.y - 44, 88, 88);
@@ -256,10 +260,33 @@ export class PuzzleRoomSystem {
         sg.fillRect(pos.x - 40, pos.y - 40, 80, 80);
         sg.lineStyle(3, active ? 0x4ade80 : 0x38bdf8, 1);
         sg.strokeRect(pos.x - 40, pos.y - 40, 80, 80);
-        st.setText(active ? `✔ Orden #${orderIdx + 1}` : 'Botón [Pisar / E]')
-          .setColor(active ? '#86efac' : '#cbd5e1');
-      } else if (puzzle.kind === 'BOOLEANO') {
-        const lit = puzzle.currentBoolean[slot];
+        st.setText(active ? `✔ Orden #${orderIdx + 1}` : 'Pisar / [E]').setColor(active ? '#86efac' : '#cbd5e1');
+      } else if (puzzle.kind === 'ALTAR') {
+        // v0.22.1: estatua de piedra en pie, o escombros
+        const broken = puzzle.broken[idx];
+        sg.fillStyle(0x000000, 0.28);
+        sg.fillEllipse(pos.x, pos.y + 26, 64, 16);
+        if (broken) {
+          sg.fillStyle(0x57534e, 1);
+          sg.fillRect(pos.x - 26, pos.y + 12, 18, 10);
+          sg.fillRect(pos.x - 4, pos.y + 16, 22, 8);
+          sg.fillRect(pos.x + 14, pos.y + 8, 12, 12);
+          sg.fillStyle(0x78716c, 1);
+          sg.fillRect(pos.x - 14, pos.y + 4, 14, 10);
+        } else {
+          sg.fillStyle(0x44403c, 1);
+          sg.fillRect(pos.x - 22, pos.y + 10, 44, 16);
+          sg.fillStyle(0x78716c, 1);
+          sg.fillRect(pos.x - 18, pos.y - 30, 36, 42);
+          sg.fillStyle(0xa8a29e, 1);
+          sg.fillRect(pos.x - 18, pos.y - 30, 36, 5);
+          sg.lineStyle(2, 0x292524, 1);
+          sg.strokeRect(pos.x - 18, pos.y - 30, 36, 42);
+        }
+        this.nodeGlyphTexts[idx]?.setAlpha(broken ? 0.35 : 1).setPosition(pos.x, broken ? pos.y + 10 : pos.y - 10);
+        st.setText(broken ? '💥 Rota' : '🗿 En pie').setColor(broken ? '#a8a29e' : '#e7e5e4');
+      } else if (puzzle.kind === 'ANTORCHAS') {
+        const lit = puzzle.lit[idx];
         sg.fillStyle(0x110c15, 1);
         sg.fillRect(pos.x - 44, pos.y - 44, 88, 88);
         sg.fillStyle(lit ? 0x7c2d12 : 0x272330, 0.96);
@@ -272,32 +299,53 @@ export class PuzzleRoomSystem {
           sg.lineStyle(2, 0x38bdf8, 0.85);
           sg.strokeRect(pos.x - 48, pos.y - 48, 96, 96);
         }
-        st.setText(lit ? '🔥 Antorcha ON [E]' : '⚫ Antorcha OFF [E]')
-          .setColor(lit ? '#fdba74' : '#94a3b8');
+        st.setText(lit ? '🔥 ON [E]' : '⚫ OFF [E]').setColor(lit ? '#fdba74' : '#94a3b8');
       } else {
-        // PARES: base receptora I, II, III, IV tallada en piedra
-        const hasPedestal = puzzle.pedestals.some((p) => p.placedOnSlot === slot);
+        // PEDESTALES: base receptora tallada en piedra
+        const hasPedestal = puzzle.pedestals.some((p) => p.placedOnNode === idx);
         sg.fillStyle(0x110c15, 1);
         sg.fillRect(pos.x - 48, pos.y - 48, 96, 96);
         sg.fillStyle(hasPedestal ? 0x1e3a8a : 0x241f2b, 0.95);
         sg.fillRect(pos.x - 44, pos.y - 44, 88, 88);
         sg.lineStyle(3, hasPedestal ? 0x38bdf8 : 0x94a3b8, 1);
         sg.strokeRect(pos.x - 44, pos.y - 44, 88, 88);
-        st.setText(hasPedestal ? 'Pilar encajado' : `Base ${slot}`)
-          .setColor(hasPedestal ? '#7dd3fc' : '#cbd5e1');
+        st.setText(hasPedestal ? 'Pilar encajado' : `Base ${NODE_LABELS[idx]}`).setColor(hasPedestal ? '#7dd3fc' : '#cbd5e1');
+      }
+    });
+
+    const layout = roomNazcaLayout(room);
+    if (this.boardGraphics && puzzle.board && layout) {
+      const g = this.boardGraphics;
+      const b = puzzle.board;
+      const trail = new Set(puzzle.trail);
+      g.clear();
+      g.fillStyle(0x1c1917, 0.9);
+      g.fillRect(layout.x0 - 6, layout.y0 - 6, layout.size * layout.tile + 12, layout.size * layout.tile + 12);
+      b.cells.forEach((_, i) => {
+        const c = nazcaCellCenter(layout, i);
+        const special = i === b.start || i === b.end;
+        const lit = trail.has(i);
+        g.fillStyle(lit ? 0x854d0e : special ? 0x3f3a2e : 0x57534e, 1);
+        g.fillRect(c.x - layout.tile / 2 + 2, c.y - layout.tile / 2 + 2, layout.tile - 4, layout.tile - 4);
+        g.lineStyle(2, lit ? 0xfacc15 : special ? 0xfde68a : 0x292524, 1);
+        g.strokeRect(c.x - layout.tile / 2 + 2, c.y - layout.tile / 2 + 2, layout.tile - 4, layout.tile - 4);
+      });
+      const line = puzzle.trail;
+      if (line.length > 1) {
+        g.lineStyle(6, 0xfde047, 0.85);
+        g.beginPath();
+        line.forEach((cell, k) => {
+          const c = nazcaCellCenter(layout, cell);
+          if (k === 0) g.moveTo(c.x, c.y);
+          else g.lineTo(c.x, c.y);
+        });
+        g.strokePath();
       }
     }
 
     if (this.chestSprite && this.chestLabel) {
-      const tex = room.chestOpened
-        ? 'chest_open'
-        : puzzle.solved
-          ? 'chest_unlocked'
-          : 'chest_locked';
-      this.chestSprite.setTexture(tex);
-      this.chestLabel
-        .setText(this.getChestCaption(room, puzzle))
-        .setColor(puzzle.solved ? '#fde047' : '#cbd5e1');
+      this.chestSprite.setTexture(this.chestTexture(room, puzzle));
+      this.chestLabel.setText(this.getChestCaption(room, puzzle)).setColor(puzzle.solved ? '#fde047' : '#cbd5e1');
     }
   }
 
@@ -309,7 +357,7 @@ export class PuzzleRoomSystem {
     openPuzzleNoteModal(puzzle.noteTitle, puzzle.noteText, extra ? `${extra}  ·  ${puzzle.codexHint}` : puzzle.codexHint);
   }
 
-  /** Repinta tras un [E] (bases, pedestales y cofre). */
+  /** Repinta tras un [E] (nodos, pedestales y cofre). */
   afterInteract(room: DungeonRoom): void {
     this.render(room);
   }
@@ -334,7 +382,7 @@ export class PuzzleRoomSystem {
     }
     this.render(room);
 
-    if (puzzle.kind !== 'PARES') return;
+    if (puzzle.kind !== 'PEDESTALES') return;
     const nearestGrabbableId = this.sim.nearestGrabbable(room, me.id, p.x, p.y);
     for (const pv of this.pedestals) {
       const ped = this.sim.pedestals.find((q) => q.id === pv.id);

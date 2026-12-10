@@ -13,7 +13,7 @@ import {
 import { BALANCE } from '../data/balanceConfig';
 import { ROOM_KIND_STYLE } from '../data/roomKindStyle';
 import { KEY_PAGE_FINAL, KEY_PAGE_FOR_PUZZLE, KEY_PAGE_SEALS } from '../data/codexPages';
-import { createPuzzleInstance, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzleRules';
+import { ACTIVE_PUZZLE_KINDS, createPuzzleInstance, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzleRules';
 import type { QuizRoomState } from './quizRules';
 import { SeededRng } from './prng';
 import { XL_SHAPES, cellTileOrigin, roomCells, type CellOffset, type RoomXl, type XlShape } from './roomShape';
@@ -505,7 +505,7 @@ export function generateDungeon(
     chestRooms.push(r);
   }
 
-  // 3. SALAS DE ACERTIJO ('?'): 3 salas cubriendo SECUENCIAL, BOOLEANO y PARES
+  // 3. SALAS DE ACERTIJO ('?'): 3 salas, cada una de un formato distinto (v0.22.0: registro de formatos)
   const puzzleRooms: DungeonRoom[] = [];
   while (puzzleRooms.length < 3 && remainingDeadEnds.length > 0) {
     const r = remainingDeadEnds.shift()!;
@@ -524,7 +524,7 @@ export function generateDungeon(
     }
   }
 
-  const puzzleKinds: PuzzleKind[] = masterRng.shuffle(['SECUENCIAL', 'BOOLEANO', 'PARES']);
+  const puzzleKinds: PuzzleKind[] = masterRng.shuffle(ACTIVE_PUZZLE_KINDS);
   // v0.8.1: todas son acertijos de pilares/placas. Las salas de preguntas de historia
   // (v0.5.0) ya no se generan; QuizRoomSystem queda sin uso por ahora.
   puzzleRooms.forEach((room, idx) => {

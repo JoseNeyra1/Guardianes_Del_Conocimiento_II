@@ -1,12 +1,15 @@
-import { ROMAN_SLOTS, type RomanSlot } from '../../data/codexData';
 import type { DungeonRoom } from '../../rules/dungeonGenerator';
 import {
+  NODE_LABELS,
+  breakStatue,
+  nazcaStep,
   placePedestalOnBase,
   pressSequentialButton,
   toggleBooleanTorch,
   validateBooleanTorches,
   validatePairsPedestals,
   type ChestTier,
+  type PuzzleActionResult,
   type PuzzleRoomState
 } from '../../rules/puzzleRules';
 import { emit } from '../events';
@@ -20,15 +23,16 @@ import {
   ROOM_INNER_W,
   ROOM_INNER_X,
   ROOM_INNER_Y,
-  getRomanSlotWorldPos,
   tileToWorld
 } from './layout';
+import { DOOR_SPOTS, nazcaCellAt, pedestalStartSpots, roomDoorDirs, roomNazcaLayout, roomNodePositions } from './puzzleLayout';
 
 /**
  * v0.11.4: LÓGICA DE LAS SALAS DE ACERTIJO (antes dentro de `game/PuzzleRoomSystem.ts`).
- * Pilar del problema, botones (SECUENCIAL), antorchas (BOOLEANO) y pedestales que se cargan y
- * encajan (PARES). Los sonidos, avisos y sacudidas salen como eventos `roomFx`; la vista
- * (`PuzzleRoomSystem`) dibuja leyendo este estado y vuelve a pintar cuando cambia `version`.
+ * v0.22.0: salas de 3 a 6 nodos (`sim/room/puzzleLayout.ts`) con los formatos del registro
+ * (`rules/puzzles/`). El cofre central hace de altar: con [E] valida Antorchas y Pedestales.
+ * Los sonidos, avisos y sacudidas salen como eventos `roomFx`; la vista (`PuzzleRoomSystem`) dibuja
+ * leyendo este estado y vuelve a pintar cuando cambia `version`.
  */
 
 export const PROBLEM_PILLAR = { x: ROOM_CENTER_X, y: ROOM_CENTER_Y - 112 };
@@ -36,6 +40,10 @@ export const PROBLEM_PILLAR = { x: ROOM_CENTER_X, y: ROOM_CENTER_Y - 112 };
 export const PROBLEM_PILLAR_RECT: Rect = { x: PROBLEM_PILLAR.x - 19, y: PROBLEM_PILLAR.y + 2, w: 38, h: 26 };
 /** Cuerpo de un pedestal (34 × 34 centrado). */
 export const PEDESTAL_SIZE = 34;
+/** v0.22.1: cuerpo de una estatua del Altar de Sacrificio (en pie). */
+export const STATUE_BODY = { w: 40, h: 30, dy: 6 } as const;
+/** Cofre (y altar de validación) en el centro. */
+export const PUZZLE_CHEST = { x: ROOM_CENTER_X, y: ROOM_CENTER_Y + 10 };
 
 const PEDESTAL_WALL_PAD = 32;
 export const PEDESTAL_MIN_X = ROOM_INNER_X + PEDESTAL_WALL_PAD;
@@ -43,15 +51,12 @@ export const PEDESTAL_MAX_X = ROOM_INNER_X + ROOM_INNER_W - PEDESTAL_WALL_PAD;
 export const PEDESTAL_MIN_Y = ROOM_INNER_Y + PEDESTAL_WALL_PAD;
 export const PEDESTAL_MAX_Y = ROOM_INNER_Y + ROOM_INNER_H - PEDESTAL_WALL_PAD;
 
-/** Distancias de [E] y de pisar (las de siempre). */
+/** Distancias de [E] y de pisar. */
 export const PUZZLE_REACH = {
   pillar: 76,
   chest: 86,
-  sequentialSlot: 72,
-  booleanSlot: 76,
-  booleanAltar: 95,
+  node: 74,
   pairsSlot: 84,
-  pairsAltar: 68,
   grab: 76,
   stepOn: 36
 } as const;
@@ -79,7 +84,7 @@ export type PuzzleInteractResult = { kind: 'note' } | { kind: 'chest'; tier: Che
 export class PuzzleSim {
   pedestals: SimPedestal[] = [];
   private stepCooldownMs = 0;
-  /** Sube con cada cambio que se ve (la vista repinta las bases y el cofre). */
+  /** Sube con cada cambio que se ve (la vista repinta los nodos y el cofre). */
   version = 0;
 
   constructor(private readonly world: () => SimWorld) {}
@@ -98,23 +103,20 @@ export class PuzzleSim {
     this.changed();
   }
 
-  /** Arma el acertijo de la sala: en PARES coloca los pedestales (en su base, en el suelo o al inicio). */
+  /** Arma el acertijo de la sala: en PEDESTALES coloca las reliquias (en su base, en el suelo o al inicio). */
   build(room: DungeonRoom): void {
     this.clear();
     const puzzle = room.puzzle;
-    if (!puzzle || puzzle.kind !== 'PARES') return;
-    const startOffsets = [
-      { x: ROOM_CENTER_X - 145, y: ROOM_CENTER_Y - 35 },
-      { x: ROOM_CENTER_X + 145, y: ROOM_CENTER_Y - 35 },
-      { x: ROOM_CENTER_X - 145, y: ROOM_CENTER_Y + 55 },
-      { x: ROOM_CENTER_X + 145, y: ROOM_CENTER_Y + 55 }
-    ];
+    if (!puzzle || puzzle.kind !== 'PEDESTALES') return;
+    const nodes = roomNodePositions(room);
+    const starts = pedestalStartSpots(nodes, roomDoorDirs(room), puzzle.pedestals.length);
     puzzle.pedestals.forEach((ps, idx) => {
-      const raw = ps.placedOnSlot
-        ? getRomanSlotWorldPos(ps.placedOnSlot)
-        : ps.floorX !== undefined && ps.floorY !== undefined
-          ? { x: ps.floorX, y: ps.floorY }
-          : startOffsets[idx];
+      const raw =
+        ps.placedOnNode !== null && nodes[ps.placedOnNode]
+          ? nodes[ps.placedOnNode]
+          : ps.floorX !== undefined && ps.floorY !== undefined
+            ? { x: ps.floorX, y: ps.floorY }
+            : starts[idx];
       this.pedestals.push({
         id: ps.id,
         x: clamp(raw.x, PEDESTAL_MIN_X, PEDESTAL_MAX_X),
@@ -128,6 +130,11 @@ export class PuzzleSim {
   solids(room: DungeonRoom): Rect[] {
     if (!room.puzzle) return [];
     const out: Rect[] = [PROBLEM_PILLAR_RECT];
+    if (room.puzzle.kind === 'ALTAR') {
+      roomNodePositions(room).forEach((n, i) => {
+        if (!room.puzzle!.broken[i]) out.push({ x: n.x - STATUE_BODY.w / 2, y: n.y + STATUE_BODY.dy - STATUE_BODY.h / 2, w: STATUE_BODY.w, h: STATUE_BODY.h });
+      });
+    }
     for (const p of this.pedestals) {
       if (p.carriedBy) continue;
       out.push({ x: p.x - PEDESTAL_SIZE / 2, y: p.y - PEDESTAL_SIZE / 2, w: PEDESTAL_SIZE, h: PEDESTAL_SIZE });
@@ -159,6 +166,11 @@ export class PuzzleSim {
     return !this.carriedBy(playerId) && dist(x, y, PROBLEM_PILLAR.x, PROBLEM_PILLAR.y + 12) < PUZZLE_REACH.pillar;
   }
 
+  /** ¿Está junto al cofre (para abrirlo o validar)? */
+  isNearChest(x: number, y: number): boolean {
+    return dist(x, y, PUZZLE_CHEST.x, PUZZLE_CHEST.y) < PUZZLE_REACH.chest;
+  }
+
   /** Pedestal que se agarraría con [E] desde (x, y), o null. */
   nearestGrabbable(room: DungeonRoom, playerId: string, x: number, y: number): string | null {
     if (this.carriedBy(playerId) || room.puzzle?.solved) return null;
@@ -175,17 +187,17 @@ export class PuzzleSim {
     return best;
   }
 
-  findNearestSlot(x: number, y: number, maxDist: number): RomanSlot | null {
-    let best: RomanSlot | null = null;
+  /** Nodo (índice) más cercano a (x, y) dentro de `maxDist`, o null. */
+  findNearestNode(room: DungeonRoom, x: number, y: number, maxDist: number): number | null {
+    let best: number | null = null;
     let bestD = maxDist;
-    for (const slot of ROMAN_SLOTS) {
-      const p = getRomanSlotWorldPos(slot);
+    roomNodePositions(room).forEach((p, i) => {
       const d = dist(x, y, p.x, p.y);
       if (d < bestD) {
         bestD = d;
-        best = slot;
+        best = i;
       }
-    }
+    });
     return best;
   }
 
@@ -194,12 +206,7 @@ export class PuzzleSim {
    * paredes ni tapar puertas, el cofre, el pilar u otros pedestales.
    */
   findSafeFloorDropPos(playerX: number, playerY: number, facingAngle: number, ignoreId: string): { x: number; y: number } {
-    const doorwaySpots = [
-      { x: ROOM_CENTER_X, y: ROOM_INNER_Y + 28 },
-      { x: ROOM_CENTER_X, y: ROOM_INNER_Y + ROOM_INNER_H - 28 },
-      { x: ROOM_INNER_X + 28, y: ROOM_CENTER_Y },
-      { x: ROOM_INNER_X + ROOM_INNER_W - 28, y: ROOM_CENTER_Y }
-    ];
+    const doorwaySpots = Object.values(DOOR_SPOTS);
     const cornerPots = [tileToWorld(0, 0), tileToWorld(12, 6)];
     const isSpotValid = (cx: number, cy: number): boolean => {
       if (cx < PEDESTAL_MIN_X || cx > PEDESTAL_MAX_X || cy < PEDESTAL_MIN_Y || cy > PEDESTAL_MAX_Y) return false;
@@ -244,14 +251,24 @@ export class PuzzleSim {
     teleportPlayer(p, nx, ny);
   }
 
-  private triggerSequentialSlot(puzzle: PuzzleRoomState, slot: RomanSlot): void {
-    const res = pressSequentialButton(puzzle, slot);
+  /** Sonidos, sacudida y aviso de un resultado de acción. */
+  private report(res: PuzzleActionResult, okSfx = true): void {
     if (res.solvedNow) this.fx({ k: 'sfx', name: 'puzzleSolved' });
     else if (res.mistakeNow) {
       this.fx({ k: 'sfx', name: 'puzzleFail' });
       this.fx({ k: 'shake', ms: 160, intensity: 0.008 });
-    } else if (res.progressText) this.fx({ k: 'sfx', name: 'puzzleStepOk' });
+    } else if (okSfx && res.progressText) this.fx({ k: 'sfx', name: 'puzzleStepOk' });
     if (res.progressText) this.fx({ k: 'toast', msg: res.progressText });
+    this.changed();
+  }
+
+  private triggerSequentialNode(puzzle: PuzzleRoomState, idx: number): void {
+    this.report(pressSequentialButton(puzzle, idx));
+  }
+
+  private toggleTorch(puzzle: PuzzleRoomState, idx: number): void {
+    toggleBooleanTorch(puzzle, idx);
+    this.fx({ k: 'sfx', name: 'puzzleStepOk' });
     this.changed();
   }
 
@@ -268,130 +285,169 @@ export class PuzzleSim {
     }
 
     // 1. Cofre central desbloqueado: abrirlo
-    if (puzzle.solved && !room.chestOpened && dist(x, y, ROOM_CENTER_X, ROOM_CENTER_Y + 10) < PUZZLE_REACH.chest) {
+    if (puzzle.solved && !room.chestOpened && this.isNearChest(x, y)) {
       room.chestOpened = true;
       this.fx({ k: 'sfx', name: 'puzzleSolved' });
       this.changed();
       return { kind: 'chest', tier: puzzle.chestTier };
     }
+    if (puzzle.solved) return null;
 
-    // 2. Lógica por tipo de acertijo
-    if (puzzle.kind === 'SECUENCIAL' && !puzzle.solved) {
-      const slot = this.findNearestSlot(x, y, PUZZLE_REACH.sequentialSlot);
-      if (slot) this.triggerSequentialSlot(puzzle, slot);
+    // 2. Con un pedestal en las manos: encajarlo en una base o soltarlo en el suelo
+    const carried = puzzle.kind === 'PEDESTALES' ? this.carriedBy(p.id) : null;
+    if (carried) {
+      this.placeCarried(room, puzzle, p, carried, facingAngle);
       return null;
     }
 
-    if (puzzle.kind === 'BOOLEANO' && !puzzle.solved) {
-      const slot = this.findNearestSlot(x, y, PUZZLE_REACH.booleanSlot);
-      if (slot) {
-        toggleBooleanTorch(puzzle, slot);
-        this.fx({ k: 'sfx', name: 'puzzleStepOk' });
-        this.changed();
-        return null;
-      }
-      if (dist(x, y, ROOM_CENTER_X, ROOM_CENTER_Y + 72) < PUZZLE_REACH.booleanAltar) {
-        const res = validateBooleanTorches(puzzle);
-        if (res.solvedNow) this.fx({ k: 'sfx', name: 'puzzleSolved' });
-        else if (res.mistakeNow) {
-          this.fx({ k: 'sfx', name: 'puzzleFail' });
-          this.fx({ k: 'shake', ms: 160, intensity: 0.008 });
-        }
-        this.fx({ k: 'toast', msg: res.progressText });
-        this.changed();
-      }
+    // 3. Junto al cofre cerrado: hace de altar de validación
+    if (this.isNearChest(x, y)) {
+      if (puzzle.kind === 'ANTORCHAS') this.report(validateBooleanTorches(puzzle), false);
+      else if (puzzle.kind === 'PEDESTALES') this.report(validatePairsPedestals(puzzle), false);
+      else if (puzzle.kind === 'ALTAR') this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando rompas con tu arma las estatuas que no cumplen la regla.' });
+      else if (puzzle.kind === 'NAZCA') this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando traces la línea de la S a la E en el tablero.' });
+      else this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando pulses los interruptores en el orden correcto.' });
       return null;
     }
 
-    if (puzzle.kind === 'PARES' && !puzzle.solved) {
-      // Con un pedestal en las manos: encajarlo en una base I..IV o soltarlo en el suelo
-      const carried = this.carriedBy(p.id);
-      if (carried) {
-        const ped = carried;
-        const st = puzzle.pedestals.find((q) => q.id === ped.id);
-        if (!st) {
-          ped.carriedBy = null;
-          return null;
-        }
-        const slot = this.findNearestSlot(x, y, PUZZLE_REACH.pairsSlot);
-        if (slot) {
-          if (puzzle.pedestals.some((o) => o.id !== ped.id && o.placedOnSlot === slot)) {
-            this.fx({ k: 'sfx', name: 'puzzleFail' });
-            this.fx({ k: 'toast', msg: `La Base ${slot} ya tiene otro pilar. Retíralo antes o suéltalo fuera.` });
-            return null;
-          }
-          ped.carriedBy = null;
-          const pos = getRomanSlotWorldPos(slot);
-          ped.x = pos.x;
-          ped.y = pos.y;
-          st.floorX = undefined;
-          st.floorY = undefined;
-          this.nudgePlayerClear(p, pos.x, pos.y);
-          const snap = placePedestalOnBase(puzzle, ped.id, slot);
-          this.fx({ k: 'sfx', name: 'puzzleStepOk' });
-          if (snap.solvedNow) {
-            this.fx({ k: 'sfx', name: 'puzzleSolved' });
-            this.fx({ k: 'toast', msg: '¡Los 4 pilares están en sus bases correctas! Abre el cofre [E].' });
-          } else {
-            this.fx({ k: 'toast', msg: `Pilar colocado en Base ${slot}.` });
-          }
-          this.changed();
-          return null;
-        }
-        // Soltar sobre el suelo caminable
-        ped.carriedBy = null;
-        const drop = this.findSafeFloorDropPos(x, y, facingAngle, ped.id);
-        ped.x = drop.x;
-        ped.y = drop.y;
-        st.floorX = drop.x;
-        st.floorY = drop.y;
-        this.nudgePlayerClear(p, drop.x, drop.y);
-        placePedestalOnBase(puzzle, ped.id, null);
-        this.fx({ k: 'sfx', name: 'puzzleStepOk' });
-        this.fx({ k: 'toast', msg: 'Pilar soltado en el suelo.' });
-        this.changed();
-        return null;
-      }
-
-      // Junto al altar: validar
-      if (dist(x, y, ROOM_CENTER_X, ROOM_CENTER_Y + 86) < PUZZLE_REACH.pairsAltar) {
-        const res = validatePairsPedestals(puzzle);
-        if (res.solvedNow) this.fx({ k: 'sfx', name: 'puzzleSolved' });
-        else if (res.mistakeNow) {
-          this.fx({ k: 'sfx', name: 'puzzleFail' });
-          this.fx({ k: 'shake', ms: 160, intensity: 0.008 });
-        }
-        this.fx({ k: 'toast', msg: res.progressText });
-        this.changed();
-        return null;
-      }
-
-      // Junto a un pedestal: agarrarlo
-      const grab = this.nearestGrabbable(room, p.id, x, y);
-      if (grab) {
-        this.pedestals.find((q) => q.id === grab)!.carriedBy = p.id;
-        placePedestalOnBase(puzzle, grab, null);
-        this.fx({ k: 'sfx', name: 'puzzleStepOk' });
-        this.fx({ k: 'toast', msg: 'Pilar agarrado — Acércate a una base (I, II, III, IV) y pulsa [E] para soltarlo.' });
-        this.changed();
-      }
+    // 4. Lógica por formato
+    if (puzzle.kind === 'INTERRUPTORES') {
+      const idx = this.findNearestNode(room, x, y, PUZZLE_REACH.node);
+      if (idx !== null) this.triggerSequentialNode(puzzle, idx);
+      return null;
+    }
+    if (puzzle.kind === 'ANTORCHAS') {
+      const idx = this.findNearestNode(room, x, y, PUZZLE_REACH.node);
+      if (idx !== null) this.toggleTorch(puzzle, idx);
+      return null;
+    }
+    if (puzzle.kind === 'ALTAR') {
+      if (this.findNearestNode(room, x, y, PUZZLE_REACH.node) !== null) this.fx({ k: 'toast', msg: 'Las estatuas se rompen con tu arma (clic), no con [E].' });
+      return null;
+    }
+    if (puzzle.kind !== 'PEDESTALES') return null;
+    // PEDESTALES: agarrar el pedestal más cercano
+    const grab = this.nearestGrabbable(room, p.id, x, y);
+    if (grab) {
+      this.pedestals.find((q) => q.id === grab)!.carriedBy = p.id;
+      placePedestalOnBase(puzzle, grab, null);
+      this.fx({ k: 'sfx', name: 'puzzleStepOk' });
+      this.fx({ k: 'toast', msg: 'Pilar agarrado — Acércate a una base y pulsa [E] para encajarlo.' });
+      this.changed();
     }
     return null;
   }
 
-  /** Golpe de espada o bala en (x, y): pulsa botones o prende antorchas. true si tocó una base. */
+  private placeCarried(room: DungeonRoom, puzzle: PuzzleRoomState, p: SimPlayer, ped: SimPedestal, facingAngle: number): void {
+    const st = puzzle.pedestals.find((q) => q.id === ped.id);
+    if (!st) {
+      ped.carriedBy = null;
+      return;
+    }
+    const { x, y } = p.body;
+    const idx = this.findNearestNode(room, x, y, PUZZLE_REACH.pairsSlot);
+    if (idx !== null) {
+      const label = NODE_LABELS[idx];
+      if (puzzle.pedestals.some((o) => o.id !== ped.id && o.placedOnNode === idx)) {
+        this.fx({ k: 'sfx', name: 'puzzleFail' });
+        this.fx({ k: 'toast', msg: `La Base ${label} ya tiene otro pilar. Retíralo antes o suéltalo fuera.` });
+        return;
+      }
+      ped.carriedBy = null;
+      const pos = roomNodePositions(room)[idx];
+      ped.x = pos.x;
+      ped.y = pos.y;
+      st.floorX = undefined;
+      st.floorY = undefined;
+      this.nudgePlayerClear(p, pos.x, pos.y);
+      const snap = placePedestalOnBase(puzzle, ped.id, idx);
+      this.fx({ k: 'sfx', name: 'puzzleStepOk' });
+      if (snap.solvedNow) {
+        this.fx({ k: 'sfx', name: 'puzzleSolved' });
+        this.fx({ k: 'toast', msg: '¡Todas las reliquias están en su base! Abre el cofre [E].' });
+      } else {
+        this.fx({ k: 'toast', msg: snap.allPlaced ? `Pilar colocado en Base ${label}. Valida en el cofre [E].` : `Pilar colocado en Base ${label}.` });
+      }
+      this.changed();
+      return;
+    }
+    // Soltar sobre el suelo caminable
+    ped.carriedBy = null;
+    const drop = this.findSafeFloorDropPos(x, y, facingAngle, ped.id);
+    ped.x = drop.x;
+    ped.y = drop.y;
+    st.floorX = drop.x;
+    st.floorY = drop.y;
+    this.nudgePlayerClear(p, drop.x, drop.y);
+    placePedestalOnBase(puzzle, ped.id, null);
+    this.fx({ k: 'sfx', name: 'puzzleStepOk' });
+    this.fx({ k: 'toast', msg: 'Pilar soltado en el suelo.' });
+    this.changed();
+  }
+
+  /** Golpe de arma en (x, y): pulsa interruptores o prende antorchas. true si tocó un nodo. */
   swordHit(room: DungeonRoom, x: number, y: number, radius: number): boolean {
     const puzzle = room.puzzle;
     if (!puzzle || puzzle.solved) return false;
-    const slot = this.findNearestSlot(x, y, radius + 20);
-    if (!slot) return false;
-    if (puzzle.kind === 'SECUENCIAL') this.triggerSequentialSlot(puzzle, slot);
-    else if (puzzle.kind === 'BOOLEANO') {
-      toggleBooleanTorch(puzzle, slot);
-      this.fx({ k: 'sfx', name: 'puzzleStepOk' });
-      this.changed();
-    }
+    if (puzzle.kind === 'ALTAR') return this.hitStatue(room, puzzle, x, y, radius);
+    if (puzzle.kind !== 'INTERRUPTORES' && puzzle.kind !== 'ANTORCHAS') return false;
+    const idx = this.findNearestNode(room, x, y, radius + 20);
+    if (idx === null) return false;
+    if (puzzle.kind === 'INTERRUPTORES') this.triggerSequentialNode(puzzle, idx);
+    else this.toggleTorch(puzzle, idx);
     return true;
+  }
+
+  /** v0.22.1 ALTAR: rompe la estatua en pie más cercana al golpe. */
+  private hitStatue(room: DungeonRoom, puzzle: PuzzleRoomState, x: number, y: number, radius: number): boolean {
+    let best = -1;
+    let bestD = radius + 24;
+    roomNodePositions(room).forEach((p, i) => {
+      if (puzzle.broken[i]) return;
+      const d = dist(x, y, p.x, p.y);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    if (best < 0) return false;
+    const res = breakStatue(puzzle, best);
+    if (!res.brokeNow) return false;
+    this.fx({ k: 'shake', ms: 90, intensity: 0.004 });
+    this.report(res);
+    return true;
+  }
+
+  /** v0.22.1 NAZCA: la baldosa que pisa `p`. */
+  private stepNazca(room: DungeonRoom, puzzle: PuzzleRoomState, p: SimPlayer): void {
+    const layout = roomNazcaLayout(room);
+    if (!layout) return;
+    const at = nazcaCellAt(layout, p.body.x, p.body.y);
+    if (at === 'edge') return;
+    const res = nazcaStep(puzzle, p.id, at);
+    switch (res.kind) {
+      case 'none':
+        return;
+      case 'start':
+        this.fx({ k: 'sfx', name: 'puzzleStepOk' });
+        this.fx({ k: 'toast', msg: 'La estela se enciende: traza tu línea hasta la E.' });
+        break;
+      case 'advance':
+        break;
+      case 'solved':
+        this.fx({ k: 'sfx', name: 'puzzleSolved' });
+        this.fx({ k: 'toast', msg: '¡Las líneas brillan! Cofre desbloqueado.' });
+        break;
+      case 'cancel':
+        this.fx({ k: 'toast', msg: res.reason });
+        break;
+      case 'mistake':
+        this.fx({ k: 'sfx', name: 'puzzleFail' });
+        this.fx({ k: 'shake', ms: 160, intensity: 0.008 });
+        this.fx({ k: 'toast', msg: `${res.reason} Vuelve a la S. Cofre: ${puzzle.chestTier}` });
+        break;
+    }
+    this.changed();
   }
 
   /** v0.13.4: el tiempo del acertijo corre una vez por paso (no una vez por jugador). */
@@ -400,23 +456,25 @@ export class PuzzleSim {
   }
 
   /**
-   * Un paso de un jugador: pisar botones (SECUENCIAL), llevar su pedestal y mantenerlos dentro.
+   * Un paso de un jugador: pisar interruptores, llevar su pedestal y mantenerlos dentro.
    * v0.13.4: cualquiera pisa, empuja o carga; cada uno lleva el suyo.
    */
   step(room: DungeonRoom, p: SimPlayer, _dtMs?: number): void {
     const puzzle = room.puzzle;
     if (!puzzle) return;
 
-    // En SECUENCIAL también se activa pisando el botón
-    if (puzzle.kind === 'SECUENCIAL' && !puzzle.solved && this.stepCooldownMs <= 0) {
-      const stepped = this.findNearestSlot(p.body.x, p.body.y, PUZZLE_REACH.stepOn);
-      if (stepped && !puzzle.pressedSequence.includes(stepped)) {
+    // Los interruptores también se activan pisándolos
+    if (puzzle.kind === 'INTERRUPTORES' && !puzzle.solved && this.stepCooldownMs <= 0) {
+      const stepped = this.findNearestNode(room, p.body.x, p.body.y, PUZZLE_REACH.stepOn);
+      if (stepped !== null && !puzzle.pressedSequence.includes(stepped)) {
         this.stepCooldownMs = STEP_COOLDOWN_MS;
-        this.triggerSequentialSlot(puzzle, stepped);
+        this.triggerSequentialNode(puzzle, stepped);
       }
     }
 
-    if (puzzle.kind !== 'PARES') return;
+    if (puzzle.kind === 'NAZCA' && !puzzle.solved) this.stepNazca(room, puzzle, p);
+
+    if (puzzle.kind !== 'PEDESTALES') return;
     for (const ped of this.pedestals) {
       if (ped.carriedBy === p.id) {
         ped.x = clamp(p.body.x, PEDESTAL_MIN_X, PEDESTAL_MAX_X);

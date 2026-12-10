@@ -1,45 +1,11 @@
-import { CULTURE_GLYPHS, ROMAN_SLOTS, type GlyphConcept, type RomanSlot } from '../data/codexData';
+import { CODEX_ENTITIES, type CodexEntity } from '../data/codexEntities';
 import { SeededRng } from './prng';
+import { isOrthogonalStep } from './puzzles/nazca';
+import { BASIC_PUZZLE_KIND, PUZZLE_FORMATS } from './puzzles/registry';
+import { MAX_NODES, MIN_NODES, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzles/types';
 
-export type PuzzleKind = 'SECUENCIAL' | 'BOOLEANO' | 'PARES';
-
-export type ChestTier = 'EPICO' | 'RARO' | 'COMUN';
-
-export interface SlotAssignment {
-  slot: RomanSlot;
-  concept: GlyphConcept;
-}
-
-export interface MovablePedestalState {
-  id: string;
-  conceptId: string;
-  relicName: string;
-  relicIcon: string;
-  placedOnSlot: RomanSlot | null;
-  floorX?: number;
-  floorY?: number;
-}
-
-export interface PuzzleRoomState {
-  kind: PuzzleKind;
-  seed: string;
-  noteTitle: string;
-  noteText: string;
-  codexHint: string;
-  slots: Record<RomanSlot, GlyphConcept>;
-  // Estado para SECUENCIAL
-  expectedSequence: RomanSlot[];
-  pressedSequence: RomanSlot[];
-  // Estado para BOOLEANO
-  expectedBoolean: Record<RomanSlot, boolean>;
-  currentBoolean: Record<RomanSlot, boolean>;
-  // Estado para PARES
-  pedestals: MovablePedestalState[];
-  // Resultado y calidad del cofre central
-  solved: boolean;
-  mistakes: number;
-  chestTier: ChestTier;
-}
+export * from './puzzles/types';
+export { ACTIVE_PUZZLE_KINDS, ALL_PUZZLE_KINDS, PUZZLE_FORMATS } from './puzzles/registry';
 
 export interface PuzzleActionResult {
   solvedNow: boolean;
@@ -53,117 +19,88 @@ export function computeChestTier(mistakes: number): ChestTier {
   return 'COMUN';
 }
 
-export function createPuzzleInstance(kind: PuzzleKind, seed: string): PuzzleRoomState {
-  const rng = new SeededRng(seed);
-  const shuffledConcepts = rng.shuffle(CULTURE_GLYPHS);
-  const slots = {
-    I: shuffledConcepts[0],
-    II: shuffledConcepts[1],
-    III: shuffledConcepts[2],
-    IV: shuffledConcepts[3]
-  } as Record<RomanSlot, GlyphConcept>;
-
-  let noteTitle = '';
-  let noteText = '';
-  const codexHint = 'Abre el Códice [TAB] → Cap. I "Las Cuatro Eras" para consultar qué cultura es cada glifo.';
-
-  // 1) SECUENCIAL
-  const ascending = rng.next() >= 0.35;
-  const sortedSlots = [...ROMAN_SLOTS].sort((a, b) =>
-    ascending ? slots[a].year - slots[b].year : slots[b].year - slots[a].year
-  );
-
-  // 2) BOOLEANO
-  const boolVariant = rng.int(0, 2);
-  const expectedBoolean: Record<RomanSlot, boolean> = { I: false, II: false, III: false, IV: false };
-  for (const s of ROMAN_SLOTS) {
-    const c = slots[s];
-    if (boolVariant === 0) expectedBoolean[s] = c.region === 'COSTA';
-    else if (boolVariant === 1) expectedBoolean[s] = c.region === 'SIERRA';
-    else expectedBoolean[s] = c.year < 0;
-  }
-
-  // 3) PARES
-  const shuffledRelics = rng.shuffle(CULTURE_GLYPHS);
-  const pedestals: MovablePedestalState[] = shuffledRelics.map((c, idx) => ({
-    id: `ped_${idx}_${c.id}`,
-    conceptId: c.id,
-    relicName: c.relicName,
-    relicIcon: c.relicIcon,
-    placedOnSlot: null
-  }));
-
-  if (kind === 'SECUENCIAL') {
-    noteTitle = 'NOTA ANTIGUA — SECUENCIA (I, II, III, IV)';
-    noteText = ascending
-      ? '«Pulsa los botones en orden desde la cultura MÁS ANTIGUA hasta la MÁS RECIENTE.»'
-      : '«Pulsa los botones en orden desde la cultura MÁS RECIENTE hasta la MÁS ANTIGUA.»';
-  } else if (kind === 'BOOLEANO') {
-    noteTitle = 'NOTA ANTIGUA — ANTORCHAS BOOLEANAS (I, II, III, IV)';
-    if (boolVariant === 0) {
-      noteText = '«Enciende SOLO las antorchas de culturas de la COSTA y valida en el altar central.»';
-    } else if (boolVariant === 1) {
-      noteText = '«Enciende SOLO las antorchas de culturas de la SIERRA y valida en el altar central.»';
-    } else {
-      noteText = '«Enciende SOLO las antorchas de culturas anteriores a nuestra era (a.C.) y valida en el centro.»';
-    }
-  } else {
-    noteTitle = 'NOTA ANTIGUA — EMPAREJAR PEDESTALES (I, II, III, IV)';
-    noteText = '«Acércate y pulsa [E] para agarrar cada pilar de Reliquia, y vuelve a pulsar [E] sobre la base (I–IV) de su cultura creadora.»';
-  }
-
-  return {
-    kind,
-    seed,
-    noteTitle,
-    noteText,
-    codexHint,
-    slots,
-    expectedSequence: sortedSlots,
-    pressedSequence: [],
-    expectedBoolean,
-    currentBoolean: { I: false, II: false, III: false, IV: false },
-    pedestals,
-    solved: false,
-    mistakes: 0,
-    chestTier: 'EPICO'
-  };
+export interface PuzzleGenOptions {
+  /** Fichas para armar la sala (por defecto, las del Códice de prueba). */
+  pool?: readonly CodexEntity[];
+  /** Fichas de relleno si `pool` no alcanza (repaso). Por defecto, las del Códice de prueba. */
+  fill?: readonly CodexEntity[];
+  /** Nodos pedidos (3 a 6). Por defecto, al azar. */
+  nodes?: number;
 }
 
+function uniqueById(list: readonly CodexEntity[]): CodexEntity[] {
+  const seen = new Set<string>();
+  return list.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
+}
+
+const CODEX_HINT = 'Abre el Códice [TAB] → Guía del Guardián: la hoja clave de esta sala dice qué es cada glifo.';
+
 /**
- * Procesa pulsar uno de los botones I, II, III o IV en un acertijo SECUENCIAL.
+ * Arma una sala de acertijo del formato `kind`.
+ *
+ * Regla «avisar y rellenar» (decisión del 2026-12-09): si las fichas no alcanzan, primero baja de
+ * nodos (hasta 3); si aun así no alcanza, completa con las fichas de `fill`; y si tampoco, cambia a
+ * Interruptores de 3. Cada intento se comprueba (`solvable`), así que nunca sale una sala sin solución.
  */
-export function pressSequentialButton(state: PuzzleRoomState, slot: RomanSlot): PuzzleActionResult {
-  if (state.solved || state.kind !== 'SECUENCIAL') {
+export function createPuzzleInstance(kind: PuzzleKind, seed: string, opts: PuzzleGenOptions = {}): PuzzleRoomState {
+  const rng = new SeededRng(seed);
+  const primary = uniqueById(opts.pool ?? CODEX_ENTITIES);
+  const filled = uniqueById([...primary, ...(opts.fill ?? CODEX_ENTITIES)]);
+  const wanted = Math.max(MIN_NODES, Math.min(MAX_NODES, opts.nodes ?? rng.int(MIN_NODES, MAX_NODES)));
+
+  const attempts: { kind: PuzzleKind; pool: CodexEntity[]; fallback: boolean }[] = [
+    { kind, pool: primary, fallback: false },
+    { kind, pool: filled, fallback: filled.length > primary.length },
+    { kind: BASIC_PUZZLE_KIND, pool: filled, fallback: true }
+  ];
+  for (const at of attempts) {
+    const def = PUZZLE_FORMATS[at.kind];
+    for (let n = wanted; n >= MIN_NODES; n--) {
+      const built = def.build(rng, at.pool, n);
+      if (!built) continue;
+      const state: PuzzleRoomState = {
+        kind: at.kind,
+        seed,
+        codexHint: CODEX_HINT,
+        expectedSequence: [],
+        pressedSequence: [],
+        expectedLit: [],
+        lit: built.nodes.map(() => false),
+        pedestals: [],
+        broken: built.nodes.map(() => false),
+        failed: false,
+        trail: [],
+        trailBy: null,
+        distractors: 0,
+        solved: false,
+        mistakes: 0,
+        chestTier: 'EPICO',
+        ...built,
+        fallback: at.fallback || at.kind !== kind
+      };
+      if (def.solvable(state)) return state;
+    }
+  }
+  throw new Error(`No se pudo armar una sala de acertijo (${kind}) ni con el formato básico.`);
+}
+
+/** Pulsar un interruptor (nodo `idx`). Fuera de orden: la secuencia vuelve a cero y suma un error. */
+export function pressSequentialButton(state: PuzzleRoomState, idx: number): PuzzleActionResult {
+  if (state.solved || state.kind !== 'INTERRUPTORES' || !state.nodes[idx]) {
     return { solvedNow: false, mistakeNow: false, progressText: '' };
   }
-  if (state.pressedSequence.includes(slot)) {
-    return {
-      solvedNow: false,
-      mistakeNow: false,
-      progressText: `Progreso: ${state.pressedSequence.join(' → ')}`
-    };
+  const n = state.nodes.length;
+  if (state.pressedSequence.includes(idx)) {
+    return { solvedNow: false, mistakeNow: false, progressText: `Progreso: ${state.pressedSequence.length}/${n}` };
   }
-
-  const nextIdx = state.pressedSequence.length;
-  if (state.expectedSequence[nextIdx] === slot) {
-    state.pressedSequence.push(slot);
-    if (state.pressedSequence.length === ROMAN_SLOTS.length) {
+  if (state.expectedSequence[state.pressedSequence.length] === idx) {
+    state.pressedSequence.push(idx);
+    if (state.pressedSequence.length === n) {
       state.solved = true;
-      return {
-        solvedNow: true,
-        mistakeNow: false,
-        progressText: '¡Secuencia correcta! Cofre desbloqueado.'
-      };
+      return { solvedNow: true, mistakeNow: false, progressText: '¡Secuencia correcta! Cofre desbloqueado.' };
     }
-    return {
-      solvedNow: false,
-      mistakeNow: false,
-      progressText: `Sello ${state.pressedSequence.length}/4 activado (${state.pressedSequence.join(' → ')})`
-    };
+    return { solvedNow: false, mistakeNow: false, progressText: `Interruptor ${state.pressedSequence.length}/${n} activado` };
   }
-
-  // Error: reinicia secuencia y degrada el cofre
   state.pressedSequence = [];
   state.mistakes += 1;
   state.chestTier = computeChestTier(state.mistakes);
@@ -174,30 +111,21 @@ export function pressSequentialButton(state: PuzzleRoomState, slot: RomanSlot): 
   };
 }
 
-/**
- * Alterna el encendido de una antorcha en un acertijo BOOLEANO.
- */
-export function toggleBooleanTorch(state: PuzzleRoomState, slot: RomanSlot): boolean {
-  if (state.solved || state.kind !== 'BOOLEANO') return false;
-  state.currentBoolean[slot] = !state.currentBoolean[slot];
-  return state.currentBoolean[slot];
+/** Prende o apaga la antorcha del nodo `idx`. Devuelve si quedó encendida. */
+export function toggleBooleanTorch(state: PuzzleRoomState, idx: number): boolean {
+  if (state.solved || state.kind !== 'ANTORCHAS' || idx < 0 || idx >= state.lit.length) return false;
+  state.lit[idx] = !state.lit[idx];
+  return state.lit[idx];
 }
 
-/**
- * Valida la combinación actual de antorchas encendidas en BOOLEANO.
- */
+/** Valida en el cofre las antorchas encendidas. */
 export function validateBooleanTorches(state: PuzzleRoomState): PuzzleActionResult {
-  if (state.solved || state.kind !== 'BOOLEANO') {
+  if (state.solved || state.kind !== 'ANTORCHAS') {
     return { solvedNow: false, mistakeNow: false, progressText: '' };
   }
-  const allMatch = ROMAN_SLOTS.every((s) => state.currentBoolean[s] === state.expectedBoolean[s]);
-  if (allMatch) {
+  if (state.lit.every((v, i) => v === state.expectedLit[i])) {
     state.solved = true;
-    return {
-      solvedNow: true,
-      mistakeNow: false,
-      progressText: '¡Antorchas exactas! Cofre central desbloqueado.'
-    };
+    return { solvedNow: true, mistakeNow: false, progressText: '¡Antorchas exactas! Cofre central desbloqueado.' };
   }
   state.mistakes += 1;
   state.chestTier = computeChestTier(state.mistakes);
@@ -208,79 +136,143 @@ export function validateBooleanTorches(state: PuzzleRoomState): PuzzleActionResu
   };
 }
 
+function pedestalsAllCorrect(state: PuzzleRoomState): boolean {
+  return state.nodes.every((node, i) => state.pedestals.find((p) => p.placedOnNode === i)?.conceptId === node.entityId);
+}
+
 /**
- * Registra en qué base (I..IV o null) está apoyado un pedestal móvil y evalúa si los 4 pares están listos.
+ * Pone un pedestal en la base `idx` (o en el suelo con null) y dice si todas las bases tienen uno.
+ * Si todas están llenas y son correctas, se resuelve sola.
  */
 export function placePedestalOnBase(
   state: PuzzleRoomState,
   pedestalId: string,
-  slot: RomanSlot | null
+  idx: number | null
 ): { allPlaced: boolean; solvedNow: boolean } {
-  if (state.solved || state.kind !== 'PARES') {
-    return { allPlaced: false, solvedNow: false };
-  }
-  if (slot !== null) {
-    for (const p of state.pedestals) {
-      if (p.id !== pedestalId && p.placedOnSlot === slot) {
-        p.placedOnSlot = null;
-      }
-    }
+  if (state.solved || state.kind !== 'PEDESTALES') return { allPlaced: false, solvedNow: false };
+  if (idx !== null) {
+    for (const p of state.pedestals) if (p.id !== pedestalId && p.placedOnNode === idx) p.placedOnNode = null;
   }
   const target = state.pedestals.find((p) => p.id === pedestalId);
-  if (target) {
-    target.placedOnSlot = slot;
-  }
+  if (target) target.placedOnNode = idx;
 
-  const allPlaced = ROMAN_SLOTS.every((s) => state.pedestals.some((p) => p.placedOnSlot === s));
-  if (!allPlaced) {
-    return { allPlaced: false, solvedNow: false };
-  }
-
-  // Si los 4 están colocados y todos coinciden automáticamente, desbloquea al instante
-  const allCorrect = ROMAN_SLOTS.every((s) => {
-    const p = state.pedestals.find((item) => item.placedOnSlot === s);
-    return p && p.conceptId === state.slots[s].id;
-  });
-
-  if (allCorrect) {
+  const allPlaced = state.nodes.every((_, i) => state.pedestals.some((p) => p.placedOnNode === i));
+  if (!allPlaced) return { allPlaced: false, solvedNow: false };
+  if (pedestalsAllCorrect(state)) {
     state.solved = true;
     return { allPlaced: true, solvedNow: true };
   }
   return { allPlaced: true, solvedNow: false };
 }
 
-/**
- * Permite validar explícitamente los pedestales en el altar central si puso las 4 bases pero con error.
- */
+/** Valida en el cofre los pedestales (cuando todas las bases tienen uno pero hay alguno mal). */
 export function validatePairsPedestals(state: PuzzleRoomState): PuzzleActionResult {
-  if (state.solved || state.kind !== 'PARES') {
+  if (state.solved || state.kind !== 'PEDESTALES') {
     return { solvedNow: false, mistakeNow: false, progressText: '' };
   }
-  const placedCount = state.pedestals.filter((p) => p.placedOnSlot !== null).length;
-  if (placedCount < 4) {
-    return {
-      solvedNow: false,
-      mistakeNow: false,
-      progressText: `Coloca los 4 pedestales sobre las bases I, II, III y IV (${placedCount}/4).`
-    };
+  const n = state.nodes.length;
+  const placed = state.nodes.filter((_, i) => state.pedestals.some((p) => p.placedOnNode === i)).length;
+  if (placed < n) {
+    return { solvedNow: false, mistakeNow: false, progressText: `Coloca un pilar en cada base (${placed}/${n}).` };
   }
-  const allCorrect = ROMAN_SLOTS.every((s) => {
-    const p = state.pedestals.find((item) => item.placedOnSlot === s);
-    return p && p.conceptId === state.slots[s].id;
-  });
-  if (allCorrect) {
+  if (pedestalsAllCorrect(state)) {
     state.solved = true;
-    return {
-      solvedNow: true,
-      mistakeNow: false,
-      progressText: '¡Reliquias emparejadas! Cofre desbloqueado.'
-    };
+    return { solvedNow: true, mistakeNow: false, progressText: '¡Reliquias emparejadas! Cofre desbloqueado.' };
   }
   state.mistakes += 1;
   state.chestTier = computeChestTier(state.mistakes);
   return {
     solvedNow: false,
     mistakeNow: true,
-    progressText: `¡Hay pedestales en la base equivocada! Consulta el Códice [TAB]. Cofre: ${state.chestTier}`
+    progressText: `¡Hay reliquias en la base equivocada! Consulta el Códice [TAB]. Cofre: ${state.chestTier}`
   };
+}
+
+/**
+ * v0.22.1 ALTAR: rompe la estatua `idx`. Una sola oportunidad: si debía quedar en pie, el altar
+ * falla (el cofre se abre en COMÚN, empobrecido); si con esta ya no queda ninguna de las que
+ * sobraban, se resuelve (ÉPICO y más botín).
+ */
+export function breakStatue(state: PuzzleRoomState, idx: number): PuzzleActionResult & { brokeNow: boolean } {
+  const none = { solvedNow: false, mistakeNow: false, progressText: '', brokeNow: false };
+  if (state.solved || state.kind !== 'ALTAR' || idx < 0 || idx >= state.broken.length || state.broken[idx]) return none;
+  state.broken[idx] = true;
+  if (state.expectedLit[idx]) {
+    state.failed = true;
+    state.solved = true;
+    state.mistakes = 1;
+    state.chestTier = 'COMUN';
+    return {
+      solvedNow: false,
+      mistakeNow: true,
+      brokeNow: true,
+      progressText: `¡${state.nodes[idx].shortName} debía quedar en pie! Los dioses se enojan: el cofre se abre empobrecido (COMÚN).`
+    };
+  }
+  const left = state.expectedLit.filter((keep, i) => !keep && !state.broken[i]).length;
+  if (left === 0) {
+    state.solved = true;
+    state.chestTier = 'EPICO';
+    return { solvedNow: true, mistakeNow: false, brokeNow: true, progressText: '¡Sacrificio aceptado! El cofre se abre con más botín.' };
+  }
+  return { solvedNow: false, mistakeNow: false, brokeNow: true, progressText: `Estatua rota. Faltan ${left}.` };
+}
+
+/** Lo que pasó al pisar una baldosa de Nazca. */
+export type NazcaStepResult =
+  | { kind: 'none' }
+  | { kind: 'start' }
+  | { kind: 'advance' }
+  | { kind: 'solved' }
+  /** Se borra la estela sin contar error (salir del tablero o moverse en diagonal). */
+  | { kind: 'cancel'; reason: string }
+  | { kind: 'mistake'; reason: string };
+
+function nazcaMistake(state: PuzzleRoomState, reason: string): NazcaStepResult {
+  state.trail = [];
+  state.trailBy = null;
+  state.mistakes += 1;
+  state.chestTier = computeChestTier(state.mistakes);
+  return { kind: 'mistake', reason };
+}
+
+/**
+ * v0.22.1 NAZCA: el jugador `by` está sobre la baldosa `cell` (null: fuera del tablero).
+ * Pisar la S (re)empieza la estela; solo cuenta la estela de quien la empezó.
+ */
+export function nazcaStep(state: PuzzleRoomState, by: string, cell: number | null): NazcaStepResult {
+  const b = state.board;
+  if (state.solved || state.kind !== 'NAZCA' || !b) return { kind: 'none' };
+  if (cell === b.start) {
+    const mine = state.trailBy === by && state.trail.length > 0;
+    if (mine && state.trail.length > 1) return nazcaMistake(state, '¡Cruzaste tu propia estela!');
+    if (mine) return { kind: 'none' };
+    // Cualquiera que pise la S empieza (o retoma) la estela
+    state.trail = [b.start];
+    state.trailBy = by;
+    return { kind: 'start' };
+  }
+  if (state.trailBy !== by || state.trail.length === 0) return { kind: 'none' };
+  if (cell === null) {
+    state.trail = [];
+    state.trailBy = null;
+    return { kind: 'cancel', reason: 'Saliste del tablero: la estela se borra. Vuelve a pisar la S.' };
+  }
+  const last = state.trail[state.trail.length - 1];
+  if (cell === last) return { kind: 'none' };
+  if (!isOrthogonalStep(last, cell, b.size)) {
+    state.trail = [];
+    state.trailBy = null;
+    return { kind: 'cancel', reason: 'Sin diagonales: la estela se borra. Vuelve a pisar la S.' };
+  }
+  if (state.trail.includes(cell)) return nazcaMistake(state, '¡Cruzaste tu propia estela!');
+  if (!b.cells[cell].ok) return nazcaMistake(state, `¡Esa baldosa (${b.cells[cell].symbol}) no cumple la regla!`);
+  state.trail.push(cell);
+  if (cell === b.end) {
+    const need = b.cells.filter((c) => c.ok).length;
+    if (state.trail.length < need) return nazcaMistake(state, `Llegaste a la meta sin pisar todas las baldosas (${state.trail.length}/${need}).`);
+    state.solved = true;
+    return { kind: 'solved' };
+  }
+  return { kind: 'advance' };
 }

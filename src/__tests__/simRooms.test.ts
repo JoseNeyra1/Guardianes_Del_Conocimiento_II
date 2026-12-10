@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ROMAN_SLOTS } from '../data/codexData';
 import type { BushRuntimeState, DungeonRoom, RoomKind } from '../rules/dungeonGenerator';
 import { createPuzzleInstance } from '../rules/puzzleRules';
+import { roomNodePositions } from '../sim/room/puzzleLayout';
 import {
   DOOR_SIZE,
   GRID_COLS,
@@ -25,7 +25,6 @@ import {
   createPlayer,
   createWorld,
   doorReached,
-  getRomanSlotWorldPos,
   revealSecretDoor,
   roomInteractionAt,
   secretWallNear,
@@ -171,8 +170,8 @@ describe('lógica de las salas (v0.11.4)', () => {
   });
 });
 
-function puzzleSetup(kind: 'SECUENCIAL' | 'BOOLEANO' | 'PARES') {
-  const room = makeRoom('PUZZLE', { puzzle: createPuzzleInstance(kind, `prueba-${kind}`) });
+function puzzleSetup(kind: 'INTERRUPTORES' | 'ANTORCHAS' | 'PEDESTALES') {
+  const room = makeRoom('PUZZLE', { doors: { S: 'r-x' }, puzzle: createPuzzleInstance(kind, `prueba-${kind}`, { nodes: 4 }) });
   const w = worldWith(room);
   const sim = new PuzzleSim(() => w);
   sim.build(room);
@@ -182,16 +181,16 @@ function puzzleSetup(kind: 'SECUENCIAL' | 'BOOLEANO' | 'PARES') {
 
 describe('acertijos en la simulación (v0.11.4)', () => {
   it('el pilar del problema frena y se lee con [E]', () => {
-    const { room, sim, p } = puzzleSetup('SECUENCIAL');
+    const { room, sim, p } = puzzleSetup('INTERRUPTORES');
     expect(sim.solids(room)).toEqual([PROBLEM_PILLAR_RECT]);
     teleportPlayer(p, PROBLEM_PILLAR.x, PROBLEM_PILLAR.y + 50);
     expect(sim.interact(room, p)).toEqual({ kind: 'note' });
   });
 
-  it('SECUENCIAL: pisar los botones en orden resuelve y abre el cofre', () => {
-    const { room, w, sim, p, puzzle } = puzzleSetup('SECUENCIAL');
-    for (const slot of puzzle.expectedSequence) {
-      const pos = getRomanSlotWorldPos(slot);
+  it('INTERRUPTORES: pisar los botones en orden resuelve y abre el cofre', () => {
+    const { room, w, sim, p, puzzle } = puzzleSetup('INTERRUPTORES');
+    for (const idx of puzzle.expectedSequence) {
+      const pos = roomNodePositions(room)[idx];
       teleportPlayer(p, pos.x, pos.y);
       for (let i = 0; i < 40; i++) {
         sim.tick(16);
@@ -206,19 +205,18 @@ describe('acertijos en la simulación (v0.11.4)', () => {
     expect(room.chestOpened).toBe(true);
   });
 
-  it('BOOLEANO: las antorchas se prenden con la espada', () => {
-    const { room, sim, puzzle } = puzzleSetup('BOOLEANO');
-    const slot = ROMAN_SLOTS[0];
-    const before = puzzle.currentBoolean[slot];
+  it('ANTORCHAS: las antorchas se prenden con la espada', () => {
+    const { room, sim, puzzle } = puzzleSetup('ANTORCHAS');
+    const before = puzzle.lit[0];
     const v = sim.version;
-    const pos = getRomanSlotWorldPos(slot);
+    const pos = roomNodePositions(room)[0];
     expect(sim.swordHit(room, pos.x, pos.y, 46)).toBe(true);
-    expect(puzzle.currentBoolean[slot]).toBe(!before);
+    expect(puzzle.lit[0]).toBe(!before);
     expect(sim.version).toBeGreaterThan(v);
   });
 
-  it('PARES: agarrar, llevar y encajar un pedestal', () => {
-    const { room, sim, p, puzzle } = puzzleSetup('PARES');
+  it('PEDESTALES: agarrar, llevar y encajar un pedestal', () => {
+    const { room, sim, p, puzzle } = puzzleSetup('PEDESTALES');
     expect(sim.solids(room)).toHaveLength(1 + sim.pedestals.length);
     const ped = sim.pedestals[0];
     teleportPlayer(p, ped.x, ped.y + 40);
@@ -226,29 +224,29 @@ describe('acertijos en la simulación (v0.11.4)', () => {
     expect(sim.carriedBy(p.id)).toBe(ped);
     expect(sim.solids(room)).toHaveLength(sim.pedestals.length);
 
-    const slot = ROMAN_SLOTS[2];
-    const base = getRomanSlotWorldPos(slot);
+    const slot = 2;
+    const base = roomNodePositions(room)[slot];
     teleportPlayer(p, base.x + 30, base.y + 30);
     sim.step(room, p, 16);
     expect(ped.x).toBe(p.body.x);
     sim.interact(room, p);
     expect(sim.carriedBy(p.id)).toBeNull();
     expect({ x: ped.x, y: ped.y }).toEqual(base);
-    expect(puzzle.pedestals.find((q) => q.id === ped.id)!.placedOnSlot).toBe(slot);
+    expect(puzzle.pedestals.find((q) => q.id === ped.id)!.placedOnNode).toBe(slot);
     // El jugador quedó apartado del pedestal
     expect(Math.hypot(p.body.x - ped.x, p.body.y - ped.y)).toBeGreaterThanOrEqual(37.9);
   });
 
-  it('PARES: soltar en el suelo deja el pedestal en un sitio libre dentro de la sala', () => {
-    const { room, sim, p, puzzle } = puzzleSetup('PARES');
+  it('PEDESTALES: soltar en el suelo deja el pedestal en un sitio libre dentro de la sala', () => {
+    const { room, sim, p, puzzle } = puzzleSetup('PEDESTALES');
     const ped = sim.pedestals[1];
     teleportPlayer(p, ped.x, ped.y + 40);
     sim.interact(room, p);
     teleportPlayer(p, ROOM_CENTER_X + 150, ROOM_CENTER_Y);
-    expect(sim.findNearestSlot(p.body.x, p.body.y, 84)).toBeNull();
+    expect(sim.findNearestNode(room, p.body.x, p.body.y, 84)).toBeNull();
     sim.interact(room, p, 0);
     const st = puzzle.pedestals.find((q) => q.id === ped.id)!;
-    expect(st.placedOnSlot).toBeNull();
+    expect(st.placedOnNode).toBeNull();
     expect({ x: st.floorX, y: st.floorY }).toEqual({ x: ped.x, y: ped.y });
     for (const o of sim.pedestals) if (o !== ped) expect(Math.hypot(o.x - ped.x, o.y - ped.y)).toBeGreaterThanOrEqual(44);
   });

@@ -562,6 +562,20 @@ export const BALANCE = {
     enemyClearance: 90
   },
 
+  /**
+   * v0.27.0: reglas comunes de los minijefes (pisos I a III). La vida sale de la base de cada jefe,
+   * sube un 5 % por piso y un 10 % por cada jugador de más en la sala.
+   */
+  miniBoss: {
+    floorHpGrowth: 0.05,
+    coopHpPerPlayer: 0.1,
+    vulnerableMs: 3000,
+    vulnerableMult: 2.25,
+    healRatioOnFail: 0.3,
+    /** Ataque de castigo al fallar un minijuego: onda alrededor del jefe. */
+    punishRadius: 210,
+    punishDamage: 24
+  },
   finalBoss: {
     maxHp: 1500,
     thresholds: [0.83, 0.66, 0.5, 0.33, 0.16],

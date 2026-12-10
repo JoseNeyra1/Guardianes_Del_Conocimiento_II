@@ -123,11 +123,10 @@ describe('Isaac-Style Procedural Dungeon Generator & Multi-Floor Bosses', () => 
     const f2 = generateDungeon('TEST-SEED-99', { floor: 2 });
     const f3 = generateDungeon('TEST-SEED-99', { floor: 3 });
 
-    expect(f1a.bossProfile.archetypeId).toBe('GUARDIAN_CRANEO');
-    expect(f2.bossProfile.archetypeId).toBe('ARCONTE_ECLIPSE');
-    expect(f3.bossProfile.archetypeId).toBe('EMPERADOR_OBSIDIANA');
-    expect(f3.bossProfile.maxHp).toBeGreaterThan(f2.bossProfile.maxHp);
-    expect(f2.bossProfile.maxHp).toBeGreaterThan(f1a.bossProfile.maxHp);
+    // v0.27.0: los pisos I a III rotan sin repetir en la misma partida (misma semilla)
+    const ids = [f1a, f2, f3].map((f) => f.bossProfile.archetypeId);
+    expect(new Set(ids).size).toBe(3);
+    expect(generateDungeon('TEST-SEED-99', { floor: 2 }).bossProfile.archetypeId).toBe(ids[1]);
   });
 
   it('depletes bush spawner after spawning maxSpawns (3) enemies', () => {

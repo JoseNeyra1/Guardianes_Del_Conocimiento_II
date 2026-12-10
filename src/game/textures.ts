@@ -961,6 +961,79 @@ function generateBossesPixelArt(scene: Phaser.Scene): void {
   obs.px(24, 27, '#fef9c3');
   obs.outline(OUT, [SHAD]);
   obs.commit(scene, 'boss_obsidian');
+
+  // v0.27.0: el Degollador de Chavín: felino de piedra con colmillos y serpientes en la cabeza
+  const jag = new PixelCanvas(48, 48, 2);
+  jag.ellipse(24, 43, 17, 4.5, SHAD, true);
+  // cola enroscada
+  for (let i = 0; i < 9; i++) jag.px(36 + Math.round(Math.sin(i * 0.7) * 2) + Math.floor(i / 3), 30 - i, '#b45309');
+  // patas
+  jag.rect(12, 34, 5, 7, '#92400e');
+  jag.rect(31, 34, 5, 7, '#92400e');
+  jag.rect(11, 40, 7, 2, '#f8fafc');
+  jag.rect(30, 40, 7, 2, '#f8fafc');
+  // cuerpo con manchas
+  jag.ellipse(24, 31, 14, 9, '#d97706');
+  jag.ellipse(24, 33, 9, 5, '#fbbf24');
+  for (const [x, y] of [[15, 28], [19, 25], [30, 26], [33, 30], [17, 34], [29, 35], [24, 27]] as const) {
+    jag.disc(x, y, 1.6, '#451a03');
+    jag.px(x, y, '#d97706');
+  }
+  // cabeza
+  jag.disc(15, 9, 3.5, '#92400e');
+  jag.disc(33, 9, 3.5, '#92400e');
+  jag.px(15, 9, '#fda4af');
+  jag.px(33, 9, '#fda4af');
+  jag.disc(24, 16, 10, '#d97706');
+  jag.ellipse(24, 21, 6, 4, '#fef3c7');
+  // ojos de piedra (estilo Chavín: pupila arriba)
+  jag.rect(17, 12, 5, 4, '#fde047');
+  jag.rect(26, 12, 5, 4, '#fde047');
+  jag.rect(18, 12, 2, 2, OUT);
+  jag.rect(28, 12, 2, 2, OUT);
+  jag.rect(22, 19, 4, 2, '#1c1917');
+  // colmillos
+  jag.vline(20, 22, 27, '#ffffff');
+  jag.vline(21, 22, 26, '#e2e8f0');
+  jag.vline(28, 22, 27, '#ffffff');
+  jag.vline(27, 22, 26, '#e2e8f0');
+  jag.hline(19, 29, 22, '#7f1d1d');
+  // serpientes de piedra en la cabeza
+  for (const sx of [14, 20, 28, 34]) {
+    jag.px(sx, 5, '#57534e');
+    jag.px(sx + 1, 4, '#78716c');
+    jag.px(sx + 2, 5, '#57534e');
+    jag.px(sx + 3, 4, '#a8a29e');
+  }
+  jag.hline(16, 32, 7, '#78716c');
+  jag.outline(OUT, [SHAD]);
+  jag.commit(scene, 'boss_degollador');
+
+  // v0.27.0: Cabeza Clava (cabeza de piedra empotrada en el muro: torretas y chorros)
+  const clava = new PixelCanvas(22, 22, 2);
+  clava.disc(11, 11, 9, '#78716c');
+  clava.disc(10, 10, 7, '#a8a29e');
+  clava.rect(5, 7, 5, 3, '#f5f5f4');
+  clava.rect(12, 7, 5, 3, '#f5f5f4');
+  clava.rect(6, 7, 2, 2, OUT);
+  clava.rect(14, 7, 2, 2, OUT);
+  clava.rect(7, 13, 8, 3, '#44403c');
+  clava.vline(8, 13, 16, '#f5f5f4');
+  clava.vline(13, 13, 16, '#f5f5f4');
+  clava.hline(4, 18, 3, '#57534e');
+  clava.outline(OUT);
+  clava.commit(scene, 'clava_head');
+
+  // v0.27.0: pilar de los Pilares de Emboscada
+  const pil = new PixelCanvas(24, 40, 2);
+  pil.ellipse(12, 37, 10, 2.5, SHAD, true);
+  pil.rect(4, 6, 16, 30, '#78716c');
+  pil.rect(6, 6, 4, 30, '#a8a29e');
+  pil.rect(2, 3, 20, 4, '#57534e');
+  pil.rect(2, 33, 20, 3, '#57534e');
+  for (const y of [13, 21, 29]) pil.hline(4, 19, y, '#57534e');
+  pil.outline(OUT, [SHAD]);
+  pil.commit(scene, 'boss_pillar');
 }
 
 /* ============================================================================

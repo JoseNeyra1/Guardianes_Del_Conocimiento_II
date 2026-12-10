@@ -11,7 +11,8 @@ import { setDoorsLocked } from '../terrain';
 export const BOSS_ROOM: SimRoomLogic = {
   layout: (room) => room.bossArena ?? null,
   enter(match, room) {
-    if (!room.cleared) spawnBoss(match.world, match.dungeon.bossProfile);
+    // v0.27.0: los íconos de los minijuegos salen de las fichas de la clase (o las de prueba)
+    if (!room.cleared) spawnBoss(match.world, match.dungeon.bossProfile, match.content ? { pool: match.content.entities, fill: match.content.review } : null);
     setDoorsLocked(match.world, !room.cleared);
   },
   step(match, _room, dtMs) {

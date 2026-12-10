@@ -1,7 +1,7 @@
 import type { ClassId } from '../data/classCatalog';
 import { matchContentFrom, type RawMatchContent } from '../data/codexContent';
 import type { EquipSlot } from '../data/balanceConfig';
-import type { MapSizePreset } from '../rules/dungeonGenerator';
+import { ROTATION_BOSS_IDS, type BossArchetypeId, type MapSizePreset } from '../rules/dungeonGenerator';
 import { ALL_PUZZLE_KINDS, type PuzzleKind } from '../rules/puzzleRules';
 import { BTN, emptyCommand, type PlayerCommand } from '../sim/commands';
 import type { SimEvent } from '../sim/events';
@@ -271,6 +271,9 @@ export function readDebug(x: unknown): DebugOp | null {
     case 'combatRoom':
     case 'codexPages':
       return { op: x.op };
+    case 'bossRoom':
+      if (x.boss === undefined) return { op: 'bossRoom' };
+      return ROTATION_BOSS_IDS.includes(x.boss as BossArchetypeId) ? { op: 'bossRoom', boss: x.boss as BossArchetypeId } : null;
     case 'puzzleRoom':
       if (x.kind === undefined) return { op: 'puzzleRoom' };
       return ALL_PUZZLE_KINDS.includes(x.kind as PuzzleKind) ? { op: 'puzzleRoom', kind: x.kind as PuzzleKind } : null;

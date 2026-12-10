@@ -40,6 +40,10 @@ export interface CodexEntity {
   relicIcon: string;
   hito: string;
   summary: string;
+  /** v0.25.3: fichas del profesor: su texto del Códice, la pista poética y la frase del Muro. */
+  codexText?: string;
+  hint?: string;
+  wall?: string;
 }
 
 export const CODEX_ENTITIES: CodexEntity[] = [

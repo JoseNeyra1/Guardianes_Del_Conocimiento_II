@@ -53,7 +53,7 @@ export function originAllowed(req, { dev = false } = {}) {
   return dev && (o.hostname === 'localhost' || o.hostname === '127.0.0.1');
 }
 
-export function attachGameServer(httpServer, { game, identify, cronicaOf = null, dev = false, debug = dev, reconnectGraceMs = RECONNECT_GRACE_MS, maxMatches = DEFAULT_MAX_MATCHES, maxPlayers = DEFAULT_MAX_PLAYERS, tickBudgetMs = TICK_BUDGET_MS, log = console }) {
+export function attachGameServer(httpServer, { game, identify, cronicaOf = null, contentOf = null, dev = false, debug = dev, reconnectGraceMs = RECONNECT_GRACE_MS, maxMatches = DEFAULT_MAX_MATCHES, maxPlayers = DEFAULT_MAX_PLAYERS, tickBudgetMs = TICK_BUDGET_MS, log = console }) {
   const { MSG, PROTOCOL_VERSION, WS_PATH, SERVER_TICK_HZ, MAX_CLIENT_MESSAGE_BYTES, HELLO_TIMEOUT_MS, encode, decodeClient } = game;
   const { Lobby, LOBBY_FAIL_TEXT, isLobbyFail } = game;
   /** v0.14.7: huella de src/data/ con la que se compiló el servidor ('dev' en los tests). */
@@ -335,15 +335,22 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
     const { code, seed } = room;
     // v0.12.6: las hojas de la Crónica las reparte el servidor con los temas de la clase del alumno
     let cronica;
+    let content = null;
     try {
       cronica = (await cronicaOf?.(host.id)) ?? undefined;
     } catch (err) {
       log.warn('[juego] crónica', host.id, err?.message ?? err);
     }
+    // v0.25.3: las salas se arman con las fichas de la clase del anfitrión (en coop, para todo el grupo)
+    try {
+      content = (await contentOf?.(host.id)) ?? null;
+    } catch (err) {
+      log.warn('[juego] contenido', host.id, err?.message ?? err);
+    }
     // Mientras se leía la base la sala pudo terminar o empezar otra run
     const now = lobby.rooms.get(code);
     if (!now || now.state !== 'playing' || now.seed !== seed || runners.has(code)) return;
-    runners.set(code, new MatchRunner({ seed, classId: host.classId, playerId: host.id, players, cronica }));
+    runners.set(code, new MatchRunner({ seed, classId: host.classId, playerId: host.id, players, cronica, content }));
   }
 
   /** Termina la partida de una sala: resultados para todos. */

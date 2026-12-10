@@ -22,7 +22,7 @@ export function createMatch(opts: CreateMatchOpts): SimMatch {
     floor,
     party,
     runs: {},
-    dungeon: generateDungeon(opts.seed, { floor, sizePreset }),
+    dungeon: generateDungeon(opts.seed, { floor, sizePreset, content: opts.content ?? null }),
     world: createWorld({ seed: `${opts.seed}:piso${floor}` }),
     players: [],
     puzzle: null as unknown as PuzzleSim,
@@ -31,7 +31,8 @@ export function createMatch(opts: CreateMatchOpts): SimMatch {
     statsBy: {},
     cheats: { infiniteHp: false, infiniteMana: false },
     pvp: false,
-    cronica: opts.cronica ?? { topics: GUEST_POOL.topics, seen: {} }
+    cronica: opts.cronica ?? { topics: GUEST_POOL.topics, seen: {} },
+    content: opts.content ?? null
   };
   match.puzzle = new PuzzleSim(() => match.world);
   return match;
@@ -57,7 +58,7 @@ export function startFloor(match: SimMatch, floor: number, sizePreset: MapSizePr
   match.party.floor = floor;
   match.world = createWorld({ seed: `${match.seed}:piso${floor}` });
   for (const p of match.players) adoptPlayer(match.world, p);
-  match.dungeon = generateDungeon(match.seed, { floor, sizePreset });
+  match.dungeon = generateDungeon(match.seed, { floor, sizePreset, content: match.content });
   match.roomId = null;
   match.puzzle.clear();
 }

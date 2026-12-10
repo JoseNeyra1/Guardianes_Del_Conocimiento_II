@@ -30,7 +30,16 @@ export const PuzzleRoom: RoomHandler = {
       if (ctx.isMe(by)) puzzles.showNote(room);
     }
     else if (use.kind === 'puzzleChest') {
-      gameEvents.emit('puzzle-solved', { by, kind: use.puzzleKind, mistakes: use.mistakes, quality: use.quality });
+      const pz = room.puzzle;
+      gameEvents.emit('puzzle-solved', {
+        by,
+        kind: use.puzzleKind,
+        mistakes: use.mistakes,
+        quality: use.quality,
+        pieces: pz?.nodes.map((n) => n.entityId) ?? [],
+        distractors: pz?.distractors ?? 0,
+        fallback: pz?.fallback ?? false
+      });
       const times = use.resources > 1 ? ` ×${use.resources}` : '';
       ctx.showToast(`⚒️ Recurso de forja ${RARITY_LABEL[use.quality]}${times} + 💰 ${use.gold} oro. Fórjalo en el campamento entre pisos.`);
       ctx.syncHud();

@@ -1,7 +1,7 @@
 import { BALANCE } from '../../data/balanceConfig';
 import { computePlayerStats, type PlayerStats } from '../../rules/stats';
 import { stunEnemy } from '../enemySim';
-import type { SimEvent } from '../events';
+import type { HitCause, SimEvent } from '../events';
 import { nearestPlayer, outOfPlay, type SimPlayer } from '../player/playerSim';
 import { defeatRoomBoss } from '../room/roomUse';
 import { applyPlayerHit, collectPickup, rewardEnemyKill } from '../run/runRules';
@@ -16,7 +16,7 @@ import { currentRoom } from './rooms';
 const hitIds: string[] = [];
 
 /** Un golpe al jugador: inmunidades (habilidad, depuración), escudo y defensa. */
-function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: number, fromX?: number, fromY?: number, fromFoe = true): void {
+function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], cause: HitCause, damage: number, fromX?: number, fromY?: number, fromFoe = true): void {
   if (outOfPlay(p)) return;
   const stats = statsOf(match, p);
   const kit = kitOf(match, p);
@@ -44,7 +44,7 @@ function hitMatchPlayer(match: SimMatch, p: SimPlayer, out: SimEvent[], damage: 
   if (!res.downed && res.taken > 0) showInterrupt(out, p, kit?.onDamaged?.() ?? null);
   // v0.13.2: en cooperativo queda caído con 0 de vida (la regla del golpe ya la había repuesto)
   if (res.downed && match.players.length > 1) knockDown(match, p);
-  out.push({ type: 'playerHit', playerId: p.id, taken: res.taken, blockedPct: r.blockedPct, perfect: r.perfect, downed: res.downed });
+  out.push({ type: 'playerHit', playerId: p.id, taken: res.taken, blockedPct: r.blockedPct, perfect: r.perfect, downed: res.downed, cause });
 }
 
 /** v0.19.0: el aviso sobre el jugador cuando un golpe lo interrumpe o lo aguanta con armadura. */
@@ -104,17 +104,19 @@ export function applyMatchEvent(match: SimMatch, ev: SimEvent, out: SimEvent[] =
     case 'bossStrike': {
       // v0.18.2: el golpe de un enemigo provocado va a quien lo provocó
       const p = ev.playerId ? playerById(match, ev.playerId) : nearestPlayer(match.players, ev.fromX, ev.fromY);
-      if (p) hitMatchPlayer(match, p, out, ev.damage, ev.fromX, ev.fromY);
+      const cause: HitCause = ev.type === 'enemyStrike' ? 'enemigo' : ev.seal ? 'sello' : 'jefe';
+      if (p) hitMatchPlayer(match, p, out, cause, ev.damage, ev.fromX, ev.fromY);
       break;
     }
     case 'bulletHitPlayer': {
       const p = playerById(match, ev.playerId);
-      if (p) hitMatchPlayer(match, p, out, ev.damage, ev.fromX, ev.fromY);
+      // Las balas de la sala del jefe son del jefe (las de los demás, de enemigos)
+      if (p) hitMatchPlayer(match, p, out, currentRoom(match)?.kind === 'BOSS' ? 'jefe' : 'enemigo', ev.damage, ev.fromX, ev.fromY);
       break;
     }
     case 'hazardTouched': {
       const p = playerById(match, ev.playerId);
-      if (p) hitMatchPlayer(match, p, out, ev.damage, undefined, undefined, false);
+      if (p) hitMatchPlayer(match, p, out, 'trampa', ev.damage, undefined, undefined, false);
       break;
     }
     case 'enemyKilled': {

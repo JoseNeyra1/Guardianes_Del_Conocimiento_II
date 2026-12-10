@@ -11,6 +11,8 @@ import {
   verifySecret
 } from './auth.mjs';
 import { hasDb, query, transaction } from './db.mjs';
+import { cleanEvents } from './telemetry.mjs';
+import { ENTITY_COLUMNS, LIMITS as CONTENT_LIMITS, cleanBlock, cleanEntity, entityFromRow, entityParams } from './content.mjs';
 
 /**
  * API del juego (v0.5.0): /api/student/* para alumnos, /api/teacher/* para el panel del profesor.
@@ -285,6 +287,20 @@ route('POST', '/api/answers', async (req, res, body) => {
   return { ok: true };
 });
 
+// v0.25.0: telemetría del aula (ver server/telemetry.mjs). Hasta 30 eventos por petición, en una sola consulta
+route('POST', '/api/events', async (req, res, body) => {
+  const id = requireStudent(req);
+  const list = cleanEvents(body.events);
+  if (list.length > 0) {
+    await query(
+      'INSERT INTO game_events (student_id, run_id, type, data) SELECT $1, r.id, t.type, t.data FROM unnest($3::text[], $4::jsonb[]) AS t(type, data) LEFT JOIN runs r ON r.id = $2 AND r.student_id = $1',
+      [id, Number(body.runId) || 0, list.map((e) => e.type), list.map((e) => JSON.stringify(e.data))]
+    );
+  }
+  await query('UPDATE students SET last_seen = now() WHERE id = $1', [id]);
+  return { ok: true, saved: list.length };
+});
+
 route('POST', '/api/cronica', async (req, res, body) => {
   const id = requireStudent(req);
   const topics = (Array.isArray(body.topics) ? body.topics : []).map(Number).filter(validTopic).slice(0, 10);
@@ -454,6 +470,49 @@ route('GET', '/api/teacher/classes/:id/report', async (req, res, body, p) => {
   };
 });
 
+/**
+ * v0.25.1: la telemetría de la clase para el panel (resumen, alertas, matriz y ficha del alumno).
+ * Se mandan los eventos de los últimos 120 días (con tope) y el panel los resume en el navegador,
+ * donde están los datos del Códice (fichas y hojas).
+ */
+const KPI_DAYS = 120;
+const KPI_MAX_EVENTS = 50000;
+route('GET', '/api/teacher/classes/:id/kpis', async (req, res, body, p) => {
+  const tid = requireTeacher(req);
+  const cls = await ownClass(tid, p.id);
+  const [students, events] = await Promise.all([
+    query(
+      `SELECT s.id, s.name, s.last_seen, s.created_at, (s.pin_hash IS NULL) AS pin_reset,
+              COALESCE(r.runs, 0)::int AS runs, COALESCE(r.max_floor, 0)::int AS max_floor,
+              COALESCE(r.victories, 0)::int AS victories
+         FROM students s
+         LEFT JOIN (SELECT student_id, count(*) AS runs, max(max_floor) AS max_floor,
+                           count(*) FILTER (WHERE victory) AS victories
+                      FROM runs WHERE student_id IN (SELECT id FROM students WHERE class_id = $1)
+                     GROUP BY student_id) r ON r.student_id = s.id
+        WHERE s.class_id = $1 ORDER BY lower(s.name)`,
+      [cls.id]
+    ),
+    query(
+      `SELECT e.student_id AS s, e.run_id AS r, e.type AS t, e.data AS d, e.created_at AS at
+         FROM game_events e
+        WHERE e.student_id IN (SELECT id FROM students WHERE class_id = $1)
+          AND e.created_at > now() - make_interval(days => $2)
+        ORDER BY e.created_at DESC, e.id DESC
+        LIMIT $3`,
+      [cls.id, KPI_DAYS, KPI_MAX_EVENTS]
+    )
+  ]);
+  return {
+    class: { id: cls.id, name: cls.name, code: cls.code },
+    students: students.rows,
+    // del más antiguo al más nuevo (la consulta toma los más recientes si hay tope)
+    events: events.rows.reverse(),
+    days: KPI_DAYS,
+    truncated: events.rowCount >= KPI_MAX_EVENTS
+  };
+});
+
 route('GET', '/api/teacher/students/:id', async (req, res, body, p) => {
   const tid = requireTeacher(req);
   const st = await ownStudent(tid, p.id);
@@ -484,6 +543,209 @@ route('DELETE', '/api/teacher/students/:id', async (req, res, body, p) => {
   await query('DELETE FROM students WHERE id = $1', [st.id]);
   return { ok: true };
 });
+
+// ── Profesor: contenido del Códice (v0.25.2) ──
+async function ownBlock(teacherId, blockId) {
+  const r = await query('SELECT * FROM codex_blocks WHERE id = $1 AND teacher_id = $2', [blockId, teacherId]);
+  if (r.rowCount === 0) fail(404, 'Bloque no encontrado.');
+  return r.rows[0];
+}
+
+async function ownEntity(teacherId, entityId) {
+  const r = await query(
+    'SELECT e.* FROM codex_entities e JOIN codex_blocks b ON b.id = e.block_id WHERE e.id = $1 AND b.teacher_id = $2',
+    [entityId, teacherId]
+  );
+  if (r.rowCount === 0) fail(404, 'Ficha no encontrada.');
+  return r.rows[0];
+}
+
+const blockFromRow = (b, entities) => ({
+  id: b.id,
+  name: b.name,
+  description: b.description,
+  formats: b.formats,
+  updatedAt: b.updated_at,
+  entities
+});
+
+/** Todos los bloques del profesor con sus fichas; con ?classId, también los que están activos en esa clase. */
+route('GET', '/api/teacher/content', async (req) => {
+  const tid = requireTeacher(req);
+  const classId = Number(new URL(req.url ?? '/', 'http://localhost').searchParams.get('classId'));
+  const [blocks, entities, active] = await Promise.all([
+    query('SELECT * FROM codex_blocks WHERE teacher_id = $1 ORDER BY lower(name), id', [tid]),
+    query(
+      'SELECT e.* FROM codex_entities e JOIN codex_blocks b ON b.id = e.block_id WHERE b.teacher_id = $1 ORDER BY e.position, e.id',
+      [tid]
+    ),
+    Number.isInteger(classId) && classId > 0
+      ? query(
+          'SELECT cb.block_id FROM class_blocks cb JOIN classes c ON c.id = cb.class_id WHERE cb.class_id = $1 AND c.teacher_id = $2 AND cb.active ORDER BY cb.position',
+          [classId, tid]
+        )
+      : Promise.resolve({ rows: [] })
+  ]);
+  const byBlock = new Map();
+  for (const r of entities.rows) {
+    const list = byBlock.get(r.block_id) ?? [];
+    list.push(entityFromRow(r));
+    byBlock.set(r.block_id, list);
+  }
+  return {
+    blocks: blocks.rows.map((b) => blockFromRow(b, byBlock.get(b.id) ?? [])),
+    activeBlockIds: active.rows.map((r) => r.block_id)
+  };
+});
+
+route('POST', '/api/teacher/blocks', async (req, res, body) => {
+  const tid = requireTeacher(req);
+  const { block, error } = cleanBlock(body);
+  if (error) fail(400, error);
+  const n = await query('SELECT count(*)::int AS n FROM codex_blocks WHERE teacher_id = $1', [tid]);
+  if (n.rows[0].n >= CONTENT_LIMITS.blocksPerTeacher) fail(400, `Puedes tener hasta ${CONTENT_LIMITS.blocksPerTeacher} bloques.`);
+  const r = await query('INSERT INTO codex_blocks (teacher_id, name, description, formats) VALUES ($1, $2, $3, $4) RETURNING *', [
+    tid,
+    block.name,
+    block.description,
+    block.formats
+  ]);
+  return { block: blockFromRow(r.rows[0], []) };
+});
+
+route('PATCH', '/api/teacher/blocks/:id', async (req, res, body, p) => {
+  const tid = requireTeacher(req);
+  const b = await ownBlock(tid, p.id);
+  const { block, error } = cleanBlock({ name: b.name, description: b.description, formats: b.formats, ...body });
+  if (error) fail(400, error);
+  await query('UPDATE codex_blocks SET name = $1, description = $2, formats = $3, updated_at = now() WHERE id = $4', [
+    block.name,
+    block.description,
+    block.formats,
+    b.id
+  ]);
+  return { ok: true };
+});
+
+route('DELETE', '/api/teacher/blocks/:id', async (req, res, body, p) => {
+  const tid = requireTeacher(req);
+  const b = await ownBlock(tid, p.id);
+  await query('DELETE FROM codex_blocks WHERE id = $1', [b.id]);
+  return { ok: true };
+});
+
+route('POST', '/api/teacher/blocks/:id/entities', async (req, res, body, p) => {
+  const tid = requireTeacher(req);
+  const b = await ownBlock(tid, p.id);
+  const { entity, error } = cleanEntity(body);
+  if (error) fail(400, error);
+  const n = await query('SELECT count(*)::int AS n, COALESCE(max(position), -1)::int AS last FROM codex_entities WHERE block_id = $1', [b.id]);
+  if (n.rows[0].n >= CONTENT_LIMITS.entitiesPerBlock) fail(400, `Un bloque puede tener hasta ${CONTENT_LIMITS.entitiesPerBlock} fichas.`);
+  const cols = ['block_id', 'position', ...ENTITY_COLUMNS];
+  const params = [b.id, n.rows[0].last + 1, ...entityParams(entity)];
+  const r = await query(
+    `INSERT INTO codex_entities (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
+    params
+  );
+  await query('UPDATE codex_blocks SET updated_at = now() WHERE id = $1', [b.id]);
+  return { entity: entityFromRow(r.rows[0]) };
+});
+
+route('PUT', '/api/teacher/entities/:id', async (req, res, body, p) => {
+  const tid = requireTeacher(req);
+  const old = await ownEntity(tid, p.id);
+  const { entity, error } = cleanEntity(body);
+  if (error) fail(400, error);
+  const sets = ENTITY_COLUMNS.map((c, i) => `${c} = $${i + 1}`).join(', ');
+  const r = await query(`UPDATE codex_entities SET ${sets}, updated_at = now() WHERE id = $${ENTITY_COLUMNS.length + 1} RETURNING *`, [
+    ...entityParams(entity),
+    old.id
+  ]);
+  await query('UPDATE codex_blocks SET updated_at = now() WHERE id = $1', [old.block_id]);
+  return { entity: entityFromRow(r.rows[0]) };
+});
+
+route('DELETE', '/api/teacher/entities/:id', async (req, res, body, p) => {
+  const tid = requireTeacher(req);
+  const e = await ownEntity(tid, p.id);
+  await query('DELETE FROM codex_entities WHERE id = $1', [e.id]);
+  return { ok: true };
+});
+
+/** Mueve una ficha un lugar arriba o abajo dentro de su bloque. */
+route('POST', '/api/teacher/entities/:id/move', async (req, res, body, p) => {
+  const tid = requireTeacher(req);
+  const e = await ownEntity(tid, p.id);
+  const dir = body.dir === 'up' ? -1 : 1;
+  await transaction(async (tq) => {
+    const list = await tq('SELECT id FROM codex_entities WHERE block_id = $1 ORDER BY position, id FOR UPDATE', [e.block_id]);
+    const ids = list.rows.map((r) => r.id);
+    const i = ids.indexOf(e.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    await tq('UPDATE codex_entities SET position = t.pos FROM unnest($1::int[]) WITH ORDINALITY AS t(id, pos) WHERE codex_entities.id = t.id', [ids]);
+  });
+  return { ok: true };
+});
+
+/** Los bloques activos de una clase, en orden (el juego los usa desde la 0.25.3). */
+route('PUT', '/api/teacher/classes/:id/blocks', async (req, res, body, p) => {
+  const tid = requireTeacher(req);
+  const cls = await ownClass(tid, p.id);
+  const wanted = Array.isArray(body.blockIds) ? [...new Set(body.blockIds.filter((x) => Number.isInteger(x) && x > 0))] : [];
+  const mine = wanted.length
+    ? (await query('SELECT id FROM codex_blocks WHERE teacher_id = $1 AND id = ANY($2::int[])', [tid, wanted])).rows.map((r) => r.id)
+    : [];
+  const ids = wanted.filter((id) => mine.includes(id));
+  // v0.25.3: los que se desactivan quedan como historial de la clase (el juego los usa de repaso)
+  await transaction(async (tq) => {
+    await tq('UPDATE class_blocks SET active = false WHERE class_id = $1 AND active AND NOT (block_id = ANY($2::int[]))', [cls.id, ids]);
+    if (ids.length) {
+      await tq(
+        `INSERT INTO class_blocks (class_id, block_id, position, active, activated_at)
+         SELECT $1, t.id, t.pos, true, now() FROM unnest($2::int[]) WITH ORDINALITY AS t(id, pos)
+         ON CONFLICT (class_id, block_id) DO UPDATE
+           SET position = EXCLUDED.position,
+               activated_at = CASE WHEN class_blocks.active THEN class_blocks.activated_at ELSE now() END,
+               active = true`,
+        [cls.id, ids]
+      );
+    }
+  });
+  return { activeBlockIds: ids };
+});
+
+/**
+ * v0.25.3: el contenido con que se arma la partida de un alumno: las fichas publicadas de los bloques
+ * activos de su clase, las de los bloques que estuvieron activos antes (repaso) y los formatos
+ * permitidos. Sin fichas activas, null: el juego usa las culturas de prueba.
+ */
+export async function studentContent(studentId) {
+  const r = await query(
+    `SELECT e.*, cb.active, b.formats
+       FROM students s
+       JOIN class_blocks cb ON cb.class_id = s.class_id
+       JOIN codex_blocks b ON b.id = cb.block_id
+       JOIN codex_entities e ON e.block_id = b.id AND e.status = 'aprobada'
+      WHERE s.id = $1
+      ORDER BY cb.active DESC, cb.position, e.position, e.id`,
+    [studentId]
+  );
+  const entities = [];
+  const review = [];
+  const formats = new Set();
+  for (const row of r.rows) {
+    if (row.active) {
+      entities.push(entityFromRow(row));
+      for (const f of row.formats) formats.add(f);
+    } else review.push(entityFromRow(row));
+  }
+  if (entities.length === 0) return null;
+  // Un bloque activo sin formatos marcados permite todos
+  const anyAll = r.rows.some((row) => row.active && row.formats.length === 0);
+  return { entities, review, formats: anyAll ? [] : [...formats] };
+}
 
 // ── Profesor: preguntas ──
 route('POST', '/api/teacher/classes/:id/questions', async (req, res, body, p) => {

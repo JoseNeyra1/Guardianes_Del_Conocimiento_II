@@ -15,6 +15,162 @@ Reglas para versionar:
 
 ---
 
+## [0.25.3] — alpha 0.25.3 — 2026-12-10
+
+Cuarta y última fase del **panel del profesor**: **el juego usa el contenido de la clase**. Cuando un alumno juega con su clase, las salas de acertijo y las hojas clave del Códice salen de las fichas que publicó su profesor en los bloques activos. Los invitados siguen con las 10 culturas de prueba. Cambian la base de datos (2 columnas nuevas, se crean solas) y la partida (el contenido viaja en la foto del servidor): el navegador abierto con la versión anterior tendrá que recargar.
+
+### Agregado
+- **El servidor arma la partida con el contenido de la clase:**
+  - al empezar, lee las fichas publicadas de los bloques activos de la clase del anfitrión (`studentContent`);
+  - en el cooperativo, todo el grupo juega con el contenido de la clase del anfitrión.
+- **Salas de acertijo con las fichas de la clase:**
+  - el piso solo sortea los formatos que permiten los bloques activos; ninguno marcado = todos;
+  - si las fichas no alcanzan, primero baja de nodos y luego **rellena con fichas de repaso**: las de bloques que estuvieron activos antes en esa clase;
+  - sin repaso, cambia al **formato básico de 3 elementos**;
+  - con menos de 3 fichas, ese básico sale con las culturas de prueba. Nunca sale una sala rota.
+- **El Muro del Cronista usa la frase del profesor** si tiene de 3 a 5 huecos. Las tablillas de más salen de las otras fichas, y la pista es la pista poética. Sin frase válida, usa la plantilla de siempre.
+- **Códice del alumno:**
+  - las hojas clave (Línea del Tiempo, Regiones y Eras, Reliquias) listan las fichas de la clase, las de esta semana y las de repaso;
+  - sección nueva **«Fichas de la clase»** con la hoja que escribió el profesor para cada ficha: resumen, texto, reliquia, hito, pista y etiquetas. Está siempre a mano y no hay que buscarla en cofres.
+- **Historial de bloques:** desactivar un bloque ya no lo borra de la clase. Queda como historial y el juego lo usa de repaso (columnas `active` y `activated_at` en `class_blocks`).
+- **Panel:** la matriz de dominio mide las fichas de los bloques activos de la clase. Sin contenido, mide las 10 culturas de prueba.
+
+### Seguridad
+- Todo texto del profesor que llega a una hoja del Códice se escapa, y el color de la ficha se valida. Las notas de los pilares ya usaban texto plano.
+- Las fichas se vuelven a validar al empezar la partida (glifo de la lista, topes, región, zona y era válidas).
+
+### Pruebas
+- `classContentGame.test.ts`:
+  - validación de lo que llega de la base;
+  - los 9 formatos arman sus salas solo con fichas de la clase;
+  - el repaso, el básico de 3 y el último recurso;
+  - los formatos permitidos;
+  - el mapa de un invitado no cambia;
+  - el Muro con la frase y la pista del profesor;
+  - el escapado de las hojas clave;
+  - el contenido viaja del servidor al navegador una sola vez.
+- Prueba real con la base temporal local: un alumno con 7 fichas publicadas recibió Nazca, Intihuatana y Muro armados con ellas, y el Códice mostró sus hojas clave y la sección «Fichas de la clase».
+
+---
+
+## [0.25.2] — alpha 0.25.2 — 2026-12-10
+
+Tercera fase del **panel del profesor**: el **editor de contenido**. La pestaña «Preguntas» cambia de uso: ahora es «Contenido», donde el profesor carga sus bloques y fichas del Códice. El juego todavía no las usa: eso llega en la 0.25.3. Cambia la base de datos (3 tablas nuevas, se crean solas al arrancar).
+
+### Agregado
+- **Tablas nuevas:**
+  - `codex_blocks`: los bloques del profesor (nombre, descripción, formatos permitidos);
+  - `codex_entities`: las fichas de cada bloque;
+  - `class_blocks`: qué bloques están activos en cada clase, en orden.
+- **Rutas del profesor** (cada una comprueba que el bloque, la ficha o la clase sea suya):
+  - `GET /api/teacher/content`: sus bloques con sus fichas, y los activos de una clase;
+  - crear, cambiar y borrar bloques y fichas, y mover una ficha arriba o abajo;
+  - `PUT /api/teacher/classes/:id/blocks`: los bloques activos de la clase.
+- **`server/content.mjs`** limpia lo que llega del panel: nombre y glifo obligatorios, recorta textos, limpia etiquetas (MAYÚSCULAS sin tildes) y pone topes: 40 fichas por bloque y 60 bloques por profesor.
+- **Pestaña «Contenido»:**
+  - Los bloques son del profesor y sirven para todas sus clases. En cada clase se marca cuáles están activos; la pestaña dice cuántos.
+  - En cada bloque se eligen los **formatos de sala permitidos** (ninguno marcado = todos).
+  - **Aviso de mínimo:** avisa si hay menos de 7 fichas publicadas, menos de 2 etiquetas compartidas por 3 fichas o más, menos de 3 periodos distintos, o fichas en borrador. Deja publicar igual.
+- **Ficha** (editor con vista previa en vivo de la página del Códice):
+  - nombre y nombre corto;
+  - glifo: los 10 de prueba más 12 de un juego base (la librería llega en la etapa 7), y su color;
+  - orden, periodo, año (negativo = a.C.) y su texto, que se arma solo;
+  - etiquetas: región, zona, era y etiquetas libres;
+  - vínculos: reliquia u obra con su ícono, e hito;
+  - textos: resumen, texto del Códice, pista poética y frase del Muro del Cronista, con las palabras escondidas entre llaves («La cultura {Moche} modeló el {Huaco retrato}»).
+  - Avisos de la ficha: el Muro con llaves sin cerrar es un error y no deja publicar. Sin huecos, sin texto, sin año o sin región son avisos.
+- **Estado de cada ficha:** borrador → en revisión → aprobada. Hasta que exista el admin (etapa 5), «Publicar» la aprueba directo.
+- `src/data/codexContent.ts`: los glifos, los topes, los avisos y la conversión de una ficha del profesor a ficha del juego (para la 0.25.3).
+
+### Cambiado
+- Se quita el editor de preguntas del panel. El juego ya no las usa desde la 0.22. Sus tablas y rutas siguen en el servidor, sin uso.
+
+### Pruebas
+- `server/__tests__/content.test.mjs`: los glifos, topes y formatos son los mismos en el servidor y en el juego, y se prueba la limpieza de bloques, fichas y etiquetas.
+- `codexContent.test.ts`: aviso de mínimo, etiquetas compartidas, periodos, avisos de la ficha y la conversión a ficha del juego.
+- Prueba real en el panel con la base temporal local:
+  - un bloque con una ficha publicada y otra en borrador; publicar con el Muro roto queda bloqueado;
+  - mover fichas y activar el bloque en la clase;
+  - un segundo profesor no ve, no cambia y no activa el bloque del primero.
+
+---
+
+## [0.25.1] — alpha 0.25.1 — 2026-12-10
+
+Segunda fase del **panel del profesor**: el panel ya muestra lo que mide la telemetría de la 0.25.0. Mide desarrollo y uso, no notas. El juego no cambia.
+
+### Agregado
+- **Ruta `GET /api/teacher/classes/:id/kpis`:** los eventos de la clase de los últimos 120 días (hasta 50 000), solo para el profesor dueño de la clase. El panel los resume en el navegador, donde están las fichas y las hojas del Códice.
+- **Pestaña «Resumen»** (la primera al entrar; reemplaza a «Estadísticas»):
+  - alumnos activos (últimos 7 días), tiempo jugado promedio, % de salas resueltas sin errores, % de sellos de jefe superados y % de alumnos que leen el Códice;
+  - **semáforo** de formatos y de fichas, de más errores a menos: 🟢 desde 70 % sin errores, 🔴 por debajo de 40 %, ⚪ con menos de 3 salas;
+  - **alertas**:
+    - 💤 inactivo: X días sin jugar (7 por defecto; el profesor lo cambia ahí mismo) o nunca jugó;
+    - ⚡ impulsivo: 6 o más errores en al menos 3 salas y ninguna lectura del Códice;
+    - 🛡️ bloqueado en combate: resuelve al menos 60 % de las salas sin errores, pero cayó 2 o más veces contra el mismo jefe.
+  - La pestaña muestra cuántas alertas hay.
+- **Pestaña «Matriz de dominio»:** alumnos × las 10 fichas del Códice, en 4 colores:
+  - gris: no encontrada;
+  - ámbar: recogida (hoja o sala) pero no leída;
+  - azul: leída, pero pendiente o fallada;
+  - verde: resuelta en una sala sin errores.
+  - Una doble página cuenta como leída desde 2 s. Las hojas de cronología, regiones y reliquias tratan todas las fichas.
+- **Ficha del alumno** (botón «Ver», o su nombre en las alertas y la matriz):
+  - perfil: 🔎 investigador (lee y acierta), ⚡ impulsivo (prueba sin leer) o ⚖️ equilibrado;
+  - clase favorita (la de más tiempo jugado), tiempo, salas, sellos y lecturas;
+  - sus fichas en los 4 colores, sus caídas contra cada jefe y el historial de partidas (clase, tiempo, piso, resultado y compañeros).
+- **Reporte de KPIs (Excel):** una fila por alumno con tiempo, partidas, clase favorita, salas, sellos, lecturas, hojas, caídas, perfil y fichas resueltas. Sin notas.
+
+### Cambiado
+- **Alumnos:** las columnas «Respondidas» y «Aciertos» pasan a «Tiempo», «Salas sin errores» y «Perfil».
+- **Se quita** lo que medía preguntas que ya no existen: «% de aciertos», «preguntas más falladas», los aciertos por tema de la ficha y las columnas por tema del Excel.
+- Una caída contra un jefe se atribuye al jefe de esa partida y ese piso aunque llegue antes que su sello.
+
+### Pruebas
+- `teacherKpis.test.ts`: hojas → fichas, los 4 colores de la matriz, el resumen, el semáforo, las 3 alertas (con el margen de días), la ficha y el reporte sin notas.
+- Prueba real en el panel con una base de datos temporal local y 4 alumnos de prueba: resumen, 3 alertas, matriz y ficha.
+
+---
+
+## [0.25.0] — alpha 0.25.0 — 2026-12-10
+
+Primera fase del **panel del profesor** (rama `panel-0.25`): la **telemetría del aula**. Ahora el juego manda al servidor lo que el panel va a medir (desarrollo y uso, no notas). Cambian la base de datos (tabla nueva, se crea sola al arrancar), la API (`POST /api/events`) y dos eventos de la partida (`playerHit.cause`, `bossSeal`): el navegador abierto con la versión anterior tendrá que recargar.
+
+### Agregado
+- **Tabla `game_events`:**
+  - Columnas: alumno, run, tipo, datos (JSONB) y fecha.
+  - Índices por alumno y fecha, por tipo y fecha, y por run.
+- **`POST /api/events`:**
+  - Recibe hasta 30 eventos por petición y los guarda en una sola consulta, unidos a la run del alumno.
+  - Solo alumnos: los invitados no guardan nada.
+  - `server/telemetry.mjs` limpia cada evento: deja solo los campos de su tipo, recorta textos y listas, y pone tope a los números.
+- **Los 6 eventos del plan:**
+
+  | Evento | Datos |
+  |---|---|
+  | `acertijo` (sala resuelta) | formato, fichas de la sala, errores, distractores, si se rellenó, calidad del cofre, piso y si lo abrió él |
+  | `codice` (cerrar el Códice) | tiempo abierto y tiempo en cada doble página (con sus hojas) |
+  | `hoja` (hoja recogida) | cuál, de dónde (cofre, atril, santuario), piso y si la tomó él |
+  | `sello` (sello de jefe) | jefe, número de sello de cuántos, % del umbral, minijuego, superado o fallado y piso |
+  | `muerte` (caer) | piso, sala, nivel y causa: `jefe`, `sello` (castigo o presión del minijuego), `enemigo` o `trampa` |
+  | `partida` | clase, tiempo jugado, piso máximo, resultado (`victoria`, `derrota` o `salida`) y compañeros del cooperativo |
+
+- **Cooperativo:** cada alumno manda lo suyo desde su navegador.
+  - Los acertijos, las hojas y los sellos son del grupo: todos los registran, y `self` dice quién lo hizo.
+  - La muerte, el Códice y la partida son de cada uno.
+- **Simulación:**
+  - Cada golpe al jugador dice de dónde vino (`playerHit.cause`).
+  - El jefe avisa cuando termina cada sello (`bossSeal`), superado o fallado, también si se acabó el tiempo.
+- Los eventos salen en lote cada 3 s. Al cambiar de pestaña también salen, y al cerrar la página salen con `sendBeacon`. Irse a media partida la cierra como «salida», con lo que quedaba del Códice abierto.
+
+### Pruebas
+- `server/__tests__/telemetry.test.mjs`: campos permitidos y recortes, causas y resultados válidos, tiempos del Códice, tipos desconocidos y el tope de 30.
+- `classroomTelemetry.test.ts`: la causa de cada tipo de golpe.
+- `simBoss.test.ts`: `bossSeal` al superar el sello (sello 1, umbral 75 %) y al acabarse el tiempo (fallado).
+- Prueba real con una base de datos temporal local: se guardaron el Códice, la muerte por enemigo y la partida «salida», todos unidos a la run de la alumna.
+
+---
+
 ## [0.24.3] — alpha 0.24.3 — 2026-12-10
 
 Última fase del **rework del pistolero** (rama `pistolero-0.24`): el **Tier III nuevo**, que reemplaza al de la 0.20.0. Cambian los datos del juego (`src/data/`) y el estado que viaja por la red (el pistolero suma `fullCharges`, y sus balas cambian `seek` por el campo opcional `markDamage`): el navegador abierto con la versión anterior tendrá que recargar.

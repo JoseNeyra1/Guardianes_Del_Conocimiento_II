@@ -1,4 +1,5 @@
 import type { ClassId } from '../../data/classCatalog';
+import type { MatchContent } from '../../data/codexContent';
 import type { DungeonMap, MapSizePreset } from '../../rules/dungeonGenerator';
 import type { HeroRun, PartyState } from '../../rules/runState';
 import type { PlayerStats } from '../../rules/stats';
@@ -55,6 +56,8 @@ export interface SimMatch {
   pvp: false;
   /** v0.12.6: temas de la Crónica del jugador (los de su clase) y cuántas veces vio cada uno. */
   cronica: MatchCronica;
+  /** v0.25.3: fichas de la clase del anfitrión (null: invitado o sin bloques activos → culturas de prueba). */
+  content: MatchContent | null;
 }
 
 export interface MatchCronica {
@@ -69,6 +72,8 @@ export interface CreateMatchOpts {
   sizePreset?: MapSizePreset;
   /** Temas de la Crónica (invitado: todos). */
   cronica?: MatchCronica;
+  /** v0.25.3: contenido de la clase. */
+  content?: MatchContent | null;
   /** v0.13.5: daño entre jugadores. Solo se acepta apagado. */
   pvp?: false;
 }

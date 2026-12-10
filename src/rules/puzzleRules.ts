@@ -29,6 +29,16 @@ export interface PuzzleGenOptions {
   fill?: readonly CodexEntity[];
   /** Nodos pedidos (3 a 6). Por defecto, al azar. */
   nodes?: number;
+  /**
+   * v0.25.3: contenido del profesor. El formato básico de respaldo va de 3 elementos, y si ni así
+   * alcanzan las fichas de la clase, la sala sale con las culturas de prueba (nunca una sala rota).
+   */
+  classContent?: boolean;
+}
+
+/** v0.25.3: las opciones de sala para el contenido de una clase (o las de prueba si no hay). */
+export function puzzleOptionsFor(content: { entities: readonly CodexEntity[]; review: readonly CodexEntity[] } | null): PuzzleGenOptions {
+  return content ? { pool: content.entities, fill: content.review, classContent: true } : {};
 }
 
 function uniqueById(list: readonly CodexEntity[]): CodexEntity[] {
@@ -51,14 +61,16 @@ export function createPuzzleInstance(kind: PuzzleKind, seed: string, opts: Puzzl
   const filled = uniqueById([...primary, ...(opts.fill ?? CODEX_ENTITIES)]);
   const wanted = Math.max(MIN_NODES, Math.min(MAX_NODES, opts.nodes ?? rng.int(MIN_NODES, MAX_NODES)));
 
-  const attempts: { kind: PuzzleKind; pool: CodexEntity[]; fallback: boolean }[] = [
-    { kind, pool: primary, fallback: false },
-    { kind, pool: filled, fallback: filled.length > primary.length },
-    { kind: BASIC_PUZZLE_KIND, pool: filled, fallback: true }
+  const attempts: { kind: PuzzleKind; pool: CodexEntity[]; fallback: boolean; maxNodes: number }[] = [
+    { kind, pool: primary, fallback: false, maxNodes: wanted },
+    { kind, pool: filled, fallback: filled.length > primary.length, maxNodes: wanted },
+    // Con contenido de la clase, el básico es de 3 elementos (decisión «avisar y rellenar»)
+    { kind: BASIC_PUZZLE_KIND, pool: filled, fallback: true, maxNodes: opts.classContent ? MIN_NODES : wanted }
   ];
+  if (opts.classContent) attempts.push({ kind: BASIC_PUZZLE_KIND, pool: uniqueById(CODEX_ENTITIES), fallback: true, maxNodes: MIN_NODES });
   for (const at of attempts) {
     const def = PUZZLE_FORMATS[at.kind];
-    for (let n = wanted; n >= MIN_NODES; n--) {
+    for (let n = at.maxNodes; n >= MIN_NODES; n--) {
       const built = def.build(rng, at.pool, n);
       if (!built) continue;
       const state: PuzzleRoomState = {

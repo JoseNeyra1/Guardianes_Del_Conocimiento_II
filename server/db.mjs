@@ -129,6 +129,67 @@ CREATE INDEX IF NOT EXISTS runs_student_idx ON runs(student_id);
 CREATE INDEX IF NOT EXISTS answers_run_idx ON answers(run_id);
 CREATE INDEX IF NOT EXISTS answers_student_created_idx ON answers(student_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS custom_questions_class_idx ON custom_questions(class_id);
+-- v0.25.0: telemetría del aula (acertijos, Códice, hojas, sellos, muertes y partidas)
+CREATE TABLE IF NOT EXISTS game_events (
+  id BIGSERIAL PRIMARY KEY,
+  student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  run_id INT REFERENCES runs(id) ON DELETE SET NULL,
+  type TEXT NOT NULL,
+  data JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS game_events_student_idx ON game_events(student_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS game_events_type_idx ON game_events(type, created_at DESC);
+CREATE INDEX IF NOT EXISTS game_events_run_idx ON game_events(run_id);
+-- v0.25.2: contenido del profesor (bloques y fichas del Códice) y los bloques activos de cada clase
+CREATE TABLE IF NOT EXISTS codex_blocks (
+  id SERIAL PRIMARY KEY,
+  teacher_id INT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  formats TEXT[] NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS codex_blocks_teacher_idx ON codex_blocks(teacher_id);
+CREATE TABLE IF NOT EXISTS codex_entities (
+  id SERIAL PRIMARY KEY,
+  block_id INT NOT NULL REFERENCES codex_blocks(id) ON DELETE CASCADE,
+  position INT NOT NULL DEFAULT 0,
+  name TEXT NOT NULL,
+  short_name TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '#f59e0b',
+  ord INT NOT NULL DEFAULT 1,
+  period_name TEXT NOT NULL DEFAULT '',
+  year INT,
+  year_label TEXT NOT NULL DEFAULT '',
+  region TEXT,
+  zona TEXT,
+  era TEXT NOT NULL DEFAULT 'DC',
+  tags TEXT[] NOT NULL DEFAULT '{}',
+  relic_name TEXT NOT NULL DEFAULT '',
+  relic_icon TEXT NOT NULL DEFAULT '',
+  hito TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  codex_text TEXT NOT NULL DEFAULT '',
+  hint TEXT NOT NULL DEFAULT '',
+  wall TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'borrador',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS codex_entities_block_idx ON codex_entities(block_id, position);
+CREATE TABLE IF NOT EXISTS class_blocks (
+  class_id INT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  block_id INT NOT NULL REFERENCES codex_blocks(id) ON DELETE CASCADE,
+  position INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (class_id, block_id)
+);
+CREATE INDEX IF NOT EXISTS class_blocks_block_idx ON class_blocks(block_id);
+-- v0.25.3: desactivar un bloque no lo borra de la clase: queda como historial (repaso)
+ALTER TABLE class_blocks ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE class_blocks ADD COLUMN IF NOT EXISTS activated_at TIMESTAMPTZ NOT NULL DEFAULT now();
 `;
 
 /** Crea las tablas si no existen. Se llama al arrancar el servidor. */

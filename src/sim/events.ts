@@ -12,6 +12,9 @@ import type { ActionFail } from './run/actions';
  * v0.11.1: EVENTOS DE JUEGO que emite la simulación. Son datos planos (viajarán por la red en
  * la 0.12): el cliente los convierte en sonido, partículas, destellos y sacudidas de cámara.
  */
+/** v0.25.0: de dónde vino un golpe al jugador (la telemetría registra la causa de cada caída). */
+export type HitCause = 'jefe' | 'sello' | 'enemigo' | 'trampa';
+
 export type SimEvent =
   | { type: 'enemySpawned'; id: number }
   | { type: 'enemyHit'; id: number }
@@ -44,7 +47,12 @@ export type SimEvent =
    * v0.13.4: `playerId` dice a quién (tajos, embestidas y zonas alcanzan a todos los que están
    * dentro); sin él, al más cercano al jefe (castigos del minijuego).
    */
-  | { type: 'bossStrike'; damage: number; fromX: number; fromY: number; playerId?: string }
+  | { type: 'bossStrike'; damage: number; fromX: number; fromY: number; playerId?: string; seal?: boolean }
+  /**
+   * v0.25.0: terminó un sello del jefe (su minijuego): `ok` si se superó (queda vulnerable o cae).
+   * `seal` es el número de sello (1 = el primer umbral) de `of`; `threshold`, el % de vida del umbral.
+   */
+  | { type: 'bossSeal'; boss: string; seal: number; of: number; threshold: number; minigame: string; ok: boolean }
   /** v0.11.5: el jefe cayó. */
   | { type: 'bossDefeated' }
   /** v0.12.0: un jugador usó algo de la sala con [E] (cofre, santuario, atril, acertijo, trampilla). */
@@ -77,7 +85,7 @@ export type SimEvent =
    * v0.12.5 (un solo paso de partida): un golpe le llegó al jugador (ya resuelto: escudo,
    * defensa, inmunidades). `taken` 0 con `blockedPct` > 0 = lo bloqueó.
    */
-  | { type: 'playerHit'; playerId: string; taken: number; blockedPct: number; perfect: boolean; downed: boolean }
+  | { type: 'playerHit'; playerId: string; taken: number; blockedPct: number; perfect: boolean; downed: boolean; cause: HitCause }
   /** XP de una baja (ya sumada a la run), para el número flotante y la subida de nivel. `kind` null: XP de depuración. */
   | { type: 'xpGained'; playerId: string; kind: EnemyKind | null; amount: number; grant: XpGrantResult; x: number; y: number }
   /** La sala del jefe quedó limpia: su XP y si era el jefe final. */

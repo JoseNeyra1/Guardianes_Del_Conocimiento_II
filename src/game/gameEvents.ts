@@ -1,5 +1,6 @@
 import type { AnswerReport } from './session';
 import type { PlayerId } from '../scenes/rooms/types';
+import type { HitCause } from '../sim/events';
 
 /**
  * v0.8.7: eventos del juego. Quien es dueño del estado hace el cambio (XP, oro, puertas) y
@@ -20,7 +21,8 @@ export interface GameEventMap {
   'skill-cast': { by: PlayerId; id: string; tier: number; level: number; charge?: number };
   'enemy-killed': { by: PlayerId; kind: string; x: number; y: number; floor: number; level: number };
   'player-damaged': { by: PlayerId; amount: number };
-  'player-downed': { by: PlayerId; floor: number; room: string; level: number };
+  /** v0.25.0: `cause` = de dónde vino el golpe que lo hizo caer. */
+  'player-downed': { by: PlayerId; floor: number; room: string; level: number; cause: HitCause };
   'shield-block': { by: PlayerId; perfect: boolean; pct: number };
   'consumable-used': { by: PlayerId; kind: 'potion' | 'bomb' };
   'chest-opened': { by: PlayerId; kind: string; gold: number; item: string | null; page: string | null };
@@ -28,13 +30,18 @@ export interface GameEventMap {
   'page-found': { by: PlayerId; pageId: string; source?: string; codexPct?: number };
   'page-read': { pageId: string; level: number; floor: number };
   'codex-progress': { pct: number; read: number };
-  'puzzle-solved': { by: PlayerId; kind: string; mistakes: number; quality: string };
+  /** v0.25.0: `pieces` = fichas de la sala; `distractors` = opciones de más; `fallback` = se rellenó. */
+  'puzzle-solved': { by: PlayerId; kind: string; mistakes: number; quality: string; pieces: string[]; distractors: number; fallback: boolean };
   'question-answered': { by: PlayerId; answer: AnswerReport; correct: boolean };
   'item-equipped': { by: PlayerId; defId: string; rarity: string };
   purchase: { by: PlayerId; kind: string; gold: number };
   forge: { by: PlayerId; slot: string; rarity: string };
   'room-cleared': { roomId: string; kind: string };
   'boss-defeated': { floor: number; level: number; codexPct: number; final: boolean };
+  /** v0.25.0: terminó un sello del jefe (su minijuego). */
+  'boss-seal': { boss: string; seal: number; of: number; threshold: number; minigame: string; ok: boolean };
+  /** v0.25.0: se cerró el Códice: tiempo abierto y cuánto estuvo en cada doble página. */
+  'codex-closed': { ms: number; spreads: { id: string; pages: string[]; ms: number }[] };
 }
 
 export type GameEventName = keyof GameEventMap;
@@ -65,7 +72,9 @@ export const EVENT_SCOPE: Record<GameEventName, 'game' | 'cosmetic'> = {
   purchase: 'game',
   forge: 'game',
   'room-cleared': 'game',
-  'boss-defeated': 'game'
+  'boss-defeated': 'game',
+  'boss-seal': 'game',
+  'codex-closed': 'cosmetic'
 };
 
 type Listener<P> = (payload: P) => void;

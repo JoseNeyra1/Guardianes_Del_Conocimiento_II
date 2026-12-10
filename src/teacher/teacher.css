@@ -355,3 +355,233 @@ table.t-table {
   line-height: 1.5;
   margin-bottom: 12px;
 }
+
+/* v0.25.1: matriz de dominio (4 estados), alertas y ficha del alumno */
+.t-cell {
+  border-radius: 4px;
+  text-align: center;
+}
+.t-table td.t-cell {
+  border: 2px solid #120d17;
+  min-width: 34px;
+}
+.t-cell.gris {
+  background: #3a3342;
+}
+.t-cell.ambar {
+  background: #b45309;
+}
+.t-cell.azul {
+  background: #1d4ed8;
+}
+.t-cell.verde {
+  background: #15803d;
+}
+.t-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+.t-legend {
+  gap: 14px;
+  margin: 6px 0 10px;
+  font-size: 12px;
+}
+.t-mastery-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.t-mastery-row .t-cell {
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.t-matrix-wrap {
+  overflow-x: auto;
+}
+.t-matrix th.t-matrix-head {
+  font-size: 11px;
+  text-transform: none;
+  text-align: center;
+  white-space: nowrap;
+}
+.t-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #fde68a;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.t-link:hover {
+  text-decoration: underline;
+}
+.t-alert {
+  white-space: nowrap;
+  font-weight: 700;
+}
+.t-alert.inactivo {
+  color: #cbd5e1;
+}
+.t-alert.impulsivo {
+  color: #fde68a;
+}
+.t-alert.bloqueado {
+  color: #fca5a5;
+}
+.t-days {
+  width: 64px;
+  padding: 3px 6px;
+  margin: 0 4px;
+  text-transform: none;
+}
+.t-block-title.t-row {
+  justify-content: space-between;
+}
+/* La columna principal puede encogerse: la matriz ancha se desplaza dentro de su caja */
+.t-layout > .t-card {
+  min-width: 0;
+}
+
+/* v0.25.2: editor de contenido (bloques y fichas del Códice) */
+.t-modal .t-card.t-wide {
+  width: min(1100px, 97vw);
+}
+.t-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 820px) {
+  .t-editor {
+    grid-template-columns: 1fr;
+  }
+}
+.t-editor-side {
+  position: sticky;
+  top: 0;
+}
+.t-editor .t-row .t-field {
+  flex: 1;
+  min-width: 110px;
+}
+.t-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.t-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+.t-warn {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  background: #3a2a10;
+  color: #fde68a;
+}
+.t-warn.error {
+  background: #3f1418;
+  color: #fca5a5;
+}
+.t-glyph {
+  font-size: 20px;
+  text-align: center;
+  width: 32px;
+}
+.t-glyph-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.t-glyph-btn {
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+  background: #1c1424;
+  border: 1px solid #3d2b4c;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.t-glyph-btn.active {
+  border: 2px solid #fde68a;
+  background: #2c2036;
+}
+.t-codex-page {
+  background: linear-gradient(#f3e6c8, #e8d6ae);
+  color: #3b2a17;
+  border-radius: 8px;
+  padding: 16px 18px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: inset 0 0 30px rgba(120, 80, 30, 0.25);
+}
+.t-codex-page p {
+  margin: 8px 0;
+}
+.t-codex-top {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.t-codex-glyph {
+  font-size: 30px;
+  width: 50px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid;
+  border-radius: 50%;
+  background: #2b2118;
+}
+.t-codex-title {
+  font-size: 19px;
+  font-weight: 700;
+}
+.t-codex-meta {
+  font-size: 12.5px;
+  color: #6b4f2a;
+}
+.t-codex-chip {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: #d6c08f;
+  color: #4a3519;
+}
+.t-codex-summary {
+  font-weight: 700;
+}
+.t-codex-relic {
+  border-top: 1px dashed #a88a55;
+  padding-top: 6px;
+  margin-top: 6px;
+}
+.t-codex-page .t-muted {
+  color: #7a6040;
+}
+.t-codex-hint {
+  font-style: italic;
+  color: #6b4f2a;
+}
+.t-codex-wall {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #d9c59b;
+}

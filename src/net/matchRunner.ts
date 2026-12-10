@@ -1,4 +1,5 @@
 import type { ClassId } from '../data/classCatalog';
+import { matchContentFrom, type RawMatchContent } from '../data/codexContent';
 import type { EquipSlot } from '../data/balanceConfig';
 import type { MapSizePreset } from '../rules/dungeonGenerator';
 import { ALL_PUZZLE_KINDS, type PuzzleKind } from '../rules/puzzleRules';
@@ -46,6 +47,8 @@ export interface MatchRunnerOpts {
   players?: readonly { id: string; classId: ClassId }[];
   /** v0.12.6: temas de la Crónica del alumno (sin ellos: los del invitado). */
   cronica?: MatchCronica;
+  /** v0.25.3: fichas de la clase del anfitrión, tal como las da la base (se validan aquí). */
+  content?: RawMatchContent | null;
 }
 
 /** Lo que el servidor lleva de los comandos de cada jugador. */
@@ -73,7 +76,7 @@ export class MatchRunner {
   constructor(opts: MatchRunnerOpts) {
     const players = opts.players?.length ? opts.players : [{ id: opts.playerId, classId: opts.classId }];
     this.playerId = players[0].id;
-    this.match = createMatch({ seed: opts.seed, classId: players[0].classId, cronica: opts.cronica });
+    this.match = createMatch({ seed: opts.seed, classId: players[0].classId, cronica: opts.cronica, content: matchContentFrom(opts.content) });
     for (const p of players) {
       addMatchPlayer(this.match, p.id, undefined, undefined, p.classId);
       this.queues.set(p.id, { queue: [], last: emptyCommand(0), lastQueuedSeq: 0 });

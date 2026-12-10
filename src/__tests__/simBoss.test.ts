@@ -92,6 +92,32 @@ describe('jefe en la simulación (v0.11.5)', () => {
     expect(hp - b.state.hp).toBe(45);
   });
 
+  it('v0.25.0: al superar el sello sale bossSeal (sello 1 de 3, umbral 75 %, superado)', () => {
+    const { w, p, b } = setup();
+    damageBoss(w, 160);
+    run(w, p, 50);
+    expect(ofType(w, 'bossSeal')).toHaveLength(0);
+    const mg = b.state.activeMinigame;
+    if (mg?.kind !== 'ORBS_4') throw new Error('se esperaba ORBS_4');
+    const good = mg.options.find((o) => o.isCorrect)!;
+    const orb = b.orbs.find((o) => o.slot === good.slot)!;
+    bossSwordArc(w, orb.x, orb.y, 30, 10);
+    run(w, p, 50);
+    expect(ofType(w, 'bossSeal')).toEqual([{ type: 'bossSeal', boss: PROFILE.name, seal: 1, of: b.state.thresholds.length, threshold: 75, minigame: 'ORBS_4', ok: true }]);
+    run(w, p, 200);
+    expect(ofType(w, 'bossSeal')).toHaveLength(1);
+  });
+
+  it('v0.25.0: si se acaba el tiempo del sello sale bossSeal fallado', () => {
+    const { w, p, b } = setup();
+    damageBoss(w, 160);
+    run(w, p, 40000);
+    expect(b.state.phase).not.toBe('SHIELDED_MINIGAME');
+    const seals = ofType(w, 'bossSeal');
+    expect(seals).toHaveLength(1);
+    expect(seals[0].ok).toBe(false);
+  });
+
   it('un golpe por tajo; una bala reinicia el tajo', () => {
     const { w, b } = setup();
     expect(bossSwordArc(w, b.body.x, b.body.y, 30, 10)).toBe(true);

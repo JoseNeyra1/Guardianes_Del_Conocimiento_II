@@ -152,6 +152,7 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile): SimBoss {
     mgVersion: 0,
     arena: emptyArena(),
     defeated: false,
+    sealSeen: null,
     status: new StatusSet(),
     tauntedBy: ''
   };
@@ -189,8 +190,9 @@ function fx(world: SimWorld, f: BossFx): void {
   emit(world.events, { type: 'bossFx', fx: f });
 }
 
+/** Castigos del minijuego (al más cercano): v0.25.0 cuentan como daño de un sello. */
 function strike(world: SimWorld, b: SimBoss, damage: number): void {
-  emit(world.events, { type: 'bossStrike', damage, fromX: b.body.x, fromY: b.body.y });
+  emit(world.events, { type: 'bossStrike', damage, fromX: b.body.x, fromY: b.body.y, seal: true });
 }
 
 /**
@@ -200,7 +202,7 @@ function strike(world: SimWorld, b: SimBoss, damage: number): void {
 function strikeAll(world: SimWorld, b: SimBoss, damage: number, hits: (x: number, y: number) => boolean): void {
   for (const p of world.players) {
     if (p.downed || p.away || !hits(p.body.x, p.body.y)) continue;
-    emit(world.events, { type: 'bossStrike', damage, fromX: b.body.x, fromY: b.body.y, playerId: p.id });
+    emit(world.events, { type: 'bossStrike', damage, fromX: b.body.x, fromY: b.body.y, playerId: p.id, seal: b.state.phase === 'SHIELDED_MINIGAME' });
   }
 }
 
@@ -495,7 +497,32 @@ export function debugForceNextLock(world: SimWorld): void {
 const frame: MinigameFrame = { dtMs: 0, playerX: 0, playerY: 0 };
 
 /** Avanza al jefe un paso de `dtMs` frente al jugador `p`. */
+/**
+ * v0.25.0: avisa cuando termina un sello (el jefe sale de su minijuego): superado si queda
+ * vulnerable o cae; fallado si vuelve al combate. Se mira al principio de cada paso, así cuenta
+ * también lo que cambió entre pasos (un golpe al orbe, la derrota).
+ */
+function watchSeal(world: SimWorld, b: SimBoss): void {
+  const st = b.state;
+  const now = st.phase === 'SHIELDED_MINIGAME' ? (st.activeMinigame?.kind ?? 'SELLO') : null;
+  if (b.sealSeen && now === null) {
+    const seal = brokenLockCount(st);
+    emit(world.events, {
+      type: 'bossSeal',
+      boss: b.profile.name,
+      seal,
+      of: st.thresholds.length,
+      threshold: Math.round((st.thresholds[seal - 1] ?? 0) * 100),
+      minigame: b.sealSeen,
+      ok: st.phase === 'VULNERABLE' || st.phase === 'DEFEATED'
+    });
+  }
+  b.sealSeen = now;
+}
+
 export function stepBoss(world: SimWorld, p: SimPlayer, dtMs: number): void {
+  const last = world.boss;
+  if (last) watchSeal(world, last);
   const b = bossAlive(world);
   if (!b) return;
   const st = b.state;

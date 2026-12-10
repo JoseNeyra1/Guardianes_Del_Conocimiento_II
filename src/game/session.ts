@@ -132,6 +132,8 @@ let runIdReady: Promise<number | null> = Promise.resolve(null);
 const RUN_KEY = 'gdc-run';
 
 export function startRunOnServer(seed = ''): void {
+  // v0.25.0: la partida anterior que siguiera abierta terminó cayendo (la run empieza de nuevo)
+  closePartida('derrota');
   session.runId = null;
   try {
     sessionStorage.removeItem(RUN_KEY);
@@ -139,10 +141,12 @@ export function startRunOnServer(seed = ''): void {
     /* sin almacenamiento */
   }
   flushAnswers(); // lo pendiente pertenece a la partida anterior
+  flushEvents();
   if (!session.student) {
     runIdReady = Promise.resolve(null);
     return;
   }
+  openPartida();
   runIdReady = withRetry(() => api<{ runId: number }>('/api/run/start', {}))
     .then((r) => {
       session.runId = r.runId;
@@ -170,6 +174,7 @@ export function resumeRunOnServer(seed: string): void {
   }
   session.runId = runId;
   runIdReady = Promise.resolve(runId);
+  openPartida();
 }
 
 export function reportFloor(floor: number, victory = false): void {
@@ -207,9 +212,91 @@ function flushAnswers(): void {
   }
 }
 
+// ── v0.25.0: telemetría del aula (/api/events → tabla game_events) ──
+
+/** Tipos que acepta el servidor (server/telemetry.mjs). */
+export type ClassroomEventType = 'acertijo' | 'codice' | 'hoja' | 'sello' | 'muerte' | 'partida';
+export interface ClassroomEvent {
+  type: ClassroomEventType;
+  data: Record<string, unknown>;
+}
+
+const pendingEvents: ClassroomEvent[] = [];
+let eventTimer: ReturnType<typeof setTimeout> | null = null;
+const EVENT_FLUSH_MS = 3000;
+const MAX_EVENTS_PER_POST = 30;
+
+/** Un evento del aula (solo alumnos: los invitados no guardan nada). Salen en lote. */
+export function reportEvent(type: ClassroomEventType, data: Record<string, unknown>): void {
+  if (!session.student) return;
+  pendingEvents.push({ type, data });
+  if (pendingEvents.length >= MAX_EVENTS_PER_POST) flushEvents();
+  else if (!eventTimer) eventTimer = setTimeout(flushEvents, EVENT_FLUSH_MS);
+}
+
+export function flushEvents(): void {
+  if (eventTimer) clearTimeout(eventTimer);
+  eventTimer = null;
+  if (pendingEvents.length === 0) return;
+  const ready = runIdReady;
+  while (pendingEvents.length > 0) {
+    const batch = pendingEvents.splice(0, MAX_EVENTS_PER_POST);
+    quiet(ready.then((runId) => withRetry(() => api('/api/events', { runId, events: batch }))));
+  }
+}
+
+/** Lo pendiente al cerrar la pestaña (sendBeacon sobrevive al cierre). */
+function beaconEvents(): void {
+  if (eventTimer) clearTimeout(eventTimer);
+  eventTimer = null;
+  if (!session.student || pendingEvents.length === 0) return;
+  const batch = pendingEvents.splice(0, MAX_EVENTS_PER_POST);
+  const payload = JSON.stringify({ runId: session.runId, events: batch });
+  const sent = navigator.sendBeacon?.('/api/events', new Blob([payload], { type: 'application/json' }));
+  if (!sent) pendingEvents.unshift(...batch);
+}
+
+/**
+ * La partida en curso, para el evento «partida» al terminar: cuándo empezó y el piso máximo. La
+ * clase y los compañeros los pone quien la cierra (`partidaInfo`, desde el oyente del servidor).
+ */
+let partida: { startedAt: number; floor: number } | null = null;
+let partidaInfo: () => { classId: string; partners: string[] } = () => ({ classId: '', partners: [] });
+
+let beforeLeave: () => void = () => {};
+
+/** v0.25.0: lo que hay que anotar antes de irse de la página (el Códice abierto). */
+export function setBeforeLeave(fn: () => void): void {
+  beforeLeave = fn;
+}
+
+export function setPartidaInfo(fn: () => { classId: string; partners: string[] }): void {
+  partidaInfo = fn;
+}
+
+function openPartida(): void {
+  partida = { startedAt: Date.now(), floor: 1 };
+}
+
+export function notePartidaFloor(floor: number): void {
+  if (partida) partida.floor = Math.max(partida.floor, floor);
+}
+
+/** Cierra la partida en curso con su resultado (y el tiempo jugado). Sin partida abierta, nada. */
+export function closePartida(result: 'victoria' | 'derrota' | 'salida'): void {
+  if (!partida) return;
+  const p = partida;
+  partida = null;
+  reportEvent('partida', { ...partidaInfo(), ms: Date.now() - p.startedAt, floor: p.floor, result });
+}
+
 // Al cerrar o cambiar de pestaña, lo pendiente sale con sendBeacon (sobrevive al cierre).
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => {
+    // v0.25.0: irse a media partida la cierra como «salida» (antes, lo que quedó del Códice abierto)
+    beforeLeave();
+    closePartida('salida');
+    beaconEvents();
     if (flushTimer) clearTimeout(flushTimer);
     flushTimer = null;
     if (!session.student || pendingAnswers.length === 0) return;
@@ -219,7 +306,10 @@ if (typeof window !== 'undefined') {
     if (!sent) pendingAnswers.unshift(...batch);
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flushAnswers();
+    if (document.visibilityState === 'hidden') {
+      flushAnswers();
+      flushEvents();
+    }
   });
 }
 

@@ -31,7 +31,7 @@ import {
   type SimWorld
 } from '../sim';
 import { revealEntireMap, type DungeonMap, type DungeonRoom, type MapSizePreset } from '../rules/dungeonGenerator';
-import { bindCodexRun, closePuzzleNoteModal, hideNoteBanner, isCodexOpen, isPuzzleNoteModalOpen } from '../ui/codexModal';
+import { bindCodexContent, bindCodexRun, closePuzzleNoteModal, hideNoteBanner, isCodexOpen, isPuzzleNoteModalOpen } from '../ui/codexModal';
 import { isGeneratorModalOpen, makeIsaacStyleSeed, syncGeneratorModalFields, type GeneratorConfigRequest } from '../ui/generatorModal';
 import type { HudScene } from './HudScene';
 import { globalCodexPct } from '../rules/codexBook';
@@ -305,6 +305,8 @@ export class PlayScene extends Phaser.Scene {
 
     // v0.11.6: el Códice lee la run de esta partida
     bindCodexRun(() => this.run);
+    // v0.25.3: las hojas clave y las fichas de la clase salen del contenido de la partida
+    bindCodexContent(() => this.match.content);
     if (this.netPlay) this.startNetMatch();
     else this.startNewDungeon(this.currentSeed, 1, 'STANDARD', true);
   }
@@ -651,6 +653,10 @@ export class PlayScene extends Phaser.Scene {
         break;
       case 'roomEntered':
         this.showRoom(ev.roomId);
+        break;
+      case 'bossSeal':
+        // v0.25.0: la telemetría del aula registra cada sello (superado o fallado)
+        gameEvents.emit('boss-seal', { boss: ev.boss, seal: ev.seal, of: ev.of, threshold: ev.threshold, minigame: ev.minigame, ok: ev.ok });
         break;
       case 'runOver':
         // En red la sala pasa a resultados: se vuelve al lobby recargando

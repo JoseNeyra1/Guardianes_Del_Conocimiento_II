@@ -78,6 +78,36 @@ export function entityTemplate(e: CodexEntity, gapFields: readonly Field[]): str
   return `La cultura ${w('name')} nació hacia el ${w('year')}, en el periodo ${w('period')}${region}; dejó como reliquia ${w('relic')}.`;
 }
 
+/**
+ * v0.25.3: la frase que escribió el profesor en la ficha («La cultura {Moche} modeló el {Huaco retrato}»).
+ * Necesita de 3 a 5 huecos. Las tablillas de más salen de las otras fichas (sus huecos, nombres,
+ * reliquias y años). Sin frase válida, la sala usa la plantilla de siempre.
+ */
+function buildFromPhrase(rng: SeededRng, e: CodexEntity, pool: readonly CodexEntity[]) {
+  if (!e.wall) return null;
+  const parsed = parseWallTemplate(e.wall);
+  if (!parsed || parsed.gaps.length < 3 || parsed.gaps.length > 5 || new Set(parsed.gaps).size !== parsed.gaps.length) return null;
+  const used = new Set(parsed.gaps);
+  const candidates: string[] = [];
+  for (const o of rng.shuffle(pool.filter((x) => x.id !== e.id))) {
+    const words = [...(o.wall ? parseWallTemplate(o.wall)?.gaps ?? [] : []), o.shortName, o.relicName, o.yearLabel];
+    for (const w of words) if (w && !used.has(w) && !candidates.includes(w)) candidates.push(w);
+  }
+  const extras = rng.shuffle(candidates).slice(0, rng.int(1, 2));
+  if (extras.length === 0) return null;
+  const tablets = rng.shuffle([...parsed.gaps.map((text, i) => ({ text, answer: i })), ...extras.map((text) => ({ text, answer: -1 }))]);
+  const pedestals: MovablePedestalState[] = tablets.map((t, i) => ({
+    id: `tab_${i}`,
+    conceptId: `frase:${t.text}`,
+    relicName: t.text,
+    relicIcon: '📜',
+    placedOnNode: null
+  }));
+  const answers = parsed.gaps.map((_, gi) => pedestals[tablets.findIndex((t) => t.answer === gi)].id);
+  const wall: CronistaWall = { parts: parsed.parts, answers, filled: 0, hint: e.hint || e.hito };
+  return { wall, pedestals, distractors: extras.length };
+}
+
 function buildForEntity(rng: SeededRng, e: CodexEntity, pool: readonly CodexEntity[], k: number) {
   const fields = (['name', 'year', 'period', 'region', 'relic'] as Field[]).filter((f) => fieldValue(e, f));
   if (fields.length < k) return null;
@@ -112,7 +142,7 @@ function buildForEntity(rng: SeededRng, e: CodexEntity, pool: readonly CodexEnti
     placedOnNode: null
   }));
   const answers = parsed.gaps.map((_, gi) => pedestals[tablets.findIndex((t) => t.answer === gi)].id);
-  const wall: CronistaWall = { parts: parsed.parts, answers, filled: 0, hint: e.hito };
+  const wall: CronistaWall = { parts: parsed.parts, answers, filled: 0, hint: e.hint || e.hito };
   return { wall, pedestals, distractors: extras.length };
 }
 
@@ -125,10 +155,10 @@ export const MURO: PuzzleFormatDef = {
   build(rng, pool, n) {
     const k = Math.max(3, Math.min(5, n));
     for (const e of rng.shuffle([...pool])) {
-      const built = buildForEntity(rng, e, pool, k);
+      const built = buildFromPhrase(rng, e, pool) ?? buildForEntity(rng, e, pool, k);
       if (!built) continue;
       return {
-        noteTitle: `EL MURO DEL CRONISTA (${k} huecos)`,
+        noteTitle: `EL MURO DEL CRONISTA (${built.wall.answers.length} huecos)`,
         noteText: `${renderWall(built.wall, [])}\n\nPista: ${built.wall.hint}.\n\nCarga las tablillas con [E] y encájalas en el pilar, en orden: cada una llena el primer hueco libre.`,
         nodes: [],
         pedestals: built.pedestals,

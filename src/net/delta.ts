@@ -98,6 +98,7 @@ export const BOSS_NET = {
   mgVersion: 'net',
   arena: 'net',
   defeated: 'net',
+  sealSeen: 'local',
   status: 'net',
   tauntedBy: 'net'
 } as const satisfies Record<keyof SimBoss, NetRole>;

@@ -264,23 +264,13 @@ export class GunslingerKit implements ClassKit {
     return {
       charge,
       ammo: { current: sim.gun.ammo, max: GS.magazine, reloadRatio: reloadRatio(sim.gun) },
-      slotBadges: [sim.fullLoaded === 2 ? '💥×2' : sim.fullLoaded === 1 ? '💥' : null, null, `${readyCoins(sim.coinCooldowns)}/${GS.coin.max}`, streakBadge(sim.coinStreak)]
+      slotBadges: [sim.fullLoaded === 2 ? '💥×2' : sim.fullLoaded === 1 ? '💥' : null, null, `${readyCoins(sim.coinCooldowns)}/${GS.coin.max}`, null]
     };
   }
 
   showsEquippedSword(): boolean {
     return false;
   }
-}
-
-/**
- * v0.16.2: la racha de monedas en la ranura del Dead Eye: un punto lleno por moneda acertada
- * (●●○). Con racha, cada tiro del Dead Eye gasta 1 bala; con la racha llena suma un tiro gratis.
- */
-export function streakBadge(streak: number): string {
-  const max = GS.deadEye.streakMax;
-  const n = Math.max(0, Math.min(max, streak));
-  return '●'.repeat(n) + '○'.repeat(max - n);
 }
 
 /** Texturas pequeñas del pistolero (se generan una vez). */

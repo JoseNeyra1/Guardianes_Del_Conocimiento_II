@@ -59,11 +59,6 @@ export class GunslingerSim {
   deadEyeChanneling = false;
   deadEyeMs = 0;
   marked: MarkedTarget[] = [];
-  /**
-   * v0.16.2 (A4): monedas acertadas seguidas (0 a `deadEye.streakMax`). Suma cada moneda que una bala
-   * parte o hace explotar; una moneda que cae sin que le den la reinicia y el Dead Eye la gasta.
-   */
-  coinStreak = 0;
 
   constructor(readonly ctx: ClassCtx) {}
 

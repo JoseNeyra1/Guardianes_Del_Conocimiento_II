@@ -171,14 +171,14 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '✨',
     role: 'Rebote con reales españoles',
     description:
-      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte y las mitades buscan a los enemigos cercanos. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla. Si hay otra moneda en el aire cerca, una mitad salta primero a ella y la parte con +25 % de daño. Cada moneda acertada suma a la racha del Dead Eye.',
+      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte una sola vez y las mitades buscan a los enemigos cercanos. Las mitades son como la bala que la partió: con el Fanning rebotan en los muros y con el Full Shot se incrustan y explotan. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla.',
     affinity: 'mochica',
     cooldownMs: 4000,
     choosable: true,
     requiresFullMana: false,
     // range: distancia del lanzamiento · durationMs: vida de la moneda
     base: { damage: 0, range: 230, durationMs: 1700, manaCost: 6 },
-    tier3Text: 'Doble moneda: lanza 2 monedas abiertas en V de una vez. Al partir una, la mitad salta a la otra (+25 %), y cuentan 2 en la racha del Dead Eye.'
+    tier3Text: 'Doble moneda: lanza 2 monedas abiertas en V de una vez. Al partir una, la mitad salta a la otra (+25 %).'
   },
   {
     id: 'deadeye',
@@ -188,7 +188,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🎯',
     role: 'Definitiva: ejecución a distancia',
     description:
-      'Pulsa [X] para canalizar: marcas hasta 3 enemigos y el daño asegurado sube hasta la vida del más fuerte. Pulsa [X] otra vez (o espera) y disparas de 1 a 3 tiros de 2 balas; cada tiro va al que más daño necesita. 1/3 del maná máximo por tiro; los tiros que sobran no se gastan. Racha de monedas (●●○): cada moneda que aciertas suma 1 y una que cae sin que le des la reinicia. Con racha, cada tiro gasta 1 bala; con 3, se suma un tiro gratis. Al disparar, la racha se gasta.',
+      'Pulsa [X] para canalizar: marcas hasta 3 enemigos y el daño asegurado sube hasta la vida del más fuerte. Pulsa [X] otra vez (o espera) y disparas de 1 a 3 tiros de 2 balas; cada tiro va al que más daño necesita. Cuenta todos los multiplicadores: los del objetivo (vulnerable, atado, jefe vulnerable) y los de tus objetos. Contra un jefe ya no hay tope: lo frena su umbral, como a cualquier daño. 1/3 del maná máximo por tiro; los tiros que sobran no se gastan.',
     affinity: 'inca',
     cooldownMs: 1500,
     choosable: false,

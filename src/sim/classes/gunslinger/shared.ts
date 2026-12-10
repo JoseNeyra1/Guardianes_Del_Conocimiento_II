@@ -124,7 +124,7 @@ export function runPending(k: GunslingerSim): void {
         seek: t3
       });
     } else {
-      deadEyeShot(k, act.enemyId, act.damage, act.free);
+      deadEyeShot(k, act.enemyId, act.damage, act.shown);
     }
   }
 }

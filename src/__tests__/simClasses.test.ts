@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../data/balanceConfig';
+import { CLASS_BY_ID } from '../data/classCatalog';
+import { pagesOfSection } from '../data/codexPages';
+import { STATUS } from '../data/statusCatalog';
 import { SKILL_BY_ID, type SkillId } from '../data/skillCatalog';
 import { maxManaOf } from '../rules/mana';
+import { computeSkillStats } from '../rules/skills';
+import { levelGrowthMultiplier } from '../rules/stats';
 import { STATUS_TAG } from '../rules/status';
 import { createRunState, type RunState } from '../rules/runState';
 import {
@@ -238,8 +243,10 @@ describe('pistolero en la simulación', () => {
     expect(e.hp).toBeLessThan(9999);
   });
 
-  it('Coin shot v3: la mitad salta primero a otra moneda y la parte con +25 % (prioridad 1)', () => {
+  it('Coin shot v3 (Tier III): la mitad salta primero a otra moneda y la parte con +25 %', () => {
     const r = rig('pistolero');
+    // v0.24.2: el salto queda solo para la doble moneda (Tier III)
+    r.run.pagesOwned = pagesOfSection(SKILL_BY_ID.coinshot.affinity).map((pg) => pg.id);
     const g = new GunslingerSim(r.ctx);
     // Dos monedas brillando (×glowMult) y un enemigo más allá
     const age = GS.coin.glowStartMs + 100;
@@ -261,20 +268,54 @@ describe('pistolero en la simulación', () => {
     expect(fxOf(r.w).some((f) => f.k === 'floatText' && f.text === `×${GS.coin.chainMult.toFixed(2)}`)).toBe(true);
   });
 
-  it('Full shot v3: la moneda golpeada explota con su multiplicador y hace explotar a las cercanas', () => {
+  it('Coin v0.24.2: sin Tier III no hay salto; la moneda se activa una sola vez', () => {
     const r = rig('pistolero');
     const g = new GunslingerSim(r.ctx);
     const age = GS.coin.glowStartMs + 100;
-    // Dos monedas a 60 px (la explosión de una alcanza a la otra) y una lejos
-    g.coins.push(coinAt(900, 420, 400, age), coinAt(901, 480, 400, age), coinAt(902, 700, 250, age));
-    // El enemigo solo está al alcance de la explosión de la segunda moneda
-    const e = spawnEnemy(r.w, 540, 400, 'melee');
+    g.coins.push(coinAt(900, 400, 400, age), coinAt(901, 500, 250, age));
+    const e = spawnEnemy(r.w, 520, 420, 'melee');
+    e.hp = e.maxHp = 9999;
+    g.primary(0);
+    run(r, g, 100);
+    expect(g.coins.map((c) => c.id)).toEqual([901]);
+    const halves = g.bullets.filter((b) => b.kind === 'half');
+    expect(halves).toHaveLength(2);
+    expect(halves.every((b) => typeof b.target !== 'object' || b.target === null)).toBe(true);
+    expect(halves.every((b) => b.halfOf === undefined)).toBe(true);
+  });
+
+  it('Coin v0.24.2: las mitades heredan el Full shot: se incrustan y explotan con el multiplicador', () => {
+    const r = rig('pistolero');
+    const g = new GunslingerSim(r.ctx);
+    const age = GS.coin.glowStartMs + 100;
+    g.coins.push(coinAt(900, 420, 400, age));
+    const e = spawnEnemy(r.w, 520, 400, 'melee');
     e.hp = e.maxHp = 9999;
     g.bullets.push({ id: 950, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed * 0.8, traveled: 0, range: 560, damage: 40, kind: 'full', fullLevel: 1, target: null, bounces: 0, pierceLeft: 0, pierced: [], seek: false });
-    run(r, g, 300);
-    expect(g.coins.map((c) => c.id)).toEqual([902]);
-    expect(e.hp).toBe(9999 - Math.round(40 * GS.coin.glowMult));
-    expect(fxOf(r.w).filter((f) => f.k === 'ring')).toHaveLength(2);
+    run(r, g, 150);
+    expect(g.coins).toHaveLength(0);
+    const halves = g.bullets.filter((b) => b.kind === 'half');
+    expect(halves).toHaveLength(2);
+    expect(halves.every((b) => b.halfOf === 'full' && b.fullLevel === 1 && b.damage === Math.round(40 * GS.coin.glowMult))).toBe(true);
+    // La bala original no explota en el acto (se partió la moneda)
+    expect(fxOf(r.w).filter((f) => f.k === 'ring')).toHaveLength(0);
+    run(r, g, 800);
+    expect(fxOf(r.w).filter((f) => f.k === 'ring').length).toBeGreaterThanOrEqual(2);
+    expect(e.hp).toBeLessThan(9999);
+  });
+
+  it('Coin v0.24.2: las mitades heredan el Fanning y rebotan', () => {
+    const r = rig('pistolero');
+    const g = new GunslingerSim(r.ctx);
+    g.coins.push(coinAt(900, 400, 400, 0));
+    g.bullets.push({ id: 951, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed, traveled: 0, range: 600, damage: 20, kind: 'fan', fullLevel: 0, target: null, bounces: GS.fanning.maxBounces, pierceLeft: 0, pierced: [], seek: false });
+    run(r, g, 100);
+    const halves = g.bullets.filter((b) => b.kind === 'half');
+    expect(halves).toHaveLength(2);
+    expect(halves.every((b) => b.halfOf === 'fan' && b.bounces === GS.fanning.maxBounces)).toBe(true);
+    // Sin enemigos: chocan con los muros y rebotan en vez de desaparecer
+    run(r, g, 400);
+    expect(fxOf(r.w).some((f) => f.k === 'sparks' && f.color === 0xfde68a)).toBe(true);
   });
 
   it('Full shot v0.24.1: cargar frena; al soltar la bala queda cargada y el próximo disparo explota en área', () => {
@@ -404,83 +445,53 @@ describe('pistolero en la simulación', () => {
     expect(e.hp < hp || e.dead).toBe(true);
   });
 
-  it('Racha v3: cada moneda acertada suma (también las del salto y las que explotan) hasta 3', () => {
-    const r = rig('pistolero');
-    const g = new GunslingerSim(r.ctx);
-    const age = GS.coin.glowStartMs + 100;
-    // Una bala parte la primera moneda y una mitad salta a la segunda: dos aciertos
-    g.coins.push(coinAt(900, 400, 400, age), coinAt(901, 500, 400, age));
-    g.primary(0);
-    run(r, g, 600);
-    expect(g.coins).toHaveLength(0);
-    expect(g.coinStreak).toBe(2);
-    // El Full shot hace explotar dos monedas más: la racha queda en el tope
-    g.coins.push(coinAt(910, 420, 300, age), coinAt(911, 480, 300, age));
-    g.bullets.push({ id: 950, x: 300, y: 300, dirX: 1, dirY: 0, speed: GS.bulletSpeed * 0.8, traveled: 0, range: 560, damage: 40, kind: 'full', fullLevel: 1, target: null, bounces: 0, pierceLeft: 0, pierced: [], seek: false });
-    run(r, g, 300);
-    expect(g.coins).toHaveLength(0);
-    expect(g.coinStreak).toBe(GS.deadEye.streakMax);
-  });
-
-  it('Racha v3: una moneda que cae sin que le den la reinicia (cambiar de sala no)', () => {
-    const r = rig('pistolero');
-    const g = new GunslingerSim(r.ctx);
-    g.coinStreak = 2;
-    g.coins.push(coinAt(900, 500, 300, 0));
-    g.clear();
-    expect(g.coinStreak).toBe(2);
-    g.coins.push({ ...coinAt(901, 500, 300, 0), lifeMs: 200 });
-    run(r, g, 250);
-    expect(g.coins).toHaveLength(0);
-    expect(g.coinStreak).toBe(0);
-    expect(fxOf(r.w).some((f) => f.k === 'floatText' && f.text === 'racha ✕')).toBe(true);
-  });
-
-  it('Dead Eye v3: con racha 3 dispara 4 tiros (el último gratis), 1 bala por tiro, y gasta la racha', () => {
+  it('Dead Eye v0.24.2: cuenta el vulnerable del objetivo (el número que muestra es el que hace)', () => {
     const r = rig('pistolero', ['deadeye']);
     const e = spawnEnemy(r.w, 500, 400, 'melee');
     e.hp = e.maxHp = 9999;
+    e.status.add(STATUS.vulnerable, 10000);
     const g = new GunslingerSim(r.ctx);
-    const maxMana = maxManaOf(r.run);
-    g.coinStreak = 3;
     g.skillDown('deadeye');
     run(r, g, SKILL_BY_ID.deadeye.base.durationMs + 600);
-    expect(g.deadEyeChanneling).toBe(false);
-    const shots = fxOf(r.w).filter((f) => f.k === 'floatText' && f.text.startsWith('-'));
-    expect(shots.map((f) => (f.k === 'floatText' ? f.color : ''))).toEqual(['#f87171', '#f87171', '#f87171', '#fde047']);
-    // Tres tiros pagados: 3 balas y todo el maná; el cuarto no gasta nada
-    expect(g.gun.ammo).toBe(GS.magazine - 3);
-    expect(r.run.mana).toBeCloseTo(0);
-    expect(r.run.mana).toBeLessThan(maxMana / 3);
-    const dealt = shots.reduce((n, f) => n + (f.k === 'floatText' ? Number(f.text.slice(1)) : 0), 0);
-    expect(e.hp).toBe(9999 - dealt);
-    expect(g.coinStreak).toBe(0);
+    const shown = fxOf(r.w).flatMap((f) => (f.k === 'floatText' && f.text.startsWith('-') ? [Number(f.text.slice(1))] : []));
+    const cap = computeSkillStats(r.run, 'deadeye').damage;
+    expect(shown).toEqual([1, 2, 3].map(() => Math.round(cap * BALANCE.status.vulnerableDamageMult)));
+    expect(9999 - e.hp).toBeGreaterThanOrEqual(shown.reduce((a, b) => a + b, 0));
+    expect(9999 - e.hp).toBeLessThanOrEqual(shown.reduce((a, b) => a + b, 0) + 6);
+    expect(shown).toHaveLength(3);
   });
 
-  it('Dead Eye v3: con racha las balas impares también sirven; sin objetivos la racha no se gasta', () => {
+  it('Dead Eye v0.24.2: los objetos del jugador suben el tope de cada tiro', () => {
+    const r = rig('pistolero', ['deadeye']);
+    const base = CLASS_BY_ID.pistolero.base.damage * levelGrowthMultiplier(r.run.level);
+    r.ctx.swordDamage = () => base * 2;
+    const e = spawnEnemy(r.w, 500, 400, 'melee');
+    e.hp = e.maxHp = 9999;
+    const g = new GunslingerSim(r.ctx);
+    g.gun.ammo = 2;
+    g.skillDown('deadeye');
+    run(r, g, SKILL_BY_ID.deadeye.base.durationMs + 300);
+    const cap = computeSkillStats(r.run, 'deadeye').damage;
+    expect(e.hp).toBe(9999 - Math.round(cap * 2));
+  });
+
+  it('Dead Eye v0.24.2: con 3 balas solo dispara 1 tiro; sin objetivos no gasta nada', () => {
     const r = rig('pistolero', ['deadeye']);
     const e = spawnEnemy(r.w, 500, 400, 'melee');
     e.hp = e.maxHp = 9999;
     const g = new GunslingerSim(r.ctx);
     g.gun.ammo = 3;
-    g.coinStreak = 1;
     g.skillDown('deadeye');
     run(r, g, SKILL_BY_ID.deadeye.base.durationMs + 600);
-    expect(fxOf(r.w).filter((f) => f.k === 'floatText' && f.text.startsWith('-'))).toHaveLength(3);
-    // v0.24.0: el tambor quedó vacío y ya recarga bala por bala (todavía no está lleno)
-    expect(g.gun.ammo).toBeLessThan(GS.magazine);
-    expect(g.gun.reloadMs).toBeGreaterThan(0);
-    expect(g.coinStreak).toBe(0);
+    expect(fxOf(r.w).filter((f) => f.k === 'floatText' && f.text.startsWith('-'))).toHaveLength(1);
+    expect(g.gun.ammo).toBe(1);
 
-    // Sin enemigos al alcance: no dispara y la racha sigue
     const r2 = rig('pistolero', ['deadeye']);
     const g2 = new GunslingerSim(r2.ctx);
-    g2.coinStreak = 3;
     g2.skillDown('deadeye');
     run(r2, g2, SKILL_BY_ID.deadeye.base.durationMs + 100);
     expect(g2.deadEyeChanneling).toBe(false);
     expect(g2.gun.ammo).toBe(GS.magazine);
-    expect(g2.coinStreak).toBe(3);
   });
 
   it('Mostazero v3: fuera de combate el revólver se recarga solo, bala a bala, y disparar lo corta', () => {

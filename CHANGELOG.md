@@ -15,6 +15,40 @@ Reglas para versionar:
 
 ---
 
+## [0.24.2] — alpha 0.24.2 — 2026-12-10
+
+Tercera fase del **rework del pistolero** (rama `pistolero-0.24`): **monedas** y **Dead Eye**. Cambian los datos del juego (`src/data/`) y el estado que viaja por la red (se quita la racha de monedas; las balas suman el campo opcional `halfOf`): el navegador abierto con la versión anterior tendrá que recargar.
+
+### Cambiado
+- **[F] Coin Shot:**
+  - La **moneda** es un blanco: se le dispara y se activa **una sola vez**.
+  - Sus dos **mitades** son proyectiles y no se les puede disparar.
+  - **Las mitades heredan la bala que partió la moneda:**
+    - Una bala normal da mitades normales, que siguen dando maná al acertar.
+    - Una bala del **Fanning** da mitades que **rebotan** en muros y rocas, como el abanico.
+    - Una bala del **Full Shot** da mitades que **se incrustan y explotan**, con su carga de 1 o 2 explosiones y el multiplicador de la moneda.
+  - El Full Shot ya no hace explotar la moneda en el acto: la parte, como cualquier bala. Sus explosiones siguen haciendo explotar las monedas que alcanzan.
+  - El salto de una mitad a otra moneda (+25 %) queda **solo para el Tier III** (doble moneda) hasta que llegue el Tier III nuevo en la 0.24.3.
+- **[X] Dead Eye:**
+  - **Cuenta todos los multiplicadores.** Del objetivo: vulnerable, atado del curandero y fase vulnerable del jefe. Del jugador: lo que sus objetos y bendiciones suman a su daño.
+  - El número que flota es el daño que hace de verdad.
+  - **Sin tope contra jefes:** se quitó el límite del 20 % de su vida máxima por tiro. Lo frena su umbral, como a cualquier daño.
+  - **Se quitó la racha de monedas:** cada tiro gasta siempre 2 balas y ya no hay tiro gratis. Se quitó también el indicador ●●○ de la ranura X.
+- Textos del catálogo actualizados (Coin Shot, su Tier III y Dead Eye).
+
+### Pruebas
+- Pruebas nuevas:
+  - La moneda se activa una sola vez y no salta sin el Tier III.
+  - Las mitades heredan el Full Shot (se incrustan y explotan) y el Fanning (rebotan).
+  - El Dead Eye cuenta el estado vulnerable y los objetos del jugador.
+  - Con 3 balas dispara un solo tiro.
+  - Reglas puras: plan sin tope contra jefes y `damageMultOf`.
+  - Réplica: `halfOf` viaja por la red.
+- Se quitaron las pruebas de la racha.
+- `tools/classBot.mjs` anota las mitades que heredan el Fanning o el Full Shot, en lugar de la racha.
+
+---
+
 ## [0.24.1] — alpha 0.24.1 — 2026-12-10
 
 Segunda fase del **rework del pistolero** (rama `pistolero-0.24`): **Full Shot imbuidor** y **Fanning base**. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

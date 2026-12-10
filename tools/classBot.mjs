@@ -181,8 +181,9 @@ function bot(classId, hostCode) {
                 // v0.16.1: mitad que salta de una moneda a otra
                 note('salto', sim.bullets.some((b) => b.kind === 'half' && b.target !== null && typeof b.target === 'object'));
                 note('dead eye', sim.deadEyeChanneling);
-                // v0.16.2: racha de monedas acertadas (para el Dead Eye)
-                note('racha', sim.coinStreak > 0);
+                // v0.24.2: mitades que heredaron el Fanning o el Full shot
+                note('mitad fan', sim.bullets.some((b) => b.kind === 'half' && b.halfOf === 'fan'));
+                note('mitad full', sim.bullets.some((b) => b.kind === 'half' && b.halfOf === 'full'));
                 // v0.16.3: balas que entraron con la pasiva Mostazero
                 note('mostazero', sim.gun.passiveBullets > 0);
                 note('recarga', sim.gun.reloadMs > 0);

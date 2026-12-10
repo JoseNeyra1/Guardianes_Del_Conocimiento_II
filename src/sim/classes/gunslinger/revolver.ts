@@ -5,7 +5,7 @@ import type { SimEnemy } from '../../enemies/types';
 import { allocId } from '../../world';
 import { dist } from '../types';
 import { fx, isBlocked, muzzle, targetPos } from './shared';
-import { detonate, detonateCoin, fireLoadedFullShot } from './fullShot';
+import { detonate, fireLoadedFullShot } from './fullShot';
 import { splitCoin } from './coinShot';
 import { BULLET_STEP, GS, type BulletKind, type BulletTarget, type SimPlayerBullet } from './common';
 import type { GunslingerSim } from './index';
@@ -50,7 +50,7 @@ export function spawnBullet(k: GunslingerSim,
   kind: BulletKind,
   damage: number,
   range: number,
-  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number; bounces?: number; pierce?: number; seek?: boolean } = {}
+  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number; bounces?: number; pierce?: number; seek?: boolean; halfOf?: 'normal' | 'fan' | 'full' } = {}
 ): void {
   k.bullets.push({
     id: allocId(k.ctx.world),
@@ -68,7 +68,8 @@ export function spawnBullet(k: GunslingerSim,
     bounces: opts.bounces ?? 0,
     pierceLeft: opts.pierce ?? 0,
     pierced: [],
-    seek: opts.seek ?? false
+    seek: opts.seek ?? false,
+    ...(opts.halfOf && opts.halfOf !== 'normal' ? { halfOf: opts.halfOf } : {})
   });
 }
 
@@ -112,7 +113,7 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
         continue;
       }
       if (b.traveled >= b.range || outside || blocked) {
-        if (b.kind === 'full') detonate(k, b, false);
+        if (explodes(b)) detonate(k, b, false);
         else if (outside || b.traveled < b.range) fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0x9ca3af, n: 3 });
         alive = false;
         break;
@@ -123,7 +124,7 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
       if (toCoin !== null) {
         const next = k.coins.find((c) => c.id === toCoin);
         if (next && dist(b.x, b.y, next.x, next.y) <= GS.coin.hitRadius) {
-          splitCoin(k, next, b.damage, true);
+          splitCoin(k, next, b, true);
           alive = false;
           break;
         }
@@ -134,13 +135,9 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
       if (b.kind !== 'half') {
         const coin = k.coins.find((c) => dist(b.x, b.y, c.x, c.y) <= GS.coin.hitRadius);
         if (coin) {
-          // v0.16.1 (A3): el Full shot hace explotar la moneda (y las que alcance esa explosión)
-          if (b.kind === 'full') {
-            detonateCoin(k, coin, b);
-            alive = false;
-            break;
-          }
-          splitCoin(k, coin, b.damage);
+          // v0.24.2: toda bala parte la moneda (una sola vez) y las mitades heredan su tipo; el Full
+          // shot ya no la hace explotar en el acto: sus mitades se incrustan y explotan
+          splitCoin(k, coin, b);
           // v0.16.0: la bala del Fanning solo parte la moneda: rebota en ella y sigue (no gasta rebote)
           if (b.kind === 'fan') {
             reflectOffPoint(b, coin.x, coin.y);
@@ -170,11 +167,11 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
           detonate(k, b, false);
           continue;
         }
-        if (b.kind === 'full') detonate(k, b, false, hitEnemy.id);
+        if (explodes(b)) detonate(k, b, false, hitEnemy.id);
         else {
           fx(k, { k: 'sparks', x: b.x, y: b.y, color: b.kind === 'half' ? 0xfacc15 : 0xfef08a, n: 4 });
           damageEnemy(world, hitEnemy, b.damage, b.x - b.dirX * 30, b.y - b.dirY * 30, 150);
-          if (b.kind === 'normal' || b.kind === 'half') gainManaOnSwordHit(k.ctx.run());
+          if (b.kind === 'normal' || (b.kind === 'half' && (b.halfOf ?? 'normal') === 'normal')) gainManaOnSwordHit(k.ctx.run());
         }
         alive = false;
         break;
@@ -186,7 +183,7 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
         if (res.hit) {
           if (res.damaged && (b.kind === 'normal' || b.kind === 'half')) gainManaOnSwordHit(k.ctx.run());
           fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfef08a, n: 4 });
-          if (b.kind === 'full') detonate(k, b, true);
+          if (explodes(b)) detonate(k, b, true);
           alive = false;
           break;
         }
@@ -202,6 +199,11 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
     if (alive) survivors.push(b);
   }
   k.bullets = survivors;
+}
+
+/** v0.24.2: el Full shot y las mitades que heredaron el Full shot se incrustan y explotan. */
+function explodes(b: SimPlayerBullet): boolean {
+  return b.kind === 'full' || (b.kind === 'half' && b.halfOf === 'full');
 }
 
 /**

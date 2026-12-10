@@ -183,17 +183,10 @@ export const BALANCE = {
     deadEye: {
       maxTargets: 3,
       maxShots: 3,
-      bulletsPerShot: 2,
-      /** Un tiro nunca quita más de esta fracción de la vida máxima de un jefe (menos que una fase). */
-      bossCapPct: 0.2,
-      /**
-       * v0.16.2 (v3): racha de monedas acertadas (tope `streakMax`; una moneda que cae sin que le
-       * den la reinicia). Con racha, cada tiro gasta `streakBulletsPerShot` balas, y con la racha
-       * completa se suman `streakBonusShots` tiros gratis (sin bala ni maná). El Dead Eye la gasta.
-       */
-      streakMax: 3,
-      streakBulletsPerShot: 1,
-      streakBonusShots: 1
+      bulletsPerShot: 2
+      // v0.24.2: sin tope del 20 % contra jefes (el daño se detiene en el umbral del jefe, como
+      // cualquier otro) y sin racha de monedas. El plan cuenta los multiplicadores del objetivo y
+      // los objetos del jugador.
     }
   },
   /**

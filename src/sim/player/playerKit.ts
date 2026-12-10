@@ -2,7 +2,7 @@ import type { ClassId } from '../../data/classCatalog';
 import type { SkillId } from '../../data/skillCatalog';
 import type { RunState } from '../../rules/runState';
 import type { PlayerStats } from '../../rules/stats';
-import { bossAlive, bossCarryingStone, bossOverlaps, bossProjectile, bossThrowStone, damageBoss } from '../boss/bossSim';
+import { bossAlive, bossCarryingStone, bossOverlaps, bossProjectile, bossThrowStone, damageBoss, bossDamageMult } from '../boss/bossSim';
 import type { BossPort, ClassCtx } from '../classes/types';
 import { destroyEnemyBulletsInCircle } from '../enemySim';
 import type { SimWorld } from '../world';
@@ -96,6 +96,7 @@ function bossPort(world: () => SimWorld): BossPort {
       const b = world().boss;
       return b ? { hp: b.state.hp, maxHp: b.state.maxHp } : null;
     },
+    damageMult: () => bossDamageMult(world()),
     destroyBulletsInCircle: (x, y, r) => destroyEnemyBulletsInCircle(world(), x, y, r),
     carryingStone: () => bossCarryingStone(world()),
     throwStone: (x, y, a) => bossThrowStone(world(), x, y, a),

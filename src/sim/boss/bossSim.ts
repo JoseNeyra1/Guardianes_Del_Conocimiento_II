@@ -1,6 +1,7 @@
 import { BALANCE } from '../../data/balanceConfig';
 import { STATUS } from '../../data/statusCatalog';
 import { applyHit, type Damageable } from '../../rules/applyHit';
+import type { DamageModifier } from '../../rules/damage';
 import { STATUS_TAG, StatusSet, statusDamageModifiers } from '../../rules/status';
 import {
   applyBossHpLoss,
@@ -375,6 +376,15 @@ const damageable: Damageable<SimBoss> = {
   },
   receive: (b, result, intent) => receiveHit(hitWorld!, b, result.finalAmount, intent.tags?.includes('espada') ?? false)
 };
+
+/** v0.24.2: el multiplicador del daño que recibe ahora el jefe (fase vulnerable y estados). 1 si no hay. */
+export function bossDamageMult(world: SimWorld): number {
+  const b = bossAlive(world);
+  if (!b) return 1;
+  const out: DamageModifier[] = [];
+  damageable.modifiers(b, { amount: 1, sourceTeam: 'jugador' }, out);
+  return out.reduce((m, x) => (x.kind === 'multiplicador' ? m * x.value : m), 1);
+}
 
 /**
  * Daño directo al jefe (espada, habilidades, bombas). Respeta escudos de bloqueo y umbrales.

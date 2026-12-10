@@ -33,6 +33,11 @@ export interface SimPlayerBullet {
   pierced: number[];
   /** v0.20.0: Fanning Tier III: tras rebotar busca al enemigo más cercano en un cono. */
   seek: boolean;
+  /**
+   * v0.24.2: una mitad de moneda hereda el tipo de bala que partió la moneda: 'fan' rebota en los
+   * muros, 'full' se incrusta y explota. Sin él (o 'normal'), golpea como una bala normal.
+   */
+  halfOf?: 'normal' | 'fan' | 'full';
 }
 
 export interface SimCoin {
@@ -67,7 +72,7 @@ export type PendingAction =
    */
   | { at: number; a: 'stuck'; enemyId: number | null; x: number; y: number; damage: number; level: 0 | 1 | 2; hitBoss: boolean }
   | { at: number; a: 'fan'; angle: number; damage: number; range: number; mx: number; my: number; t3?: boolean }
-  /** v0.16.2: `free` = el tiro gratis de la racha de monedas. */
-  | { at: number; a: 'deadeye'; enemyId: number | null; damage: number; free: boolean };
+  /** v0.24.2: `damage` va al pipeline (que suma los multiplicadores); `shown` es el daño que hará. */
+  | { at: number; a: 'deadeye'; enemyId: number | null; damage: number; shown: number };
 
 export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;

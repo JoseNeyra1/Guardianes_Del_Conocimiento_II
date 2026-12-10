@@ -100,8 +100,7 @@ export const GUNSLINGER_NET = {
   fullLevelShown: 'net',
   deadEyeChanneling: 'net',
   deadEyeMs: 'net',
-  marked: 'net',
-  coinStreak: 'net'
+  marked: 'net'
 } as const satisfies Record<SimFields<GunslingerSim>, NetRole>;
 
 /** El pistolero en la simulación: su kit y lo que viaja de él. */

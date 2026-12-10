@@ -1,12 +1,11 @@
-import { coinMultiplier, spendAmmo } from '../../../rules/gunslinger';
+import { spendAmmo } from '../../../rules/gunslinger';
 import { hasMana, trySpendMana } from '../../../rules/mana';
 import { computeSkillStats } from '../../../rules/skills';
 import { damageEnemy } from '../../enemySim';
 import { dist } from '../types';
 import { castDone, failMana, fx, later, muzzle, preCheck } from './shared';
 import { spawnBullet } from './revolver';
-import { countCoinHits } from './coinShot';
-import { GS, type SimCoin, type SimPlayerBullet } from './common';
+import { GS, type SimPlayerBullet } from './common';
 import type { GunslingerSim } from './index';
 
 /**
@@ -14,8 +13,8 @@ import type { GunslingerSim } from './index';
  * mantenerla `durationMs` la carga dos veces (2 explosiones). No dispara: el próximo tiro del
  * revólver sale como Full shot (`fireLoadedFullShot`), se incrusta en lo que toca y explota a los
  * 0,2 s con empuje reducido. Gasta 1 bala; Q espera 1 s después del tiro.
- * v0.16.1 (pistolero v3): si da en una moneda, la moneda explota con su multiplicador, y toda
- * explosión del Full shot hace explotar las monedas que alcanza (v0.16.2: cada una suma a la racha).
+ * v0.24.2: si da en una moneda, la parte y las mitades salen como Full shot (se incrustan y
+ * explotan con el multiplicador de la moneda). Toda explosión hace explotar las monedas que alcanza.
  */
 
 export function startFullShot(k: GunslingerSim): void {
@@ -79,7 +78,6 @@ export function explode(k: GunslingerSim, x: number, y: number, damage: number, 
   const caught = k.coins.filter((c) => dist(x, y, c.x, c.y) <= r + GS.coin.hitRadius);
   if (caught.length === 0) return;
   k.coins = k.coins.filter((c) => !caught.includes(c));
-  countCoinHits(k, caught.length);
   for (const c of caught) explode(k, c.x, c.y, damage, true);
 }
 
@@ -92,16 +90,3 @@ export function detonate(k: GunslingerSim, b: SimPlayerBullet, bossAlreadyHit: b
   later(k, GS.fullShot.embedMs, { a: 'stuck', enemyId, x: b.x, y: b.y, damage: b.damage, level: b.fullLevel, hitBoss: !bossAlreadyHit });
 }
 
-/**
- * v0.16.1 (A3): la bala cargada dio en una moneda. La moneda explota con el daño del Full shot por
- * su multiplicador (la carga 2 repite la explosión) y hace explotar las monedas que alcance.
- */
-export function detonateCoin(k: GunslingerSim, c: SimCoin, b: SimPlayerBullet): void {
-  const mult = coinMultiplier(c.ageMs, c.lifeMs);
-  const damage = Math.round(b.damage * mult);
-  k.coins = k.coins.filter((x) => x !== c);
-  countCoinHits(k);
-  fx(k, { k: 'floatText', x: c.x, y: c.y - 12, text: `×${mult.toFixed(2)}`, color: '#fb923c' });
-  explode(k, c.x, c.y, damage, true);
-  if (b.fullLevel >= 2) later(k, GS.fullShot.secondBlastDelayMs, { a: 'blast', x: c.x, y: c.y, damage });
-}

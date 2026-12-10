@@ -2,6 +2,20 @@ import { HIST_BLOCKS, HIST_TOPICS, TOPIC_BY_ID, formatYear } from '../data/histo
 import { ApiError, api } from '../game/session';
 import { CODEX_ENTITIES } from '../data/codexEntities';
 import {
+  CONTENT_LIMITS,
+  GLYPHS,
+  blockWarnings,
+  emptyEntity,
+  entityWarnings,
+  sharedTags,
+  type ContentWarning,
+  type EntityDraft,
+  type TeacherBlock,
+  type TeacherEntity
+} from '../data/codexContent';
+import { PUZZLE_FORMATS, type PuzzleKind } from '../rules/puzzleRules';
+import { parseWallTemplate } from '../rules/puzzles/muro';
+import {
   KPI_RULES,
   classKpis,
   className,
@@ -63,7 +77,13 @@ interface Report {
 }
 
 /** v0.25.1: «Estadísticas» (aciertos de preguntas) pasa a «Resumen» (KPIs) y se suma la matriz de dominio. */
-type Tab = 'resumen' | 'alumnos' | 'matriz' | 'temas' | 'preguntas';
+/** v0.25.2: «Preguntas» cambia de uso: pasa a «Contenido» (bloques y fichas del Códice). */
+type Tab = 'resumen' | 'alumnos' | 'matriz' | 'temas' | 'contenido';
+
+interface ContentPayload {
+  blocks: TeacherBlock[];
+  activeBlockIds: number[];
+}
 
 interface KpiPayload {
   students: KpiStudent[];
@@ -83,6 +103,9 @@ const state: {
   kpiRaw: KpiPayload | null;
   kpis: ClassKpis | null;
   inactiveDays: number;
+  /** v0.25.2: los bloques del profesor y el que está abierto en el editor. */
+  content: ContentPayload | null;
+  blockId: number | null;
 } = {
   teacher: null,
   classes: [],
@@ -92,7 +115,9 @@ const state: {
   questionTopic: 1,
   kpiRaw: null,
   kpis: null,
-  inactiveDays: KPI_RULES.inactiveDays
+  inactiveDays: KPI_RULES.inactiveDays,
+  content: null,
+  blockId: null
 };
 
 const app = document.getElementById('app')!;
@@ -187,12 +212,15 @@ async function loadReport(): Promise<void> {
     state.kpis = null;
     return;
   }
-  const [report, raw] = await Promise.all([
+  const [report, raw, content] = await Promise.all([
     api<Report>(`/api/teacher/classes/${state.classId}/report`),
-    api<KpiPayload>(`/api/teacher/classes/${state.classId}/kpis`)
+    api<KpiPayload>(`/api/teacher/classes/${state.classId}/kpis`),
+    api<ContentPayload>(`/api/teacher/content?classId=${state.classId}`)
   ]);
   state.report = report;
   state.kpiRaw = raw;
+  state.content = content;
+  if (state.blockId && !content.blocks.some((b) => b.id === state.blockId)) state.blockId = null;
   recomputeKpis();
 }
 
@@ -399,7 +427,7 @@ function renderClass(main: HTMLElement, rep: Report): void {
     ['alumnos', `Alumnos (${rep.students.length})`],
     ['matriz', 'Matriz de dominio'],
     ['temas', `Temas avanzados (${rep.class.topics.length || 'todos'})`],
-    ['preguntas', 'Preguntas']
+    ['contenido', activeLabel(state.content?.activeBlockIds.length ?? 0)]
   ];
   for (const [t, label] of labels) {
     tabs.appendChild(
@@ -416,7 +444,7 @@ function renderClass(main: HTMLElement, rep: Report): void {
   else if (state.tab === 'alumnos') renderStudents(body, rep);
   else if (state.tab === 'matriz') renderMatrix(body);
   else if (state.tab === 'temas') renderTopics(body, rep);
-  else renderQuestions(body, rep);
+  else renderContent(body, rep);
 }
 
 // ── Alumnos ──
@@ -753,190 +781,445 @@ function renderTopics(body: HTMLElement, rep: Report): void {
   body.appendChild(row);
 }
 
-// ── Preguntas ──
-function renderQuestions(body: HTMLElement, rep: Report): void {
-  const help = h('div', 't-help');
-  help.textContent =
-    'Aquí ves las preguntas de cada tema. Puedes desactivar las que no quieras, editar las del banco (se crea tu versión y se desactiva la original) o añadir preguntas propias. Las preguntas «generadas» se crean solas con las fechas del tema y cambian en cada partida.';
-  body.appendChild(help);
-
-  const select = h('select', 't-input');
-  for (const t of HIST_TOPICS) {
-    const o = h('option', '', `${t.id}. ${t.title}`);
-    o.value = String(t.id);
-    if (t.id === state.questionTopic) o.selected = true;
-    select.appendChild(o);
-  }
-  select.addEventListener('change', () => {
-    state.questionTopic = Number(select.value);
-    render();
-  });
-  const row = h('div', 't-row');
-  row.appendChild(select);
-  row.appendChild(btn('+ Añadir pregunta', () => questionForm(rep, null), 't-btn primary'));
-  row.style.marginBottom = '10px';
-  body.appendChild(row);
-
-  const topicId = state.questionTopic;
-  const topic = TOPIC_BY_ID[topicId];
-  if (!rep.class.topics.includes(topicId) && rep.class.topics.length > 0) {
-    body.appendChild(h('p', 't-muted', '⚠ Este tema no está marcado en «Temas avanzados»: el juego no lo preguntará todavía.'));
-  }
-  const disabled = new Set(rep.pool.disabled);
-
-  const item = (id: string, tag: string, tagCls: string, text: string, details: string[], extra: (row: HTMLElement) => void) => {
-    const off = disabled.has(id);
-    const box = h('div', `t-q${off ? ' off' : ''}`);
-    const main = h('div', 't-q-body');
-    const title = h('div');
-    title.appendChild(h('span', `t-q-tag ${tagCls}`, tag));
-    title.appendChild(document.createTextNode(text));
-    main.appendChild(title);
-    if (details.length) {
-      const ul = h('ul', 't-q-opts');
-      details.forEach((d) => ul.appendChild(h('li', '', d)));
-      main.appendChild(ul);
-    }
-    box.appendChild(main);
-    const acts = h('div', 't-row');
-    acts.appendChild(
-      btn(off ? 'Activar' : 'Desactivar', async () => {
-        await api(`/api/teacher/classes/${rep.class.id}/toggle`, { questionId: id, disabled: !off });
-        await refreshAll();
-      }, 't-btn small')
-    );
-    extra(acts);
-    box.appendChild(acts);
-    body.appendChild(box);
-  };
-
-  topic.questions.forEach((q, i) => {
-    const id = `t${topicId}-${i + 1}`;
-    const details =
-      q.kind === 'MC' ? q.options.map((o, j) => (j === 0 ? `✔ ${o}` : o)) : [`Respuesta: ${q.answer ? 'Verdadero' : 'Falso'}`];
-    item(id, q.kind === 'MC' ? 'Banco · Opción múltiple' : 'Banco · V/F', '', q.text, details, (acts) => {
-      acts.appendChild(
-        btn('Editar', () =>
-          questionForm(rep, {
-            replaces: id,
-            q:
-              q.kind === 'MC'
-                ? { id: '', topic: topicId, kind: 'MC', text: q.text, options: [...q.options] }
-                : { id: '', topic: topicId, kind: 'VF', text: q.text, answer: q.answer }
-          }), 't-btn small')
-      );
-    });
-  });
-  topic.events.forEach(([label, year], i) => {
-    item(`y${topicId}-${i + 1}`, 'Generada · Año', 'gen', `¿En qué año ocurrió: ${label}?`, [`✔ ${formatYear(year)} (las otras opciones cambian en cada partida)`], () => {});
-  });
-  if (templatesForTopic(topicId, { ...rep.pool, disabled: [] }).some((t) => t.id === `o${topicId}`)) {
-    item(`o${topicId}`, 'Generada · Ordenar', 'gen', 'Ordena hechos del tema (y de su bloque) del más antiguo al más reciente.', [], () => {});
-  }
-  for (const c of rep.pool.custom.filter((x) => x.topic === topicId)) {
-    const details =
-      c.kind === 'MC'
-        ? (c.options ?? []).map((o, j) => (j === 0 ? `✔ ${o}` : o))
-        : c.kind === 'VF'
-          ? [`Respuesta: ${c.answer ? 'Verdadero' : 'Falso'}`]
-          : (c.items ?? []).map((x, j) => `${j + 1}. ${x}`);
-    const kindName = c.kind === 'MC' ? 'Opción múltiple' : c.kind === 'VF' ? 'V/F' : 'Ordenar';
-    item(c.id, `Propia · ${kindName}`, 'custom', c.text, details, (acts) => {
-      acts.appendChild(btn('Editar', () => questionForm(rep, { q: c }), 't-btn small'));
-      acts.appendChild(
-        btn('Borrar', async () => {
-          if (!window.confirm('¿Borrar esta pregunta?')) return;
-          await api(`/api/teacher/classes/${rep.class.id}/questions/${c.id.slice(1)}`, undefined, 'DELETE');
-          await refreshAll();
-        }, 't-btn small danger')
-      );
-    });
-  }
+// ── Contenido (v0.25.2): bloques y fichas del Códice ──
+function activeLabel(n: number): string {
+  return n === 0 ? 'Contenido' : `Contenido (${n} activo${n === 1 ? '' : 's'})`;
 }
 
-/** Formulario para añadir/editar una pregunta. `edit.q.id` vacío = nueva (opcionalmente reemplazando una del banco). */
-function questionForm(rep: Report, edit: { q: CustomQuestion; replaces?: string } | null): void {
-  const editing = edit && edit.q.id ? edit.q : null;
-  modal(editing ? 'Editar pregunta' : edit?.replaces ? 'Editar pregunta del banco (se crea tu versión)' : 'Nueva pregunta', (card, close) => {
-    const base = edit?.q;
-    const topicSel = h('select');
-    for (const t of HIST_TOPICS) {
-      const o = h('option', '', `${t.id}. ${t.title}`);
-      o.value = String(t.id);
-      if (t.id === (base?.topic ?? state.questionTopic)) o.selected = true;
-      topicSel.appendChild(o);
-    }
-    const kindSel = h('select');
-    for (const [k, label] of [
-      ['MC', 'Opción múltiple'],
-      ['VF', 'Verdadero / Falso'],
-      ['ORDER', 'Ordenar en el tiempo']
-    ] as const) {
-      const o = h('option', '', label);
-      o.value = k;
-      if (k === (base?.kind ?? 'MC')) o.selected = true;
-      kindSel.appendChild(o);
-    }
-    const text = h('textarea');
-    text.value = base?.text ?? '';
-    text.maxLength = 300;
-    card.appendChild(field('Tema', topicSel));
-    card.appendChild(field('Tipo', kindSel));
-    card.appendChild(field('Enunciado', text));
-    const specific = h('div');
-    card.appendChild(specific);
+const STATUS_LABEL: Record<TeacherEntity['status'], string> = {
+  borrador: '✏️ Borrador',
+  revision: '⏳ En revisión',
+  aprobada: '✅ Publicada'
+};
+const REGION_LABEL: Record<string, string> = { COSTA: '🌊 Costa', SIERRA: '⛰️ Sierra' };
+const ZONE_LABEL: Record<string, string> = { NORTE: 'Norte', CENTRO: 'Centro', SUR: 'Sur' };
 
-    let getData: () => Partial<CustomQuestion> = () => ({});
-    const drawKind = () => {
-      specific.innerHTML = '';
-      const kind = kindSel.value as QuestionKind;
-      if (kind === 'MC') {
-        const opts = [0, 1, 2, 3].map((i) => input('text', i === 0 ? 'Respuesta correcta' : `Opción incorrecta ${i}`, base?.kind === 'MC' ? base.options?.[i] ?? '' : ''));
-        opts.forEach((o, i) => specific.appendChild(field(i === 0 ? '✔ Respuesta correcta' : `✘ Opción incorrecta ${i}`, o)));
-        specific.appendChild(h('p', 't-muted', 'El juego mezcla el orden de las opciones. Mínimo 2 opciones.'));
-        getData = () => ({ options: opts.map((o) => o.value.trim()).filter(Boolean) });
-      } else if (kind === 'VF') {
-        const sel = h('select');
-        for (const [v, label] of [['true', 'Verdadero'], ['false', 'Falso']]) {
-          const o = h('option', '', label);
-          o.value = v;
-          if (base?.kind === 'VF' && String(base.answer) === v) o.selected = true;
-          sel.appendChild(o);
-        }
-        specific.appendChild(field('Respuesta correcta', sel));
-        getData = () => ({ answer: sel.value === 'true' });
-      } else {
-        const items = [0, 1, 2, 3].map((i) => input('text', `Hecho ${i + 1}${i === 3 ? ' (opcional)' : ''}`, base?.kind === 'ORDER' ? base.items?.[i] ?? '' : ''));
-        items.forEach((o, i) => specific.appendChild(field(`${i + 1}° (del más antiguo al más reciente)`, o)));
-        if (!text.value) text.value = 'Ordena estos hechos del más antiguo al más reciente.';
-        getData = () => ({ items: items.map((o) => o.value.trim()).filter(Boolean) });
+function warningList(list: ContentWarning[]): HTMLElement {
+  const box = h('div', 't-warnings');
+  for (const w of list) box.appendChild(h('div', `t-warn ${w.level}`, `${w.level === 'error' ? '⛔' : '⚠️'} ${w.text}`));
+  return box;
+}
+
+async function reloadContent(): Promise<void> {
+  if (!state.classId) return;
+  state.content = await api<ContentPayload>(`/api/teacher/content?classId=${state.classId}`);
+  render();
+}
+
+function renderContent(body: HTMLElement, rep: Report): void {
+  const content = state.content;
+  if (!content) return;
+  const open = content.blocks.find((b) => b.id === state.blockId);
+  if (open) {
+    renderBlock(body, rep, open);
+    return;
+  }
+  const help = h('div', 't-help');
+  help.textContent =
+    'Aquí cargas tu propio contenido. Un bloque es un tema (por ejemplo «Culturas preincas»); cada ficha es un elemento del tema con su glifo, su orden y su texto del Códice. Los bloques son tuyos y sirven para todas tus clases: marca cuáles están activos en esta. Desde la próxima versión el juego arma las salas con las fichas de los bloques activos.';
+  body.appendChild(help);
+
+  const msg = h('div', 't-msg');
+  const form = h('div', 't-row');
+  const name = input('text', 'Nombre del bloque (ej. Culturas preincas)');
+  name.className = 't-input';
+  name.maxLength = CONTENT_LIMITS.blockName;
+  form.appendChild(name);
+  form.appendChild(
+    btn('+ Nuevo bloque', async () => {
+      msg.textContent = '';
+      try {
+        const r = await api<{ block: TeacherBlock }>('/api/teacher/blocks', { name: name.value });
+        state.blockId = r.block.id;
+        await reloadContent();
+      } catch (err) {
+        msg.textContent = errMsg(err);
+      }
+    }, 't-btn primary')
+  );
+  body.appendChild(form);
+  body.appendChild(msg);
+
+  if (content.blocks.length === 0) {
+    body.appendChild(h('p', 't-muted', 'Todavía no tienes bloques. Mientras tanto, el juego usa las 10 culturas de prueba.'));
+    return;
+  }
+  const active = new Set(content.activeBlockIds);
+  const t = h('table', 't-table');
+  const head = h('tr');
+  for (const [x, n] of [['Activo en esta clase', false], ['Bloque', false], ['Fichas', true], ['Avisos', false], ['', false]] as const) {
+    head.appendChild(h('th', n ? 'num' : '', x));
+  }
+  t.appendChild(head);
+  for (const b of content.blocks) {
+    const tr = h('tr');
+    const on = h('td');
+    const box = input('checkbox');
+    box.checked = active.has(b.id);
+    box.title = `Usar «${b.name}» en la clase ${rep.class.name}`;
+    box.addEventListener('change', async () => {
+      const ids = content.blocks.filter((x) => (x.id === b.id ? box.checked : active.has(x.id))).map((x) => x.id);
+      await api(`/api/teacher/classes/${rep.class.id}/blocks`, { blockIds: ids }, 'PUT');
+      await reloadContent();
+    });
+    on.appendChild(box);
+    tr.appendChild(on);
+    const nm = h('td');
+    nm.appendChild(btn(b.name, () => {
+      state.blockId = b.id;
+      render();
+    }, 't-link'));
+    if (b.description) nm.appendChild(h('div', 't-muted', b.description));
+    tr.appendChild(nm);
+    const published = b.entities.filter((e) => e.status !== 'borrador').length;
+    tr.appendChild(h('td', 'num', `${published}/${b.entities.length}`));
+    const warns = blockWarnings(b);
+    tr.appendChild(h('td', warns.length ? 't-pct mid' : 't-pct good', warns.length ? `⚠️ ${warns.length}` : '✔'));
+    const act = h('td');
+    const row = h('div', 't-row');
+    row.appendChild(btn('Abrir', () => {
+      state.blockId = b.id;
+      render();
+    }, 't-btn small'));
+    row.appendChild(
+      btn('Borrar', async () => {
+        if (!window.confirm(`¿Borrar el bloque «${b.name}» con sus ${b.entities.length} fichas? Se quita de todas tus clases. No se puede deshacer.`)) return;
+        await api(`/api/teacher/blocks/${b.id}`, undefined, 'DELETE');
+        await reloadContent();
+      }, 't-btn small danger')
+    );
+    act.appendChild(row);
+    tr.appendChild(act);
+    t.appendChild(tr);
+  }
+  body.appendChild(t);
+}
+
+function renderBlock(body: HTMLElement, rep: Report, b: TeacherBlock): void {
+  const back = btn('← Todos los bloques', () => {
+    state.blockId = null;
+    render();
+  }, 't-btn small');
+  body.appendChild(back);
+
+  // Datos del bloque y formatos permitidos
+  const card = h('div', 't-block');
+  const msg = h('div', 't-msg');
+  const name = input('text', 'Nombre del bloque', b.name);
+  name.className = 't-input';
+  name.maxLength = CONTENT_LIMITS.blockName;
+  const desc = h('textarea', 't-input');
+  desc.rows = 2;
+  desc.maxLength = CONTENT_LIMITS.blockDescription;
+  desc.value = b.description;
+  desc.placeholder = 'Para qué semana o unidad es (opcional)';
+  card.appendChild(field('Nombre', name));
+  card.appendChild(field('Descripción', desc));
+  card.appendChild(h('div', 't-block-title', 'Formatos de sala permitidos (ninguno marcado = todos)'));
+  const fmts = h('div', 't-topic-grid');
+  const checks: [PuzzleKind, HTMLInputElement][] = [];
+  for (const def of Object.values(PUZZLE_FORMATS)) {
+    const l = h('label', 't-check');
+    const c = input('checkbox');
+    c.checked = b.formats.includes(def.kind);
+    checks.push([def.kind, c]);
+    l.appendChild(c);
+    l.appendChild(document.createTextNode(` ${def.title}`));
+    fmts.appendChild(l);
+  }
+  card.appendChild(fmts);
+  const save = btn('Guardar bloque', async () => {
+    msg.textContent = '';
+    try {
+      await api(`/api/teacher/blocks/${b.id}`, { name: name.value, description: desc.value, formats: checks.filter(([, c]) => c.checked).map(([k]) => k) }, 'PATCH');
+      await reloadContent();
+    } catch (err) {
+      msg.textContent = errMsg(err);
+    }
+  }, 't-btn primary');
+  card.appendChild(save);
+  card.appendChild(msg);
+  body.appendChild(card);
+
+  // Avisos del bloque (dejan publicar)
+  const warns = blockWarnings(b);
+  if (warns.length) body.appendChild(warningList(warns));
+  const shared = sharedTags(b.entities.filter((e) => e.status !== 'borrador'));
+  body.appendChild(h('p', 't-muted', shared.length ? `Etiquetas compartidas: ${shared.join(', ')}` : 'Todavía no hay etiquetas compartidas.'));
+
+  // Fichas
+  const head = h('div', 't-block-title t-row');
+  head.appendChild(document.createTextNode(`Fichas (${b.entities.length}/${CONTENT_LIMITS.entitiesPerBlock})`));
+  head.appendChild(btn('+ Nueva ficha', () => entityForm(b, null), 't-btn small primary'));
+  body.appendChild(head);
+  if (b.entities.length === 0) {
+    body.appendChild(h('p', 't-muted', 'Crea la primera ficha del bloque.'));
+    return;
+  }
+  const t = h('table', 't-table');
+  const hr = h('tr');
+  for (const x of ['', 'Ficha', 'Orden', 'Año', 'Región', 'Etiquetas', 'Estado', '']) hr.appendChild(h('th', '', x));
+  t.appendChild(hr);
+  b.entities.forEach((e, i) => {
+    const tr = h('tr');
+    const g = h('td', 't-glyph', e.symbol);
+    g.style.color = e.color;
+    tr.appendChild(g);
+    const nm = h('td');
+    nm.appendChild(h('b', '', e.name));
+    const ew = entityWarnings(e);
+    if (ew.length) nm.appendChild(h('div', ew.some((w) => w.level === 'error') ? 't-pct bad' : 't-muted', `⚠️ ${ew.length} aviso${ew.length === 1 ? '' : 's'}`));
+    tr.appendChild(nm);
+    tr.appendChild(h('td', '', `${e.order}${e.periodName ? ` · ${e.periodName}` : ''}`));
+    tr.appendChild(h('td', '', e.yearLabel || '—'));
+    tr.appendChild(h('td', '', [e.region ? REGION_LABEL[e.region] : '', e.zona ? ZONE_LABEL[e.zona] : ''].filter(Boolean).join(' · ') || '—'));
+    tr.appendChild(h('td', 't-muted', e.tags.join(', ') || '—'));
+    tr.appendChild(h('td', '', STATUS_LABEL[e.status]));
+    const act = h('td');
+    const row = h('div', 't-row');
+    row.appendChild(btn('Editar', () => entityForm(b, e), 't-btn small'));
+    const move = (dir: 'up' | 'down') => async () => {
+      await api(`/api/teacher/entities/${e.id}/move`, { dir });
+      await reloadContent();
+    };
+    if (i > 0) row.appendChild(btn('↑', move('up'), 't-btn small'));
+    if (i < b.entities.length - 1) row.appendChild(btn('↓', move('down'), 't-btn small'));
+    row.appendChild(
+      btn('Borrar', async () => {
+        if (!window.confirm(`¿Borrar la ficha «${e.name}»? No se puede deshacer.`)) return;
+        await api(`/api/teacher/entities/${e.id}`, undefined, 'DELETE');
+        await reloadContent();
+      }, 't-btn small danger')
+    );
+    act.appendChild(row);
+    tr.appendChild(act);
+    t.appendChild(tr);
+  });
+  body.appendChild(t);
+  void rep;
+}
+
+/** Igual que el servidor (server/content.mjs): MAYÚSCULAS, sin tildes, «_» entre palabras. */
+function cleanTag(t: string): string {
+  return t
+    .trim()
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, CONTENT_LIMITS.tag);
+}
+
+/** Texto del año a partir del número: -1200 → «1200 a.C.». */
+function autoYearLabel(year: number | null): string {
+  if (year === null) return '';
+  return year < 0 ? `${-year} a.C.` : `${year} d.C.`;
+}
+
+/** Vista previa de la página del Códice (todo con textContent: el texto es del profesor). */
+function codexPreview(e: EntityDraft): HTMLElement {
+  const page = h('div', 't-codex-page');
+  const top = h('div', 't-codex-top');
+  const glyph = h('span', 't-codex-glyph', e.symbol);
+  glyph.style.color = e.color;
+  glyph.style.borderColor = e.color;
+  top.appendChild(glyph);
+  const titles = h('div');
+  titles.appendChild(h('div', 't-codex-title', e.name || 'Nombre de la ficha'));
+  const meta = [e.periodName, e.yearLabel || autoYearLabel(e.year)].filter(Boolean).join(' · ');
+  titles.appendChild(h('div', 't-codex-meta', meta || 'Periodo · año'));
+  top.appendChild(titles);
+  page.appendChild(top);
+  const chips = h('div', 't-row');
+  for (const c of [e.region ? REGION_LABEL[e.region] : '', e.zona ? ZONE_LABEL[e.zona] : '', e.era === 'AC' ? 'a.C.' : 'd.C.', ...e.tags]) {
+    if (c) chips.appendChild(h('span', 't-codex-chip', c));
+  }
+  page.appendChild(chips);
+  if (e.summary) page.appendChild(h('p', 't-codex-summary', e.summary));
+  for (const para of e.codexText.split(/\n{2,}|\n/)) if (para.trim()) page.appendChild(h('p', '', para.trim()));
+  if (e.relicName || e.hito) {
+    const box = h('div', 't-codex-relic');
+    if (e.relicName) box.appendChild(h('div', '', `${e.relicIcon || '🏺'} ${e.relicName}`));
+    if (e.hito) box.appendChild(h('div', 't-muted', `Hito: ${e.hito}`));
+    page.appendChild(box);
+  }
+  if (e.hint) page.appendChild(h('p', 't-codex-hint', `«${e.hint}»`));
+  if (e.wall) {
+    const parsed = parseWallTemplate(e.wall);
+    const wall = h('div', 't-codex-wall');
+    wall.appendChild(h('div', 't-muted', 'Muro del Cronista'));
+    if (parsed) {
+      let txt = parsed.parts[0];
+      parsed.gaps.forEach((_, i) => (txt += '[ ___ ]' + parsed.parts[i + 1]));
+      wall.appendChild(h('div', '', txt));
+      if (parsed.gaps.length) wall.appendChild(h('div', 't-muted', `Tablillas: ${parsed.gaps.join(' · ')}`));
+    } else wall.appendChild(h('div', 't-pct bad', 'Llaves sin cerrar'));
+    page.appendChild(wall);
+  }
+  return page;
+}
+
+function entityForm(b: TeacherBlock, edit: TeacherEntity | null): void {
+  const draft: EntityDraft = edit ? { ...emptyEntity(), ...edit, tags: [...edit.tags] } : emptyEntity();
+  modal(edit ? `Editar ficha — ${edit.name}` : `Nueva ficha — ${b.name}`, (card, close) => {
+    card.classList.add('t-wide');
+    const cols = h('div', 't-editor');
+    const form = h('div', 't-editor-form');
+    const side = h('div', 't-editor-side');
+    cols.appendChild(form);
+    cols.appendChild(side);
+    card.appendChild(cols);
+    const warnBox = h('div');
+    const refresh = () => {
+      side.innerHTML = '';
+      side.appendChild(h('div', 't-block-title', 'Vista previa de la página del Códice'));
+      side.appendChild(codexPreview(draft));
+      warnBox.innerHTML = '';
+      const w = entityWarnings(draft);
+      if (w.length) warnBox.appendChild(warningList(w));
+    };
+    const textIn = (label: string, key: keyof EntityDraft, max: number, placeholder = '') => {
+      const i = input('text', placeholder, String(draft[key] ?? ''));
+      i.className = 't-input';
+      i.maxLength = max;
+      i.addEventListener('input', () => {
+        (draft as unknown as Record<string, unknown>)[key] = i.value;
+        refresh();
+      });
+      form.appendChild(field(label, i));
+      return i;
+    };
+    const area = (label: string, key: 'codexText' | 'summary', max: number, rows: number, placeholder: string) => {
+      const a = h('textarea', 't-input');
+      a.rows = rows;
+      a.maxLength = max;
+      a.placeholder = placeholder;
+      a.value = draft[key];
+      a.addEventListener('input', () => {
+        draft[key] = a.value;
+        refresh();
+      });
+      form.appendChild(field(label, a));
+    };
+    const select = (label: string, options: [string, string][], value: string, set: (v: string) => void) => {
+      const s = h('select', 't-input');
+      for (const [v, t] of options) {
+        const o = h('option', '', t);
+        o.value = v;
+        if (v === value) o.selected = true;
+        s.appendChild(o);
+      }
+      s.addEventListener('change', () => {
+        set(s.value);
+        refresh();
+      });
+      return field(label, s);
+    };
+
+    form.appendChild(h('div', 't-block-title', 'Identidad'));
+    textIn('Nombre', 'name', CONTENT_LIMITS.name, 'Cultura Chavín');
+    textIn('Nombre corto (tablas y notas)', 'shortName', CONTENT_LIMITS.shortName, 'Chavín');
+    const glyphs = h('div', 't-glyph-grid');
+    const paintGlyphs = () => {
+      glyphs.innerHTML = '';
+      for (const g of GLYPHS) {
+        const gb = btn(g, () => {
+          draft.symbol = g;
+          paintGlyphs();
+          refresh();
+        }, `t-glyph-btn${draft.symbol === g ? ' active' : ''}`);
+        gb.style.color = draft.color;
+        glyphs.appendChild(gb);
       }
     };
-    kindSel.addEventListener('change', drawKind);
-    drawKind();
+    paintGlyphs();
+    form.appendChild(field('Glifo', glyphs));
+    const colorIn = input('color', '', draft.color);
+    colorIn.addEventListener('input', () => {
+      draft.color = colorIn.value;
+      paintGlyphs();
+      refresh();
+    });
+    form.appendChild(field('Color del glifo', colorIn));
 
+    form.appendChild(h('div', 't-block-title', 'Orden y época'));
+    const orderIn = input('number', '1', String(draft.order));
+    orderIn.className = 't-input';
+    orderIn.min = '1';
+    orderIn.max = '99';
+    orderIn.addEventListener('input', () => {
+      draft.order = Math.min(99, Math.max(1, Math.round(Number(orderIn.value) || 1)));
+      refresh();
+    });
+    form.appendChild(field('Orden (1 = más antiguo; mismo número = misma época)', orderIn));
+    textIn('Periodo', 'periodName', CONTENT_LIMITS.periodName, 'Horizonte Temprano');
+    const yearIn = input('number', '-1200 (negativo = a.C.)', draft.year === null ? '' : String(draft.year));
+    yearIn.className = 't-input';
+    yearIn.addEventListener('input', () => {
+      const v = yearIn.value.trim() === '' ? null : Math.round(Number(yearIn.value));
+      draft.year = v === null || !Number.isFinite(v) ? null : Math.min(2100, Math.max(-10000, v));
+      if (draft.year !== null) draft.era = draft.year < 0 ? 'AC' : 'DC';
+      refresh();
+    });
+    form.appendChild(field('Año aproximado (negativo = a.C.)', yearIn));
+    textIn('Texto del año (si lo dejas vacío se arma solo)', 'yearLabel', CONTENT_LIMITS.yearLabel, '1200 a.C.');
+
+    form.appendChild(h('div', 't-block-title', 'Etiquetas'));
+    const dims = h('div', 't-row');
+    dims.appendChild(select('Región', [['', '—'], ['COSTA', 'Costa'], ['SIERRA', 'Sierra']], draft.region ?? '', (v) => (draft.region = (v || null) as EntityDraft['region'])));
+    dims.appendChild(select('Zona', [['', '—'], ['NORTE', 'Norte'], ['CENTRO', 'Centro'], ['SUR', 'Sur']], draft.zona ?? '', (v) => (draft.zona = (v || null) as EntityDraft['zona'])));
+    dims.appendChild(select('Era', [['AC', 'a.C.'], ['DC', 'd.C.']], draft.era, (v) => (draft.era = v as EntityDraft['era'])));
+    form.appendChild(dims);
+    const tagsIn = input('text', 'PREINCA, TEXTILERIA (separadas por comas)', draft.tags.join(', '));
+    tagsIn.className = 't-input';
+    tagsIn.addEventListener('input', () => {
+      draft.tags = tagsIn.value
+        .split(',')
+        .map((t) => cleanTag(t))
+        .filter(Boolean)
+        .slice(0, CONTENT_LIMITS.tags);
+      refresh();
+    });
+    form.appendChild(field('Etiquetas libres', tagsIn));
+
+    form.appendChild(h('div', 't-block-title', 'Vínculos'));
+    textIn('Reliquia u obra (vínculo 1 a 1)', 'relicName', CONTENT_LIMITS.relicName, 'Lanzón de Piedra');
+    textIn('Ícono de la reliquia (un emoji)', 'relicIcon', CONTENT_LIMITS.relicIcon, '🗿');
+    textIn('Hito', 'hito', CONTENT_LIMITS.hito, 'Templo de Chavín de Huántar');
+
+    form.appendChild(h('div', 't-block-title', 'Textos'));
+    area('Resumen (una o dos líneas)', 'summary', CONTENT_LIMITS.summary, 2, 'Lo esencial, como lo diría la hoja clave.');
+    area('Texto del Códice', 'codexText', CONTENT_LIMITS.codexText, 6, 'Lo que el alumno lee en su hoja del Códice. Deja una línea en blanco entre párrafos.');
+    textIn('Pista poética', 'hint', CONTENT_LIMITS.hint, 'Donde el jaguar mira desde la piedra…');
+    textIn('Frase del Muro del Cronista (palabras escondidas entre llaves)', 'wall', CONTENT_LIMITS.wall, 'La cultura {Chavín} levantó el {Lanzón de Piedra}.');
+
+    form.appendChild(warnBox);
     const msg = h('div', 't-msg');
-    card.appendChild(msg);
+    const saveAs = (publish: boolean) => async () => {
+      msg.textContent = '';
+      if (publish && entityWarnings(draft).some((w) => w.level === 'error')) {
+        msg.textContent = 'Corrige los errores marcados con ⛔ antes de publicar (puedes guardarla como borrador).';
+        return;
+      }
+      try {
+        const payload = { ...draft, publish };
+        if (edit) await api(`/api/teacher/entities/${edit.id}`, payload, 'PUT');
+        else await api(`/api/teacher/blocks/${b.id}/entities`, payload);
+        close();
+        await reloadContent();
+      } catch (err) {
+        msg.textContent = errMsg(err);
+      }
+    };
     const row = h('div', 't-row');
-    row.appendChild(
-      btn('💾 Guardar', async () => {
-        const payload = { topic: Number(topicSel.value), kind: kindSel.value, text: text.value, ...getData(), replaces: edit?.replaces };
-        try {
-          if (editing) {
-            await api(`/api/teacher/classes/${rep.class.id}/questions/${editing.id.slice(1)}`, payload, 'PUT');
-          } else {
-            await api(`/api/teacher/classes/${rep.class.id}/questions`, payload);
-          }
-          state.questionTopic = payload.topic;
-          close();
-          await refreshAll();
-        } catch (err) {
-          msg.textContent = errMsg(err);
-        }
-      }, 't-btn primary')
-    );
+    row.appendChild(btn('Publicar', saveAs(true), 't-btn primary'));
+    row.appendChild(btn('Guardar borrador', saveAs(false)));
     row.appendChild(btn('Cancelar', close));
-    card.appendChild(row);
+    form.appendChild(row);
+    form.appendChild(msg);
+    form.appendChild(h('p', 't-muted', 'Hasta que exista la revisión del admin, publicar deja la ficha lista para el juego.'));
+    refresh();
   });
 }
 

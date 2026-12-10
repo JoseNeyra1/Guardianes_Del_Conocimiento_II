@@ -15,6 +15,48 @@ Reglas para versionar:
 
 ---
 
+## [0.25.2] — alpha 0.25.2 — 2026-12-10
+
+Tercera fase del **panel del profesor**: el **editor de contenido**. La pestaña «Preguntas» cambia de uso: ahora es «Contenido», donde el profesor carga sus bloques y fichas del Códice. El juego todavía no las usa: eso llega en la 0.25.3. Cambia la base de datos (3 tablas nuevas, se crean solas al arrancar).
+
+### Agregado
+- **Tablas nuevas:**
+  - `codex_blocks`: los bloques del profesor (nombre, descripción, formatos permitidos);
+  - `codex_entities`: las fichas de cada bloque;
+  - `class_blocks`: qué bloques están activos en cada clase, en orden.
+- **Rutas del profesor** (cada una comprueba que el bloque, la ficha o la clase sea suya):
+  - `GET /api/teacher/content`: sus bloques con sus fichas, y los activos de una clase;
+  - crear, cambiar y borrar bloques y fichas, y mover una ficha arriba o abajo;
+  - `PUT /api/teacher/classes/:id/blocks`: los bloques activos de la clase.
+- **`server/content.mjs`** limpia lo que llega del panel: nombre y glifo obligatorios, recorta textos, limpia etiquetas (MAYÚSCULAS sin tildes) y pone topes: 40 fichas por bloque y 60 bloques por profesor.
+- **Pestaña «Contenido»:**
+  - Los bloques son del profesor y sirven para todas sus clases. En cada clase se marca cuáles están activos; la pestaña dice cuántos.
+  - En cada bloque se eligen los **formatos de sala permitidos** (ninguno marcado = todos).
+  - **Aviso de mínimo:** avisa si hay menos de 7 fichas publicadas, menos de 2 etiquetas compartidas por 3 fichas o más, menos de 3 periodos distintos, o fichas en borrador. Deja publicar igual.
+- **Ficha** (editor con vista previa en vivo de la página del Códice):
+  - nombre y nombre corto;
+  - glifo: los 10 de prueba más 12 de un juego base (la librería llega en la etapa 7), y su color;
+  - orden, periodo, año (negativo = a.C.) y su texto, que se arma solo;
+  - etiquetas: región, zona, era y etiquetas libres;
+  - vínculos: reliquia u obra con su ícono, e hito;
+  - textos: resumen, texto del Códice, pista poética y frase del Muro del Cronista, con las palabras escondidas entre llaves («La cultura {Moche} modeló el {Huaco retrato}»).
+  - Avisos de la ficha: el Muro con llaves sin cerrar es un error y no deja publicar. Sin huecos, sin texto, sin año o sin región son avisos.
+- **Estado de cada ficha:** borrador → en revisión → aprobada. Hasta que exista el admin (etapa 5), «Publicar» la aprueba directo.
+- `src/data/codexContent.ts`: los glifos, los topes, los avisos y la conversión de una ficha del profesor a ficha del juego (para la 0.25.3).
+
+### Cambiado
+- Se quita el editor de preguntas del panel. El juego ya no las usa desde la 0.22. Sus tablas y rutas siguen en el servidor, sin uso.
+
+### Pruebas
+- `server/__tests__/content.test.mjs`: los glifos, topes y formatos son los mismos en el servidor y en el juego, y se prueba la limpieza de bloques, fichas y etiquetas.
+- `codexContent.test.ts`: aviso de mínimo, etiquetas compartidas, periodos, avisos de la ficha y la conversión a ficha del juego.
+- Prueba real en el panel con la base temporal local:
+  - un bloque con una ficha publicada y otra en borrador; publicar con el Muro roto queda bloqueado;
+  - mover fichas y activar el bloque en la clase;
+  - un segundo profesor no ve, no cambia y no activa el bloque del primero.
+
+---
+
 ## [0.25.1] — alpha 0.25.1 — 2026-12-10
 
 Segunda fase del **panel del profesor**: el panel ya muestra lo que mide la telemetría de la 0.25.0. Mide desarrollo y uso, no notas. El juego no cambia.

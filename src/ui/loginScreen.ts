@@ -1,4 +1,18 @@
 import { ApiError, api, loadStudentSession, logout, playAsGuest, serverHasDb, session } from '../game/session';
+import { net } from '../game/netClient';
+import { MSG } from '../net/protocol';
+
+/**
+ * v0.26.3: volver a la pantalla de entrada. El invitado vuelve directo (empieza de cero); el alumno
+ * tiene que cerrar sesión para elegir otra forma de entrar.
+ */
+export async function backToStart(): Promise<void> {
+  if (session.student) {
+    if (!window.confirm('¿Volver al inicio? Se cerrará tu sesión de alumno.')) return;
+    await logout();
+  }
+  window.location.reload();
+}
 
 /**
  * PANTALLA DE ENTRADA (v0.5.0): el alumno entra con código de clase + nombre + PIN de 4 números,
@@ -111,7 +125,7 @@ function showForm(dbOk: boolean, done: () => void): void {
 
   const guestBox = el('div', 'login-guest');
   guestBox.appendChild(el('div', 'gp-section-title', '🎮 Sin clase'));
-  guestBox.appendChild(el('p', 'login-hint', 'Juega con los 78 temas. Tus resultados no se guardan.'));
+  guestBox.appendChild(el('p', 'login-hint', 'Juega con los 78 temas. No se guarda nada: si sales o recargas la página, empiezas de cero.'));
   const guest = el('button', 'gp-btn', 'Jugar como invitado') as HTMLButtonElement;
   guest.type = 'button';
   guest.addEventListener('click', () => {
@@ -156,5 +170,21 @@ function renderBadge(): void {
     });
     badge.appendChild(enter);
   }
+  // v0.26.3: en plena partida, salir de ella sin cerrar sesión (el alumno vuelve a la sala, el invitado al inicio)
+  const quit = el('button', 'player-badge-quit', '🚪 Salir de la partida') as HTMLButtonElement;
+  quit.type = 'button';
+  quit.hidden = true;
+  quit.addEventListener('click', () => {
+    const text = session.student
+      ? '¿Salir de la partida? Vuelves a la sala para empezar otra.'
+      : '¿Salir de la partida? Como invitado no se guarda nada: empiezas de cero.';
+    if (!window.confirm(text)) return;
+    net.request({ t: MSG.leaveRoom });
+    window.setTimeout(() => window.location.reload(), 150);
+  });
+  badge.appendChild(quit);
+  net.onChange((s) => {
+    quit.hidden = s.room?.state !== 'playing';
+  });
   document.body.appendChild(badge);
 }

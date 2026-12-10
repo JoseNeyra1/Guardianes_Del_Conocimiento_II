@@ -106,7 +106,7 @@ export type NetErrorCode =
 
 export type ClientMsg =
   /** v0.14.7: `h` = huella de los datos del juego (`DATA_HASH`). */
-  | { t: typeof MSG.hello; v: number; h?: string }
+  | { t: typeof MSG.hello; v: number; h?: string; fresh?: boolean }
   /** v0.14.6: `rtt` = el último ida y vuelta que midió el navegador (el servidor lo junta para medir). */
   | { t: typeof MSG.ping; at: number; rtt?: number }
   | { t: typeof MSG.createRoom }
@@ -172,7 +172,13 @@ export function decodeClient(raw: string): ClientMsg | null {
   switch (m.t) {
     case MSG.hello:
       if (!isNum(m.v)) return null;
-      return typeof m.h === 'string' && m.h.length <= 64 ? { t: MSG.hello, v: m.v, h: m.h } : { t: MSG.hello, v: m.v };
+      // v0.26.3: `fresh` = primera presentación de esta carga de la página (el invitado empieza de cero)
+      return {
+        t: MSG.hello,
+        v: m.v,
+        ...(typeof m.h === 'string' && m.h.length <= 64 ? { h: m.h } : {}),
+        ...(m.fresh === true ? { fresh: true } : {})
+      };
     case MSG.ping:
       if (!isNum(m.at)) return null;
       return isNum(m.rtt) && m.rtt >= 0 && m.rtt < 60_000 ? { t: MSG.ping, at: m.at, rtt: m.rtt } : { t: MSG.ping, at: m.at };

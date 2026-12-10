@@ -4,6 +4,7 @@ import { net, type NetState } from '../game/netClient';
 import { MAX_ROOM_PLAYERS, ROOM_CODE_LENGTH, type LobbyRoom } from '../net/lobby';
 import { MSG } from '../net/protocol';
 import { buildClassList } from './classSelect';
+import { backToStart } from './loginScreen';
 import type { NetPlay } from '../game/runContext';
 
 /**
@@ -97,6 +98,7 @@ export function runLobby(): Promise<LobbyStart> {
           skip.addEventListener('click', () => finish({ classId: CLASS_CATALOG[0].id, seed: 'ISAAC-0001', net: null }));
           card.appendChild(skip);
         }
+        card.appendChild(backButton());
         return;
       }
       if (!room) renderNoRoom();
@@ -132,7 +134,15 @@ export function runLobby(): Promise<LobbyStart> {
         net.request({ t: MSG.joinRoom, code: input.value });
       });
       card.appendChild(joinBox);
+      card.appendChild(backButton());
       create.focus();
+    };
+
+    /** v0.26.3: volver a la pantalla de entrada (alumno o invitado). */
+    const backButton = () => {
+      const back = button('← Volver al inicio', 'gp-btn lobby-back');
+      back.addEventListener('click', () => void backToStart());
+      return back;
     };
 
     const renderRoom = (room: LobbyRoom, myId: string) => {

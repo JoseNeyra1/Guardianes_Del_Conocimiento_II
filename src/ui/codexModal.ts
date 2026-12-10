@@ -25,6 +25,7 @@ import {
   getRelicArt
 } from './codexArt';
 import { isGamePanelOpen } from './gamePanel';
+import { paginateHtml, takePendingImages, type PageBox } from './codexPaginate';
 import { chronologyPageHtml, regionsPageHtml, relicsPageHtml } from '../data/codexKeyPages';
 import { escapeHtml, fichaPageHtml, fichaPageId, type MatchContent } from '../data/codexContent';
 import type { CodexEntity } from '../data/codexEntities';
@@ -229,50 +230,90 @@ function indexRight(spreads: CodexSpread[]): string {
     <div class="codex-index-list">${clase}${cronica}${rows}</div>`;
 }
 
+/** v0.26.4: una hoja del Códice (antes de repartirla en páginas del libro). */
+interface CodexSheetSrc {
+  html: () => string;
+  pageId?: string;
+}
+
+/**
+ * v0.26.4: el tamaño de una página del libro, para repartir lo que no cabe. Sin libro abierto, o en
+ * pantallas angostas (una sola columna que se desplaza), no se reparte.
+ */
+function pageBox(): PageBox | null {
+  if (typeof document === 'undefined') return null; // pruebas sin navegador
+  const inner = document.getElementById('codex-left-content');
+  const host = inner?.parentElement;
+  if (!inner || !host || !isCodexOpen() || !window.matchMedia('(min-width: 761px)').matches) return null;
+  return { width: inner.clientWidth, height: inner.clientHeight, host };
+}
+
+/**
+ * Las hojas de una sección, repartidas en páginas del libro y emparejadas de a dos (izquierda y
+ * derecha). Cada sección empieza en una doble página nueva; si queda una página suelta, se cierra con
+ * `filler`.
+ */
+function sectionSpreads(section: CodexSpread['section'], sources: CodexSheetSrc[], filler: () => string, box: PageBox | null): CodexSpread[] {
+  const sheets: { html: string; pageId?: string }[] = [];
+  for (const src of sources) for (const html of paginateHtml(src.html(), box)) sheets.push({ html, pageId: src.pageId });
+  const out: CodexSpread[] = [];
+  for (let i = 0; i < sheets.length; i += 2) {
+    const a = sheets[i];
+    const b = sheets[i + 1];
+    const right = b ? b.html : filler();
+    out.push({
+      id: `${section}_${i}`,
+      section,
+      left: () => a.html,
+      right: () => right,
+      pageIds: [...new Set([a.pageId, b?.pageId].filter((x): x is string => Boolean(x)))]
+    });
+  }
+  return out;
+}
+
+const END_OF_SECTION = () => `<p class="codex-p" style="opacity:.5;text-align:center;margin-top:40%">— fin de la sección —</p>`;
+
 function buildSpreads(): CodexSpread[] {
+  const box = pageBox();
   const spreads: CodexSpread[] = [];
-  spreads.push({ id: 'index', section: 'index', left: indexLeft, right: () => indexRight(spreads), pageIds: [] });
   for (const s of CODEX_SECTIONS) {
     const pages = pagesOfSection(s.id);
-    for (let i = 0; i < pages.length; i += 2) {
-      const a = pages[i];
-      const b = pages[i + 1];
-      spreads.push({
-        id: `${s.id}_${i}`,
-        section: s.id,
-        left: () => pageHtml(a),
-        right: () => pageHtml(b),
-        pageIds: [a?.id, b?.id].filter((x): x is string => Boolean(x))
-      });
-    }
+    spreads.push(...sectionSpreads(s.id, pages.map((p) => ({ html: () => pageHtml(p), pageId: p.id })), END_OF_SECTION, box));
   }
   // v0.25.3: lo que escribió el profesor para cada ficha de esta semana (siempre a mano, no se busca)
   const fichas = classContent()?.entities ?? [];
-  for (let i = 0; i < fichas.length; i += 2) {
-    const a = fichas[i];
-    const b = fichas[i + 1];
-    spreads.push({
-      id: `clase_${i}`,
-      section: 'clase',
-      left: () => fichaHtml(a),
-      right: () => fichaHtml(b),
-      pageIds: [a, b].filter((x): x is CodexEntity => Boolean(x)).map((x) => fichaPageId(x.id))
-    });
-  }
+  spreads.push(...sectionSpreads('clase', fichas.map((e) => ({ html: () => fichaHtml(e), pageId: fichaPageId(e.id) })), END_OF_SECTION, box));
   // v0.5.0: Crónica del Perú, en orden del temario
   const topics = [...codexRun().cronica].sort((a, b) => a - b);
   if (topics.length === 0) {
     spreads.push({ id: 'cronica_0', section: 'cronica', left: cronicaEmptyHtml, right: () => cronicaPageHtml(undefined), pageIds: [] });
+  } else {
+    spreads.push(...sectionSpreads('cronica', topics.map((t) => ({ html: () => cronicaPageHtml(t) })), () => cronicaPageHtml(undefined), box));
   }
-  for (let i = 0; i < topics.length; i += 2) {
-    const a = topics[i];
-    const b = topics[i + 1];
-    spreads.push({ id: `cronica_${i}`, section: 'cronica', left: () => cronicaPageHtml(a), right: () => cronicaPageHtml(b), pageIds: [] });
+  // v0.26.4: el índice también se reparte si no cabe. Sus botones llevan a las secciones, que se corren
+  // tantas dobles páginas como ocupe el índice: se calcula de nuevo si cambia ese número.
+  const left = paginateHtml(indexLeft(), box);
+  let count = 1;
+  let indexSheets: string[] = [];
+  for (let pass = 0; pass < 3; pass++) {
+    const placeholder: CodexSpread = { id: 'index', section: 'index', left: () => '', right: () => '', pageIds: [] };
+    indexSheets = [...left, ...paginateHtml(indexRight([...Array.from({ length: count }, () => placeholder), ...spreads]), box)];
+    const need = Math.ceil(indexSheets.length / 2);
+    if (need === count) break;
+    count = need;
   }
-  return spreads;
+  const index: CodexSpread[] = [];
+  for (let i = 0; i < indexSheets.length; i += 2) {
+    const a = indexSheets[i];
+    const b = indexSheets[i + 1] ?? '';
+    index.push({ id: i === 0 ? 'index' : `index_${i}`, section: 'index', left: () => a, right: () => b, pageIds: [] });
+  }
+  return [...index, ...spreads];
 }
 
-let spreadsCache: CodexSpread[] = buildSpreads();
+// v0.26.4: se arma al abrir el libro (repartir las hojas necesita la página en pantalla)
+let spreadsCache: CodexSpread[] = [];
 
 function scheduleReadTracking(spread: CodexSpread): void {
   if (readTimer !== null) window.clearTimeout(readTimer);
@@ -429,11 +470,13 @@ export function setCodexOpen(open: boolean, onToggleChange?: (open: boolean) => 
 }
 
 /** Abre el libro directamente en la hoja indicada (p. ej. al recoger una hoja nueva). */
+/** v0.26.4: la hoja que hay que mostrar al abrir (se busca ya repartida, con el libro en pantalla). */
+let pendingPageId: string | null = null;
+
 export function openCodexAtPage(pageId: string): void {
-  spreadsCache = buildSpreads();
-  const idx = spreadsCache.findIndex((s) => s.pageIds.includes(pageId));
-  if (idx >= 0) currentSpreadIdx = idx;
-  setCodexOpen(true);
+  pendingPageId = pageId;
+  if (isCodexOpen()) renderCodexContent();
+  else setCodexOpen(true);
 }
 
 function renderCodexContent(): void {
@@ -447,6 +490,11 @@ function renderCodexContent(): void {
   if (!leftEl || !rightEl) return;
 
   spreadsCache = buildSpreads();
+  if (pendingPageId !== null) {
+    const idx = spreadsCache.findIndex((s) => s.pageIds.includes(pendingPageId!));
+    if (idx >= 0) currentSpreadIdx = idx;
+    pendingPageId = null;
+  }
   currentSpreadIdx = Math.min(Math.max(0, currentSpreadIdx), spreadsCache.length - 1);
   const spread = spreadsCache[currentSpreadIdx];
   // v0.25.0: cambió la doble página: se anota cuánto estuvo en la anterior
@@ -459,7 +507,7 @@ function renderCodexContent(): void {
   leftEl.scrollTop = 0;
   rightEl.scrollTop = 0;
 
-  rightEl.querySelectorAll<HTMLButtonElement>('[data-goto-spread]').forEach((btn) => {
+  [leftEl, rightEl].flatMap((side) => [...side.querySelectorAll<HTMLButtonElement>('[data-goto-spread]')]).forEach((btn) => {
     btn.addEventListener('click', () => goTo(Number(btn.dataset.gotoSpread)));
   });
 
@@ -470,7 +518,33 @@ function renderCodexContent(): void {
   if (indexBtn) indexBtn.style.opacity = currentSpreadIdx === 0 ? '0.65' : '1';
 
   if (isCodexOpen()) scheduleReadTracking(spread);
+
+  // v0.26.4: si alguna imagen no estaba lista, la hoja se midió sin ella: se vuelve a repartir al cargar
+  const waiting = takePendingImages();
+  if (waiting.length && isCodexOpen()) {
+    let left = waiting.length;
+    const again = () => {
+      if (--left === 0 && isCodexOpen()) renderCodexContent();
+    };
+    for (const img of waiting) {
+      if (img.complete && img.naturalHeight > 0) again();
+      else {
+        img.addEventListener('load', again, { once: true });
+        img.addEventListener('error', again, { once: true });
+      }
+    }
+  }
 }
+
+// v0.26.4: al cambiar el tamaño de la ventana cambia lo que entra en cada página
+let resizeTimer: number | null = null;
+if (typeof window !== 'undefined') window.addEventListener('resize', () => {
+  if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(() => {
+    resizeTimer = null;
+    if (isCodexOpen()) renderCodexContent();
+  }, 150);
+});
 
 /* ============================================================================
  * MODAL DEL PILAR DEL PROBLEMA

@@ -15,6 +15,57 @@ Reglas para versionar:
 
 ---
 
+## [0.26.4] — alpha 0.26.4 — 2026-12-10
+
+El Códice ya no crece fuera de la pantalla: el libro tiene un alto fijo, y una hoja que no cabe en una página sigue en la siguiente.
+
+### Cambiado
+- **Hojas repartidas en varias páginas** (`src/ui/codexPaginate.ts`):
+  - la hoja se mide en una caja invisible del mismo tamaño que la página, y lo que no cabe pasa a la página siguiente;
+  - las tablas se parten por filas y repiten su fila de encabezado (por ejemplo, la Línea del Tiempo);
+  - los recuadros y las listas se parten por elemento (por ejemplo, el Mapa de Regiones y Eras);
+  - un título nunca queda solo al pie de una página;
+  - la página que sigue empieza con «↪ Continúa: <título>».
+- **Alto del libro:** fijo, `min(640px, 84vh)`. Al cambiar el tamaño de la ventana, las hojas se vuelven a repartir. En pantallas angostas (una sola columna) se mantiene el desplazamiento de antes.
+- **El índice** también se reparte si no cabe. Sus botones siguen llevando a la doble página correcta de cada sección.
+- Cada sección sigue empezando en una doble página nueva.
+- Una hoja repartida cuenta como leída al verse cualquiera de sus páginas.
+- Si una imagen no había cargado cuando se midió la hoja, se vuelve a repartir al cargar.
+- El libro se arma al abrirlo, no al cargar el juego. Así las pruebas sin navegador no tocan la página, y «abrir el Códice en la hoja X» (el aviso del Pilar) busca esa hoja ya repartida.
+
+### Pruebas
+- En el navegador, recorriendo todas las dobles páginas con todas las hojas del Códice, a 800×600 y a 1280×880: ninguna página se desborda. La Línea del Tiempo, el Mapa de Regiones y Eras y las Reliquias siguen en la página de al lado, y los botones del índice llevan a su sección.
+
+---
+
+## [0.26.3] — alpha 0.26.3 — 2026-12-10
+
+Ajustes antes de la etapa 6. El invitado ya no retoma nada al recargar, y cada pantalla del menú tiene cómo volver.
+
+### Cambiado
+- **El invitado empieza de cero:**
+  - si recarga la página o vuelve a entrar, sale de su sala y de su partida, y no vuelve a ellas;
+  - antes, si recargaba antes de 30 segundos, volvía a la misma sala o partida;
+  - en el cooperativo, los demás siguen jugando sin él;
+  - si solo se le corta la conexión sin recargar, sí vuelve a su partida, como antes;
+  - el cliente avisa la primera presentación de cada carga de la página (`hello` con `fresh`), y el servidor solo la aplica a invitados. El alumno sigue retomando su partida al recargar.
+- El texto de «Sin clase» en la entrada ahora dice que no se guarda nada y que, al salir o recargar, se empieza de cero.
+
+### Agregado
+- **«← Volver al inicio»** en la pantalla de crear partida o unirse con código, y en la de «sin conexión». El invitado vuelve a la pantalla de entrada; el alumno, tras confirmar, cierra su sesión.
+- **«🚪 Salir de la partida»** en la etiqueta de arriba a la derecha, solo durante una partida y con confirmación. El alumno vuelve a la sala y el invitado a la pantalla de entrada.
+
+### Pruebas
+- `gameServer.test.mjs`:
+  - el invitado que recarga en plena partida cooperativa sale de la sala y de la partida, y el otro sigue jugando como anfitrión;
+  - sin `fresh` (se cortó la red), el invitado vuelve a su partida.
+- En el navegador, como invitado:
+  - el botón de volver en la pantalla del código;
+  - recargar en plena partida lleva a la entrada y luego a una sala vacía;
+  - «Salir de la partida» no deja salas ni partidas en el servidor.
+
+---
+
 ## [0.26.2] — alpha 0.26.2 — 2026-12-10
 
 Arreglo del despliegue. Desde la 0.26.0, la imagen del servidor no compilaba: el `Dockerfile` copia `tools/createAdmin.mjs`, pero `.dockerignore` excluía toda la carpeta `tools`. Por eso Oracle seguía en la 0.25.3, sin el panel del admin. El juego no cambia.

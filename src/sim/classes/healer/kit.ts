@@ -7,10 +7,12 @@ import type { ClassSimModule } from '../registry';
 import { STANCE_SYMBOL } from './common';
 import { HealerSim } from './index';
 import { stanceColor, staffPrimary, stepBolts } from './staff';
+import { castUrna, stepUrns } from './urna';
+import { espejosDown, espejosUp, stepMirrors } from './espejos';
 
 /**
  * v0.23.0: Curandero del Yanantin: báculo dual (clic) y cambio de postura Gracia ☀ / Condena ☾
- * (clic derecho). Las habilidades llegan en las fases 0.23.1–0.23.3.
+ * (clic derecho). v0.23.1: [Q] urna de ofrenda y [F] espejos de agua.
  */
 export class HealerKitSim implements PlayerKitSim {
   readonly classId = 'curandero' as const;
@@ -48,16 +50,25 @@ export class HealerKitSim implements PlayerKitSim {
 
   secondaryUp(): void {}
 
-  skillDown(_id: SkillId): void {
-    // Las habilidades llegan en las fases 0.23.1–0.23.3
+  skillDown(id: SkillId): void {
+    if (id === 'urna') castUrna(this);
+    else if (id === 'espejos') espejosDown(this);
+    // El atado y el juicio llegan en la 0.23.2
   }
 
-  skillUp(_id: SkillId): void {}
+  skillUp(id: SkillId): void {
+    if (id === 'espejos') espejosUp(this);
+  }
 
-  reconcile(): void {}
+  /** Teclas soltadas con un panel abierto: F suelta cuenta como un toque. */
+  reconcile(held: { secondary: boolean; skills: ReadonlySet<SkillId> }): void {
+    if (this.sim.mirrorHolding && !held.skills.has('espejos')) espejosUp(this);
+  }
 
   step(dtMs: number): void {
     this.sim.step(dtMs);
+    stepUrns(this, dtMs);
+    stepMirrors(this, dtMs);
     stepBolts(this, dtMs);
   }
 
@@ -69,7 +80,9 @@ export class HealerKitSim implements PlayerKitSim {
     return false;
   }
 
-  cancelHeld(): void {}
+  cancelHeld(): void {
+    this.sim.mirrorHolding = false;
+  }
 
   clear(): void {
     this.sim.clear();
@@ -90,7 +103,12 @@ export const HEALER_NET = {
   stance: 'net',
   charges: 'net',
   bolts: 'net',
-  fireCooldownMs: 'net'
+  fireCooldownMs: 'net',
+  urns: 'net',
+  mirrors: 'net',
+  mirrorCharges: 'net',
+  mirrorHolding: 'net',
+  mirrorHoldMs: 'net'
 } as const satisfies Record<SimFields<HealerSim>, NetRole>;
 
 /** El curandero en la simulación: su kit y lo que viaja de él. */

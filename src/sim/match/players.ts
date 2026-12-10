@@ -1,6 +1,7 @@
 import type { ClassId } from '../../data/classCatalog';
 import { createHeroRun, type HeroRun, type RunState } from '../../rules/runState';
 import { computePlayerStats, type PlayerStats } from '../../rules/stats';
+import { addMana } from '../../rules/mana';
 import { adoptPlayer, createPlayer, teleportPlayer, type SimPlayer } from '../player/playerSim';
 import { createPlayerKit } from '../classes/registry';
 import type { KitEnv, PlayerKitSim } from '../player/playerKit';
@@ -98,6 +99,12 @@ function kitEnv(match: SimMatch, p: { id: string }): KitEnv {
       const before = run.hp;
       run.hp = Math.min(statsOf(match, q).maxHp, run.hp + amount);
       return Math.round(run.hp - before);
+    },
+    giveMana: (id, amount) => {
+      const q = match.players.find((x) => x.id === id);
+      const run = match.runs[id];
+      if (!q || !run || q.downed || amount <= 0) return 0;
+      return addMana(run, amount);
     },
     missingHp: (id) => {
       const run = match.runs[id];

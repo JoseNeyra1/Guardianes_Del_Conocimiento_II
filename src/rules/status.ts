@@ -21,7 +21,10 @@ export const STATUS_TAG = {
   /** v0.18.2: provocado: persigue y ataca a quien lo provocó (`tauntedBy`). */
   taunted: 'control.provocado',
   /** v0.20.2: se mueve más lento (`BALANCE.status.slowedSpeedMult`). */
-  slowed: 'control.lento'
+  slowed: 'control.lento',
+  /** v0.23.1: lento de la urna del curandero (`BALANCE.status.urnaSlowSpeedMult` y el fuerte). */
+  slowedUrna: 'control.lento.urna',
+  slowedUrnaStrong: 'control.lento.urnaFuerte'
 } as const;
 
 export interface StatusDef {

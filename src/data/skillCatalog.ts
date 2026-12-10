@@ -270,8 +270,8 @@ export const SKILL_CATALOG: SkillDef[] = [
   },
 
   // ---------- Curandero del Yanantin (v0.23.0, `mejoras/Ficha_Curandero_0.23.md`) ----------
-  // Cifras de prueba de la ficha. Llegan en las fases 0.23.1 (urna, espejos), 0.23.2 (atado,
-  // juicio) y 0.23.3 (Tier III); hasta entonces no se ofrecen.
+  // Cifras de prueba de la ficha. v0.23.1: urna y espejos. Llegan en la 0.23.2 (atado, juicio) y
+  // la 0.23.3 (Tier III); hasta entonces no se ofrecen.
   {
     id: 'urna',
     classId: 'curandero',
@@ -280,15 +280,14 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🏺',
     role: 'Zona que cura o ralentiza',
     description:
-      'Pones una urna que toma tu postura. En Gracia ☀ cura 4 de vida y da 2 de maná por segundo a los aliados cercanos; en Condena ☾ ralentiza un 35 % a los enemigos.',
+      'Pones una urna en el cursor (hasta 260 px) que toma tu postura y dura 5 s. En Gracia ☀ cura 4 de vida y da 2 de maná por segundo a los jugadores de su radio, tú incluido; en Condena ☾ los enemigos de su radio van un 35 % más lentos (los jefes no). Tier II: radio 140, cura 6/s, 3 de maná/s y −45 %.',
     affinity: 'chavin',
     cooldownMs: 8000,
     choosable: true,
     requiresFullMana: false,
     // range: radio · durationMs: lo que dura la urna
     base: { damage: 0, range: 110, durationMs: 5000, manaCost: 25 },
-    tier3Text: 'Sobrecarga: el 1.er disparo la carga y el 2.º la hace explotar según las dos posturas (☀☀ cura, ☾☾ daña y rompe armadura, ☀☾ ambas).',
-    implemented: false
+    tier3Text: 'Sobrecarga: el 1.er disparo la carga y el 2.º la hace explotar según las dos posturas (☀☀ cura, ☾☾ daña y rompe armadura, ☀☾ ambas).'
   },
   {
     id: 'atado',
@@ -316,15 +315,14 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🪞',
     role: 'Desvía y multiplica tus disparos',
     description:
-      'Pones un espejo (2 cargas): tus proyectiles que lo cruzan salen en abanico de 3. Con dos espejos alineados, el proyectil sale como un rayo que atraviesa todo. Mantén [F] para girarlos.',
+      'Toca [F] para poner un espejo frente a ti, mirando al cursor (2 cargas, duran 5 s). Tus proyectiles que lo cruzan salen por su cara de adelante en abanico de 3 al 70 %. Con dos espejos alineados (a menos de 400 px y casi paralelos), salen como un rayo de 600 px que atraviesa todo y hace el doble. Mantén [F] para girar los espejos 180°. Tier II: duran 7 s, abanico al 85 % y rayo de 700 px.',
     affinity: 'mochica',
     cooldownMs: 3000,
     choosable: true,
     requiresFullMana: false,
     // range: alcance del rayo · durationMs: lo que dura un espejo · manaCost: por espejo
     base: { damage: 0, range: 600, durationMs: 5000, manaCost: 15 },
-    tier3Text: 'Agua viva: un espejo lanza un cono y dos alineados un haz que dura 1 s.',
-    implemented: false
+    tier3Text: 'Agua viva: un espejo lanza un cono y dos alineados un haz que dura 1 s.'
   },
   {
     id: 'altar',

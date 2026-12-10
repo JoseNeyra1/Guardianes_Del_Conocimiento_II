@@ -196,7 +196,47 @@ export const BALANCE = {
       knockback: 90
     },
     /** Cargas que guarda el visor (los últimos disparos). */
-    charges: 3
+    charges: 3,
+    /**
+     * v0.23.1: [Q] URNA DE OFRENDA. Se pone en el cursor (hasta `maxDist`) con la postura actual.
+     * Gracia: cada `pulseMs` cura y da maná a los jugadores del radio. Condena: ralentiza a los
+     * enemigos del radio (estado `lentoUrna`/`lentoUrnaFuerte`, los jefes no). Índice = tier − 1.
+     */
+    urna: {
+      maxDist: 260,
+      durationMs: 5000,
+      pulseMs: 500,
+      tiers: [
+        { radius: 110, healPerSec: 4, manaPerSec: 2, slow: 0.35 },
+        { radius: 140, healPerSec: 6, manaPerSec: 3, slow: 0.45 }
+      ]
+    },
+    /**
+     * v0.23.1: [F] ESPEJOS DE AGUA. Tocar F pone un espejo a `offset` px mirando hacia el cursor;
+     * mantener F (`holdMs`) gira 180° los espejos activos. Un proyectil propio que cruza un espejo
+     * sale por su cara de adelante: en abanico de 3 o, si hay otro espejo alineado, como un rayo
+     * que atraviesa todo. Índice de `tiers` = tier − 1.
+     */
+    espejos: {
+      charges: 2,
+      offset: 60,
+      holdMs: 350,
+      /** Medio largo del espejo y radio con que un proyectil lo cruza. */
+      halfLength: 20,
+      hitRadius: 22,
+      fanCount: 3,
+      /** Separación entre los proyectiles del abanico (rad). */
+      fanSpread: 0.26,
+      beamMult: 2,
+      /** Ancho con que el rayo toca a enemigos y aliados (además de su cuerpo). */
+      beamWidth: 10,
+      alignDist: 400,
+      alignDeg: 30,
+      tiers: [
+        { durationMs: 5000, fanMult: 0.7, beamRange: 600 },
+        { durationMs: 7000, fanMult: 0.85, beamRange: 700 }
+      ]
+    }
   },
   /**
    * v0.18.0: GUERRERO INCA (`mejoras/Guerrero inca.md`, cifras de prueba de
@@ -321,7 +361,10 @@ export const BALANCE = {
   status: {
     vulnerableDamageMult: 1.25,
     /** v0.20.2: lento: se mueve al 60 % (−40 %). */
-    slowedSpeedMult: 0.6
+    slowedSpeedMult: 0.6,
+    /** v0.23.1: lento de la urna en Condena: Tier I (−35 %) y Tier II (−45 %). */
+    urnaSlowSpeedMult: 0.65,
+    urnaSlowStrongSpeedMult: 0.55
   },
   /**
    * v0.18.4: DAÑO ACUMULADO, un recurso de cualquier jugador (hoy lo usa el Castigo del

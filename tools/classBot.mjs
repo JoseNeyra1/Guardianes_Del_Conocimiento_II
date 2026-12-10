@@ -15,7 +15,7 @@ const GUEST = process.argv[3] ?? 'pistolero';
 const URL = `ws://localhost:${process.env.GAME_PORT ?? 3001}/ws`;
 // v0.20.0: TIER3=1 da todas las hojas del Códice (las habilidades en Tier III)
 const TIER3 = process.env.TIER3 === '1';
-const SKILLS = { caballero: ['embiste', 'sierra', 'tajo', 'juicio'], pistolero: ['fullshot', 'fanning', 'coinshot', 'deadeye'], guerrero: ['provocar', 'giro', 'castigo', 'salto'], curandero: [] };
+const SKILLS = { caballero: ['embiste', 'sierra', 'tajo', 'juicio'], pistolero: ['fullshot', 'fanning', 'coinshot', 'deadeye'], guerrero: ['provocar', 'giro', 'castigo', 'salto'], curandero: ['urna', 'espejos'] };
 // Dead Eye antes del abanico (que vacía el tambor)
 const BUTTONS = [BTN.attack, BTN.secondary, BTN.skill4, BTN.skill3, BTN.skill1, BTN.skill2];
 
@@ -116,6 +116,14 @@ function bot(classId, hostCode) {
                 note('3 cargas', sim.charges.length === 3);
                 note('mezcla', new Set(sim.charges).size === 2);
                 note('enemigos', match.world.enemies.length > 0);
+                // v0.23.1: urna (y su postura) y espejos
+                note('urna', sim.urns.length > 0);
+                note('urna gracia', sim.urns.some((u) => u.stance === 'gracia'));
+                note('urna condena', sim.urns.some((u) => u.stance === 'condena'));
+                note('espejos', sim.mirrors.length > 0);
+                note('2 espejos', sim.mirrors.length === 2);
+                note('abanico', sim.bolts.some((b) => b.mirrored));
+                note('enemigos lentos', match.world.enemies.some((e) => e.status.has('control.lento.urna')));
               } else if (classId === 'guerrero') {
                 // v0.18.0: el combo del champi (2 mazazos); sus habilidades llegan en las fases siguientes
                 note('mazazo', p.state.attackCooldownMs > 0);
@@ -185,8 +193,10 @@ function bot(classId, hostCode) {
         const btn = BUTTONS[phase];
         const step = seq % 150;
         const first = step === 1;
-        const last = step === 40;
-        const idle = step === 0 || step > 40;
+        // v0.23.1: los espejos del curandero se ponen con un toque (mantener F los gira)
+        const holdSteps = classId === 'curandero' && btn === BTN.skill3 ? (Math.floor(seq / 150 / BUTTONS.length) % 2 === 0 ? 3 : 30) : 40;
+        const last = step === holdSteps;
+        const idle = step === 0 || step > holdSteps;
         const a = seq * 0.02;
         return { seq, moveX: 0, moveY: 0, aim: a, held: last || idle ? 0 : btn, pressed: !idle && (first || (phase === 0 && seq % 8 === 0)) ? btn : 0, released: last ? btn : 0 };
       });

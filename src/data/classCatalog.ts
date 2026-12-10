@@ -127,8 +127,8 @@ export const CLASS_CATALOG: readonly ClassDef[] = [
       'WASD Mover · Clic/J Champi · Clic der. Mazazo en línea · Espacio Dash · Q R F X Habilidades · E Interactuar · I Inventario · 1 Poción · 2 Bomba'
   },
   {
-    // v0.23.0 (`mejoras/Ficha_Curandero_0.23.md`): sanador con báculo dual. Las habilidades llegan
-    // en las fases 0.23.1–0.23.3; mientras tanto no se ofrecen al subir de nivel.
+    // v0.23.0 (`mejoras/Ficha_Curandero_0.23.md`): sanador con báculo dual. v0.23.1: urna y
+    // espejos. El atado y el juicio llegan en la 0.23.2; mientras tanto no se ofrecen.
     id: 'curandero',
     name: 'Curandero del Yanantin',
     icon: '🌗',

@@ -7,7 +7,7 @@ ENV NPM_CONFIG_PRODUCTION=false
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev
 
-COPY index.html profesor.html tsconfig.json vite.config.ts vite.server.config.ts vite.dataHash.mjs ./
+COPY index.html profesor.html admin.html tsconfig.json vite.config.ts vite.server.config.ts vite.dataHash.mjs ./
 COPY src ./src
 # Archivos estáticos sin hash (sprite LPC y créditos): Vite los copia a dist/
 COPY public ./public
@@ -28,6 +28,8 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
 COPY server.mjs ./
 COPY server ./server
+# v0.26.0: para crear la primera cuenta de admin dentro del contenedor
+COPY tools/createAdmin.mjs ./tools/createAdmin.mjs
 
 # v0.7.4: sin permisos de root dentro del contenedor
 USER node

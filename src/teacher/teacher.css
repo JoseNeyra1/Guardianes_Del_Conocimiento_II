@@ -585,3 +585,10 @@ table.t-table {
   border-radius: 6px;
   background: #d9c59b;
 }
+
+/* v0.26.0: panel del admin */
+.t-review { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+.t-review .t-table th { text-align: left; width: 160px; }
+.t-grade-table td.num { text-align: center; }
+.t-grade-table td.t-used { background: rgba(34, 197, 94, 0.12); }
+@media (max-width: 800px) { .t-review { grid-template-columns: 1fr; } }

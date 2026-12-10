@@ -15,6 +15,56 @@ Reglas para versionar:
 
 ---
 
+## [0.26.0] — alpha 0.26.0 — 2026-12-10
+
+Primera fase del **panel del admin** (`/admin`), para el equipo del juego, con acceso desde fuera del colegio. Incluye la revisión de fichas, la visibilidad de bloques por grado y la gestión de profesores y clases. Cambia la base de datos: 1 tabla nueva de admins, 1 de grados apagados y columnas nuevas; todo se crea solo al arrancar. Las sesiones abiertas de los profesores siguen valiendo.
+
+### Agregado
+- **Rol admin:**
+  - inicio de sesión aparte en `/admin`, con su propia cookie y sesiones de 12 horas;
+  - no hay registro web: la cuenta se crea en la máquina con `tools/createAdmin.mjs`, que imprime una contraseña temporal (ver `deploy/oracle/GUIA.md`, sección 9b).
+- **Cola de revisión de fichas:**
+  - desde que existe un admin, publicar una ficha la deja **«En revisión»**, y no entra al juego hasta que se aprueba;
+  - el admin la ve con su vista previa del Códice, fecha, orden, región, zona, era y etiquetas;
+  - puede **aprobarla** (entra al juego) o **devolverla** con una nota obligatoria. Devuelta, la ficha vuelve a borrador y el profesor ve la nota en la tabla y en el formulario;
+  - volver a publicar una ficha aprobada **sin cambios** la deja aprobada; con cambios, vuelve a revisión;
+  - sin ningún admin, publicar aprueba directo, como antes.
+- **Grado de la clase:** el profesor lo elige en la cabecera de la clase (1.º a 6.º de Primaria, 1.º a 5.º de Secundaria).
+- **Visibilidad por grado:**
+  - el admin enciende o apaga cada bloque para cada grado. Un grado apagado no recibe ese bloque en el juego, aunque el profesor lo active;
+  - las clases sin grado lo reciben siempre;
+  - se resaltan los grados que tienen una clase usando el bloque.
+- **Profesores:**
+  - **invitar**: crea la cuenta con una contraseña temporal que se muestra una vez, y el profesor tiene que cambiarla al entrar;
+  - **suspender o reactivar**: suspender cierra sus sesiones abiertas y no le deja entrar; sus alumnos siguen jugando;
+  - **reiniciar la contraseña**: da una temporal nueva y cierra sus sesiones;
+  - la lista muestra clases, alumnos, último ingreso y estado.
+- **Transferir una clase** completa a otro profesor:
+  - los alumnos, partidas, respuestas y progreso siguen con la clase;
+  - los bloques del Códice que solo usa esa clase pasan al nuevo profesor;
+  - los que el anterior también usa en otras clases se copian con sus fichas, y la clase queda con la copia.
+- **Cambiar la contraseña** desde el panel del profesor (obligatorio tras una invitación o un reinicio). Cierra las demás sesiones de esa cuenta.
+
+### Seguridad
+- La sesión del profesor se comprueba contra la base en cada pedido. Una cuenta suspendida, o con la contraseña reiniciada (otra «generación» de sesión), deja de entrar al momento.
+- El inicio de sesión del admin tiene su propio límite de intentos, más estricto, y gasta el mismo tiempo si el correo no existe.
+
+### Cambiado
+- La vista previa de la ficha pasa a `src/teacher/codexPreview.ts` y la usan los dos paneles.
+- El `Dockerfile` copia `admin.html` y la herramienta para crear el admin.
+
+### Pruebas
+- `server/__tests__/admin.test.mjs`: grados iguales en el servidor y el navegador, la contraseña temporal y la generación de la sesión.
+- Prueba de punta a punta contra la base temporal local, 40 pasos:
+  - sesiones y permisos;
+  - publicar, devolver con nota, aprobar y volver a publicar;
+  - grados, incluido que un grado apagado deja al alumno sin ese bloque;
+  - invitar, cambiar la contraseña, suspender, reactivar y reiniciar;
+  - transferir moviendo o copiando los bloques.
+- En el navegador: la cola de revisión con su vista previa, la tabla de grados, una invitación y el cambio obligatorio de contraseña.
+
+---
+
 ## [0.25.3] — alpha 0.25.3 — 2026-12-10
 
 Cuarta y última fase del **panel del profesor**: **el juego usa el contenido de la clase**. Cuando un alumno juega con su clase, las salas de acertijo y las hojas clave del Códice salen de las fichas que publicó su profesor en los bloques activos. Los invitados siguen con las 10 culturas de prueba. Cambian la base de datos (2 columnas nuevas, se crean solas) y la partida (el contenido viaja en la foto del servidor): el navegador abierto con la versión anterior tendrá que recargar.

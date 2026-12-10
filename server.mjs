@@ -73,7 +73,10 @@ const server = http.createServer(async (req, res) => {
 
   // Panel del profesor: /profesor sirve profesor.html (página aparte de Vite)
   const isTeacherPage = rawPath === '/profesor' || rawPath === '/profesor/';
-  const relPath = rawPath === '/' ? 'index.html' : isTeacherPage ? 'profesor.html' : rawPath.replace(/^[/\\]+/, '');
+  // v0.26.0: panel del admin (el equipo del juego)
+  const isAdminPage = rawPath === '/admin' || rawPath === '/admin/';
+  const relPath =
+    rawPath === '/' ? 'index.html' : isTeacherPage ? 'profesor.html' : isAdminPage ? 'admin.html' : rawPath.replace(/^[/\\]+/, '');
   const resolvedPath = path.resolve(DIST_DIR, relPath);
 
   if (!resolvedPath.startsWith(DIST_DIR + path.sep) && resolvedPath !== DIST_DIR) {

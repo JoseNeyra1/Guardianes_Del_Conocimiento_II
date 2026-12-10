@@ -122,6 +122,19 @@ Copia diaria a las 3:00, guardando 14 días (`crontab -e` y pegar en una sola l�
 
 Conviene bajar de vez en cuando alguna copia a tu PC (`scp`), porque si se pierde la máquina se pierden también las copias.
 
+## 9b. Cuenta de admin (v0.26.0)
+
+El panel del admin está en `/admin`. No tiene registro: la cuenta se crea desde la máquina.
+
+```bash
+cd ~/gdc
+docker compose -f deploy/oracle/docker-compose.yml --env-file deploy/oracle/.env exec app node tools/createAdmin.mjs correo@ejemplo.com "Equipo del juego"
+```
+
+- Imprime una contraseña temporal una sola vez. Guárdala en un gestor de contraseñas.
+- Volver a correrlo con el mismo correo pone una contraseña nueva y cierra las sesiones abiertas de esa cuenta.
+- Desde que existe un admin, las fichas que publican los profesores pasan por la cola de revisión antes de entrar al juego.
+
 ## 10. Mudanza definitiva (solo si la prueba sale bien)
 
 1. Avisar y elegir un momento sin clases.

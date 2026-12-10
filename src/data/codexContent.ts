@@ -60,6 +60,8 @@ export interface TeacherEntity {
   hint: string;
   wall: string;
   status: ContentStatus;
+  /** v0.26.0: por qué el admin la devolvió a borrador (vacío si no). */
+  reviewNote?: string;
   position: number;
 }
 
@@ -69,11 +71,21 @@ export interface TeacherBlock {
   description: string;
   /** Formatos de sala permitidos; vacío = todos. */
   formats: PuzzleKind[];
+  /** v0.26.0: grados para los que el admin apagó el bloque. */
+  gradesOff?: string[];
   entities: TeacherEntity[];
 }
 
 /** Lo que se edita de una ficha (sin id, bloque ni posición). */
-export type EntityDraft = Omit<TeacherEntity, 'id' | 'blockId' | 'position' | 'status'>;
+export type EntityDraft = Omit<TeacherEntity, 'id' | 'blockId' | 'position' | 'status' | 'reviewNote'>;
+
+/** v0.26.0: los grados de una clase (Primaria 1–6, Secundaria 1–5). Igual que en el servidor. */
+export const GRADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'S1', 'S2', 'S3', 'S4', 'S5'] as const;
+export type Grade = (typeof GRADES)[number];
+export function gradeLabel(g: string | null | undefined): string {
+  if (!g) return 'Sin grado';
+  return `${g.slice(1)}.º de ${g[0] === 'P' ? 'Primaria' : 'Secundaria'}`;
+}
 
 export function emptyEntity(): EntityDraft {
   return {

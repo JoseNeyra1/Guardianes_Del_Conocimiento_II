@@ -4,6 +4,8 @@ import { CODEX_ENTITIES } from '../data/codexEntities';
 import {
   CONTENT_LIMITS,
   GLYPHS,
+  GRADES,
+  gradeLabel,
   blockWarnings,
   emptyEntity,
   entityWarnings,
@@ -14,7 +16,7 @@ import {
   type TeacherEntity
 } from '../data/codexContent';
 import { PUZZLE_FORMATS, type PuzzleKind } from '../rules/puzzleRules';
-import { parseWallTemplate } from '../rules/puzzles/muro';
+import { REGION_LABEL, ZONE_LABEL, codexPreview } from './codexPreview';
 import {
   KPI_RULES,
   classKpis,
@@ -45,12 +47,15 @@ interface Teacher {
   id: number;
   name: string;
   email: string;
+  /** v0.26.0: cuenta invitada o reiniciada por el admin: tiene que cambiar la contraseña. */
+  mustChangePass?: boolean;
 }
 interface ClassRow {
   id: number;
   name: string;
   code: string;
   topics: number[];
+  grade?: string | null;
   students: number;
 }
 interface StudentRow {
@@ -262,6 +267,10 @@ function render(): void {
     renderAuth(wrap);
     return;
   }
+  if (state.teacher.mustChangePass) {
+    renderPasswordChange(wrap);
+    return;
+  }
   const top = h('div', 't-top');
   const brand = h('div', 't-brand', 'Panel del Profesor');
   brand.appendChild(h('small', '', `Guardianes del Conocimiento II · ${state.teacher.name} (${state.teacher.email})`));
@@ -356,6 +365,50 @@ function renderAuth(wrap: HTMLElement): void {
   wrap.appendChild(card);
 }
 
+/** v0.26.0: la primera vez tras una invitación o un reinicio del admin, la contraseña temporal se cambia. */
+function renderPasswordChange(wrap: HTMLElement): void {
+  const card = h('div', 't-card t-auth');
+  card.appendChild(h('div', 't-brand', 'Elige tu contraseña'));
+  card.appendChild(h('p', 't-muted', 'Entraste con una contraseña temporal del equipo del juego. Cámbiala para seguir.'));
+  const form = h('form');
+  const cur = input('password', 'La temporal que te dieron');
+  const next = input('password', 'Mínimo 8 caracteres');
+  const again = input('password', 'Repítela');
+  form.appendChild(field('Contraseña temporal', cur));
+  form.appendChild(field('Contraseña nueva', next));
+  form.appendChild(field('Repite la nueva', again));
+  const msg = h('div', 't-msg');
+  form.appendChild(msg);
+  const submit = h('button', 't-btn primary', 'Guardar y entrar');
+  submit.type = 'submit';
+  form.appendChild(submit);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    msg.textContent = '';
+    if (next.value !== again.value) {
+      msg.textContent = 'Las dos contraseñas nuevas no son iguales.';
+      return;
+    }
+    try {
+      await api('/api/teacher/password', { current: cur.value, password: next.value });
+      if (state.teacher) state.teacher.mustChangePass = false;
+      await refreshAll();
+    } catch (err) {
+      msg.textContent = errMsg(err);
+    }
+  });
+  card.appendChild(form);
+  card.appendChild(
+    btn('Cerrar sesión', async () => {
+      await api('/api/teacher/logout', {});
+      state.teacher = null;
+      render();
+    }, 't-btn small')
+  );
+  wrap.appendChild(card);
+  cur.focus();
+}
+
 function renderSidebar(): HTMLElement {
   const side = h('div', 't-card');
   side.appendChild(h('div', 't-block-title', 'Mis clases'));
@@ -415,6 +468,19 @@ function renderClass(main: HTMLElement, rep: Report): void {
     }, 't-btn small')
   );
   head.appendChild(codeBox);
+  // v0.26.0: el grado de la clase (el equipo del juego puede apagar bloques para un grado)
+  const gradeSel = h('select', 't-input');
+  for (const g of ['', ...GRADES]) {
+    const o = h('option', '', g ? gradeLabel(g) : 'Grado: sin elegir');
+    o.value = g;
+    gradeSel.appendChild(o);
+  }
+  gradeSel.value = rep.class.grade ?? '';
+  gradeSel.title = 'Grado de la clase';
+  gradeSel.addEventListener('change', () => {
+    void api(`/api/teacher/classes/${rep.class.id}`, { grade: gradeSel.value || null }, 'PATCH').then(refreshAll);
+  });
+  head.appendChild(gradeSel);
   main.appendChild(head);
 
   const actions = h('div', 't-row');
@@ -809,8 +875,6 @@ const STATUS_LABEL: Record<TeacherEntity['status'], string> = {
   revision: '⏳ En revisión',
   aprobada: '✅ Publicada'
 };
-const REGION_LABEL: Record<string, string> = { COSTA: '🌊 Costa', SIERRA: '⛰️ Sierra' };
-const ZONE_LABEL: Record<string, string> = { NORTE: 'Norte', CENTRO: 'Centro', SUR: 'Sur' };
 
 function warningList(list: ContentWarning[]): HTMLElement {
   const box = h('div', 't-warnings');
@@ -992,7 +1056,10 @@ function renderBlock(body: HTMLElement, rep: Report, b: TeacherBlock): void {
     tr.appendChild(h('td', '', e.yearLabel || '—'));
     tr.appendChild(h('td', '', [e.region ? REGION_LABEL[e.region] : '', e.zona ? ZONE_LABEL[e.zona] : ''].filter(Boolean).join(' · ') || '—'));
     tr.appendChild(h('td', 't-muted', e.tags.join(', ') || '—'));
-    tr.appendChild(h('td', '', STATUS_LABEL[e.status]));
+    const st = h('td', '', STATUS_LABEL[e.status]);
+    // v0.26.0: el admin la devolvió con una nota
+    if (e.status === 'borrador' && e.reviewNote) st.appendChild(h('div', 't-pct bad', `↩️ Devuelta: ${e.reviewNote}`));
+    tr.appendChild(st);
     const act = h('td');
     const row = h('div', 't-row');
     row.appendChild(btn('Editar', () => entityForm(b, e), 't-btn small'));
@@ -1030,54 +1097,6 @@ function cleanTag(t: string): string {
 }
 
 /** Texto del año a partir del número: -1200 → «1200 a.C.». */
-function autoYearLabel(year: number | null): string {
-  if (year === null) return '';
-  return year < 0 ? `${-year} a.C.` : `${year} d.C.`;
-}
-
-/** Vista previa de la página del Códice (todo con textContent: el texto es del profesor). */
-function codexPreview(e: EntityDraft): HTMLElement {
-  const page = h('div', 't-codex-page');
-  const top = h('div', 't-codex-top');
-  const glyph = h('span', 't-codex-glyph', e.symbol);
-  glyph.style.color = e.color;
-  glyph.style.borderColor = e.color;
-  top.appendChild(glyph);
-  const titles = h('div');
-  titles.appendChild(h('div', 't-codex-title', e.name || 'Nombre de la ficha'));
-  const meta = [e.periodName, e.yearLabel || autoYearLabel(e.year)].filter(Boolean).join(' · ');
-  titles.appendChild(h('div', 't-codex-meta', meta || 'Periodo · año'));
-  top.appendChild(titles);
-  page.appendChild(top);
-  const chips = h('div', 't-row');
-  for (const c of [e.region ? REGION_LABEL[e.region] : '', e.zona ? ZONE_LABEL[e.zona] : '', e.era === 'AC' ? 'a.C.' : 'd.C.', ...e.tags]) {
-    if (c) chips.appendChild(h('span', 't-codex-chip', c));
-  }
-  page.appendChild(chips);
-  if (e.summary) page.appendChild(h('p', 't-codex-summary', e.summary));
-  for (const para of e.codexText.split(/\n{2,}|\n/)) if (para.trim()) page.appendChild(h('p', '', para.trim()));
-  if (e.relicName || e.hito) {
-    const box = h('div', 't-codex-relic');
-    if (e.relicName) box.appendChild(h('div', '', `${e.relicIcon || '🏺'} ${e.relicName}`));
-    if (e.hito) box.appendChild(h('div', 't-muted', `Hito: ${e.hito}`));
-    page.appendChild(box);
-  }
-  if (e.hint) page.appendChild(h('p', 't-codex-hint', `«${e.hint}»`));
-  if (e.wall) {
-    const parsed = parseWallTemplate(e.wall);
-    const wall = h('div', 't-codex-wall');
-    wall.appendChild(h('div', 't-muted', 'Muro del Cronista'));
-    if (parsed) {
-      let txt = parsed.parts[0];
-      parsed.gaps.forEach((_, i) => (txt += '[ ___ ]' + parsed.parts[i + 1]));
-      wall.appendChild(h('div', '', txt));
-      if (parsed.gaps.length) wall.appendChild(h('div', 't-muted', `Tablillas: ${parsed.gaps.join(' · ')}`));
-    } else wall.appendChild(h('div', 't-pct bad', 'Llaves sin cerrar'));
-    page.appendChild(wall);
-  }
-  return page;
-}
-
 function entityForm(b: TeacherBlock, edit: TeacherEntity | null): void {
   const draft: EntityDraft = edit ? { ...emptyEntity(), ...edit, tags: [...edit.tags] } : emptyEntity();
   modal(edit ? `Editar ficha — ${edit.name}` : `Nueva ficha — ${b.name}`, (card, close) => {
@@ -1236,7 +1255,8 @@ function entityForm(b: TeacherBlock, edit: TeacherEntity | null): void {
     row.appendChild(btn('Cancelar', close));
     form.appendChild(row);
     form.appendChild(msg);
-    form.appendChild(h('p', 't-muted', 'Hasta que exista la revisión del admin, publicar deja la ficha lista para el juego.'));
+    if (edit?.reviewNote) form.insertBefore(h('div', 't-msg', `↩️ El equipo del juego la devolvió: ${edit.reviewNote}`), form.firstChild);
+    form.appendChild(h('p', 't-muted', 'Al publicar, la ficha pasa a revisión del equipo del juego y entra al juego cuando la aprueban. Si la publicas sin cambios, sigue aprobada.'));
     refresh();
   });
 }

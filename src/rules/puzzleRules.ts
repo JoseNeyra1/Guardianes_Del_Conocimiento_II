@@ -1,5 +1,6 @@
 import { CODEX_ENTITIES, type CodexEntity } from '../data/codexEntities';
 import { SeededRng } from './prng';
+import { renderWall } from './puzzles/muro';
 import { isOrthogonalStep } from './puzzles/nazca';
 import { BASIC_PUZZLE_KIND, PUZZLE_FORMATS } from './puzzles/registry';
 import { MAX_NODES, MIN_NODES, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzles/types';
@@ -71,6 +72,7 @@ export function createPuzzleInstance(kind: PuzzleKind, seed: string, opts: Puzzl
         failed: false,
         trail: [],
         trailBy: null,
+        binOf: {},
         distractors: 0,
         solved: false,
         mistakes: 0,
@@ -275,4 +277,76 @@ export function nazcaStep(state: PuzzleRoomState, by: string, cell: number | nul
     return { kind: 'solved' };
   }
   return { kind: 'advance' };
+}
+
+/**
+ * v0.22.2 BALANZAS: pone la pieza en el altar `idx` (o en el suelo con null). Un altar admite
+ * varias piezas.
+ */
+export function placePieceOnAltar(state: PuzzleRoomState, pieceId: string, idx: number | null): void {
+  if (state.solved || state.kind !== 'BALANZAS') return;
+  const p = state.pedestals.find((q) => q.id === pieceId);
+  if (p) p.placedOnNode = idx;
+}
+
+/** v0.22.2 BALANZAS: valida en el cofre (cada pieza en su altar y las distractoras fuera). */
+export function validateBalanzas(state: PuzzleRoomState): PuzzleActionResult {
+  if (state.solved || state.kind !== 'BALANZAS') return { solvedNow: false, mistakeNow: false, progressText: '' };
+  if (!state.pedestals.some((p) => p.placedOnNode !== null)) {
+    return { solvedNow: false, mistakeNow: false, progressText: 'Lleva las reliquias a los altares antes de validar.' };
+  }
+  if (state.pedestals.every((p) => p.placedOnNode === (state.binOf[p.id] ?? null))) {
+    state.solved = true;
+    return { solvedNow: true, mistakeNow: false, progressText: '¡Las balanzas se equilibran! Cofre desbloqueado.' };
+  }
+  state.mistakes += 1;
+  state.chestTier = computeChestTier(state.mistakes);
+  return {
+    solvedNow: false,
+    mistakeNow: true,
+    progressText: `¡Las balanzas se inclinan! Hay reliquias en el altar equivocado (o faltan). Cofre: ${state.chestTier}`
+  };
+}
+
+/**
+ * v0.22.2 MURO: encaja la tablilla en el primer hueco libre de la inscripción. Si no es la que va
+ * ahí, cuenta como error (la tablilla vuelve al suelo).
+ */
+export function insertTablet(state: PuzzleRoomState, tabletId: string): PuzzleActionResult & { accepted: boolean } {
+  const w = state.wall;
+  if (state.solved || state.kind !== 'MURO' || !w) return { solvedNow: false, mistakeNow: false, progressText: '', accepted: false };
+  if (w.answers[w.filled] !== tabletId) {
+    state.mistakes += 1;
+    state.chestTier = computeChestTier(state.mistakes);
+    return {
+      solvedNow: false,
+      mistakeNow: true,
+      accepted: false,
+      progressText: `¡Esa tablilla no va en el hueco ${w.filled + 1}! Cae al suelo. Cofre: ${state.chestTier}`
+    };
+  }
+  const tab = state.pedestals.find((p) => p.id === tabletId);
+  if (tab) {
+    tab.used = true;
+    tab.placedOnNode = null;
+  }
+  w.filled += 1;
+  state.noteText = wallNoteText(state);
+  if (w.filled === w.answers.length) {
+    state.solved = true;
+    return { solvedNow: true, mistakeNow: false, accepted: true, progressText: '¡La crónica está completa! Cofre desbloqueado.' };
+  }
+  return { solvedNow: false, mistakeNow: false, accepted: true, progressText: `Tablilla encajada (${w.filled}/${w.answers.length}).` };
+}
+
+/** v0.22.2 MURO: la frase del pilar con lo que ya se llenó. */
+export function wallSentence(state: PuzzleRoomState): string {
+  const w = state.wall;
+  if (!w) return '';
+  const words = w.answers.map((id) => state.pedestals.find((p) => p.id === id)?.relicName ?? '');
+  return renderWall(w, words);
+}
+
+function wallNoteText(state: PuzzleRoomState): string {
+  return `${wallSentence(state)}\n\nPista: ${state.wall?.hint ?? ''}.\n\nCarga las tablillas con [E] y encájalas en el pilar, en orden: cada una llena el primer hueco libre.`;
 }

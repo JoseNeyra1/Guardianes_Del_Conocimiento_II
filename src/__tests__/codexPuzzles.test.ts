@@ -21,7 +21,7 @@ import { PROBLEM_PILLAR, PUZZLE_CHEST } from '../sim/room/puzzle';
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe('salas de acertijo del Códice modular (v0.22.0)', () => {
-  for (const kind of ALL_PUZZLE_KINDS.filter((k) => k !== 'NAZCA')) {
+  for (const kind of (['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES', 'ALTAR'] as PuzzleKind[])) {
     it(`${kind}: 1000 semillas, todas con solución y de 3 a 6 nodos`, () => {
       const def = PUZZLE_FORMATS[kind];
       const sizes = new Set<number>();
@@ -107,8 +107,13 @@ describe('posiciones de los nodos (v0.22.0)', () => {
           expect(dist(pts[i], PUZZLE_CHEST)).toBeGreaterThanOrEqual(120);
           for (let j = 0; j < i; j++) expect(dist(pts[i], pts[j])).toBeGreaterThanOrEqual(110);
         }
+        // v0.22.2: las 8 piezas caben lejos de los nodos, el cofre y entre sí (sin la fila de reserva)
         const peds = pedestalStartSpots(pts, doors, 8);
         expect(peds).toHaveLength(8);
+        for (const q of peds) {
+          for (const node of pts) expect(dist(q, node)).toBeGreaterThanOrEqual(70);
+          expect(dist(q, PUZZLE_CHEST)).toBeGreaterThanOrEqual(100);
+        }
       }
     });
   }

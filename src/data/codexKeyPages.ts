@@ -24,7 +24,7 @@ export function chronologyPageHtml(entities: readonly CodexEntity[] = CODEX_ENTI
     .map((e) => `<tr><td>${e.order}.º</td><td>${glyph(e)}</td><td>${e.shortName}</td><td>${e.periodName}</td><td>${e.yearLabel}</td></tr>`)
     .join('');
   return `
-      <p class="codex-p">Hoja clave de las salas de <strong>INTERRUPTORES</strong>. Ordena las culturas por periodo, de la más antigua (1.º) a la más reciente:</p>
+      <p class="codex-p">Hoja clave de las salas de <strong>INTERRUPTORES</strong> (ordena las culturas por periodo, de la más antigua a la más reciente) y del <strong>MURO DEL CRONISTA</strong> (completa la crónica con la cultura, su año, su periodo, su región y su reliquia):</p>
       <table class="codex-mini-table">
         <thead><tr><th>Periodo</th><th>Glifo</th><th>Cultura</th><th>Nombre del periodo</th><th>Inicio aprox.</th></tr></thead>
         <tbody>${rows}</tbody>
@@ -40,7 +40,7 @@ export function regionsPageHtml(entities: readonly CodexEntity[] = CODEX_ENTITIE
     return `<div class="codex-craft-cell"><span>${c.icon} <strong>${c.label}:</strong> ${list.join(', ') || '—'}</span></div>`;
   }).join('');
   return `
-      <p class="codex-p">Hoja clave de las salas de <strong>ANTORCHAS</strong> (enciende solo las que cumplen la condición del pilar y valida en el cofre), del <strong>ALTAR DE SACRIFICIO</strong> (rompe con tu arma las que NO la cumplen) y de las <strong>LÍNEAS DE NAZCA</strong> (pisa solo las baldosas que la cumplen):</p>
+      <p class="codex-p">Hoja clave de las salas de <strong>ANTORCHAS</strong> (enciende solo las que cumplen la condición del pilar y valida en el cofre), del <strong>ALTAR DE SACRIFICIO</strong> (rompe con tu arma las que NO la cumplen) de las <strong>LÍNEAS DE NAZCA</strong> (pisa solo las baldosas que la cumplen) y de las <strong>BALANZAS</strong> (lleva cada reliquia al altar de su región, zona o era; Lima es del CENTRO):</p>
       <div class="codex-craft-grid">${cells}</div>
       <p class="codex-p">La <strong>Sierra</strong> son los Andes (valles altos); la <strong>Costa</strong>, el desierto junto al océano Pacífico. Tiahuanaco está en el <strong>Altiplano</strong> (ni costa ni sierra), y Caral, Chavín y Wari no entran en las salas de norte o sur.</p>
     `;

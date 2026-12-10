@@ -7,11 +7,11 @@
 import WebSocket from 'ws';
 import * as game from '../dist-server/game.mjs';
 
-const { MSG, PROTOCOL_VERSION, BTN, encode, decodeServer, createMatch, addMatchPlayer, applySnapshot, runOf, roomNodePositions, roomNazcaLayout, nazcaCellCenter, PUZZLE_CHEST } = game;
+const { MSG, PROTOCOL_VERSION, BTN, encode, decodeServer, createMatch, addMatchPlayer, applySnapshot, runOf, roomNodePositions, roomNazcaLayout, nazcaCellCenter, PUZZLE_CHEST, PROBLEM_PILLAR } = game;
 const URL = `ws://localhost:${process.env.GAME_PORT ?? 3001}/ws`;
 // v0.22.1: también el Altar de Sacrificio y las Líneas de Nazca (solo salen con la depuración)
-const KINDS = ['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES', 'ALTAR', 'NAZCA'];
-const LIMIT_MS = 120000;
+const KINDS = ['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES', 'ALTAR', 'NAZCA', 'BALANZAS', 'MURO'];
+const LIMIT_MS = 300000;
 
 const results = {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -131,6 +131,38 @@ async function attack(st, aim) {
   await sleep(450);
 }
 
+/** Agarra la pieza `id`: se acerca por el lado más alejado de las otras piezas. */
+async function grab(st, id) {
+  const sides = [[0, 36, -Math.PI / 2], [0, -36, Math.PI / 2], [36, 0, Math.PI], [-36, 0, 0]];
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const ped = st.match.puzzle.pedestals.find((q) => q.id === id);
+    if (!ped) return false;
+    const others = st.match.puzzle.pedestals.filter((q) => q.id !== id && !q.carriedBy);
+    const score = ([ox, oy]) => Math.min(999, ...others.map((o) => Math.hypot(ped.x + ox - o.x, ped.y + oy - o.y)));
+    const [ox, oy, aim] = [...sides].sort((p, q) => score(q) - score(p))[attempt];
+    await walkTo(st, ped.x + ox, ped.y + oy, 8);
+    await pressE(st, aim);
+    const mine = st.match.puzzle.pedestals.find((q) => q.carriedBy === st.me);
+    if (mine?.id === id) return true;
+    // Tomó otra: la devuelve donde estaba (al mismo sitio, con [E] otra vez)
+    if (mine) await pressE(st, aim);
+  }
+  return false;
+}
+
+/** Lleva la pieza que carga al nodo `idx` y la deja ahí (prueba por los cuatro lados). */
+async function placeAt(st, id, node, idx) {
+  for (const [ox, oy, aim] of [[0, 40, -Math.PI / 2], [0, -40, Math.PI / 2], [40, 0, Math.PI], [-40, 0, 0]]) {
+    await walkTo(st, node.x + ox, node.y + oy, 10);
+    await pressE(st, aim);
+    const st2 = roomOf(st)?.puzzle?.pedestals.find((q) => q.id === id);
+    if (st2?.placedOnNode === idx) return true;
+    // Si la soltó en el suelo, la vuelve a agarrar
+    if (!st.match.puzzle.pedestals.find((q) => q.id === id)?.carriedBy && !(await grab(st, id))) return false;
+  }
+  return false;
+}
+
 async function waitFor(fn, ms = 6000) {
   const t = Date.now();
   while (Date.now() - t < ms) {
@@ -172,6 +204,30 @@ async function solve(st, kind) {
       await walkTo(st, nodes[i].x, nodes[i].y + 56, 10);
       await attack(st, -Math.PI / 2);
     }
+  } else if (kind === 'BALANZAS') {
+    // v0.22.2: cada reliquia a su altar; las distractoras se quedan en el suelo
+    for (const piece of pz.pedestals) {
+      const bin = pz.binOf[piece.id];
+      if (bin === null) continue;
+      if (!(await grab(st, piece.id))) {
+        const sp = st.match.puzzle.pedestals.find((q) => q.id === piece.id);
+        const me = meOf(st).body;
+        res.why = `no agarró ${piece.relicName} en (${Math.round(sp?.x)},${Math.round(sp?.y)}); jugador en (${Math.round(me.x)},${Math.round(me.y)}); lleva ${st.match.puzzle.pedestals.find((q) => q.carriedBy === st.me)?.id ?? 'nada'}`;
+        break;
+      }
+      await placeAt(st, piece.id, nodes[bin], bin);
+    }
+    await openChest(st); // validar
+  } else if (kind === 'MURO') {
+    // v0.22.2: las tablillas al pilar, en el orden de los huecos
+    for (const id of pz.wall.answers) {
+      if (!(await grab(st, id))) {
+        res.why = `no agarró ${id}`;
+        break;
+      }
+      await walkTo(st, PROBLEM_PILLAR.x, PROBLEM_PILLAR.y + 62, 12);
+      await pressE(st, -Math.PI / 2);
+    }
   } else if (kind === 'NAZCA') {
     const l = roomNazcaLayout(room);
     for (const cell of pz.board.path) {
@@ -181,23 +237,16 @@ async function solve(st, kind) {
   } else {
     for (let i = 0; i < nodes.length; i++) {
       const want = pz.pedestals.find((q) => q.conceptId === pz.nodes[i].entityId);
-      const ped = st.match.puzzle.pedestals.find((q) => q.id === want.id);
-      // Se acerca por abajo, arriba o los lados hasta agarrarlo
-      for (const [ox, oy, aim] of [[0, 44, -Math.PI / 2], [0, -44, Math.PI / 2], [44, 0, Math.PI], [-44, 0, 0]]) {
-        await walkTo(st, ped.x + ox, ped.y + oy, 12);
-        await pressE(st, aim);
-        if (st.match.puzzle.pedestals.find((q) => q.id === want.id)?.carriedBy) break;
-      }
-      if (!st.match.puzzle.pedestals.find((q) => q.id === want.id)?.carriedBy) {
+      if (!(await grab(st, want.id))) {
         res.why = `no agarró ${want.relicName}`;
         break;
       }
-      await walkTo(st, nodes[i].x, nodes[i].y + 30, 12);
-      await pressE(st, Math.PI / 2);
+      await placeAt(st, want.id, nodes[i], i);
     }
   }
   await waitFor(() => roomOf(st)?.puzzle?.solved, 3000);
   res.solved = !!roomOf(st)?.puzzle?.solved;
+  if (!res.solved && roomOf(st)?.puzzle?.pedestals?.length) res.placed = roomOf(st).puzzle.pedestals.map((q) => `${q.id}@${q.placedOnNode}${kind === 'BALANZAS' ? '/' + pz.binOf[q.id] : ''}`).join(' ');
   res.mistakes = roomOf(st)?.puzzle?.mistakes;
   if (res.solved) {
     await openChest(st);
@@ -227,6 +276,6 @@ for (const kind of KINDS) {
   console.log(JSON.stringify(r));
 }
 const fine = all.length === KINDS.length && all.every((r) => r.ok);
-console.log(fine ? `OK: las ${KINDS.length} salas resueltas por el servidor (cofre ×2 en coop)` : 'FALLÓ');
+console.log(fine ? `OK: las ${KINDS.length} salas resueltas por el servidor (cofre ×2 en coop)` : `FALLÓ (${all.length}/${KINDS.length} salas probadas)`);
 console.log('avisos:', [...new Set(host.toasts)].slice(-12).join(' | '));
 process.exit(fine ? 0 : 1);

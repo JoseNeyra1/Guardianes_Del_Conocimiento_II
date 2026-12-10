@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import type { DungeonRoom } from '../rules/dungeonGenerator';
-import { NODE_LABELS, PUZZLE_FORMATS, type MovablePedestalState, type PuzzleRoomState } from '../rules/puzzleRules';
+import { NODE_LABELS, PUZZLE_FORMATS, wallSentence, type MovablePedestalState, type PuzzleRoomState } from '../rules/puzzleRules';
 import type { SimPlayer } from '../sim/player/playerSim';
-import { PROBLEM_PILLAR, PUZZLE_CHEST, type PuzzleSim } from '../sim/room/puzzle';
+import { CARRY_KINDS, PROBLEM_PILLAR, PUZZLE_CHEST, type PuzzleSim } from '../sim/room/puzzle';
 import { nazcaCellCenter, roomNazcaLayout, roomNodePositions } from '../sim/room/puzzleLayout';
 import { ROOM_CENTER_X, ROOM_CENTER_Y } from './roomGeometry';
 import { hideNoteBanner, openPuzzleNoteModal } from '../ui/codexModal';
@@ -202,8 +202,8 @@ export class PuzzleRoomSystem {
       });
     }
 
-    // 4. En PEDESTALES, las reliquias que se cargan (la posición la lleva la simulación)
-    if (puzzle.kind === 'PEDESTALES') {
+    // 4. Las piezas que se cargan (pedestales, reliquias de las balanzas, tablillas del muro)
+    if (CARRY_KINDS.has(puzzle.kind)) {
       for (const ped of this.sim.pedestals) {
         const pState = puzzle.pedestals.find((q) => q.id === ped.id);
         if (!pState) continue;
@@ -238,7 +238,7 @@ export class PuzzleRoomSystem {
     if (room.chestOpened) return 'Cofre Abierto';
     if (puzzle.solved && puzzle.failed) return `🔓 Abrir Cofre ${puzzle.chestTier} (empobrecido) [E]`;
     if (puzzle.solved) return `🔓 Abrir Cofre ${puzzle.chestTier} [E]`;
-    if (puzzle.kind !== 'ANTORCHAS' && puzzle.kind !== 'PEDESTALES') return `🔒 Cofre (${puzzle.chestTier})`;
+    if (puzzle.kind !== 'ANTORCHAS' && puzzle.kind !== 'PEDESTALES' && puzzle.kind !== 'BALANZAS') return `🔒 Cofre (${puzzle.chestTier})`;
     return `🔒 Cofre (${puzzle.chestTier})\n⚙️ Validar [E]`;
   }
 
@@ -300,6 +300,17 @@ export class PuzzleRoomSystem {
           sg.strokeRect(pos.x - 48, pos.y - 48, 96, 96);
         }
         st.setText(lit ? '🔥 ON [E]' : '⚫ OFF [E]').setColor(lit ? '#fdba74' : '#94a3b8');
+      } else if (puzzle.kind === 'BALANZAS') {
+        // v0.22.2: altar de categoría (plato de la balanza) que recibe varias reliquias
+        const count = puzzle.pedestals.filter((q) => q.placedOnNode === idx).length;
+        sg.fillStyle(0x110c15, 1);
+        sg.fillCircle(pos.x, pos.y + 4, 66);
+        sg.fillStyle(count ? 0x3f2f12 : 0x29241f, 0.96);
+        sg.fillCircle(pos.x, pos.y + 4, 60);
+        sg.lineStyle(3, puzzle.nodes[idx].colorHex, 1);
+        sg.strokeCircle(pos.x, pos.y + 4, 60);
+        this.nodeGlyphTexts[idx]?.setPosition(pos.x, pos.y - 56).setFontSize(26);
+        st.setText(`${puzzle.nodes[idx].name} · ${count}`).setColor('#fde68a').setPosition(pos.x, pos.y + 76);
       } else {
         // PEDESTALES: base receptora tallada en piedra
         const hasPedestal = puzzle.pedestals.some((p) => p.placedOnNode === idx);
@@ -376,17 +387,34 @@ export class PuzzleRoomSystem {
     const p = me.body;
     if (this.problemPillarLabel) {
       const nearPillar = this.sim.isNearPillar(me.id, p.x, p.y);
-      this.problemPillarLabel
-        .setText(nearPillar ? '📜 [E] Leer Problema' : '🗿 Leer Problema [E]')
-        .setColor(nearPillar ? '#fde047' : '#fef3c7');
+      if (puzzle.kind === 'MURO' && puzzle.wall) {
+        // v0.22.2: de lejos, garabatos; de cerca, la frase con sus huecos
+        const near = Math.hypot(p.x - PROBLEM_PILLAR_X, p.y - PROBLEM_PILLAR_Y) < 170;
+        const carrying = this.sim.carriedBy(me.id) !== null;
+        const head = carrying && near ? '🪨 [E] Encajar tablilla' : nearPillar ? '📜 [E] Leer el Muro' : '🗿 Muro del Cronista';
+        this.problemPillarLabel
+          .setOrigin(0.5, 1)
+          .setWordWrapWidth(460)
+          .setText(near ? `${head}\n${wallSentence(puzzle)}` : `${head}\n᚛ ⟡ ◦ ⌇ ◦ ⟡ ◦ ⌇ ᚜`)
+          .setColor(near ? '#fde047' : '#fef3c7');
+      } else {
+        this.problemPillarLabel
+          .setText(nearPillar ? '📜 [E] Leer Problema' : '🗿 Leer Problema [E]')
+          .setColor(nearPillar ? '#fde047' : '#fef3c7');
+      }
     }
     this.render(room);
 
-    if (puzzle.kind !== 'PEDESTALES') return;
+    if (!CARRY_KINDS.has(puzzle.kind)) return;
     const nearestGrabbableId = this.sim.nearestGrabbable(room, me.id, p.x, p.y);
     for (const pv of this.pedestals) {
       const ped = this.sim.pedestals.find((q) => q.id === pv.id);
-      if (!ped) continue;
+      if (!ped) {
+        // Tablilla ya encajada en el muro
+        pv.sprite.setVisible(false);
+        pv.label.setVisible(false);
+        continue;
+      }
       pv.sprite.setPosition(ped.x, ped.y);
       // v0.13.4: el que cargas tú (dorado, con su ayuda) o el que carga un compañero (azulado)
       if (ped.carriedBy && ped.carriedBy !== me.id) {

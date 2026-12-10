@@ -2,7 +2,10 @@ import type { DungeonRoom } from '../../rules/dungeonGenerator';
 import {
   NODE_LABELS,
   breakStatue,
+  insertTablet,
   nazcaStep,
+  placePieceOnAltar,
+  validateBalanzas,
   placePedestalOnBase,
   pressSequentialButton,
   toggleBooleanTorch,
@@ -10,6 +13,7 @@ import {
   validatePairsPedestals,
   type ChestTier,
   type PuzzleActionResult,
+  type PuzzleKind,
   type PuzzleRoomState
 } from '../../rules/puzzleRules';
 import { emit } from '../events';
@@ -62,6 +66,18 @@ export const PUZZLE_REACH = {
 } as const;
 const STEP_COOLDOWN_MS = 480;
 
+/** Formatos con piezas que se cargan con [E] (pedestales, piezas de las balanzas, tablillas del muro). */
+export const CARRY_KINDS: ReadonlySet<PuzzleKind> = new Set<PuzzleKind>(['PEDESTALES', 'BALANZAS', 'MURO']);
+/** v0.22.2: dónde quedan las piezas dentro de un altar de las balanzas (hasta 6). */
+const ALTAR_SLOTS = [
+  { x: -24, y: -14 },
+  { x: 24, y: -14 },
+  { x: -24, y: 22 },
+  { x: 24, y: 22 },
+  { x: 0, y: -40 },
+  { x: 0, y: 46 }
+];
+
 const clamp = (v: number, min: number, max: number) => (v < min ? min : v > max ? max : v);
 const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(bx - ax, by - ay);
 
@@ -103,14 +119,15 @@ export class PuzzleSim {
     this.changed();
   }
 
-  /** Arma el acertijo de la sala: en PEDESTALES coloca las reliquias (en su base, en el suelo o al inicio). */
+  /** Arma el acertijo de la sala: coloca las piezas que se cargan (en su base, en el suelo o al inicio). */
   build(room: DungeonRoom): void {
     this.clear();
     const puzzle = room.puzzle;
-    if (!puzzle || puzzle.kind !== 'PEDESTALES') return;
+    if (!puzzle || !CARRY_KINDS.has(puzzle.kind)) return;
     const nodes = roomNodePositions(room);
     const starts = pedestalStartSpots(nodes, roomDoorDirs(room), puzzle.pedestals.length);
     puzzle.pedestals.forEach((ps, idx) => {
+      if (ps.used) return; // tablilla ya encajada en el muro
       const raw =
         ps.placedOnNode !== null && nodes[ps.placedOnNode]
           ? nodes[ps.placedOnNode]
@@ -124,6 +141,23 @@ export class PuzzleSim {
         carriedBy: null
       });
     });
+    if (puzzle.kind === 'BALANZAS') roomNodePositions(room).forEach((_, i) => this.relayoutAltar(room, puzzle, i));
+  }
+
+  /** v0.22.2 BALANZAS: acomoda las piezas puestas en el altar `idx`. */
+  private relayoutAltar(room: DungeonRoom, puzzle: PuzzleRoomState, idx: number): void {
+    const pos = roomNodePositions(room)[idx];
+    if (!pos) return;
+    puzzle.pedestals
+      .filter((q) => q.placedOnNode === idx)
+      .forEach((q, k) => {
+        const sp = this.pedestals.find((s) => s.id === q.id);
+        const off = ALTAR_SLOTS[k % ALTAR_SLOTS.length];
+        if (sp && !sp.carriedBy) {
+          sp.x = pos.x + off.x;
+          sp.y = pos.y + off.y;
+        }
+      });
   }
 
   /** Sólidos que frenan al jugador: el pilar del problema y los pedestales que no se cargan. */
@@ -135,8 +169,9 @@ export class PuzzleSim {
         if (!room.puzzle!.broken[i]) out.push({ x: n.x - STATUE_BODY.w / 2, y: n.y + STATUE_BODY.dy - STATUE_BODY.h / 2, w: STATUE_BODY.w, h: STATUE_BODY.h });
       });
     }
+    const onAltar = new Set(room.puzzle.kind === 'BALANZAS' ? room.puzzle.pedestals.filter((q) => q.placedOnNode !== null).map((q) => q.id) : []);
     for (const p of this.pedestals) {
-      if (p.carriedBy) continue;
+      if (p.carriedBy || onAltar.has(p.id)) continue;
       out.push({ x: p.x - PEDESTAL_SIZE / 2, y: p.y - PEDESTAL_SIZE / 2, w: PEDESTAL_SIZE, h: PEDESTAL_SIZE });
     }
     return out;
@@ -294,16 +329,22 @@ export class PuzzleSim {
     if (puzzle.solved) return null;
 
     // 2. Con un pedestal en las manos: encajarlo en una base o soltarlo en el suelo
-    const carried = puzzle.kind === 'PEDESTALES' ? this.carriedBy(p.id) : null;
+    const carried = CARRY_KINDS.has(puzzle.kind) ? this.carriedBy(p.id) : null;
     if (carried) {
       this.placeCarried(room, puzzle, p, carried, facingAngle);
       return null;
     }
 
     // 3. Junto al cofre cerrado: hace de altar de validación
-    if (this.isNearChest(x, y)) {
+    // v0.22.2: si hay una pieza pegada al jugador (y más cerca que el cofre), [E] la agarra en vez de validar
+    const grabFirst = CARRY_KINDS.has(puzzle.kind) ? this.nearestGrabbable(room, p.id, x, y) : null;
+    const grabPed = grabFirst ? this.pedestals.find((q) => q.id === grabFirst) : null;
+    const pieceCloser = grabPed ? dist(x, y, grabPed.x, grabPed.y) < Math.min(48, dist(x, y, PUZZLE_CHEST.x, PUZZLE_CHEST.y)) : false;
+    if (this.isNearChest(x, y) && !pieceCloser) {
       if (puzzle.kind === 'ANTORCHAS') this.report(validateBooleanTorches(puzzle), false);
       else if (puzzle.kind === 'PEDESTALES') this.report(validatePairsPedestals(puzzle), false);
+      else if (puzzle.kind === 'BALANZAS') this.report(validateBalanzas(puzzle), false);
+      else if (puzzle.kind === 'MURO') this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando completes la inscripción del pilar con las tablillas.' });
       else if (puzzle.kind === 'ALTAR') this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando rompas con tu arma las estatuas que no cumplen la regla.' });
       else if (puzzle.kind === 'NAZCA') this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando traces la línea de la S a la E en el tablero.' });
       else this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando pulses los interruptores en el orden correcto.' });
@@ -325,14 +366,25 @@ export class PuzzleSim {
       if (this.findNearestNode(room, x, y, PUZZLE_REACH.node) !== null) this.fx({ k: 'toast', msg: 'Las estatuas se rompen con tu arma (clic), no con [E].' });
       return null;
     }
-    if (puzzle.kind !== 'PEDESTALES') return null;
-    // PEDESTALES: agarrar el pedestal más cercano
+    if (!CARRY_KINDS.has(puzzle.kind)) return null;
+    // PEDESTALES, BALANZAS y MURO: agarrar la pieza más cercana
     const grab = this.nearestGrabbable(room, p.id, x, y);
     if (grab) {
       this.pedestals.find((q) => q.id === grab)!.carriedBy = p.id;
-      placePedestalOnBase(puzzle, grab, null);
+      if (puzzle.kind === 'PEDESTALES') placePedestalOnBase(puzzle, grab, null);
+      if (puzzle.kind === 'BALANZAS') {
+        const from = puzzle.pedestals.find((q) => q.id === grab)?.placedOnNode ?? null;
+        placePieceOnAltar(puzzle, grab, null);
+        if (from !== null) this.relayoutAltar(room, puzzle, from);
+      }
       this.fx({ k: 'sfx', name: 'puzzleStepOk' });
-      this.fx({ k: 'toast', msg: 'Pilar agarrado — Acércate a una base y pulsa [E] para encajarlo.' });
+      const msg =
+        puzzle.kind === 'MURO'
+          ? 'Tablilla agarrada — Llévala al pilar y pulsa [E] para encajarla.'
+          : puzzle.kind === 'BALANZAS'
+            ? 'Reliquia agarrada — Llévala a un altar y pulsa [E] para dejarla.'
+            : 'Pilar agarrado — Acércate a una base y pulsa [E] para encajarlo.';
+      this.fx({ k: 'toast', msg });
       this.changed();
     }
     return null;
@@ -345,7 +397,32 @@ export class PuzzleSim {
       return;
     }
     const { x, y } = p.body;
-    const idx = this.findNearestNode(room, x, y, PUZZLE_REACH.pairsSlot);
+    // v0.22.2 MURO: junto al pilar, la tablilla se encaja en el primer hueco libre
+    if (puzzle.kind === 'MURO' && dist(x, y, PROBLEM_PILLAR.x, PROBLEM_PILLAR.y + 12) < PUZZLE_REACH.pillar + 10) {
+      const res = insertTablet(puzzle, ped.id);
+      if (res.accepted) {
+        ped.carriedBy = null;
+        this.pedestals = this.pedestals.filter((q) => q.id !== ped.id);
+        this.report(res);
+        return;
+      }
+      this.report(res);
+      // La que no va cae al suelo junto al pilar
+    }
+    const idx = puzzle.kind === 'MURO' ? null : this.findNearestNode(room, x, y, PUZZLE_REACH.pairsSlot);
+    if (idx !== null && puzzle.kind === 'BALANZAS') {
+      ped.carriedBy = null;
+      st.floorX = undefined;
+      st.floorY = undefined;
+      placePieceOnAltar(puzzle, ped.id, idx);
+      this.relayoutAltar(room, puzzle, idx);
+      const pos = roomNodePositions(room)[idx];
+      this.nudgePlayerClear(p, pos.x, pos.y + 40);
+      this.fx({ k: 'sfx', name: 'puzzleStepOk' });
+      this.fx({ k: 'toast', msg: `${st.relicName} en el altar ${puzzle.nodes[idx].name}. Valida en el cofre [E] cuando termines.` });
+      this.changed();
+      return;
+    }
     if (idx !== null) {
       const label = NODE_LABELS[idx];
       if (puzzle.pedestals.some((o) => o.id !== ped.id && o.placedOnNode === idx)) {
@@ -379,9 +456,9 @@ export class PuzzleSim {
     st.floorX = drop.x;
     st.floorY = drop.y;
     this.nudgePlayerClear(p, drop.x, drop.y);
-    placePedestalOnBase(puzzle, ped.id, null);
+    if (puzzle.kind === 'PEDESTALES') placePedestalOnBase(puzzle, ped.id, null);
     this.fx({ k: 'sfx', name: 'puzzleStepOk' });
-    this.fx({ k: 'toast', msg: 'Pilar soltado en el suelo.' });
+    this.fx({ k: 'toast', msg: puzzle.kind === 'MURO' ? 'Tablilla en el suelo.' : 'Pieza soltada en el suelo.' });
     this.changed();
   }
 
@@ -474,7 +551,7 @@ export class PuzzleSim {
 
     if (puzzle.kind === 'NAZCA' && !puzzle.solved) this.stepNazca(room, puzzle, p);
 
-    if (puzzle.kind !== 'PEDESTALES') return;
+    if (!CARRY_KINDS.has(puzzle.kind)) return;
     for (const ped of this.pedestals) {
       if (ped.carriedBy === p.id) {
         ped.x = clamp(p.body.x, PEDESTAL_MIN_X, PEDESTAL_MAX_X);

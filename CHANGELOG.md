@@ -15,6 +15,24 @@ Reglas para versionar:
 
 ---
 
+## [0.22.2] — alpha 0.22.2 — 2026-12-10
+
+Tercera fase del **Códice modular** (rama `codice-0.22`): dos formatos nuevos, las **Balanzas** y el **Muro del Cronista**. Igual que el Altar y Nazca, por ahora solo salen con la depuración (orden `puzzleRoom` o [T] en la sala); las partidas normales siguen con los 3 de siempre hasta la 0.22.3. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Añadido
+- **Balanzas** (`rules/puzzles/balanzas.ts`): 2 o 3 altares de categoría (por región, zona del Perú o era) alrededor del cofre y de 4 a 6 reliquias que se cargan con [E]. Cada reliquia va al altar de su cultura (un altar recibe varias); las que no son de ningún altar se dejan fuera. Se valida en el cofre: un error si hay alguna mal puesta.
+- **Muro del Cronista** (`rules/puzzles/muro.ts`): el pilar del norte muestra una crónica con 3 a 5 huecos y en la sala hay tablillas de más. Se carga una tablilla y se encaja en el pilar con [E]: llena el primer hueco libre. Si no es la que va ahí, cuenta como error y cae al suelo. De lejos el pilar muestra garabatos; de cerca, la frase con sus huecos.
+- **Cómo se marcan los huecos:** la palabra escondida va entre llaves, por ejemplo «Los {Paracas} tejieron el {Manto Ritual}» (`parseWallTemplate`). Así podrá escribir sus frases el profesor. Por ahora el juego arma las frases con los datos de cada cultura (nombre, año, periodo, región y reliquia).
+- `src/__tests__/codexPuzzles3.test.ts`: 1000 semillas de cada formato, validación de las balanzas, huecos en orden y ambas salas resueltas dentro de la simulación.
+- `tools/puzzleBot.mjs` resuelve las 7 salas contra el servidor (se acerca a cada pieza y a cada nodo por el lado más libre; límite de 5 minutos).
+
+### Cambiado
+- Las piezas que se cargan buscan sitio en una cuadrícula de toda la sala: siempre quedan lejos de los nodos, del cofre, de las puertas y de las vasijas de las esquinas, y más separadas entre sí (84 px), para que [E] no agarre la de al lado. Antes, con 6 nodos, algunas caían encima de un nodo.
+- Las hojas clave mencionan los formatos nuevos (la Línea del Tiempo sirve para el Muro; el Mapa de Regiones, para las Balanzas).
+
+### Corregido
+- Junto al cofre, si hay una pieza pegada al jugador, [E] la agarra en vez de validar (antes podía sumar un error sin querer).
+
 ## [0.22.1] — alpha 0.22.1 — 2026-12-10
 
 Segunda fase del **Códice modular** (rama `codice-0.22`): dos formatos nuevos, el **Altar de Sacrificio** y las **Líneas de Nazca**. Por ahora solo salen con la depuración (orden `puzzleRoom` o [T] en la sala); las partidas normales siguen con Interruptores, Antorchas y Pedestales hasta la 0.22.3. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

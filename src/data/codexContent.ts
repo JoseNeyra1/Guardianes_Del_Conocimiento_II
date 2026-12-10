@@ -180,3 +180,123 @@ export function toCodexEntity(e: TeacherEntity): CodexEntity {
     summary: e.summary || e.codexText.split('\n')[0].slice(0, CONTENT_LIMITS.summary)
   };
 }
+
+// ───────────────────────────── La partida (v0.25.3) ─────────────────────────────
+/**
+ * El contenido de la clase con el que se arma la partida. Lo lee el servidor al empezar (bloques
+ * activos de la clase del anfitrión) y viaja al navegador dentro de la partida, así el Códice dice
+ * lo mismo que piden las salas. `null` = invitado o clase sin bloques activos: las 10 culturas de prueba.
+ */
+export interface MatchContent {
+  /** Fichas publicadas de los bloques activos (las de esta semana). */
+  entities: CodexEntity[];
+  /** Fichas de bloques que estuvieron activos antes (repaso para rellenar). */
+  review: CodexEntity[];
+  /** Formatos permitidos (unión de los bloques activos); vacío = todos. */
+  formats: PuzzleKind[];
+  /** Huella para saber si cambió sin compararlo entero. */
+  key: string;
+}
+
+/** Lo que manda el servidor (`server.mjs` → `studentContent`): fichas como las da la base. */
+export interface RawMatchContent {
+  entities: unknown[];
+  review: unknown[];
+  formats: unknown[];
+}
+
+const REGIONS = new Set(['COSTA', 'SIERRA']);
+const ZONES = new Set(['NORTE', 'CENTRO', 'SUR']);
+const isStr = (v: unknown): v is string => typeof v === 'string';
+
+/** Valida una ficha que llega de la base y la pasa a ficha del juego (o null si no sirve). */
+export function teacherEntityFrom(raw: unknown): CodexEntity | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (!Number.isInteger(r.id) || !isStr(r.name) || !r.name || !isStr(r.symbol) || !GLYPHS.includes(r.symbol)) return null;
+  const s = (v: unknown, max: number) => (isStr(v) ? v.slice(0, max) : '');
+  const e: TeacherEntity = {
+    id: r.id as number,
+    blockId: Number.isInteger(r.blockId) ? (r.blockId as number) : 0,
+    position: 0,
+    name: s(r.name, CONTENT_LIMITS.name),
+    shortName: s(r.shortName, CONTENT_LIMITS.shortName),
+    symbol: r.symbol,
+    color: isStr(r.color) && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : '#f59e0b',
+    order: Number.isInteger(r.order) ? Math.min(99, Math.max(1, r.order as number)) : 1,
+    periodName: s(r.periodName, CONTENT_LIMITS.periodName),
+    year: Number.isInteger(r.year) ? (r.year as number) : null,
+    yearLabel: s(r.yearLabel, CONTENT_LIMITS.yearLabel),
+    region: REGIONS.has(r.region as string) ? (r.region as TeacherEntity['region']) : null,
+    zona: ZONES.has(r.zona as string) ? (r.zona as TeacherEntity['zona']) : null,
+    era: r.era === 'AC' ? 'AC' : 'DC',
+    tags: Array.isArray(r.tags) ? r.tags.filter(isStr).slice(0, CONTENT_LIMITS.tags) : [],
+    relicName: s(r.relicName, CONTENT_LIMITS.relicName),
+    relicIcon: s(r.relicIcon, CONTENT_LIMITS.relicIcon),
+    hito: s(r.hito, CONTENT_LIMITS.hito),
+    summary: s(r.summary, CONTENT_LIMITS.summary),
+    codexText: s(r.codexText, CONTENT_LIMITS.codexText),
+    hint: s(r.hint, CONTENT_LIMITS.hint),
+    wall: s(r.wall, CONTENT_LIMITS.wall),
+    status: 'aprobada'
+  };
+  return { ...toCodexEntity(e), codexText: e.codexText, hint: e.hint, wall: e.wall };
+}
+
+const KINDS = new Set<string>(['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES', 'ALTAR', 'NAZCA', 'BALANZAS', 'MURO', 'HACES', 'INTIHUATANA']);
+
+/** El contenido que llega del servidor, validado. Sin fichas publicadas activas: null (culturas de prueba). */
+export function matchContentFrom(raw: RawMatchContent | null | undefined): MatchContent | null {
+  if (!raw || !Array.isArray(raw.entities)) return null;
+  const entities = raw.entities.map(teacherEntityFrom).filter((e): e is CodexEntity => e !== null);
+  if (entities.length === 0) return null;
+  const ids = new Set(entities.map((e) => e.id));
+  const review = (Array.isArray(raw.review) ? raw.review : [])
+    .map(teacherEntityFrom)
+    .filter((e): e is CodexEntity => e !== null && !ids.has(e.id));
+  const formats = (Array.isArray(raw.formats) ? raw.formats : []).filter((f): f is PuzzleKind => isStr(f) && KINDS.has(f));
+  const base = { entities, review, formats: [...new Set(formats)] };
+  return { ...base, key: JSON.stringify(base) };
+}
+
+// ───────────────────────────── Hojas del Códice ─────────────────────────────
+/** El texto del profesor va a una hoja HTML: siempre escapado. */
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+/** Id de la hoja de una ficha del profesor en el Códice (la telemetría la usa para la matriz). */
+export const fichaPageId = (entityId: string): string => `ficha_${entityId}`;
+
+/** La hoja de una ficha del profesor: lo que escribió para que el alumno lea. */
+export function fichaPageHtml(e: CodexEntity): string {
+  const esc = escapeHtml;
+  const meta = [e.periodName, e.yearLabel].filter(Boolean).map(esc).join(' · ');
+  const paras = (e.codexText ?? '')
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p class="codex-p">${esc(p)}</p>`)
+    .join('');
+  const tags = [e.region, e.zona, e.era === 'AC' ? 'a.C.' : 'd.C.', ...e.tags].filter(Boolean).map((t) => esc(String(t))).join(' · ');
+  return `
+    <p class="codex-p" style="font-size:26px;text-align:center;margin:4px 0"><strong>${esc(e.symbol)}</strong></p>
+    ${meta ? `<p class="codex-p" style="text-align:center"><em>${meta}</em></p>` : ''}
+    ${e.summary ? `<p class="codex-p"><strong>${esc(e.summary)}</strong></p>` : ''}
+    ${paras}
+    ${e.relicName ? `<p class="codex-p">${esc(e.relicIcon || '🏺')} <strong>${esc(e.relicName)}</strong>${e.hito ? ` — ${esc(e.hito)}` : ''}</p>` : ''}
+    ${e.hint ? `<p class="codex-p"><em>«${esc(e.hint)}»</em></p>` : ''}
+    ${tags ? `<p class="codex-p" style="font-size:12px;opacity:.75">${tags}</p>` : ''}`;
+}
+
+/** v0.25.3: el contenido tal como llega en la foto del servidor (ya validado allá): se revisa la forma. */
+export function matchContentFromWire(w: unknown): MatchContent | null {
+  if (typeof w !== 'object' || w === null) return null;
+  const o = w as Partial<MatchContent>;
+  const okEntity = (e: unknown): e is CodexEntity =>
+    typeof e === 'object' && e !== null && isStr((e as CodexEntity).id) && isStr((e as CodexEntity).name) && isStr((e as CodexEntity).symbol);
+  if (!Array.isArray(o.entities) || !o.entities.every(okEntity) || o.entities.length === 0) return null;
+  const review = Array.isArray(o.review) ? o.review.filter(okEntity) : [];
+  const formats = Array.isArray(o.formats) ? o.formats.filter((f): f is PuzzleKind => isStr(f) && KINDS.has(f)) : [];
+  return { entities: o.entities, review, formats, key: isStr(o.key) ? o.key : JSON.stringify([o.entities, review, formats]) };
+}

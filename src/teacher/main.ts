@@ -27,7 +27,9 @@ import {
   type Light,
   type LightRow,
   type MasteryState,
-  type StudentKpis
+  type StudentKpis,
+  type KpiEntity,
+  TEST_CATALOG
 } from './kpis';
 import { describeQuestion, templatesForTopic, type CustomQuestion, type QuestionKind, type QuestionPool } from '../rules/questionGen';
 
@@ -224,9 +226,25 @@ async function loadReport(): Promise<void> {
   recomputeKpis();
 }
 
+/**
+ * v0.25.3: las fichas que mide la matriz: las publicadas de los bloques activos de la clase (como en
+ * el juego), o las 10 culturas de prueba si la clase todavía no tiene contenido.
+ */
+function kpiCatalog(): readonly KpiEntity[] {
+  const c = state.content;
+  if (!c) return TEST_CATALOG;
+  const active = new Set(c.activeBlockIds);
+  const list = c.blocks
+    .filter((b) => active.has(b.id))
+    .flatMap((b) => b.entities)
+    .filter((e) => e.status === 'aprobada')
+    .map((e) => ({ id: `t${e.id}`, name: e.name, shortName: e.shortName || e.name }));
+  return list.length ? list : TEST_CATALOG;
+}
+
 function recomputeKpis(): void {
   const raw = state.kpiRaw;
-  state.kpis = raw ? classKpis(raw.students, raw.events, Date.now(), state.inactiveDays) : null;
+  state.kpis = raw ? classKpis(raw.students, raw.events, Date.now(), state.inactiveDays, kpiCatalog()) : null;
 }
 
 async function refreshAll(): Promise<void> {
@@ -560,7 +578,7 @@ function showStudent(id: number): void {
     card.appendChild(h('div', 't-block-title', 'Fichas del Códice'));
     card.appendChild(masteryLegend());
     const row = h('div', 't-mastery-row');
-    for (const e of CODEX_ENTITIES) {
+    for (const e of kpiCatalog()) {
       const c = h('span', `t-cell ${k.mastery[e.id]}`, e.shortName);
       c.title = `${e.name}: ${MASTERY_LABEL[k.mastery[e.id]]}`;
       row.appendChild(c);
@@ -705,9 +723,9 @@ function renderMatrix(body: HTMLElement): void {
   const t = h('table', 't-table t-matrix');
   const head = h('tr');
   head.appendChild(h('th', '', 'Alumno'));
-  for (const e of CODEX_ENTITIES) {
+  for (const e of kpiCatalog()) {
     const th = h('th', 't-matrix-head', e.shortName);
-    th.title = `${e.name} (${e.yearLabel})`;
+    th.title = e.name;
     head.appendChild(th);
   }
   head.appendChild(h('th', 'num', 'Sin errores'));
@@ -717,12 +735,12 @@ function renderMatrix(body: HTMLElement): void {
     const name = h('td');
     name.appendChild(btn(s.name, () => showStudent(s.id), 't-link'));
     tr.appendChild(name);
-    for (const e of CODEX_ENTITIES) {
+    for (const e of kpiCatalog()) {
       const td = h('td', `t-cell ${s.mastery[e.id]}`);
       td.title = `${s.name} · ${e.name}: ${MASTERY_LABEL[s.mastery[e.id]]}`;
       tr.appendChild(td);
     }
-    tr.appendChild(h('td', 'num', `${Object.values(s.mastery).filter((m) => m === 'verde').length}/${CODEX_ENTITIES.length}`));
+    tr.appendChild(h('td', 'num', `${Object.values(s.mastery).filter((m) => m === 'verde').length}/${kpiCatalog().length}`));
     t.appendChild(tr);
   }
   wrap.appendChild(t);

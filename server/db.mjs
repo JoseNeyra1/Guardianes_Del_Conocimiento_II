@@ -187,6 +187,9 @@ CREATE TABLE IF NOT EXISTS class_blocks (
   PRIMARY KEY (class_id, block_id)
 );
 CREATE INDEX IF NOT EXISTS class_blocks_block_idx ON class_blocks(block_id);
+-- v0.25.3: desactivar un bloque no lo borra de la clase: queda como historial (repaso)
+ALTER TABLE class_blocks ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE class_blocks ADD COLUMN IF NOT EXISTS activated_at TIMESTAMPTZ NOT NULL DEFAULT now();
 `;
 
 /** Crea las tablas si no existen. Se llama al arrancar el servidor. */

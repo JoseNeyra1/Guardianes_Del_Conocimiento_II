@@ -15,6 +15,44 @@ Reglas para versionar:
 
 ---
 
+## [0.25.3] — alpha 0.25.3 — 2026-12-10
+
+Cuarta y última fase del **panel del profesor**: **el juego usa el contenido de la clase**. Cuando un alumno juega con su clase, las salas de acertijo y las hojas clave del Códice salen de las fichas que publicó su profesor en los bloques activos. Los invitados siguen con las 10 culturas de prueba. Cambian la base de datos (2 columnas nuevas, se crean solas) y la partida (el contenido viaja en la foto del servidor): el navegador abierto con la versión anterior tendrá que recargar.
+
+### Agregado
+- **El servidor arma la partida con el contenido de la clase:**
+  - al empezar, lee las fichas publicadas de los bloques activos de la clase del anfitrión (`studentContent`);
+  - en el cooperativo, todo el grupo juega con el contenido de la clase del anfitrión.
+- **Salas de acertijo con las fichas de la clase:**
+  - el piso solo sortea los formatos que permiten los bloques activos; ninguno marcado = todos;
+  - si las fichas no alcanzan, primero baja de nodos y luego **rellena con fichas de repaso**: las de bloques que estuvieron activos antes en esa clase;
+  - sin repaso, cambia al **formato básico de 3 elementos**;
+  - con menos de 3 fichas, ese básico sale con las culturas de prueba. Nunca sale una sala rota.
+- **El Muro del Cronista usa la frase del profesor** si tiene de 3 a 5 huecos. Las tablillas de más salen de las otras fichas, y la pista es la pista poética. Sin frase válida, usa la plantilla de siempre.
+- **Códice del alumno:**
+  - las hojas clave (Línea del Tiempo, Regiones y Eras, Reliquias) listan las fichas de la clase, las de esta semana y las de repaso;
+  - sección nueva **«Fichas de la clase»** con la hoja que escribió el profesor para cada ficha: resumen, texto, reliquia, hito, pista y etiquetas. Está siempre a mano y no hay que buscarla en cofres.
+- **Historial de bloques:** desactivar un bloque ya no lo borra de la clase. Queda como historial y el juego lo usa de repaso (columnas `active` y `activated_at` en `class_blocks`).
+- **Panel:** la matriz de dominio mide las fichas de los bloques activos de la clase. Sin contenido, mide las 10 culturas de prueba.
+
+### Seguridad
+- Todo texto del profesor que llega a una hoja del Códice se escapa, y el color de la ficha se valida. Las notas de los pilares ya usaban texto plano.
+- Las fichas se vuelven a validar al empezar la partida (glifo de la lista, topes, región, zona y era válidas).
+
+### Pruebas
+- `classContentGame.test.ts`:
+  - validación de lo que llega de la base;
+  - los 9 formatos arman sus salas solo con fichas de la clase;
+  - el repaso, el básico de 3 y el último recurso;
+  - los formatos permitidos;
+  - el mapa de un invitado no cambia;
+  - el Muro con la frase y la pista del profesor;
+  - el escapado de las hojas clave;
+  - el contenido viaja del servidor al navegador una sola vez.
+- Prueba real con la base temporal local: un alumno con 7 fichas publicadas recibió Nazca, Intihuatana y Muro armados con ellas, y el Códice mostró sus hojas clave y la sección «Fichas de la clase».
+
+---
+
 ## [0.25.2] — alpha 0.25.2 — 2026-12-10
 
 Tercera fase del **panel del profesor**: el **editor de contenido**. La pestaña «Preguntas» cambia de uso: ahora es «Contenido», donde el profesor carga sus bloques y fichas del Códice. El juego todavía no las usa: eso llega en la 0.25.3. Cambia la base de datos (3 tablas nuevas, se crean solas al arrancar).

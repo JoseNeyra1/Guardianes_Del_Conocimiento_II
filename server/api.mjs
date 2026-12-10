@@ -581,7 +581,7 @@ route('GET', '/api/teacher/content', async (req) => {
     ),
     Number.isInteger(classId) && classId > 0
       ? query(
-          'SELECT cb.block_id FROM class_blocks cb JOIN classes c ON c.id = cb.class_id WHERE cb.class_id = $1 AND c.teacher_id = $2 ORDER BY cb.position',
+          'SELECT cb.block_id FROM class_blocks cb JOIN classes c ON c.id = cb.class_id WHERE cb.class_id = $1 AND c.teacher_id = $2 AND cb.active ORDER BY cb.position',
           [classId, tid]
         )
       : Promise.resolve({ rows: [] })
@@ -698,17 +698,54 @@ route('PUT', '/api/teacher/classes/:id/blocks', async (req, res, body, p) => {
     ? (await query('SELECT id FROM codex_blocks WHERE teacher_id = $1 AND id = ANY($2::int[])', [tid, wanted])).rows.map((r) => r.id)
     : [];
   const ids = wanted.filter((id) => mine.includes(id));
+  // v0.25.3: los que se desactivan quedan como historial de la clase (el juego los usa de repaso)
   await transaction(async (tq) => {
-    await tq('DELETE FROM class_blocks WHERE class_id = $1', [cls.id]);
+    await tq('UPDATE class_blocks SET active = false WHERE class_id = $1 AND active AND NOT (block_id = ANY($2::int[]))', [cls.id, ids]);
     if (ids.length) {
       await tq(
-        'INSERT INTO class_blocks (class_id, block_id, position) SELECT $1, t.id, t.pos FROM unnest($2::int[]) WITH ORDINALITY AS t(id, pos)',
+        `INSERT INTO class_blocks (class_id, block_id, position, active, activated_at)
+         SELECT $1, t.id, t.pos, true, now() FROM unnest($2::int[]) WITH ORDINALITY AS t(id, pos)
+         ON CONFLICT (class_id, block_id) DO UPDATE
+           SET position = EXCLUDED.position,
+               activated_at = CASE WHEN class_blocks.active THEN class_blocks.activated_at ELSE now() END,
+               active = true`,
         [cls.id, ids]
       );
     }
   });
   return { activeBlockIds: ids };
 });
+
+/**
+ * v0.25.3: el contenido con que se arma la partida de un alumno: las fichas publicadas de los bloques
+ * activos de su clase, las de los bloques que estuvieron activos antes (repaso) y los formatos
+ * permitidos. Sin fichas activas, null: el juego usa las culturas de prueba.
+ */
+export async function studentContent(studentId) {
+  const r = await query(
+    `SELECT e.*, cb.active, b.formats
+       FROM students s
+       JOIN class_blocks cb ON cb.class_id = s.class_id
+       JOIN codex_blocks b ON b.id = cb.block_id
+       JOIN codex_entities e ON e.block_id = b.id AND e.status = 'aprobada'
+      WHERE s.id = $1
+      ORDER BY cb.active DESC, cb.position, e.position, e.id`,
+    [studentId]
+  );
+  const entities = [];
+  const review = [];
+  const formats = new Set();
+  for (const row of r.rows) {
+    if (row.active) {
+      entities.push(entityFromRow(row));
+      for (const f of row.formats) formats.add(f);
+    } else review.push(entityFromRow(row));
+  }
+  if (entities.length === 0) return null;
+  // Un bloque activo sin formatos marcados permite todos
+  const anyAll = r.rows.some((row) => row.active && row.formats.length === 0);
+  return { entities, review, formats: anyAll ? [] : [...formats] };
+}
 
 // ── Profesor: preguntas ──
 route('POST', '/api/teacher/classes/:id/questions', async (req, res, body, p) => {

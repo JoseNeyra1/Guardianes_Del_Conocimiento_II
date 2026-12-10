@@ -52,14 +52,26 @@ export const KPI_RULES = {
 } as const;
 
 // ───────────────────────────── Fichas y hojas ─────────────────────────────
-const ENTITY_IDS = new Set(CODEX_ENTITIES.map((e) => e.id));
+/**
+ * v0.25.3: las fichas que mide la matriz. Por defecto, las 10 culturas de prueba; con contenido de la
+ * clase, las fichas de sus bloques activos (ids `t<n>`, como en el juego).
+ */
+export interface KpiEntity {
+  id: string;
+  name: string;
+  shortName: string;
+}
+export const TEST_CATALOG: readonly KpiEntity[] = CODEX_ENTITIES.map((e) => ({ id: e.id, name: e.name, shortName: e.shortName }));
 /** Hojas de la Guía que tratan todas las fichas (cronología, regiones, reliquias). */
 const ALL_ENTITY_PAGES = new Set(['hoja_cronologia', 'hoja_regiones', 'hoja_reliquias']);
 const PAGE_SECTION = new Map(CODEX_PAGES.map((p) => [p.id, p.section as string]));
 
 /** Las fichas que trata una hoja del Códice (vacío si no trata ninguna). */
-export function entitiesOfPage(pageId: string): string[] {
+export function entitiesOfPage(pageId: string, ids: ReadonlySet<string> = new Set(TEST_CATALOG.map((e) => e.id))): string[] {
+  const ENTITY_IDS = ids;
   if (ALL_ENTITY_PAGES.has(pageId)) return [...ENTITY_IDS];
+  // v0.25.3: la hoja de una ficha del profesor (sección «Fichas de la clase»)
+  if (pageId.startsWith('ficha_')) return ENTITY_IDS.has(pageId.slice(6)) ? [pageId.slice(6)] : [];
   const section = PAGE_SECTION.get(pageId) ?? pageId.split('_')[0];
   return ENTITY_IDS.has(section) ? [section] : [];
 }
@@ -120,7 +132,8 @@ function profileOf(k: Pick<StudentKpis, 'puzzles' | 'cleanPuzzles' | 'codexReads
   return 'equilibrado';
 }
 
-export function studentKpis(st: KpiStudent, events: readonly KpiEvent[]): StudentKpis {
+export function studentKpis(st: KpiStudent, events: readonly KpiEvent[], catalog: readonly KpiEntity[] = TEST_CATALOG): StudentKpis {
+  const ENTITY_IDS = new Set(catalog.map((e) => e.id));
   const k: StudentKpis = {
     id: st.id,
     name: st.name,
@@ -177,14 +190,14 @@ export function studentKpis(st: KpiStudent, events: readonly KpiEvent[]): Studen
           const spread = sp as { ms?: unknown; pages?: unknown };
           if (num(spread.ms) < KPI_RULES.readMs) continue;
           didRead = true;
-          for (const page of strs(spread.pages)) for (const id of entitiesOfPage(page)) read.add(id);
+          for (const page of strs(spread.pages)) for (const id of entitiesOfPage(page, ENTITY_IDS)) read.add(id);
         }
         if (didRead) k.codexReads++;
         break;
       }
       case 'hoja': {
         k.pagesFound++;
-        for (const id of entitiesOfPage(String(d.page ?? ''))) found.add(id);
+        for (const id of entitiesOfPage(String(d.page ?? ''), ENTITY_IDS)) found.add(id);
         break;
       }
       case 'sello': {
@@ -273,7 +286,8 @@ export function classKpis(
   students: readonly KpiStudent[],
   events: readonly KpiEvent[],
   now = Date.now(),
-  inactiveDays: number = KPI_RULES.inactiveDays
+  inactiveDays: number = KPI_RULES.inactiveDays,
+  catalog: readonly KpiEntity[] = TEST_CATALOG
 ): ClassKpis {
   const byStudent = new Map<number, KpiEvent[]>();
   for (const e of events) {
@@ -281,7 +295,7 @@ export function classKpis(
     if (list) list.push(e);
     else byStudent.set(e.s, [e]);
   }
-  const ks = students.map((st) => studentKpis(st, byStudent.get(st.id) ?? []));
+  const ks = students.map((st) => studentKpis(st, byStudent.get(st.id) ?? [], catalog));
   const played = ks.filter((k) => k.playMs > 0 || k.puzzles > 0 || k.partidas.length > 0);
   const sum = (f: (k: StudentKpis) => number) => ks.reduce((a, k) => a + f(k), 0);
 
@@ -295,7 +309,7 @@ export function classKpis(
     if (mistakes === 0) row.clean++;
     m.set(id, row);
   };
-  const entityName = new Map(CODEX_ENTITIES.map((e) => [e.id, e.name]));
+  const entityName = new Map(catalog.map((e) => [e.id, e.name]));
   for (const e of events) {
     if (e.t !== 'acertijo') continue;
     const mistakes = num(e.d.mistakes);

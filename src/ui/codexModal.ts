@@ -25,6 +25,40 @@ import {
   getRelicArt
 } from './codexArt';
 import { isGamePanelOpen } from './gamePanel';
+import { chronologyPageHtml, regionsPageHtml, relicsPageHtml } from '../data/codexKeyPages';
+import { escapeHtml, fichaPageHtml, fichaPageId, type MatchContent } from '../data/codexContent';
+import type { CodexEntity } from '../data/codexEntities';
+
+/**
+ * v0.25.3: el contenido de la clase con que se arma la partida (lo enlaza la escena de juego).
+ * Con él, las hojas clave listan las fichas del profesor y aparece la sección «Fichas de la clase».
+ */
+let contentSource: (() => MatchContent | null) | null = null;
+export function bindCodexContent(source: () => MatchContent | null): void {
+  contentSource = source;
+}
+function classContent(): MatchContent | null {
+  return contentSource?.() ?? null;
+}
+
+/** Las hojas clave con las fichas de la clase (las de esta semana y las de repaso). */
+function keyPageHtml(page: CodexPage): string {
+  const c = classContent();
+  if (!c) return page.html;
+  const list = [...c.entities, ...c.review];
+  if (page.id === 'hoja_cronologia') return chronologyPageHtml(list);
+  if (page.id === 'hoja_regiones') return regionsPageHtml(list, true);
+  if (page.id === 'hoja_reliquias') return relicsPageHtml(list);
+  return page.html;
+}
+
+function fichaHtml(e: CodexEntity | undefined): string {
+  if (!e) return `<p class="codex-p" style="opacity:.5;text-align:center;margin-top:40%">— fin de la sección —</p>`;
+  return `
+    <div class="codex-section-subtitle">Fichas de la clase</div>
+    <h2 class="codex-entry-title">${escapeHtml(e.name)}</h2>
+    ${fichaPageHtml(e)}`;
+}
 
 /**
  * v0.11.6: de qué run lee el Códice (la de la partida en curso; la escena de juego la enlaza).
@@ -49,7 +83,7 @@ function codexRun(): RunState {
 
 interface CodexSpread {
   id: string;
-  section: CodexSectionId | 'index' | 'cronica';
+  section: CodexSectionId | 'index' | 'cronica' | 'clase';
   left: () => string;
   right: () => string;
   pageIds: string[];
@@ -100,7 +134,7 @@ function pageHtml(page: CodexPage | undefined): string {
     <div class="codex-section-subtitle">${sectionTitle(page.section)}${page.isKey ? ' · 🗝️ Hoja clave' : ''}</div>
     <h2 class="codex-entry-title">${page.title}${read}</h2>
     ${art}
-    ${page.html}`;
+    ${keyPageHtml(page)}`;
 }
 
 /** v0.5.0: hoja de la Crónica del Perú (un tema del temario del curso). */
@@ -171,6 +205,16 @@ function indexRight(spreads: CodexSpread[]): string {
         <span class="codex-index-pg">${prog.owned}/${prog.total}</span>
       </button>`;
   }).join('');
+  const claseIdx = spreads.findIndex((sp) => sp.section === 'clase');
+  const fichasN = classContent()?.entities.length ?? 0;
+  const clase =
+    claseIdx >= 0
+      ? `
+      <button class="codex-index-item" data-goto-spread="${claseIdx}" type="button">
+        <span style="flex:1;text-align:left">🏫 Fichas de la clase<div style="font-size:11px;color:#3d2c1d">Lo que preparó tu profesor: las salas de acertijo usan estas fichas</div></span>
+        <span class="codex-index-pg">${fichasN}</span>
+      </button>`
+      : '';
   const cronicaIdx = spreads.findIndex((sp) => sp.section === 'cronica');
   const cronOwned = run.cronica.length;
   const cronTotal = session.pool.topics.length;
@@ -182,7 +226,7 @@ function indexRight(spreads: CodexSpread[]): string {
   return `
     <div class="codex-section-subtitle">Secciones</div>
     <p class="codex-p" style="font-size:12px">Afinidad: ${BALANCE.codex.tier2Pages} hojas de una cultura = Tier II de su habilidad; ${BALANCE.codex.tier3Pages} hojas = Tier III.</p>
-    <div class="codex-index-list">${cronica}${rows}</div>`;
+    <div class="codex-index-list">${clase}${cronica}${rows}</div>`;
 }
 
 function buildSpreads(): CodexSpread[] {
@@ -201,6 +245,19 @@ function buildSpreads(): CodexSpread[] {
         pageIds: [a?.id, b?.id].filter((x): x is string => Boolean(x))
       });
     }
+  }
+  // v0.25.3: lo que escribió el profesor para cada ficha de esta semana (siempre a mano, no se busca)
+  const fichas = classContent()?.entities ?? [];
+  for (let i = 0; i < fichas.length; i += 2) {
+    const a = fichas[i];
+    const b = fichas[i + 1];
+    spreads.push({
+      id: `clase_${i}`,
+      section: 'clase',
+      left: () => fichaHtml(a),
+      right: () => fichaHtml(b),
+      pageIds: [a, b].filter((x): x is CodexEntity => Boolean(x)).map((x) => fichaPageId(x.id))
+    });
   }
   // v0.5.0: Crónica del Perú, en orden del temario
   const topics = [...codexRun().cronica].sort((a, b) => a - b);

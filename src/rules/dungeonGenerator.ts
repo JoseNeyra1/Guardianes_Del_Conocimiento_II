@@ -13,7 +13,8 @@ import {
 import { BALANCE } from '../data/balanceConfig';
 import { ROOM_KIND_STYLE } from '../data/roomKindStyle';
 import { KEY_PAGE_FINAL, KEY_PAGE_FOR_PUZZLE, KEY_PAGE_SEALS } from '../data/codexPages';
-import { ACTIVE_PUZZLE_KINDS, createPuzzleInstance, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzleRules';
+import { ACTIVE_PUZZLE_KINDS, createPuzzleInstance, puzzleOptionsFor, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzleRules';
+import type { MatchContent } from '../data/codexContent';
 import type { QuizRoomState } from './quizRules';
 import { SeededRng } from './prng';
 import { XL_SHAPES, cellTileOrigin, roomCells, type CellOffset, type RoomXl, type XlShape } from './roomShape';
@@ -156,6 +157,8 @@ export interface DungeonGenOptions {
   sizePreset?: MapSizePreset;
   /** Probabilidad de sala XL por sala candidata (por defecto `BALANCE.dungeon.xlRoomChance`). */
   xlChance?: number;
+  /** v0.25.3: fichas de la clase (sin ellas, las culturas de prueba) y sus formatos permitidos. */
+  content?: MatchContent | null;
 }
 
 export interface DungeonMap {
@@ -527,13 +530,19 @@ export function generateDungeon(
   // v0.22.3: los 9 formatos se sortean con su propia tirada; de la tirada principal se gastan las
   // mismas que antes (una mezcla de 3), para que el resto del mapa de cada semilla no cambie.
   masterRng.shuffle([0, 1, 2]);
-  const puzzleKinds: PuzzleKind[] = new SeededRng(`${seedInput}::F${floorNumber}::puzzle-kinds`).shuffle(ACTIVE_PUZZLE_KINDS);
+  // v0.25.3: solo los formatos que permiten los bloques activos de la clase (si quedó alguno)
+  const allowed = options.content?.formats.length ? ACTIVE_PUZZLE_KINDS.filter((k) => options.content!.formats.includes(k)) : [];
+  const puzzleKinds: PuzzleKind[] = new SeededRng(`${seedInput}::F${floorNumber}::puzzle-kinds`).shuffle(
+    allowed.length ? allowed : ACTIVE_PUZZLE_KINDS
+  );
+  const puzzleOpts = puzzleOptionsFor(options.content ?? null);
   // v0.8.1: todas son acertijos de pilares/placas. Las salas de preguntas de historia
   // (v0.5.0) ya no se generan; QuizRoomSystem queda sin uso por ahora.
   puzzleRooms.forEach((room, idx) => {
     room.puzzle = createPuzzleInstance(
       puzzleKinds[idx % puzzleKinds.length],
-      `${seedInput}_f${floorNumber}_puz_${idx}`
+      `${seedInput}_f${floorNumber}_puz_${idx}`,
+      puzzleOpts
     );
   });
 

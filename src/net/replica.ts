@@ -1,4 +1,5 @@
 import { STATUS } from '../data/statusCatalog';
+import { matchContentFromWire } from '../data/codexContent';
 import type { MapSizePreset } from '../rules/dungeonGenerator';
 import { StatusSet, type StatusDef } from '../rules/status';
 import { kitNetFields } from '../sim/classes/registry';
@@ -211,7 +212,7 @@ function dungeonKey(value: unknown): string {
 }
 
 /** Secciones que solo viajan cuando cambiaron. */
-export const LAZY_SECTIONS = ['run', 'dun', 'geo', 'pz', 'cheats'] as const;
+export const LAZY_SECTIONS = ['run', 'dun', 'geo', 'pz', 'cheats', 'cnt'] as const;
 export type LazySection = (typeof LAZY_SECTIONS)[number];
 
 export interface MatchSnapshot {
@@ -239,6 +240,8 @@ export interface MatchSnapshot {
   /** Acertijo de la sala activa (pedestales). */
   pz?: Wire;
   cheats?: Wire;
+  /** v0.25.3: el contenido de la clase (fichas con que se arman las salas y el Códice). */
+  cnt?: Wire;
 }
 
 function lazySection(match: SimMatch, s: LazySection): Wire {
@@ -258,6 +261,8 @@ function lazySection(match: SimMatch, s: LazySection): Wire {
       return toWire(match.puzzle);
     case 'cheats':
       return toWire(match.cheats);
+    case 'cnt':
+      return (match.content ?? null) as unknown as Wire;
   }
 }
 
@@ -335,7 +340,8 @@ export class SnapshotWriter {
     };
     for (const s of LAZY_SECTIONS) {
       const value = lazySection(match, s);
-      const json = s === 'dun' ? dungeonKey(value) : JSON.stringify(value);
+      // v0.25.3: el contenido no cambia en la partida: se compara por su huella
+      const json = s === 'dun' ? dungeonKey(value) : s === 'cnt' ? (match.content?.key ?? 'none') : JSON.stringify(value);
       if (full || this.last.get(s) !== json) {
         this.last.set(s, json);
         snap[s] = value;
@@ -414,6 +420,7 @@ export function applySnapshot(match: SimMatch, snap: MatchSnapshot, alpha = 1): 
   }
   if (snap.pz !== undefined) mergeWire(match.puzzle, snap.pz);
   if (snap.cheats !== undefined) mergeWire(match.cheats, snap.cheats);
+  if (snap.cnt !== undefined) match.content = matchContentFromWire(snap.cnt);
   // Los arbustos del mundo son los de la sala (los mismos objetos)
   w.bushes = currentRoom(match)?.bushes ?? [];
   const e = snap.ent;

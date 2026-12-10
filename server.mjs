@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { handleApi, setGameStats, studentCronica } from './server/api.mjs';
+import { handleApi, setGameStats, studentContent, studentCronica } from './server/api.mjs';
 import { guestId, newGuestCookie, sessionId } from './server/auth.mjs';
 import { migrate, pool, query } from './server/db.mjs';
 import { attachGameServer } from './server/game/gameServer.mjs';
@@ -224,6 +224,10 @@ try {
     // v0.12.6: la Crónica del alumno (temas de su clase); el invitado usa todos los temas
     async cronicaOf(id) {
       return id.startsWith('a:') ? studentCronica(Number(id.slice(2))) : null;
+    },
+    // v0.25.3: las fichas de los bloques activos de la clase del alumno (invitado: las de prueba)
+    async contentOf(id) {
+      return id.startsWith('a:') ? studentContent(Number(id.slice(2))) : null;
     },
     // Alumno con sesión, o invitado (con su cookie, o una nueva en la respuesta del upgrade)
     async identify(req) {

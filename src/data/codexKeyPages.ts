@@ -15,13 +15,18 @@ function ink(hex: string): string {
   return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
 }
 
-const glyph = (e: CodexEntity) => `<strong style="color:${ink(e.color)}">${e.symbol}</strong>`;
+/** v0.25.3: las fichas pueden venir del profesor: todo texto de ficha se escapa. */
+const esc = (t: string | undefined): string =>
+  (t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const safeColor = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#f59e0b');
+
+const glyph = (e: CodexEntity) => `<strong style="color:${ink(safeColor(e.color))}">${esc(e.symbol)}</strong>`;
 
 /** Línea del Tiempo (salas de INTERRUPTORES). */
 export function chronologyPageHtml(entities: readonly CodexEntity[] = CODEX_ENTITIES): string {
   const sorted = [...entities].sort((a, b) => a.order - b.order || a.year - b.year);
   const rows = sorted
-    .map((e) => `<tr><td>${e.order}.º</td><td>${glyph(e)}</td><td>${e.shortName}</td><td>${e.periodName}</td><td>${e.yearLabel}</td></tr>`)
+    .map((e) => `<tr><td>${e.order}.º</td><td>${glyph(e)}</td><td>${esc(e.shortName)}</td><td>${esc(e.periodName)}</td><td>${esc(e.yearLabel)}</td></tr>`)
     .join('');
   return `
       <p class="codex-p">Hoja clave de las salas de <strong>INTERRUPTORES</strong> (ordena las culturas por periodo, de la más antigua a la más reciente) del <strong>MURO DEL CRONISTA</strong> (completa la crónica con la cultura, su año, su periodo, su región y su reliquia) y de las <strong>RUEDAS DEL INTIHUATANA</strong> (alinea la cultura, su periodo, su año y su reliquia; las reliquias están en la hoja de Reliquias):</p>
@@ -34,22 +39,23 @@ export function chronologyPageHtml(entities: readonly CodexEntity[] = CODEX_ENTI
 }
 
 /** Mapa de Regiones y Eras (salas de ANTORCHAS). */
-export function regionsPageHtml(entities: readonly CodexEntity[] = CODEX_ENTITIES): string {
+export function regionsPageHtml(entities: readonly CodexEntity[] = CODEX_ENTITIES, custom = false): string {
   const cells = CODEX_CRITERIA.map((c) => {
-    const list = entities.filter((e) => entityMatches(e, c) === true).map((e) => `${glyph(e)} ${e.shortName}`);
+    const list = entities.filter((e) => entityMatches(e, c) === true).map((e) => `${glyph(e)} ${esc(e.shortName)}`);
     return `<div class="codex-craft-cell"><span>${c.icon} <strong>${c.label}:</strong> ${list.join(', ') || '—'}</span></div>`;
   }).join('');
   return `
-      <p class="codex-p">Hoja clave de las salas de <strong>ANTORCHAS</strong> (enciende solo las que cumplen la condición del pilar y valida en el cofre), del <strong>ALTAR DE SACRIFICIO</strong> (rompe con tu arma las que NO la cumplen) de las <strong>LÍNEAS DE NAZCA</strong> (pisa solo las baldosas que la cumplen), de los <strong>HACES DE LUZ</strong> (gira los espejos para que la luz cruce solo los prismas que la cumplen) y de las <strong>BALANZAS</strong> (lleva cada reliquia al altar de su región, zona o era; Lima es del CENTRO):</p>
+      <p class="codex-p">Hoja clave de las salas de <strong>ANTORCHAS</strong> (enciende solo las que cumplen la condición del pilar y valida en el cofre), del <strong>ALTAR DE SACRIFICIO</strong> (rompe con tu arma las que NO la cumplen) de las <strong>LÍNEAS DE NAZCA</strong> (pisa solo las baldosas que la cumplen), de los <strong>HACES DE LUZ</strong> (gira los espejos para que la luz cruce solo los prismas que la cumplen) y de las <strong>BALANZAS</strong> (lleva cada reliquia al altar de su región, zona o era${custom ? '' : '; Lima es del CENTRO'}):</p>
       <div class="codex-craft-grid">${cells}</div>
-      <p class="codex-p">La <strong>Sierra</strong> son los Andes (valles altos); la <strong>Costa</strong>, el desierto junto al océano Pacífico. Tiahuanaco está en el <strong>Altiplano</strong> (ni costa ni sierra), y Caral, Chavín y Wari no entran en las salas de norte o sur.</p>
+      <p class="codex-p">La <strong>Sierra</strong> son los Andes (valles altos); la <strong>Costa</strong>, el desierto junto al océano Pacífico.${custom ? ' Lo que no aparece en una lista no entra en esas salas.' : ' Tiahuanaco está en el <strong>Altiplano</strong> (ni costa ni sierra), y Caral, Chavín y Wari no entran en las salas de norte o sur.'}</p>
     `;
 }
 
 /** Reliquias y sus Culturas (salas de PEDESTALES). */
 export function relicsPageHtml(entities: readonly CodexEntity[] = CODEX_ENTITIES): string {
   const cells = entities
-    .map((e) => `<div class="codex-craft-cell"><span>${glyph(e)} ${e.shortName} ➔ ${e.relicIcon} <strong>${e.relicName}</strong></span></div>`)
+    .filter((e) => e.relicName)
+    .map((e) => `<div class="codex-craft-cell"><span>${glyph(e)} ${esc(e.shortName)} ➔ ${esc(e.relicIcon)} <strong>${esc(e.relicName)}</strong></span></div>`)
     .join('');
   return `
       <p class="codex-p">Hoja clave de las salas de <strong>PEDESTALES</strong>. Agarra cada reliquia con [E] y déjala sobre la base del glifo de su cultura. Algunas reliquias no tienen base en la sala: déjalas en el suelo.</p>

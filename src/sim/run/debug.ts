@@ -8,7 +8,7 @@ import type { SimEvent } from '../events';
 import { depleteBushes } from '../room/bushes';
 import { setDoorsLocked } from '../room/terrain';
 import { createFlow, descend, enterCamp, goToRoom, type MatchFlow } from './matchFlow';
-import { createPuzzleInstance, type PuzzleKind } from '../../rules/puzzleRules';
+import { createPuzzleInstance, puzzleOptionsFor, type PuzzleKind } from '../../rules/puzzleRules';
 
 /**
  * v0.12.6: el PANEL DE DEPURACIÓN (?debug=1) actúa sobre la partida, en el servidor como todo lo
@@ -109,7 +109,7 @@ function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp, by?: string):
       }
       // Una sala nueva con su cofre cerrado (con 5 formatos y 3 salas, la depuración reutiliza salas)
       if (op.kind && (room.puzzle!.kind !== op.kind || room.chestOpened)) {
-        room.puzzle = createPuzzleInstance(op.kind, `${room.puzzle!.seed}_dbg_${op.kind}_t${world.tick}`);
+        room.puzzle = createPuzzleInstance(op.kind, `${room.puzzle!.seed}_dbg_${op.kind}_t${world.tick}`, puzzleOptionsFor(match.content));
         room.chestOpened = false;
       }
       room.discovered = true;

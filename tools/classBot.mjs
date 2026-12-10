@@ -173,9 +173,10 @@ function bot(classId, hostCode) {
                 note('abanico', (sim.cooldowns.get('fanning') ?? 0) > 0);
                 for (const b of sim.bullets) if (b.kind === 'fan' && !fanBounces.has(b.id)) fanBounces.set(b.id, b.bounces);
                 note('rebote', sim.bullets.some((b) => b.kind === 'fan' && b.bounces < fanBounces.get(b.id)));
-                // v0.20.0 Tier III: Full shot perforante, rebote cazador, doble moneda
-                note('perfora', sim.bullets.some((b) => b.kind === 'full' && b.pierced?.length > 0));
-                note('cazador', sim.bullets.some((b) => b.seek));
+                // v0.24.3 Tier III: 3 balas cargadas, Fanning perforante y con marcas, monedas en cadena
+                note('3 cargas', sim.fullCharges > 1);
+                note('perfora', sim.bullets.some((b) => b.pierced?.length > 0));
+                note('marcas', sim.bullets.some((b) => b.markDamage > 0));
                 note('2 monedas', sim.coins.length >= 2);
                 note('monedas', sim.coins.length > 0);
                 // v0.16.1: mitad que salta de una moneda a otra

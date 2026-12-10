@@ -58,7 +58,7 @@ export class GunslingerKit implements ClassKit {
       alive.add(b.id);
       let img = this.bulletImgs.get(b.id);
       if (!img) {
-        const tex = b.kind === 'full' ? 'gs_bullet_full' : b.kind === 'half' ? 'gs_coin_half' : 'gs_bullet';
+        const tex = b.kind === 'full' || b.markDamage ? 'gs_bullet_full' : b.kind === 'half' ? 'gs_coin_half' : 'gs_bullet';
         img = scene.add.image(b.x, b.y, tex).setDepth(11);
         this.bulletImgs.set(b.id, img);
       }
@@ -264,7 +264,7 @@ export class GunslingerKit implements ClassKit {
     return {
       charge,
       ammo: { current: sim.gun.ammo, max: GS.magazine, reloadRatio: reloadRatio(sim.gun) },
-      slotBadges: [sim.fullLoaded === 2 ? '💥×2' : sim.fullLoaded === 1 ? '💥' : null, null, `${readyCoins(sim.coinCooldowns)}/${GS.coin.max}`, null]
+      slotBadges: [sim.fullLoaded === 2 ? (sim.fullCharges > 1 ? `💥×2 (${sim.fullCharges})` : '💥×2') : sim.fullLoaded === 1 ? '💥' : null, null, `${readyCoins(sim.coinCooldowns)}/${GS.coin.max}`, null]
     };
   }
 

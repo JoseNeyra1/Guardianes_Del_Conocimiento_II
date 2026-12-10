@@ -96,6 +96,7 @@ export const GUNSLINGER_NET = {
   lassoAngle: 'net',
   fullCharging: 'net',
   fullLoaded: 'net',
+  fullCharges: 'net',
   fullChargeMs: 'net',
   fullLevelShown: 'net',
   deadEyeChanneling: 'net',

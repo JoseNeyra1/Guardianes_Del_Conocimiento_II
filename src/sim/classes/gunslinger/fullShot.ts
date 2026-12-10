@@ -15,6 +15,8 @@ import type { GunslingerSim } from './index';
  * 0,2 s con empuje reducido. Gasta 1 bala; Q espera 1 s después del tiro.
  * v0.24.2: si da en una moneda, la parte y las mitades salen como Full shot (se incrustan y
  * explotan con el multiplicador de la moneda). Toda explosión hace explotar las monedas que alcanza.
+ * v0.24.3 Tier III (sobrecarga): con la carga completa quedan 3 balas cargadas (×2); un Fanning
+ * las gasta todas y sus balas dejan marcas que explotan (`useChargesOnFanning`).
  */
 
 export function startFullShot(k: GunslingerSim): void {
@@ -35,17 +37,19 @@ export function releaseFullShot(k: GunslingerSim): void {
   const level: 1 | 2 = k.fullChargeMs >= st.durationMs ? 2 : 1;
   if (!trySpendMana(k.ctx.run(), st.manaCost)) return failMana(k, 'fullshot');
   k.fullLoaded = level;
+  k.fullCharges = level === 2 && st.hasTier3 ? GS.fullShot.tier3Charges : 1;
   const p = k.ctx.player.body;
   fx(k, { k: 'sfx', name: 'skillCharge' });
   fx(k, { k: 'sparks', x: p.x, y: p.y, color: level === 2 ? 0xfde047 : 0xfb923c, n: 6 });
-  fx(k, { k: 'floatText', x: p.x, y: p.y - 40, text: level === 2 ? 'Full ×2' : 'Full', color: '#fb923c' });
+  fx(k, { k: 'floatText', x: p.x, y: p.y - 40, text: level === 2 ? (k.fullCharges > 1 ? `Full ×2 · ${k.fullCharges} balas` : 'Full ×2') : 'Full', color: '#fb923c' });
 }
 
 /** v0.24.1: el próximo disparo con la bala cargada (lo llama el revólver; ya gastó la bala). */
 export function fireLoadedFullShot(k: GunslingerSim, angle: number): void {
   const st = computeSkillStats(k.ctx.run(), 'fullshot');
   const level = k.fullLoaded;
-  k.fullLoaded = 0;
+  k.fullCharges = Math.max(0, k.fullCharges - 1);
+  if (k.fullCharges === 0) k.fullLoaded = 0;
   const p = k.ctx.player;
   p.state.facingAngle = angle;
   fx(k, { k: 'playerSlash', angle });
@@ -54,9 +58,31 @@ export function fireLoadedFullShot(k: GunslingerSim, angle: number): void {
   const m = muzzle(k, angle);
   fx(k, { k: 'muzzle', x: m.x, y: m.y, color: 0xfb923c });
   fx(k, { k: 'shake', ms: 90, intensity: 0.004 });
-  // v0.20.0 Tier III: perforante (explota en cada enemigo que atraviesa)
-  spawnBullet(k, p.body.x, p.body.y, angle, 'full', st.damage, st.range, { fullLevel: level, pierce: st.hasTier3 ? GS.fullShot.tier3Pierce : 0 });
-  castDone(k, 'fullshot', level);
+  spawnBullet(k, p.body.x, p.body.y, angle, 'full', st.damage, st.range, { fullLevel: level });
+  // Q espera 1 s después de la última bala cargada
+  if (k.fullLoaded === 0) castDone(k, 'fullshot', level);
+}
+
+/**
+ * v0.24.3 Tier III: el Fanning gasta todas las balas cargadas que quedan. Devuelve el daño de la
+ * marca que dejarán sus balas (0 si no había cargas del Tier III).
+ */
+export function useChargesOnFanning(k: GunslingerSim): number {
+  // Solo las balas de la sobrecarga (carga completa con Tier III); una carga simple sigue esperando al revólver
+  if (k.fullLoaded !== 2) return 0;
+  const st = computeSkillStats(k.ctx.run(), 'fullshot');
+  if (!st.hasTier3) return 0;
+  k.fullLoaded = 0;
+  k.fullCharges = 0;
+  castDone(k, 'fullshot', 1);
+  return st.damage;
+}
+
+/** v0.24.3: la marca de una bala del Fanning cargada: se incrusta en el enemigo y explota 1 vez. */
+export function markEnemy(k: GunslingerSim, b: SimPlayerBullet, enemyId: number | null): void {
+  if (!b.markDamage) return;
+  fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfb923c, n: 4 });
+  later(k, GS.fullShot.embedMs, { a: 'stuck', enemyId, x: b.x, y: b.y, damage: b.markDamage, level: 1, hitBoss: enemyId === null });
 }
 
 export function explode(k: GunslingerSim, x: number, y: number, damage: number, hitBoss: boolean): void {

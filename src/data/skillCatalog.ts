@@ -144,7 +144,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // durationMs: tiempo hasta la carga 2 (la carga 1 llega a la mitad)
     base: { damage: 38, range: 560, durationMs: 900, manaCost: 35 },
-    tier3Text: 'Perforante: la bala atraviesa hasta 2 enemigos y explota en cada uno antes de la explosión final.'
+    tier3Text: 'Sobrecarga: con la carga completa quedan 3 balas cargadas (×2) para tus próximos disparos. Si usas el Fanning, gasta todas las que queden y cada bala del abanico deja una marca que explota en cada enemigo que toca.'
   },
   {
     id: 'fanning',
@@ -161,7 +161,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // damage: por bala · range: alcance de cada bala (v0.24.1: ×2) · manaCost: por bala (se recalcula con el maná máximo)
     base: { damage: 20, range: 600, durationMs: 0, manaCost: 20 },
-    tier3Text: 'Rebote cazador: cada bala rebota una vez más y, al rebotar, va hacia el enemigo más cercano que tenga delante.'
+    tier3Text: 'Sobrecarga: alcance ×3 y balas perforantes, que atraviesan enemigos y siguen rebotando hasta gastar su alcance.'
   },
   {
     id: 'coinshot',
@@ -178,7 +178,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: distancia del lanzamiento · durationMs: vida de la moneda
     base: { damage: 0, range: 230, durationMs: 1700, manaCost: 6 },
-    tier3Text: 'Doble moneda: lanza 2 monedas abiertas en V de una vez. Al partir una, la mitad salta a la otra (+25 %).'
+    tier3Text: 'Cadena: las 2 mitades buscan primero otras monedas y después enemigos. En cada salto el multiplicador se acumula (el de la moneda × 1,25).'
   },
   {
     id: 'deadeye',

@@ -243,7 +243,7 @@ describe('pistolero en la simulación', () => {
     expect(e.hp).toBeLessThan(9999);
   });
 
-  it('Coin shot v3 (Tier III): la mitad salta primero a otra moneda y la parte con +25 %', () => {
+  it('Coin shot Tier III (cadena): la mitad salta primero a otra moneda; el multiplicador se acumula', () => {
     const r = rig('pistolero');
     // v0.24.2: el salto queda solo para la doble moneda (Tier III)
     r.run.pagesOwned = pagesOfSection(SKILL_BY_ID.coinshot.affinity).map((pg) => pg.id);
@@ -263,9 +263,9 @@ describe('pistolero en la simulación', () => {
     expect(g.bullets).toHaveLength(0);
     // Una mitad de la primera moneda al enemigo y las dos de la segunda, con el salto
     const first = Math.round(10 * GS.coin.glowMult);
-    const hop = Math.round(first * GS.coin.chainMult);
+    const hop = Math.round(first * GS.coin.glowMult * GS.coin.chainMult);
     expect(e.hp).toBe(9999 - first - 2 * hop);
-    expect(fxOf(r.w).some((f) => f.k === 'floatText' && f.text === `×${GS.coin.chainMult.toFixed(2)}`)).toBe(true);
+    expect(fxOf(r.w).some((f) => f.k === 'floatText' && f.text === `×${(GS.coin.glowMult * GS.coin.chainMult).toFixed(2)}`)).toBe(true);
   });
 
   it('Coin v0.24.2: sin Tier III no hay salto; la moneda se activa una sola vez', () => {
@@ -291,7 +291,7 @@ describe('pistolero en la simulación', () => {
     g.coins.push(coinAt(900, 420, 400, age));
     const e = spawnEnemy(r.w, 520, 400, 'melee');
     e.hp = e.maxHp = 9999;
-    g.bullets.push({ id: 950, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed * 0.8, traveled: 0, range: 560, damage: 40, kind: 'full', fullLevel: 1, target: null, bounces: 0, pierceLeft: 0, pierced: [], seek: false });
+    g.bullets.push({ id: 950, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed * 0.8, traveled: 0, range: 560, damage: 40, kind: 'full', fullLevel: 1, target: null, bounces: 0, pierceLeft: 0, pierced: [] });
     run(r, g, 150);
     expect(g.coins).toHaveLength(0);
     const halves = g.bullets.filter((b) => b.kind === 'half');
@@ -308,7 +308,7 @@ describe('pistolero en la simulación', () => {
     const r = rig('pistolero');
     const g = new GunslingerSim(r.ctx);
     g.coins.push(coinAt(900, 400, 400, 0));
-    g.bullets.push({ id: 951, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed, traveled: 0, range: 600, damage: 20, kind: 'fan', fullLevel: 0, target: null, bounces: GS.fanning.maxBounces, pierceLeft: 0, pierced: [], seek: false });
+    g.bullets.push({ id: 951, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed, traveled: 0, range: 600, damage: 20, kind: 'fan', fullLevel: 0, target: null, bounces: GS.fanning.maxBounces, pierceLeft: 0, pierced: [] });
     run(r, g, 100);
     const halves = g.bullets.filter((b) => b.kind === 'half');
     expect(halves).toHaveLength(2);
@@ -420,7 +420,7 @@ describe('pistolero en la simulación', () => {
     const g = new GunslingerSim(r.ctx);
     // Moneda quieta delante del jugador y una bala del abanico hacia ella
     g.coins.push({ id: 900, startX: 400, startY: 400, dirX: 0, dirY: 0, dist: 0, ageMs: 0, lifeMs: 100000, x: 400, y: 400, groundX: 400, groundY: 400, stopped: true });
-    g.bullets.push({ id: 901, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed, traveled: 0, range: 300, damage: 20, kind: 'fan', fullLevel: 0, target: null, bounces: GS.fanning.maxBounces, pierceLeft: 0, pierced: [], seek: false });
+    g.bullets.push({ id: 901, x: 300, y: 400, dirX: 1, dirY: 0, speed: GS.bulletSpeed, traveled: 0, range: 300, damage: 20, kind: 'fan', fullLevel: 0, target: null, bounces: GS.fanning.maxBounces, pierceLeft: 0, pierced: [] });
     run(r, g, 100);
     expect(g.coins).toHaveLength(0);
     expect(g.bullets.filter((b) => b.kind === 'half')).toHaveLength(2);

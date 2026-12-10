@@ -144,8 +144,12 @@ export const BALANCE = {
       embedMs: 200,
       /** Empuje de la explosión (antes 300). */
       knockback: 150,
-      /** v0.20.0 Tier III (perforante): enemigos que atraviesa explotando en cada uno antes de la explosión final. */
-      tier3Pierce: 2
+      /**
+       * v0.24.3 Tier III (sobrecarga): con la carga completa quedan `tier3Charges` balas cargadas
+       * (×2) para los próximos disparos; un Fanning las gasta todas y cada bala suya deja una marca
+       * que explota (1 explosión) en cada enemigo que toca.
+       */
+      tier3Charges: 3
     },
     coin: {
       max: 4,
@@ -160,9 +164,9 @@ export const BALANCE = {
        * v0.16.1 (v3): si hay otra moneda en el aire a `seekRadius`, una mitad salta a ella antes que a
        * un enemigo y su daño se multiplica por esto (el multiplicador por tiempo cuenta una sola vez).
        */
-      chainMult: 1.25,
-      /** v0.20.0 Tier III (doble moneda): lanza 2 monedas separadas por este ángulo (en grados). */
-      tier3SpreadDeg: 24
+      chainMult: 1.25
+      // v0.24.3 Tier III (cadena): las 2 mitades buscan primero otras monedas y luego enemigos; el
+      // multiplicador se acumula en cada salto (el de la moneda × chainMult).
     },
     fanning: {
       /** v0.16.0 (v3): cono al 35 % del de antes (22°); cada bala sale en un ángulo al azar dentro. */
@@ -173,12 +177,11 @@ export const BALANCE = {
        */
       maxBounces: 999,
       /**
-       * v0.20.0 Tier III (rebote cazador): un rebote más y, tras cada rebote, la bala va hacia el
-       * enemigo más cercano dentro de un cono de `tier3SeekHalfAngleDeg` y a `tier3SeekRange`.
+       * v0.24.3 Tier III: el alcance pasa de ×2 a ×3 del normal (×1,5 sobre el del catálogo) y las
+       * balas perforan (atraviesan enemigos, un golpe por enemigo, y siguen rebotando).
        */
-      tier3ExtraBounces: 1,
-      tier3SeekHalfAngleDeg: 40,
-      tier3SeekRange: 280
+      tier3RangeMult: 1.5,
+      tier3Pierce: 999
     },
     deadEye: {
       maxTargets: 3,

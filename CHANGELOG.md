@@ -15,6 +15,46 @@ Reglas para versionar:
 
 ---
 
+## [0.24.3] — alpha 0.24.3 — 2026-12-10
+
+Última fase del **rework del pistolero** (rama `pistolero-0.24`): el **Tier III nuevo**, que reemplaza al de la 0.20.0. Cambian los datos del juego (`src/data/`) y el estado que viaja por la red (el pistolero suma `fullCharges`, y sus balas cambian `seek` por el campo opcional `markDamage`): el navegador abierto con la versión anterior tendrá que recargar.
+
+### Quitado
+- El Tier III de la 0.20.0: **Full Shot perforante**, **Fanning con rebote cazador** y **doble moneda**.
+
+### Agregado (Tier III)
+- **[Q] Full Shot · Sobrecarga:**
+  - Con la **carga completa** quedan **3 balas cargadas** (cada una con 2 explosiones) para los próximos disparos del revólver. Cada disparo gasta 1 bala del tambor.
+  - La ranura Q muestra 💥×2 (3), y Q espera 1 s después de la última bala cargada.
+  - Si usas el **Fanning** con esas balas cargadas, el abanico **las gasta todas**. Cada una de sus balas deja una **marca** en cada enemigo que toca (o atraviesa), y la marca se incrusta y explota a los 0,2 s (1 explosión, también contra el jefe).
+  - Una carga simple (un toque) sigue esperando al revólver y no se gasta en el Fanning.
+- **[R] Fanning · Sobrecarga:**
+  - **Alcance ×3** del normal (900 px en vez de 600).
+  - **Balas perforantes:** atraviesan enemigos (un golpe por enemigo) y siguen rebotando hasta gastar su alcance.
+- **[F] Coin Shot · Cadena:**
+  - Vuelve a ser **una sola moneda** por lanzamiento.
+  - Al partirse, sus **2 mitades** buscan primero **otras monedas** (cada una a una distinta, sin repetir la que ya busca otra mitad) y después enemigos.
+  - En cada salto el **multiplicador se acumula**: el de la moneda nueva × 1,25, sobre el daño que ya traía la mitad.
+  - Las mitades también heredan la perforación y las marcas del Fanning.
+
+### Cambiado
+- Textos de Tier III del catálogo (Full Shot, Fanning y Coin Shot). El Dead Eye sigue sin Tier III.
+- `tools/classBot.mjs` anota las 3 cargas, las balas perforantes y las marcas.
+
+### Pruebas
+- Se reescribió `gunslingerTier3.test.ts`:
+  - 3 balas cargadas ×2 y el enfriamiento después de la última.
+  - Un toque deja una sola bala cargada.
+  - El Fanning gasta las cargas y lleva las marcas, y una carga simple no se gasta en él.
+  - Alcance ×3 y perforación del Fanning.
+  - La bala perforante golpea a los 3 enemigos en fila, una vez cada uno.
+  - Las marcas explotan a los 0,2 s.
+  - La cadena de monedas: dos mitades a monedas distintas y multiplicador acumulado.
+  - Los textos nuevos.
+- Se ajustó la prueba del salto de moneda en moneda al multiplicador acumulado.
+
+---
+
 ## [0.24.2] — alpha 0.24.2 — 2026-12-10
 
 Tercera fase del **rework del pistolero** (rama `pistolero-0.24`): **monedas** y **Dead Eye**. Cambian los datos del juego (`src/data/`) y el estado que viaja por la red (se quita la racha de monedas; las balas suman el campo opcional `halfOf`): el navegador abierto con la versión anterior tendrá que recargar.

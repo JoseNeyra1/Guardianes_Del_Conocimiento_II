@@ -52,6 +52,8 @@ export class GunslingerSim {
   fullCharging = false;
   /** v0.24.1: bala cargada para el próximo disparo (0 = ninguna; 1 o 2 explosiones). */
   fullLoaded: 0 | 1 | 2 = 0;
+  /** v0.24.3: balas cargadas que quedan (1; con el Tier III y la carga completa, 3). */
+  fullCharges = 0;
   fullChargeMs = 0;
   fullLevelShown: 0 | 1 | 2 = 0;
 

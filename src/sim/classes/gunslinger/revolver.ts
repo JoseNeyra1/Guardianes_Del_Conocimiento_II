@@ -5,7 +5,7 @@ import type { SimEnemy } from '../../enemies/types';
 import { allocId } from '../../world';
 import { dist } from '../types';
 import { fx, isBlocked, muzzle, targetPos } from './shared';
-import { detonate, fireLoadedFullShot } from './fullShot';
+import { detonate, fireLoadedFullShot, markEnemy } from './fullShot';
 import { splitCoin } from './coinShot';
 import { BULLET_STEP, GS, type BulletKind, type BulletTarget, type SimPlayerBullet } from './common';
 import type { GunslingerSim } from './index';
@@ -50,7 +50,7 @@ export function spawnBullet(k: GunslingerSim,
   kind: BulletKind,
   damage: number,
   range: number,
-  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number; bounces?: number; pierce?: number; seek?: boolean; halfOf?: 'normal' | 'fan' | 'full' } = {}
+  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number; bounces?: number; pierce?: number; markDamage?: number; halfOf?: 'normal' | 'fan' | 'full' } = {}
 ): void {
   k.bullets.push({
     id: allocId(k.ctx.world),
@@ -68,7 +68,7 @@ export function spawnBullet(k: GunslingerSim,
     bounces: opts.bounces ?? 0,
     pierceLeft: opts.pierce ?? 0,
     pierced: [],
-    seek: opts.seek ?? false,
+    ...(opts.markDamage ? { markDamage: opts.markDamage } : {}),
     ...(opts.halfOf && opts.halfOf !== 'normal' ? { halfOf: opts.halfOf } : {})
   });
 }
@@ -109,7 +109,6 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
       // v0.16.0: las balas del Fanning rebotan mientras les queden rebotes (sin pasar su alcance)
       if ((outside || blocked) && b.bounces > 0 && b.traveled < b.range) {
         bounceOffTerrain(k, b, prevX, prevY);
-        if (b.seek) seekAfterBounce(k, b);
         continue;
       }
       if (b.traveled >= b.range || outside || blocked) {
@@ -160,17 +159,20 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
         }
       }
       if (hitEnemy) {
-        // v0.20.0 Tier III: el Full shot perforante explota en el enemigo y sigue volando
-        if (b.kind === 'full' && b.pierceLeft > 0) {
+        // v0.24.3 Tier III: la bala del Fanning (o su mitad) perfora: golpea y sigue volando
+        if (b.pierceLeft > 0 && !explodes(b)) {
           b.pierceLeft -= 1;
           b.pierced.push(hitEnemy.id);
-          detonate(k, b, false);
+          fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfef08a, n: 4 });
+          damageEnemy(world, hitEnemy, b.damage, b.x - b.dirX * 30, b.y - b.dirY * 30, 60);
+          markEnemy(k, b, hitEnemy.id);
           continue;
         }
         if (explodes(b)) detonate(k, b, false, hitEnemy.id);
         else {
           fx(k, { k: 'sparks', x: b.x, y: b.y, color: b.kind === 'half' ? 0xfacc15 : 0xfef08a, n: 4 });
           damageEnemy(world, hitEnemy, b.damage, b.x - b.dirX * 30, b.y - b.dirY * 30, 150);
+          markEnemy(k, b, hitEnemy.id);
           if (b.kind === 'normal' || (b.kind === 'half' && (b.halfOf ?? 'normal') === 'normal')) gainManaOnSwordHit(k.ctx.run());
         }
         alive = false;
@@ -184,6 +186,7 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
           if (res.damaged && (b.kind === 'normal' || b.kind === 'half')) gainManaOnSwordHit(k.ctx.run());
           fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfef08a, n: 4 });
           if (explodes(b)) detonate(k, b, true);
+          else markEnemy(k, b, null);
           alive = false;
           break;
         }
@@ -223,30 +226,6 @@ function bounceOffTerrain(k: GunslingerSim, b: SimPlayerBullet, prevX: number, p
   b.y = prevY;
   b.bounces -= 1;
   fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfde68a, n: 3 });
-}
-
-/**
- * v0.20.0 Fanning Tier III (rebote cazador): tras rebotar, la bala gira hacia el enemigo más cercano
- * que esté dentro de un cono alrededor de su nueva dirección.
- */
-function seekAfterBounce(k: GunslingerSim, b: SimPlayerBullet): void {
-  const minCos = Math.cos((GS.fanning.tier3SeekHalfAngleDeg * Math.PI) / 180);
-  let best: SimEnemy | null = null;
-  let bestD = GS.fanning.tier3SeekRange;
-  for (const e of k.ctx.world.enemies) {
-    if (e.dead) continue;
-    const dx = e.body.x - b.x;
-    const dy = e.body.y - b.y;
-    const d = Math.hypot(dx, dy);
-    if (d < 1e-6 || d > bestD) continue;
-    if ((dx * b.dirX + dy * b.dirY) / d < minCos) continue;
-    best = e;
-    bestD = d;
-  }
-  if (!best) return;
-  b.dirX = (best.body.x - b.x) / bestD;
-  b.dirY = (best.body.y - b.y) / bestD;
-  fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0x67e8f9, n: 3 });
 }
 
 /** v0.16.0: rebote en una moneda: refleja la dirección con la normal que sale del centro de la moneda. */

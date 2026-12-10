@@ -94,40 +94,62 @@ export const BALANCE = {
   gunslinger: {
     magazine: 6,
     fireCooldownMs: 269,
-    reloadMs: 1110,
+    /**
+     * v0.24.0: la recarga es bala por bala, 1 cada `reloadBulletMs` (6 balas = 1,2 s; antes 1110 ms
+     * de golpe). Empieza sola al vaciar el tambor y disparar la corta (con las balas que ya entraron).
+     */
+    reloadBulletMs: 200,
     bulletSpeed: 920,
     bulletRange: 640,
-    bulletRadius: 7,
+    /** v0.24.0: 7 → 8 (y la bala se dibuja más ancha). */
+    bulletRadius: 8,
     /**
      * v0.16.3 (v3): pasiva MOSTAZERO. Tras `idleMs` sin disparar (nada que gaste balas) ni recibir
-     * golpes, el revólver se recarga solo: 1 bala cada `bulletMs` (la recarga de 1110 ms repartida
-     * en 6) hasta llenar el tambor. Disparar o recibir un golpe la corta y la espera empieza de nuevo.
+     * golpes, el revólver se recarga solo: 1 bala cada `bulletMs` hasta llenar el tambor. Disparar o
+     * recibir un golpe la corta y la espera empieza de nuevo. v0.24.0: 185 → 200 ms, como la recarga.
      */
     mostazero: {
       idleMs: 3000,
-      bulletMs: 185
+      bulletMs: 200
     },
+    /**
+     * v0.24.0: el QORILAZO pasa a ser un tajo en cono hacia adelante (`length` de alcance y
+     * `halfAngleDeg` a cada lado). Mantiene el empuje y el aturdimiento de la punta (el último
+     * `tipFraction` del alcance). Sigue sin hacer daño.
+     */
     lasso: {
       length: 150,
-      width: 26,
+      halfAngleDeg: 50,
       cooldownMs: 650,
       /** Velocidad del empuje sobre un enemigo de `refHp` de vida máxima o menos. */
       push: 430,
       refHp: 60,
       minPushFactor: 0.3,
-      /** El último tramo del látigo (la punta) además aturde. */
+      /** El último tramo del alcance del tajo (la punta) además aturde. */
       tipFraction: 0.3,
       tipStunMs: 400,
       /** Cuánto dura el latigazo visible. */
       activeMs: 160
     },
+    /**
+     * v0.24.1: FULL SHOT IMBUIDOR. Tocar Q carga la bala (1 explosión); mantenerla hasta
+     * `durationMs` (catálogo) la carga 2 veces (2 explosiones). El próximo disparo del revólver sale
+     * como Full shot: se incrusta en lo que toca y explota a los `embedMs`, con empuje reducido.
+     */
     fullShot: {
       /** La carga 1 llega a esta fracción del tiempo total de la habilidad (durationMs). */
       charge1Fraction: 0.5,
       radius: 72,
       secondBlastDelayMs: 230,
-      /** v0.20.0 Tier III (perforante): enemigos que atraviesa explotando en cada uno antes de la explosión final. */
-      tier3Pierce: 2
+      embedMs: 200,
+      /** Empuje de la explosión (antes 300). */
+      knockback: 150,
+      /**
+       * v0.24.3 Tier III (sobrecarga): con la carga completa quedan `tier3Charges` balas cargadas
+       * (×2) para los próximos disparos; un Fanning las gasta todas y cada bala suya deja una marca
+       * que explota (1 explosión) en cada enemigo que toca.
+       */
+      tier3Charges: 3
     },
     coin: {
       max: 4,
@@ -142,37 +164,32 @@ export const BALANCE = {
        * v0.16.1 (v3): si hay otra moneda en el aire a `seekRadius`, una mitad salta a ella antes que a
        * un enemigo y su daño se multiplica por esto (el multiplicador por tiempo cuenta una sola vez).
        */
-      chainMult: 1.25,
-      /** v0.20.0 Tier III (doble moneda): lanza 2 monedas separadas por este ángulo (en grados). */
-      tier3SpreadDeg: 24
+      chainMult: 1.25
+      // v0.24.3 Tier III (cadena): las 2 mitades buscan primero otras monedas y luego enemigos; el
+      // multiplicador se acumula en cada salto (el de la moneda × chainMult).
     },
     fanning: {
       /** v0.16.0 (v3): cono al 35 % del de antes (22°); cada bala sale en un ángulo al azar dentro. */
       halfAngleDeg: 7.7,
-      /** Rebotes de cada bala en muros, rocas y el borde de la sala (las monedas no cuentan). */
-      maxBounces: 2,
       /**
-       * v0.20.0 Tier III (rebote cazador): un rebote más y, tras cada rebote, la bala va hacia el
-       * enemigo más cercano dentro de un cono de `tier3SeekHalfAngleDeg` y a `tier3SeekRange`.
+       * Rebotes de cada bala en muros, rocas y el borde de la sala (las monedas no cuentan).
+       * v0.24.1: sin límite (rebota hasta gastar su alcance o chocar con un enemigo); 999 viaja bien por la red.
        */
-      tier3ExtraBounces: 1,
-      tier3SeekHalfAngleDeg: 40,
-      tier3SeekRange: 280
+      maxBounces: 999,
+      /**
+       * v0.24.3 Tier III: el alcance pasa de ×2 a ×3 del normal (×1,5 sobre el del catálogo) y las
+       * balas perforan (atraviesan enemigos, un golpe por enemigo, y siguen rebotando).
+       */
+      tier3RangeMult: 1.5,
+      tier3Pierce: 999
     },
     deadEye: {
       maxTargets: 3,
       maxShots: 3,
-      bulletsPerShot: 2,
-      /** Un tiro nunca quita más de esta fracción de la vida máxima de un jefe (menos que una fase). */
-      bossCapPct: 0.2,
-      /**
-       * v0.16.2 (v3): racha de monedas acertadas (tope `streakMax`; una moneda que cae sin que le
-       * den la reinicia). Con racha, cada tiro gasta `streakBulletsPerShot` balas, y con la racha
-       * completa se suman `streakBonusShots` tiros gratis (sin bala ni maná). El Dead Eye la gasta.
-       */
-      streakMax: 3,
-      streakBulletsPerShot: 1,
-      streakBonusShots: 1
+      bulletsPerShot: 2
+      // v0.24.2: sin tope del 20 % contra jefes (el daño se detiene en el umbral del jefe, como
+      // cualquier otro) y sin racha de monedas. El plan cuenta los multiplicadores del objetivo y
+      // los objetos del jugador.
     }
   },
   /**

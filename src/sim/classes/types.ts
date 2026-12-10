@@ -17,6 +17,8 @@ export interface BossPort {
   damage(amount: number): void;
   position(): { x: number; y: number } | null;
   hp(): { hp: number; maxHp: number } | null;
+  /** v0.24.2: multiplicador del daño que recibe ahora (fase vulnerable, estados). 1 si no hay. */
+  damageMult?(): number;
   destroyBulletsInCircle(x: number, y: number, r: number): number;
   /** Sello 5/5 del Amaru: el jugador lleva la piedra. */
   carryingStone(): boolean;

@@ -11,7 +11,10 @@ const G = BALANCE.gunslinger;
 // ----------------------------- revólver -----------------------------
 export interface GunState {
   ammo: number;
-  /** > 0 mientras recarga (la recarga es automática al vaciar el tambor). */
+  /**
+   * > 0 mientras recarga: lo que falta para la próxima bala. v0.24.0: la recarga es bala por bala
+   * (empieza sola al vaciar el tambor) y disparar la corta.
+   */
   reloadMs: number;
   /** Espera hasta el siguiente disparo. */
   fireCooldownMs: number;
@@ -31,29 +34,39 @@ export function isReloading(g: GunState): boolean {
   return g.reloadMs > 0;
 }
 
-/** Avanza la cadencia y la recarga. Devuelve true si la recarga terminó en este paso. */
+/**
+ * Avanza la cadencia y la recarga (v0.24.0: entra 1 bala cada `reloadBulletMs`). Devuelve true si
+ * la recarga llenó el tambor en este paso.
+ */
 export function tickGun(g: GunState, deltaMs: number): boolean {
   if (g.fireCooldownMs > 0) g.fireCooldownMs = Math.max(0, g.fireCooldownMs - deltaMs);
   if (g.reloadMs <= 0) return false;
   g.reloadMs -= deltaMs;
-  if (g.reloadMs > 0) return false;
-  g.reloadMs = 0;
-  g.ammo = G.magazine;
-  return true;
+  while (g.reloadMs <= 0) {
+    g.ammo = Math.min(G.magazine, g.ammo + 1);
+    if (g.ammo >= G.magazine) {
+      g.reloadMs = 0;
+      return true;
+    }
+    g.reloadMs += G.reloadBulletMs;
+  }
+  return false;
 }
 
+/** v0.24.0: se puede disparar mientras recarga si ya entró alguna bala (el disparo corta la recarga). */
 export function canFire(g: GunState, bullets = 1): boolean {
-  return !isReloading(g) && g.fireCooldownMs <= 0 && g.ammo >= bullets;
+  return g.fireCooldownMs <= 0 && g.ammo >= bullets;
 }
 
 /**
  * Gasta balas; al vaciar el tambor empieza la recarga automática.
  * v0.16.3: disparar corta la recarga pasiva (Mostazero) y su espera empieza de nuevo.
+ * v0.24.0: disparar también corta la recarga bala por bala (se quedan las balas que ya entraron).
  */
 export function spendAmmo(g: GunState, bullets: number, cooldownMs: number = G.fireCooldownMs): void {
   g.ammo = Math.max(0, g.ammo - bullets);
   g.fireCooldownMs = cooldownMs;
-  if (g.ammo === 0) g.reloadMs = G.reloadMs;
+  g.reloadMs = g.ammo === 0 ? G.reloadBulletMs : 0;
   resetIdle(g);
 }
 
@@ -91,9 +104,10 @@ export function tickMostazero(g: GunState, deltaMs: number): number {
   return added;
 }
 
-/** Progreso de la recarga (0..1); 1 si no recarga. */
+/** Progreso de la recarga hasta el tambor lleno (0..1); 1 si no recarga. */
 export function reloadRatio(g: GunState): number {
-  return isReloading(g) ? 1 - g.reloadMs / G.reloadMs : 1;
+  if (!isReloading(g)) return 1;
+  return Math.min(1, (g.ammo + 1 - g.reloadMs / G.reloadBulletMs) / G.magazine);
 }
 
 // ----------------------------- qorilazo -----------------------------
@@ -107,9 +121,24 @@ export function lassoPushSpeed(maxHp: number, isBoss = false): number {
   return Math.round(G.lasso.push * f);
 }
 
-/** ¿Ese punto del látigo (distancia desde el jugador) es la punta? */
+/** ¿A esa distancia del jugador es la punta del tajo (aturde)? */
 export function isLassoTip(distance: number, length: number = G.lasso.length): boolean {
   return distance >= length * (1 - G.lasso.tipFraction);
+}
+
+/**
+ * v0.24.0: ¿el tajo en cono del qorilazo toca un círculo en (dx, dy) desde el jugador, de radio r,
+ * apuntando a `angle`? Devuelve la distancia (para saber si es la punta) o null si no lo toca.
+ */
+export function lassoConeHit(dx: number, dy: number, r: number, angle: number): number | null {
+  const d = Math.hypot(dx, dy);
+  if (d > G.lasso.length + r) return null;
+  if (d <= r) return d;
+  let diff = Math.atan2(dy, dx) - angle;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  const half = (G.lasso.halfAngleDeg * Math.PI) / 180 + Math.asin(Math.min(1, r / d));
+  return Math.abs(diff) <= half ? d : null;
 }
 
 // ----------------------------- Full shot -----------------------------
@@ -161,11 +190,19 @@ export interface DeadEyeTarget {
   hp: number;
   maxHp: number;
   isBoss: boolean;
+  /**
+   * v0.24.2: multiplicador del daño que recibe (vulnerable, atado, fase vulnerable del jefe...).
+   * Sin él, 1.
+   */
+  mult?: number;
 }
 
 export interface DeadEyeShot {
   id: number;
+  /** El daño que hará de verdad (con los multiplicadores del objetivo). */
   damage: number;
+  /** v0.24.2: lo que se manda al pipeline de daño (que vuelve a aplicar los multiplicadores). */
+  raw: number;
 }
 
 /** Hasta `maxTargets` objetivos, de más a menos vida. */
@@ -184,8 +221,8 @@ export function deadEyeSecured(channelMs: number, maxChannelMs: number, targets:
 
 /**
  * Reparte los tiros: cada uno va al objetivo al que más vida le queda y quita
- * min(vida restante, daño asegurado, tope). El tope de un jefe es además una fracción de
- * su vida máxima. Los tiros que sobran (todos muertos) no se gastan.
+ * min(vida restante, daño asegurado, tope × multiplicador del objetivo). Los tiros que sobran
+ * (todos muertos) no se gastan. v0.24.2: sin tope especial contra jefes (su umbral lo frena).
  */
 export function planDeadEye(
   targets: readonly DeadEyeTarget[],
@@ -202,46 +239,36 @@ export function planDeadEye(
       if (hp > 0 && (!best || hp > (left.get(best.id) ?? 0))) best = t;
     }
     if (!best) break;
-    const cap = best.isBoss ? Math.min(capPerShot, best.maxHp * G.deadEye.bossCapPct) : capPerShot;
+    const mult = Math.max(0.01, best.mult ?? 1);
     const hp = left.get(best.id) ?? 0;
-    const damage = Math.round(Math.min(hp, secured, cap));
+    const damage = Math.round(Math.min(hp, secured, capPerShot * mult));
     if (damage <= 0) break;
-    shots.push({ id: best.id, damage });
+    shots.push({ id: best.id, damage, raw: Math.max(1, Math.ceil(damage / mult - 1e-6)) });
     left.set(best.id, hp - damage);
   }
   return shots;
 }
 
-/** Tiros del Dead Eye: los que se pagan (balas y maná) y los gratis de la racha de monedas. */
+/** Tiros del Dead Eye que se pueden pagar (balas y maná). v0.24.2: ya no hay tiros gratis de racha. */
 export interface DeadEyeBudget {
   paid: number;
-  free: number;
   bulletsPerShot: number;
 }
 
-/**
- * Cuántos tiros se pueden hacer con las balas y el maná que hay (2 balas y 1/3 del maná por tiro).
- * v0.16.2 (A4): con racha de monedas cada tiro gasta 1 bala, así que las impares también sirven,
- * y con la racha completa se suma un tiro gratis. El gratis va al final y necesita al menos un
- * tiro pagado: el Dead Eye sigue dependiendo de tener balas y maná.
- */
-export function deadEyeBudget(ammo: number, mana: number, costPerShot: number, streak = 0): DeadEyeBudget {
+/** Cuántos tiros se pueden hacer con las balas y el maná que hay (2 balas y 1/3 del maná por tiro). */
+export function deadEyeBudget(ammo: number, mana: number, costPerShot: number): DeadEyeBudget {
   const d = G.deadEye;
-  const bulletsPerShot = streak > 0 ? d.streakBulletsPerShot : d.bulletsPerShot;
-  const byAmmo = Math.floor(ammo / bulletsPerShot);
+  const byAmmo = Math.floor(ammo / d.bulletsPerShot);
   const byMana = costPerShot > 0 ? Math.floor((mana + 1e-6) / costPerShot) : d.maxShots;
-  const paid = Math.max(0, Math.min(d.maxShots, byAmmo, byMana));
-  const free = paid > 0 && streak >= d.streakMax ? d.streakBonusShots : 0;
-  return { paid, free, bulletsPerShot };
+  return { paid: Math.max(0, Math.min(d.maxShots, byAmmo, byMana)), bulletsPerShot: d.bulletsPerShot };
 }
 
-/** Total de tiros (pagados y gratis). */
-export function deadEyeShotsAvailable(ammo: number, mana: number, costPerShot: number, streak = 0): number {
-  const b = deadEyeBudget(ammo, mana, costPerShot, streak);
-  return b.paid + b.free;
+/** Total de tiros que se pueden pagar. */
+export function deadEyeShotsAvailable(ammo: number, mana: number, costPerShot: number): number {
+  return deadEyeBudget(ammo, mana, costPerShot).paid;
 }
 
-/** v0.16.2 (A4): una moneda acertada más en la racha (con tope). */
-export function addCoinStreak(streak: number, hits = 1): number {
-  return Math.min(G.deadEye.streakMax, streak + hits);
+/** v0.24.2: el multiplicador total de una lista de modificadores de daño (solo los 'multiplicador'). */
+export function damageMultOf(mods: readonly { kind: string; value?: number }[]): number {
+  return mods.reduce((m, x) => (x.kind === 'multiplicador' ? m * (x.value ?? 1) : m), 1);
 }

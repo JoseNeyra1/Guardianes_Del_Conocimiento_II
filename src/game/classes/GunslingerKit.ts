@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { BALANCE } from '../../data/balanceConfig';
 import type { SkillId } from '../../data/skillCatalog';
-import { fullShotLevel, isCoinGlowing, isReloading, readyCoins, reloadRatio } from '../../rules/gunslinger';
+import { isCoinGlowing, isReloading, readyCoins, reloadRatio } from '../../rules/gunslinger';
 import { computeSkillStats } from '../../rules/skills';
 import type { GunslingerSim } from '../../sim/classes/gunslinger';
 import type { GunslingerKitSim } from '../../sim/classes/gunslinger/kit';
@@ -58,7 +58,7 @@ export class GunslingerKit implements ClassKit {
       alive.add(b.id);
       let img = this.bulletImgs.get(b.id);
       if (!img) {
-        const tex = b.kind === 'full' ? 'gs_bullet_full' : b.kind === 'half' ? 'gs_coin_half' : 'gs_bullet';
+        const tex = b.kind === 'full' || b.markDamage ? 'gs_bullet_full' : b.kind === 'half' ? 'gs_coin_half' : 'gs_bullet';
         img = scene.add.image(b.x, b.y, tex).setDepth(11);
         this.bulletImgs.set(b.id, img);
       }
@@ -116,6 +116,15 @@ export class GunslingerKit implements ClassKit {
     const ty = hy + Math.sin(aim) * 13;
     gun.lineStyle(5, 0x1f2937, 1);
     gun.lineBetween(hx, hy, tx, ty);
+    // v0.24.1: bala del Full shot cargada: brillo naranja (amarillo con 2 cargas) en la boca del cañón
+    if (sim.fullLoaded > 0) {
+      const pulse = 0.6 + 0.4 * Math.sin(host.scene.time.now / 90);
+      const c = sim.fullLoaded === 2 ? 0xfde047 : 0xfb923c;
+      gun.fillStyle(c, 0.35 * pulse);
+      gun.fillCircle(tx, ty, 9);
+      gun.fillStyle(c, 0.95);
+      gun.fillCircle(tx, ty, 3.5);
+    }
     gun.lineStyle(2, 0x9ca3af, 1);
     gun.lineBetween(hx, hy - 1, tx, ty - 1);
     const down = Math.cos(aim) >= 0 ? 1 : -1;
@@ -131,17 +140,30 @@ export class GunslingerKit implements ClassKit {
       g.strokePath();
     }
 
-    // Qorilazo: la cuerda ondulada hasta la punta
+    // v0.24.0 Qorilazo: tajo en cono. La cuerda barre el abanico de un lado al otro y deja la
+    // estela del área; la franja de la punta (aturde) se marca en dorado
     if (sim.lassoMs > 0) {
       const t = 1 - sim.lassoMs / GS.lasso.activeMs;
-      const len = GS.lasso.length * Math.min(1, 0.4 + t * 1.6);
-      const dx = Math.cos(sim.lassoAngle);
-      const dy = Math.sin(sim.lassoAngle);
+      const len = GS.lasso.length;
+      const half = (GS.lasso.halfAngleDeg * Math.PI) / 180;
+      const a0 = sim.lassoAngle - half;
+      const sweep = a0 + 2 * half * Math.min(1, t * 1.4);
+      const fade = 1 - t * 0.6;
+      g.fillStyle(0xfbbf24, 0.16 * fade);
+      g.slice(p.x, p.y, len, a0, sweep, false);
+      g.fillPath();
+      g.lineStyle(5, 0xfacc15, 0.55 * fade);
+      g.beginPath();
+      g.arc(p.x, p.y, len * (1 - GS.lasso.tipFraction / 2), a0, sweep, false);
+      g.strokePath();
+      // La cuerda en el borde que avanza
       g.lineStyle(3, 0xa16207, 1);
       g.beginPath();
       g.moveTo(p.x, p.y);
+      const dx = Math.cos(sweep);
+      const dy = Math.sin(sweep);
       for (let d = 10; d <= len; d += 10) {
-        const wave = Math.sin(d * 0.12 + t * 9) * 5 * (1 - d / (len + 1));
+        const wave = Math.sin(d * 0.12 + t * 9) * 4 * (1 - d / (len + 1));
         g.lineTo(p.x + dx * d - dy * wave, p.y + dy * d + dx * wave);
       }
       g.strokePath();
@@ -149,12 +171,12 @@ export class GunslingerKit implements ClassKit {
       g.fillCircle(p.x + dx * len, p.y + dy * len, 4);
     }
 
-    // Full shot cargando: anillo que se llena (naranja = carga 1, amarillo = carga 2)
+    // Full shot cargando: anillo que se llena (v0.24.1: naranja = carga 1 desde el toque, amarillo = carga 2)
     if (sim.fullCharging) {
       const st = computeSkillStats(this.run, 'fullshot');
-      const ratio = sim.fullChargeMs / Math.max(1, st.durationMs);
-      const level = fullShotLevel(sim.fullChargeMs, st.durationMs);
-      g.lineStyle(4, level === 2 ? 0xfde047 : level === 1 ? 0xfb923c : 0x94a3b8, 0.9);
+      const ratio = Math.min(1, sim.fullChargeMs / Math.max(1, st.durationMs));
+      const level = ratio >= 1 ? 2 : 1;
+      g.lineStyle(4, level === 2 ? 0xfde047 : 0xfb923c, 0.9);
       g.beginPath();
       g.arc(p.x, p.y, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio, false);
       g.strokePath();
@@ -241,8 +263,8 @@ export class GunslingerKit implements ClassKit {
     }
     return {
       charge,
-      ammo: { current: isReloading(sim.gun) ? 0 : sim.gun.ammo, max: GS.magazine, reloadRatio: reloadRatio(sim.gun) },
-      slotBadges: [null, null, `${readyCoins(sim.coinCooldowns)}/${GS.coin.max}`, streakBadge(sim.coinStreak)]
+      ammo: { current: sim.gun.ammo, max: GS.magazine, reloadRatio: reloadRatio(sim.gun) },
+      slotBadges: [sim.fullLoaded === 2 ? (sim.fullCharges > 1 ? `💥×2 (${sim.fullCharges})` : '💥×2') : sim.fullLoaded === 1 ? '💥' : null, null, `${readyCoins(sim.coinCooldowns)}/${GS.coin.max}`, null]
     };
   }
 
@@ -251,28 +273,20 @@ export class GunslingerKit implements ClassKit {
   }
 }
 
-/**
- * v0.16.2: la racha de monedas en la ranura del Dead Eye: un punto lleno por moneda acertada
- * (●●○). Con racha, cada tiro del Dead Eye gasta 1 bala; con la racha llena suma un tiro gratis.
- */
-export function streakBadge(streak: number): string {
-  const max = GS.deadEye.streakMax;
-  const n = Math.max(0, Math.min(max, streak));
-  return '●'.repeat(n) + '○'.repeat(max - n);
-}
-
 /** Texturas pequeñas del pistolero (se generan una vez). */
 function ensureTextures(scene: Phaser.Scene): void {
   if (scene.textures.exists('gs_bullet')) return;
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
-  // Bala: cuerpo de latón con estela clara
+  // Bala: cuerpo de latón con estela clara (v0.24.0: más ancha, 7 px de alto, para que se vea)
   g.fillStyle(0x7c2d12, 1);
-  g.fillRect(0, 2, 12, 5);
+  g.fillRect(0, 1, 14, 9);
   g.fillStyle(0xfde68a, 1);
-  g.fillRect(1, 3, 10, 3);
+  g.fillRect(1, 2, 12, 7);
   g.fillStyle(0xfffbeb, 1);
-  g.fillRect(8, 3, 3, 3);
-  g.generateTexture('gs_bullet', 12, 9);
+  g.fillRect(9, 3, 4, 5);
+  g.fillStyle(0xfbbf24, 0.9);
+  g.fillRect(1, 2, 3, 7);
+  g.generateTexture('gs_bullet', 14, 11);
   g.clear();
   // Bala cargada (Full shot)
   g.fillStyle(0x7c2d12, 1);

@@ -101,6 +101,7 @@ function bot(classId, hostCode) {
             const sim = p ? kitOf(match, p).sim : null;
             if (sim) {
               note('estado', true);
+              note('caído', p.state.hp !== undefined ? p.state.hp <= 0 : runOf(match, p)?.hp <= 0);
               if (classId === 'caballero') {
                 note('embiste', sim.embisteMs > 0);
                 note('estocadas', sim.stabsLeft > 0);
@@ -165,19 +166,25 @@ function bot(classId, hostCode) {
                 note('balas', sim.bullets.length > 0);
                 note('lazo', sim.lassoMs > 0);
                 note('carga full', sim.fullCharging);
+                // v0.24.1: bala cargada y Full shot incrustado
+                note('full cargado', sim.fullLoaded > 0);
+                note('full incrustado', sim.pending.some((x) => x.a === 'stuck'));
+                note('rebotes', sim.bullets.some((b) => b.kind === 'fan' && b.bounces < 997));
                 note('abanico', (sim.cooldowns.get('fanning') ?? 0) > 0);
                 for (const b of sim.bullets) if (b.kind === 'fan' && !fanBounces.has(b.id)) fanBounces.set(b.id, b.bounces);
                 note('rebote', sim.bullets.some((b) => b.kind === 'fan' && b.bounces < fanBounces.get(b.id)));
-                // v0.20.0 Tier III: Full shot perforante, rebote cazador, doble moneda
-                note('perfora', sim.bullets.some((b) => b.kind === 'full' && b.pierced?.length > 0));
-                note('cazador', sim.bullets.some((b) => b.seek));
+                // v0.24.3 Tier III: 3 balas cargadas, Fanning perforante y con marcas, monedas en cadena
+                note('3 cargas', sim.fullCharges > 1);
+                note('perfora', sim.bullets.some((b) => b.pierced?.length > 0));
+                note('marcas', sim.bullets.some((b) => b.markDamage > 0));
                 note('2 monedas', sim.coins.length >= 2);
                 note('monedas', sim.coins.length > 0);
                 // v0.16.1: mitad que salta de una moneda a otra
                 note('salto', sim.bullets.some((b) => b.kind === 'half' && b.target !== null && typeof b.target === 'object'));
                 note('dead eye', sim.deadEyeChanneling);
-                // v0.16.2: racha de monedas acertadas (para el Dead Eye)
-                note('racha', sim.coinStreak > 0);
+                // v0.24.2: mitades que heredaron el Fanning o el Full shot
+                note('mitad fan', sim.bullets.some((b) => b.kind === 'half' && b.halfOf === 'fan'));
+                note('mitad full', sim.bullets.some((b) => b.kind === 'half' && b.halfOf === 'full'));
                 // v0.16.3: balas que entraron con la pasiva Mostazero
                 note('mostazero', sim.gun.passiveBullets > 0);
                 note('recarga', sim.gun.reloadMs > 0);

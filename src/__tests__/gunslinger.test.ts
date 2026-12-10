@@ -3,10 +3,10 @@ import { BALANCE } from '../data/balanceConfig';
 import { CLASS_BY_ID } from '../data/classCatalog';
 import { SKILL_BY_ID } from '../data/skillCatalog';
 import {
-  addCoinStreak,
   canFire,
   coinMultiplier,
   createGunState,
+  damageMultOf,
   deadEyeBudget,
   deadEyeSecured,
   deadEyeShotsAvailable,
@@ -21,6 +21,7 @@ import {
   resetIdle,
   spendAmmo,
   tickGun,
+  reloadRatio,
   tickMostazero
 } from '../rules/gunslinger';
 import { SeededRng } from '../rules/prng';
@@ -31,18 +32,45 @@ describe('revólver', () => {
   it('6 balas, cadencia 25% más lenta que la espada y recarga automática al vaciar', () => {
     expect(G.magazine).toBe(6);
     expect(G.fireCooldownMs).toBe(Math.round(215 * 1.25));
-    expect(G.reloadMs).toBe(Math.round((215 + 215 + 310) * 1.5));
     const g = createGunState();
     for (let i = 0; i < 6; i++) {
       expect(canFire(g)).toBe(true);
       spendAmmo(g, 1);
-      tickGun(g, G.fireCooldownMs);
+      g.fireCooldownMs = 0;
     }
     expect(g.ammo).toBe(0);
     expect(canFire(g)).toBe(false);
-    expect(tickGun(g, G.reloadMs - G.fireCooldownMs - 1)).toBe(false);
-    expect(tickGun(g, 2)).toBe(true);
+    // v0.24.0: bala por bala, 1 cada 0,2 s (6 = 1,2 s)
+    expect(G.reloadBulletMs).toBe(200);
+    expect(tickGun(g, 199)).toBe(false);
+    expect(g.ammo).toBe(0);
+    expect(tickGun(g, 1)).toBe(false);
+    expect(g.ammo).toBe(1);
+    expect(tickGun(g, 200 * 4)).toBe(false);
+    expect(g.ammo).toBe(5);
+    expect(tickGun(g, 200)).toBe(true);
     expect(g.ammo).toBe(6);
+    expect(g.reloadMs).toBe(0);
+  });
+
+  it('v0.24.0: disparar mientras recarga la corta y se quedan las balas que entraron', () => {
+    const g = createGunState();
+    spendAmmo(g, 6);
+    g.fireCooldownMs = 0;
+    tickGun(g, 200 * 3);
+    expect(g.ammo).toBe(3);
+    expect(canFire(g)).toBe(true);
+    spendAmmo(g, 1);
+    expect(g.ammo).toBe(2);
+    expect(g.reloadMs).toBe(0);
+    tickGun(g, 5000);
+    expect(g.ammo).toBe(2);
+    // Al vaciar otra vez vuelve a empezar
+    spendAmmo(g, 2);
+    expect(g.reloadMs).toBe(200);
+    expect(reloadRatio(g)).toBe(0);
+    tickGun(g, 300);
+    expect(reloadRatio(g)).toBeCloseTo(1.5 / 6);
   });
 });
 
@@ -103,9 +131,9 @@ describe('Fanning', () => {
 
 describe('Mostazero (pasiva)', () => {
   const M = G.mostazero;
-  it('v3: tras 3 s sin disparar entra 1 bala cada 185 ms hasta llenar el tambor', () => {
+  it('tras 3 s sin disparar entra 1 bala cada 0,2 s hasta llenar el tambor (v0.24.0: 185 → 200)', () => {
     expect(M.idleMs).toBe(3000);
-    expect(M.bulletMs).toBe(Math.round(G.reloadMs / G.magazine));
+    expect(M.bulletMs).toBe(G.reloadBulletMs);
     const g = createGunState();
     spendAmmo(g, 3);
     expect(tickMostazero(g, M.idleMs - 1)).toBe(0);
@@ -162,17 +190,20 @@ describe('Dead Eye', () => {
   });
   it('cada tiro va al que más vida tiene y los tiros sobrantes no se gastan', () => {
     const shots = planDeadEye([{ id: 1, hp: 30, maxHp: 30, isBoss: false }], 3, 100, 150);
-    expect(shots).toEqual([{ id: 1, damage: 30 }]);
+    expect(shots).toEqual([{ id: 1, damage: 30, raw: 30 }]);
     const two = planDeadEye(pickDeadEyeTargets(targets), 3, 90, 150);
     expect(two.map((s) => s.id)).toEqual([2, 4, 1]);
     expect(two[0].damage).toBe(90);
   });
-  it('a un jefe nunca le quita más que una fracción de su vida máxima por tiro', () => {
-    const shots = planDeadEye([{ id: 9, hp: 1000, maxHp: 1000, isBoss: true }], 3, 1000, 150);
-    expect(shots).toHaveLength(3);
-    for (const s of shots) expect(s.damage).toBeLessThanOrEqual(150);
-    const weak = planDeadEye([{ id: 9, hp: 500, maxHp: 500, isBoss: true }], 1, 500, 150);
-    expect(weak[0].damage).toBe(500 * G.deadEye.bossCapPct);
+  it('v0.24.2: sin tope especial contra jefes; el multiplicador del objetivo sube el tope', () => {
+    const boss = planDeadEye([{ id: 9, hp: 500, maxHp: 500, isBoss: true }], 1, 500, 150);
+    expect(boss).toEqual([{ id: 9, damage: 150, raw: 150 }]);
+    // Vulnerable ×1,5: el tiro hace 225 y al pipeline va 150 (que vuelve a aplicar el ×1,5)
+    const vuln = planDeadEye([{ id: 9, hp: 1000, maxHp: 1000, isBoss: true, mult: 1.5 }], 1, 1000, 150);
+    expect(vuln).toEqual([{ id: 9, damage: 225, raw: 150 }]);
+    // El daño asegurado y la vida siguen mandando
+    const low = planDeadEye([{ id: 3, hp: 90, maxHp: 90, isBoss: false, mult: 2 }], 3, 90, 150);
+    expect(low).toEqual([{ id: 3, damage: 90, raw: 45 }]);
   });
   it('2 balas por tiro y 1/3 del maná máximo por tiro', () => {
     const maxMana = CLASS_BY_ID.pistolero.base.maxMana;
@@ -182,28 +213,14 @@ describe('Dead Eye', () => {
     expect(deadEyeShotsAvailable(6, cost * 2, cost)).toBe(2);
     expect(deadEyeShotsAvailable(1, maxMana, cost)).toBe(0);
   });
-  it('v3: con racha de monedas cada tiro gasta 1 bala y con 3 se suma un tiro gratis', () => {
+  it('v0.24.2: sin racha, siempre 2 balas por tiro', () => {
     const maxMana = CLASS_BY_ID.pistolero.base.maxMana;
-    const cost = maxMana / 3;
-    // Sin racha: 2 balas por tiro (la impar no entra)
-    expect(deadEyeBudget(3, maxMana, cost, 0)).toEqual({ paid: 1, free: 0, bulletsPerShot: 2 });
-    // Racha 1 o 2: 1 bala por tiro (las impares sirven); siguen el tope de 3 tiros y el maná
-    expect(deadEyeBudget(3, maxMana, cost, 1)).toEqual({ paid: 3, free: 0, bulletsPerShot: 1 });
-    expect(deadEyeBudget(1, maxMana, cost, 2)).toEqual({ paid: 1, free: 0, bulletsPerShot: 1 });
-    expect(deadEyeBudget(6, maxMana, cost, 2).paid).toBe(3);
-    expect(deadEyeBudget(6, cost * 2, cost, 2).paid).toBe(2);
-    // Racha 3: un tiro más gratis (máximo 4)
-    expect(deadEyeShotsAvailable(6, maxMana, cost, 3)).toBe(4);
-    expect(deadEyeBudget(1, maxMana, cost, 3)).toEqual({ paid: 1, free: 1, bulletsPerShot: 1 });
-    // Sin balas o sin maná no hay ni el tiro gratis
-    expect(deadEyeShotsAvailable(0, maxMana, cost, 3)).toBe(0);
-    expect(deadEyeShotsAvailable(6, cost / 2, cost, 3)).toBe(0);
+    expect(deadEyeBudget(3, maxMana, maxMana / 3)).toEqual({ paid: 1, bulletsPerShot: 2 });
+    expect(G.deadEye).not.toHaveProperty('streakMax');
+    expect(G.deadEye).not.toHaveProperty('bossCapPct');
   });
-  it('v3: la racha sube de 1 en 1 hasta 3', () => {
-    expect(G.deadEye.streakMax).toBe(3);
-    expect(addCoinStreak(0)).toBe(1);
-    expect(addCoinStreak(2)).toBe(3);
-    expect(addCoinStreak(3)).toBe(3);
-    expect(addCoinStreak(1, 5)).toBe(3);
+  it('v0.24.2: damageMultOf multiplica solo los modificadores de tipo multiplicador', () => {
+    expect(damageMultOf([])).toBe(1);
+    expect(damageMultOf([{ kind: 'multiplicador', value: 1.5 }, { kind: 'defensa', value: 3 }, { kind: 'multiplicador', value: 2 }])).toBe(3);
   });
 });

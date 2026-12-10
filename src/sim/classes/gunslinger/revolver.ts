@@ -5,7 +5,7 @@ import type { SimEnemy } from '../../enemies/types';
 import { allocId } from '../../world';
 import { dist } from '../types';
 import { fx, isBlocked, muzzle, targetPos } from './shared';
-import { detonate, detonateCoin } from './fullShot';
+import { detonate, fireLoadedFullShot, markEnemy } from './fullShot';
 import { splitCoin } from './coinShot';
 import { BULLET_STEP, GS, type BulletKind, type BulletTarget, type SimPlayerBullet } from './common';
 import type { GunslingerSim } from './index';
@@ -26,6 +26,11 @@ export function primary(k: GunslingerSim, angle: number): void {
   if (k.fullCharging || k.deadEyeChanneling) return;
   if (!canFire(k.gun)) return;
   spendAmmo(k.gun, 1);
+  // v0.24.1: con el Full shot cargado, este tiro sale como Full shot
+  if (k.fullLoaded > 0) {
+    fireLoadedFullShot(k, angle);
+    return;
+  }
   p.state.facingAngle = angle;
   fx(k, { k: 'playerSlash', angle });
   fx(k, { k: 'sfx', name: 'gunShot' });
@@ -45,7 +50,7 @@ export function spawnBullet(k: GunslingerSim,
   kind: BulletKind,
   damage: number,
   range: number,
-  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number; bounces?: number; pierce?: number; seek?: boolean } = {}
+  opts: { fullLevel?: 0 | 1 | 2; target?: BulletTarget; speed?: number; bounces?: number; pierce?: number; markDamage?: number; halfOf?: 'normal' | 'fan' | 'full' } = {}
 ): void {
   k.bullets.push({
     id: allocId(k.ctx.world),
@@ -63,7 +68,8 @@ export function spawnBullet(k: GunslingerSim,
     bounces: opts.bounces ?? 0,
     pierceLeft: opts.pierce ?? 0,
     pierced: [],
-    seek: opts.seek ?? false
+    ...(opts.markDamage ? { markDamage: opts.markDamage } : {}),
+    ...(opts.halfOf && opts.halfOf !== 'normal' ? { halfOf: opts.halfOf } : {})
   });
 }
 
@@ -103,11 +109,10 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
       // v0.16.0: las balas del Fanning rebotan mientras les queden rebotes (sin pasar su alcance)
       if ((outside || blocked) && b.bounces > 0 && b.traveled < b.range) {
         bounceOffTerrain(k, b, prevX, prevY);
-        if (b.seek) seekAfterBounce(k, b);
         continue;
       }
       if (b.traveled >= b.range || outside || blocked) {
-        if (b.kind === 'full') detonate(k, b, false);
+        if (explodes(b)) detonate(k, b, false);
         else if (outside || b.traveled < b.range) fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0x9ca3af, n: 3 });
         alive = false;
         break;
@@ -118,7 +123,7 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
       if (toCoin !== null) {
         const next = k.coins.find((c) => c.id === toCoin);
         if (next && dist(b.x, b.y, next.x, next.y) <= GS.coin.hitRadius) {
-          splitCoin(k, next, b.damage, true);
+          splitCoin(k, next, b, true);
           alive = false;
           break;
         }
@@ -129,13 +134,9 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
       if (b.kind !== 'half') {
         const coin = k.coins.find((c) => dist(b.x, b.y, c.x, c.y) <= GS.coin.hitRadius);
         if (coin) {
-          // v0.16.1 (A3): el Full shot hace explotar la moneda (y las que alcance esa explosión)
-          if (b.kind === 'full') {
-            detonateCoin(k, coin, b);
-            alive = false;
-            break;
-          }
-          splitCoin(k, coin, b.damage);
+          // v0.24.2: toda bala parte la moneda (una sola vez) y las mitades heredan su tipo; el Full
+          // shot ya no la hace explotar en el acto: sus mitades se incrustan y explotan
+          splitCoin(k, coin, b);
           // v0.16.0: la bala del Fanning solo parte la moneda: rebota en ella y sigue (no gasta rebote)
           if (b.kind === 'fan') {
             reflectOffPoint(b, coin.x, coin.y);
@@ -158,18 +159,21 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
         }
       }
       if (hitEnemy) {
-        // v0.20.0 Tier III: el Full shot perforante explota en el enemigo y sigue volando
-        if (b.kind === 'full' && b.pierceLeft > 0) {
+        // v0.24.3 Tier III: la bala del Fanning (o su mitad) perfora: golpea y sigue volando
+        if (b.pierceLeft > 0 && !explodes(b)) {
           b.pierceLeft -= 1;
           b.pierced.push(hitEnemy.id);
-          detonate(k, b, false);
+          fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfef08a, n: 4 });
+          damageEnemy(world, hitEnemy, b.damage, b.x - b.dirX * 30, b.y - b.dirY * 30, 60);
+          markEnemy(k, b, hitEnemy.id);
           continue;
         }
-        if (b.kind === 'full') detonate(k, b, false);
+        if (explodes(b)) detonate(k, b, false, hitEnemy.id);
         else {
           fx(k, { k: 'sparks', x: b.x, y: b.y, color: b.kind === 'half' ? 0xfacc15 : 0xfef08a, n: 4 });
           damageEnemy(world, hitEnemy, b.damage, b.x - b.dirX * 30, b.y - b.dirY * 30, 150);
-          if (b.kind === 'normal' || b.kind === 'half') gainManaOnSwordHit(k.ctx.run());
+          markEnemy(k, b, hitEnemy.id);
+          if (b.kind === 'normal' || (b.kind === 'half' && (b.halfOf ?? 'normal') === 'normal')) gainManaOnSwordHit(k.ctx.run());
         }
         alive = false;
         break;
@@ -181,7 +185,8 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
         if (res.hit) {
           if (res.damaged && (b.kind === 'normal' || b.kind === 'half')) gainManaOnSwordHit(k.ctx.run());
           fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfef08a, n: 4 });
-          if (b.kind === 'full') detonate(k, b, true);
+          if (explodes(b)) detonate(k, b, true);
+          else markEnemy(k, b, null);
           alive = false;
           break;
         }
@@ -197,6 +202,11 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
     if (alive) survivors.push(b);
   }
   k.bullets = survivors;
+}
+
+/** v0.24.2: el Full shot y las mitades que heredaron el Full shot se incrustan y explotan. */
+function explodes(b: SimPlayerBullet): boolean {
+  return b.kind === 'full' || (b.kind === 'half' && b.halfOf === 'full');
 }
 
 /**
@@ -216,30 +226,6 @@ function bounceOffTerrain(k: GunslingerSim, b: SimPlayerBullet, prevX: number, p
   b.y = prevY;
   b.bounces -= 1;
   fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0xfde68a, n: 3 });
-}
-
-/**
- * v0.20.0 Fanning Tier III (rebote cazador): tras rebotar, la bala gira hacia el enemigo más cercano
- * que esté dentro de un cono alrededor de su nueva dirección.
- */
-function seekAfterBounce(k: GunslingerSim, b: SimPlayerBullet): void {
-  const minCos = Math.cos((GS.fanning.tier3SeekHalfAngleDeg * Math.PI) / 180);
-  let best: SimEnemy | null = null;
-  let bestD = GS.fanning.tier3SeekRange;
-  for (const e of k.ctx.world.enemies) {
-    if (e.dead) continue;
-    const dx = e.body.x - b.x;
-    const dy = e.body.y - b.y;
-    const d = Math.hypot(dx, dy);
-    if (d < 1e-6 || d > bestD) continue;
-    if ((dx * b.dirX + dy * b.dirY) / d < minCos) continue;
-    best = e;
-    bestD = d;
-  }
-  if (!best) return;
-  b.dirX = (best.body.x - b.x) / bestD;
-  b.dirY = (best.body.y - b.y) / bestD;
-  fx(k, { k: 'sparks', x: b.x, y: b.y, color: 0x67e8f9, n: 3 });
 }
 
 /** v0.16.0: rebote en una moneda: refleja la dirección con la normal que sale del centro de la moneda. */

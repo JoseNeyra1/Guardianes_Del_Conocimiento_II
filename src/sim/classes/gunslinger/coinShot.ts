@@ -1,18 +1,21 @@
 import { SKILL_BY_ID } from '../../../data/skillCatalog';
-import { addCoinStreak, coinMultiplier, isCoinGlowing } from '../../../rules/gunslinger';
+import { coinMultiplier, isCoinGlowing } from '../../../rules/gunslinger';
 import { trySpendMana } from '../../../rules/mana';
 import { computeSkillStats } from '../../../rules/skills';
 import { allocId } from '../../world';
 import { dist } from '../types';
 import { bossAlive, castDone, failMana, fx, isBlocked, preCheck, targetPos } from './shared';
 import { spawnBullet } from './revolver';
-import { GS, type BulletTarget, type SimCoin } from './common';
+import { GS, type BulletTarget, type SimCoin, type SimPlayerBullet } from './common';
 import type { GunslingerSim } from './index';
 
 /**
  * Pistolero · F COIN SHOT: lanza un real; si una bala lo golpea, se parte y las mitades buscan
- * enemigos. v0.16.1 (pistolero v3): si hay otra moneda en el aire, una mitad salta a ella primero.
- * v0.16.2: cada moneda acertada sube la racha del Dead Eye y una que cae sin que le den la reinicia.
+ * enemigos. v0.24.2: la MONEDA es un blanco (se le dispara, no es proyectil) y se activa una sola
+ * vez; la MITAD es un proyectil (no se le puede disparar) que hereda el tipo de bala que partió la
+ * moneda: normal, Fanning (rebota) o Full shot (se incrusta y explota). Ya no hay racha de monedas.
+ * v0.24.3 Tier III (cadena): las 2 mitades buscan primero otras monedas y después enemigos, y el
+ * multiplicador se acumula en cada salto.
  */
 
 export function throwCoin(k: GunslingerSim): void {
@@ -27,10 +30,8 @@ export function throwCoin(k: GunslingerSim): void {
   k.coinCooldowns[slot] = SKILL_BY_ID.coinshot.cooldownMs;
   const p = k.ctx.player.body;
   const aim = k.ctx.aim();
-  // v0.20.0 Tier III (doble moneda): dos monedas abiertas en V con un solo lanzamiento
-  const half = (GS.coin.tier3SpreadDeg * Math.PI) / 360;
-  const angles = st.hasTier3 ? [aim - half, aim + half] : [aim];
-  for (const angle of angles) {
+  {
+    const angle = aim;
     k.coins.push({
       id: allocId(k.ctx.world),
       startX: p.x,
@@ -70,20 +71,7 @@ export function stepCoins(k: GunslingerSim, dt: number): void {
     c.x = c.groundX;
     c.y = c.groundY - Math.sin(Math.PI * t) * 46;
   }
-  const fallen = k.coins.filter((c) => c.ageMs >= c.lifeMs);
-  if (fallen.length === 0) return;
-  k.coins = k.coins.filter((c) => c.ageMs < c.lifeMs);
-  // v0.16.2 (A4): la moneda cayó sin que le dieran: es una falla y la racha vuelve a 0
-  if (k.coinStreak > 0) {
-    const c = fallen[0];
-    fx(k, { k: 'floatText', x: c.groundX, y: c.groundY - 12, text: 'racha ✕', color: '#9ca3af' });
-  }
-  k.coinStreak = 0;
-}
-
-/** v0.16.2 (A4): `n` monedas acertadas (partidas o explotadas) suben la racha del Dead Eye. */
-export function countCoinHits(k: GunslingerSim, n = 1): void {
-  k.coinStreak = addCoinStreak(k.coinStreak, n);
+  if (k.coins.some((c) => c.ageMs >= c.lifeMs)) k.coins = k.coins.filter((c) => c.ageMs < c.lifeMs);
 }
 
 /**
@@ -92,12 +80,15 @@ export function countCoinHits(k: GunslingerSim, n = 1): void {
  * `seekRadius`, la primera mitad salta a ella y la otra va al enemigo más cercano. `hop`: a esta
  * moneda la partió una mitad que saltó desde otra; su daño sube ×`chainMult` en vez de usar el
  * multiplicador por tiempo, que ya se contó en la primera moneda.
+ * v0.24.2: `by` es la bala que la partió; las mitades heredan su tipo (y la carga del Full shot).
  */
-export function splitCoin(k: GunslingerSim, c: SimCoin, baseDamage: number, hop = false): void {
-  const mult = hop ? GS.coin.chainMult : coinMultiplier(c.ageMs, c.lifeMs);
-  const damage = Math.round(baseDamage * mult);
+export function splitCoin(k: GunslingerSim, c: SimCoin, by: SimPlayerBullet, hop = false): void {
+  // v0.24.3: en la cadena el multiplicador se acumula (el de esta moneda × chainMult sobre el daño
+  // de la mitad, que ya traía el de las monedas anteriores)
+  const mult = coinMultiplier(c.ageMs, c.lifeMs) * (hop ? GS.coin.chainMult : 1);
+  const damage = Math.round(by.damage * mult);
+  const inherit: 'normal' | 'fan' | 'full' = by.kind === 'half' ? (by.halfOf ?? 'normal') : by.kind === 'fan' ? 'fan' : by.kind === 'full' ? 'full' : 'normal';
   k.coins = k.coins.filter((x) => x !== c);
-  countCoinHits(k);
   const candidates: { target: BulletTarget; d: number }[] = [];
   for (const e of k.ctx.world.enemies) {
     if (e.dead) continue;
@@ -111,14 +102,14 @@ export function splitCoin(k: GunslingerSim, c: SimCoin, baseDamage: number, hop 
   }
   candidates.sort((a, b) => a.d - b.d);
   const enemies = candidates.map((x) => x.target);
-  const next = nearestCoin(k, c.x, c.y);
-  const targets: BulletTarget[] = next
-    ? [{ coin: next.id }, enemies[0] ?? null]
-    : enemies.length === 0
-      ? [null, null]
-      : enemies.length === 1
-        ? [enemies[0], enemies[0]]
-        : [enemies[0], enemies[1]];
+  // v0.24.3 Tier III (cadena): prioridad 1, otras monedas (que ninguna mitad busque ya); prioridad 2, enemigos
+  const chain = computeSkillStats(k.ctx.run(), 'coinshot').hasTier3;
+  const coinTargets: BulletTarget[] = chain ? nearestCoins(k, c.x, c.y, 2).map((o) => ({ coin: o.id })) : [];
+  const targets: BulletTarget[] = [...coinTargets];
+  if (targets.length < 2) {
+    const rest = enemies.length === 0 ? [null, null] : enemies.length === 1 ? [enemies[0], enemies[0]] : [enemies[0], enemies[1]];
+    targets.push(...rest.slice(0, 2 - targets.length));
+  }
 
   const glow = isCoinGlowing(c.ageMs);
   fx(k, { k: 'sfx', name: 'ricochet' });
@@ -128,7 +119,7 @@ export function splitCoin(k: GunslingerSim, c: SimCoin, baseDamage: number, hop 
     x: c.x,
     y: c.y - 12,
     text: `×${mult.toFixed(2)}`,
-    color: hop ? '#fb923c' : glow ? '#ffffff' : '#fde047'
+    color: inherit === 'full' || hop ? '#fb923c' : glow ? '#ffffff' : '#fde047'
   });
   const spread = k.ctx.world.rng.combat.next() * Math.PI;
   targets.forEach((target, i) => {
@@ -136,21 +127,29 @@ export function splitCoin(k: GunslingerSim, c: SimCoin, baseDamage: number, hop 
     const angle = pos ? Math.atan2(pos.y - c.y, pos.x - c.x) : spread + i * Math.PI;
     spawnBullet(k, c.x, c.y, angle, 'half', damage, pos ? GS.coin.seekRadius * 2 : 160, {
       target,
-      speed: GS.bulletSpeed * 1.4
+      speed: GS.bulletSpeed * 1.4,
+      halfOf: inherit,
+      fullLevel: inherit === 'full' ? by.fullLevel : 0,
+      bounces: inherit === 'fan' ? GS.fanning.maxBounces : 0,
+      // v0.24.3: la perforación y las marcas del Fanning Tier III también pasan a las mitades
+      pierce: inherit === 'fan' ? by.pierceLeft : 0,
+      markDamage: by.markDamage
     });
   });
 }
 
-/** v0.16.1: la moneda en el aire más cercana a (x, y), a `seekRadius` como mucho. */
-function nearestCoin(k: GunslingerSim, x: number, y: number): SimCoin | null {
-  let best: SimCoin | null = null;
-  let bestD = GS.coin.seekRadius;
-  for (const o of k.coins) {
-    const d = dist(x, y, o.x, o.y);
-    if (d <= bestD) {
-      best = o;
-      bestD = d;
-    }
-  }
-  return best;
+/**
+ * v0.24.3: hasta `n` monedas en el aire, de la más cercana a la más lejana (a `seekRadius` como
+ * mucho), sin las que ya busca otra mitad.
+ */
+function nearestCoins(k: GunslingerSim, x: number, y: number, n: number): SimCoin[] {
+  const taken = new Set<number>();
+  for (const b of k.bullets) if (b.kind === 'half' && b.target !== null && typeof b.target === 'object') taken.add(b.target.coin);
+  return k.coins
+    .filter((o) => !taken.has(o.id))
+    .map((o) => ({ o, d: dist(x, y, o.x, o.y) }))
+    .filter((x) => x.d <= GS.coin.seekRadius)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, n)
+    .map((x) => x.o);
 }

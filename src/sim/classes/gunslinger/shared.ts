@@ -41,7 +41,8 @@ export function preCheck(k: GunslingerSim, id: SkillId): boolean {
 
 /** ¿Hay balas para disparar ya? Si recarga, lo dice. */
 export function needAmmo(k: GunslingerSim, bullets: number): boolean {
-  if (isReloading(k.gun)) {
+  // v0.24.0: con balas ya cargadas se puede disparar aunque recargue (el disparo corta la recarga)
+  if (k.gun.ammo < bullets && isReloading(k.gun) && k.gun.ammo === 0) {
     fx(k, { k: 'toast', msg: '🔄 Recargando el revólver…' });
     return false;
   }
@@ -106,17 +107,24 @@ export function runPending(k: GunslingerSim): void {
       if (e) stunEnemy(e, act.ms);
     } else if (act.a === 'blast') {
       explode(k, act.x, act.y, act.damage, true);
+    } else if (act.a === 'stuck') {
+      // v0.24.1: sigue al enemigo en que se incrustó
+      const e = act.enemyId !== null ? enemyById(k, act.enemyId) : null;
+      const x = e ? e.body.x : act.x;
+      const y = e ? e.body.y : act.y;
+      explode(k, x, y, act.damage, act.hitBoss);
+      if (act.level >= 2) later(k, GS.fullShot.secondBlastDelayMs, { a: 'blast', x, y, damage: act.damage });
     } else if (act.a === 'fan') {
       const p = k.ctx.player.body;
       fx(k, { k: 'sfx', name: 'gunShot' });
       fx(k, { k: 'muzzle', x: act.mx, y: act.my, color: 0xfde68a });
-      const t3 = act.t3 === true;
       spawnBullet(k, p.x, p.y, act.angle, 'fan', act.damage, act.range, {
-        bounces: GS.fanning.maxBounces + (t3 ? GS.fanning.tier3ExtraBounces : 0),
-        seek: t3
+        bounces: GS.fanning.maxBounces,
+        pierce: act.pierce,
+        markDamage: act.markDamage
       });
     } else {
-      deadEyeShot(k, act.enemyId, act.damage, act.free);
+      deadEyeShot(k, act.enemyId, act.damage, act.shown);
     }
   }
 }

@@ -137,14 +137,14 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '💥',
     role: 'Disparo cargado explosivo',
     description:
-      'Mantén [Q] para canalizar maná en una bala y suelta para dispararla. Explota al impactar: carga 1 = una explosión, carga 2 = dos. Si da en una moneda, la moneda explota con su multiplicador, y las monedas que alcanza una explosión también explotan. Gasta 1 bala y su costo de maná completo; si sueltas antes de la carga 1, no se dispara ni gasta nada.',
+      'Toca [Q] para cargar una bala con maná (1 explosión) o mantenla 0,9 s para cargarla dos veces (2 explosiones). Tu próximo disparo sale como Full Shot: se incrusta en lo que toca y explota a los 0,2 s, con poco empuje. Si da en una moneda, la moneda explota con su multiplicador, y las monedas que alcanza una explosión también explotan. Gasta 1 bala; después Q espera 1 s.',
     affinity: 'chavin',
-    cooldownMs: 900,
+    cooldownMs: 1000,
     choosable: true,
     requiresFullMana: false,
     // durationMs: tiempo hasta la carga 2 (la carga 1 llega a la mitad)
     base: { damage: 38, range: 560, durationMs: 900, manaCost: 35 },
-    tier3Text: 'Perforante: la bala atraviesa hasta 2 enemigos y explota en cada uno antes de la explosión final.'
+    tier3Text: 'Sobrecarga: con la carga completa quedan 3 balas cargadas (×2) para tus próximos disparos. Si usas el Fanning, gasta todas las que queden y cada bala del abanico deja una marca que explota en cada enemigo que toca.'
   },
   {
     id: 'fanning',
@@ -154,14 +154,14 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🔥',
     role: 'Ráfaga con rebote',
     description:
-      'Al apretar [R] vacía el revólver hacia el cursor en un abanico cerrado: cada bala sale con un desvío al azar. Las balas rebotan hasta 2 veces en muros y rocas, y si tocan una moneda la parten y siguen rebotando. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
+      'Al apretar [R] vacía el revólver hacia el cursor en un abanico cerrado: cada bala sale con un desvío al azar. Las balas rebotan en muros y rocas sin límite, hasta gastar su alcance (600 px) o chocar con un enemigo, y si tocan una moneda la parten y siguen rebotando. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
     affinity: 'paracas',
     cooldownMs: 1200,
     choosable: true,
     requiresFullMana: false,
-    // damage: por bala · range: alcance del cono · manaCost: por bala (se recalcula con el maná máximo)
-    base: { damage: 20, range: 300, durationMs: 0, manaCost: 20 },
-    tier3Text: 'Rebote cazador: cada bala rebota una vez más y, al rebotar, va hacia el enemigo más cercano que tenga delante.'
+    // damage: por bala · range: alcance de cada bala (v0.24.1: ×2) · manaCost: por bala (se recalcula con el maná máximo)
+    base: { damage: 20, range: 600, durationMs: 0, manaCost: 20 },
+    tier3Text: 'Sobrecarga: alcance ×3 y balas perforantes, que atraviesan enemigos y siguen rebotando hasta gastar su alcance.'
   },
   {
     id: 'coinshot',
@@ -171,14 +171,14 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '✨',
     role: 'Rebote con reales españoles',
     description:
-      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte y las mitades buscan a los enemigos cercanos. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla. Si hay otra moneda en el aire cerca, una mitad salta primero a ella y la parte con +25 % de daño. Cada moneda acertada suma a la racha del Dead Eye.',
+      'Lanzas un real español al aire (hasta 4, cada uno con su propia recarga). Si le disparas, se parte una sola vez y las mitades buscan a los enemigos cercanos. Las mitades son como la bala que la partió: con el Fanning rebotan en los muros y con el Full Shot se incrustan y explotan. El daño sube con el tiempo que lleva en el aire y es máximo mientras brilla.',
     affinity: 'mochica',
     cooldownMs: 4000,
     choosable: true,
     requiresFullMana: false,
     // range: distancia del lanzamiento · durationMs: vida de la moneda
     base: { damage: 0, range: 230, durationMs: 1700, manaCost: 6 },
-    tier3Text: 'Doble moneda: lanza 2 monedas abiertas en V de una vez. Al partir una, la mitad salta a la otra (+25 %), y cuentan 2 en la racha del Dead Eye.'
+    tier3Text: 'Cadena: las 2 mitades buscan primero otras monedas y después enemigos. En cada salto el multiplicador se acumula (el de la moneda × 1,25).'
   },
   {
     id: 'deadeye',
@@ -188,7 +188,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🎯',
     role: 'Definitiva: ejecución a distancia',
     description:
-      'Pulsa [X] para canalizar: marcas hasta 3 enemigos y el daño asegurado sube hasta la vida del más fuerte. Pulsa [X] otra vez (o espera) y disparas de 1 a 3 tiros de 2 balas; cada tiro va al que más daño necesita. 1/3 del maná máximo por tiro; los tiros que sobran no se gastan. Racha de monedas (●●○): cada moneda que aciertas suma 1 y una que cae sin que le des la reinicia. Con racha, cada tiro gasta 1 bala; con 3, se suma un tiro gratis. Al disparar, la racha se gasta.',
+      'Pulsa [X] para canalizar: marcas hasta 3 enemigos y el daño asegurado sube hasta la vida del más fuerte. Pulsa [X] otra vez (o espera) y disparas de 1 a 3 tiros de 2 balas; cada tiro va al que más daño necesita. Cuenta todos los multiplicadores: los del objetivo (vulnerable, atado, jefe vulnerable) y los de tus objetos. Contra un jefe ya no hay tope: lo frena su umbral, como a cualquier daño. 1/3 del maná máximo por tiro; los tiros que sobran no se gastan.',
     affinity: 'inca',
     cooldownMs: 1500,
     choosable: false,

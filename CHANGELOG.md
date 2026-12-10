@@ -15,6 +15,129 @@ Reglas para versionar:
 
 ---
 
+## [0.24.3] — alpha 0.24.3 — 2026-12-10
+
+Última fase del **rework del pistolero** (rama `pistolero-0.24`): el **Tier III nuevo**, que reemplaza al de la 0.20.0. Cambian los datos del juego (`src/data/`) y el estado que viaja por la red (el pistolero suma `fullCharges`, y sus balas cambian `seek` por el campo opcional `markDamage`): el navegador abierto con la versión anterior tendrá que recargar.
+
+### Quitado
+- El Tier III de la 0.20.0: **Full Shot perforante**, **Fanning con rebote cazador** y **doble moneda**.
+
+### Agregado (Tier III)
+- **[Q] Full Shot · Sobrecarga:**
+  - Con la **carga completa** quedan **3 balas cargadas** (cada una con 2 explosiones) para los próximos disparos del revólver. Cada disparo gasta 1 bala del tambor.
+  - La ranura Q muestra 💥×2 (3), y Q espera 1 s después de la última bala cargada.
+  - Si usas el **Fanning** con esas balas cargadas, el abanico **las gasta todas**. Cada una de sus balas deja una **marca** en cada enemigo que toca (o atraviesa), y la marca se incrusta y explota a los 0,2 s (1 explosión, también contra el jefe).
+  - Una carga simple (un toque) sigue esperando al revólver y no se gasta en el Fanning.
+- **[R] Fanning · Sobrecarga:**
+  - **Alcance ×3** del normal (900 px en vez de 600).
+  - **Balas perforantes:** atraviesan enemigos (un golpe por enemigo) y siguen rebotando hasta gastar su alcance.
+- **[F] Coin Shot · Cadena:**
+  - Vuelve a ser **una sola moneda** por lanzamiento.
+  - Al partirse, sus **2 mitades** buscan primero **otras monedas** (cada una a una distinta, sin repetir la que ya busca otra mitad) y después enemigos.
+  - En cada salto el **multiplicador se acumula**: el de la moneda nueva × 1,25, sobre el daño que ya traía la mitad.
+  - Las mitades también heredan la perforación y las marcas del Fanning.
+
+### Cambiado
+- Textos de Tier III del catálogo (Full Shot, Fanning y Coin Shot). El Dead Eye sigue sin Tier III.
+- `tools/classBot.mjs` anota las 3 cargas, las balas perforantes y las marcas.
+
+### Pruebas
+- Se reescribió `gunslingerTier3.test.ts`:
+  - 3 balas cargadas ×2 y el enfriamiento después de la última.
+  - Un toque deja una sola bala cargada.
+  - El Fanning gasta las cargas y lleva las marcas, y una carga simple no se gasta en él.
+  - Alcance ×3 y perforación del Fanning.
+  - La bala perforante golpea a los 3 enemigos en fila, una vez cada uno.
+  - Las marcas explotan a los 0,2 s.
+  - La cadena de monedas: dos mitades a monedas distintas y multiplicador acumulado.
+  - Los textos nuevos.
+- Se ajustó la prueba del salto de moneda en moneda al multiplicador acumulado.
+
+---
+
+## [0.24.2] — alpha 0.24.2 — 2026-12-10
+
+Tercera fase del **rework del pistolero** (rama `pistolero-0.24`): **monedas** y **Dead Eye**. Cambian los datos del juego (`src/data/`) y el estado que viaja por la red (se quita la racha de monedas; las balas suman el campo opcional `halfOf`): el navegador abierto con la versión anterior tendrá que recargar.
+
+### Cambiado
+- **[F] Coin Shot:**
+  - La **moneda** es un blanco: se le dispara y se activa **una sola vez**.
+  - Sus dos **mitades** son proyectiles y no se les puede disparar.
+  - **Las mitades heredan la bala que partió la moneda:**
+    - Una bala normal da mitades normales, que siguen dando maná al acertar.
+    - Una bala del **Fanning** da mitades que **rebotan** en muros y rocas, como el abanico.
+    - Una bala del **Full Shot** da mitades que **se incrustan y explotan**, con su carga de 1 o 2 explosiones y el multiplicador de la moneda.
+  - El Full Shot ya no hace explotar la moneda en el acto: la parte, como cualquier bala. Sus explosiones siguen haciendo explotar las monedas que alcanzan.
+  - El salto de una mitad a otra moneda (+25 %) queda **solo para el Tier III** (doble moneda) hasta que llegue el Tier III nuevo en la 0.24.3.
+- **[X] Dead Eye:**
+  - **Cuenta todos los multiplicadores.** Del objetivo: vulnerable, atado del curandero y fase vulnerable del jefe. Del jugador: lo que sus objetos y bendiciones suman a su daño.
+  - El número que flota es el daño que hace de verdad.
+  - **Sin tope contra jefes:** se quitó el límite del 20 % de su vida máxima por tiro. Lo frena su umbral, como a cualquier daño.
+  - **Se quitó la racha de monedas:** cada tiro gasta siempre 2 balas y ya no hay tiro gratis. Se quitó también el indicador ●●○ de la ranura X.
+- Textos del catálogo actualizados (Coin Shot, su Tier III y Dead Eye).
+
+### Pruebas
+- Pruebas nuevas:
+  - La moneda se activa una sola vez y no salta sin el Tier III.
+  - Las mitades heredan el Full Shot (se incrustan y explotan) y el Fanning (rebotan).
+  - El Dead Eye cuenta el estado vulnerable y los objetos del jugador.
+  - Con 3 balas dispara un solo tiro.
+  - Reglas puras: plan sin tope contra jefes y `damageMultOf`.
+  - Réplica: `halfOf` viaja por la red.
+- Se quitaron las pruebas de la racha.
+- `tools/classBot.mjs` anota las mitades que heredan el Fanning o el Full Shot, en lugar de la racha.
+
+---
+
+## [0.24.1] — alpha 0.24.1 — 2026-12-10
+
+Segunda fase del **rework del pistolero** (rama `pistolero-0.24`): **Full Shot imbuidor** y **Fanning base**. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Cambiado
+- **[Q] Full Shot, ahora imbuidor:**
+  - Q ya no dispara: **carga la próxima bala**. Un toque la carga para 1 explosión; mantenerla 0,9 s la carga dos veces (2 explosiones). El maná se gasta al soltar.
+  - **El próximo disparo del revólver sale como Full Shot** y gasta 1 bala, como cualquier tiro.
+  - La bala **se incrusta** en lo que toca (enemigo, muro, roca o el final de su alcance) y **explota a los 0,2 s**. Si se clavó en un enemigo, explota donde esté él. Con 2 cargas, la segunda explosión llega 0,23 s después.
+  - **Empuje reducido:** 150 en vez de 300.
+  - Con una bala cargada, Q no hace nada. Después del tiro, Q espera **1 s** (antes 0,9 s).
+  - Las monedas siguen explotando al instante con su multiplicador.
+  - Se ve un brillo naranja en la boca del revólver (amarillo con 2 cargas), y la ranura Q muestra 💥 o 💥×2.
+- **[R] Fanning:**
+  - **Alcance ×2:** cada bala llega a 600 px (antes 300).
+  - **Rebote sin límite** en muros, rocas y bordes, hasta gastar el alcance o chocar con un enemigo (antes 2 rebotes).
+  - Las monedas siguen sin gastar rebote.
+- Textos del catálogo de las dos habilidades actualizados.
+
+### Pruebas
+- Pruebas nuevas: la carga de 1 y 2 explosiones, que Q no dispara ni gasta bala, que el tiro siguiente sale como Full Shot, y que la bala se incrusta, sigue al enemigo y explota a los 0,2 s.
+- Se ajustaron las del Fanning (alcance de 600 y rebotes sin límite) y las del Tier III perforante (ahora disparan después de cargar).
+- `tools/classBot.mjs` anota la bala cargada, el Full Shot incrustado y si el jugador está caído.
+
+---
+
+## [0.24.0] — alpha 0.24.0 — 2026-12-10
+
+Empieza la **etapa 3: rework del pistolero** (rama `pistolero-0.24`; plan en `mejoras/Plan_Maestro_Dic2026.md`). Primera fase: **bala, recarga y lazo**. Antes de empezar se unió la etapa del curandero (0.23.0–0.23.3) a `main`. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Cambiado
+- **Bala del revólver:** radio 7 → **8**, y el dibujo es más ancho (14 × 11 en vez de 12 × 9) para que se vea mejor.
+- **Recarga bala por bala:**
+  - Al vaciar el tambor entra **1 bala cada 0,2 s**: 6 balas en 1,2 s. Antes se cargaban las 6 de golpe a los 1,11 s.
+  - **Disparar corta la recarga:** con alguna bala ya cargada se puede disparar, y te quedas con las que entraron. Al vaciarlo otra vez, empieza de nuevo.
+  - El Fanning, el Full shot y el Dead Eye también pueden usar las balas que ya entraron.
+  - El HUD muestra las balas que van entrando y el arco de la recarga avanza bala a bala.
+- **Mostazero:** la recarga pasiva también va a 1 bala cada 0,2 s (antes cada 0,185 s).
+- **Qorilazo → tajo en cono** hacia adelante: 150 px de alcance y 50° a cada lado, en vez de una cuerda recta de 26 px de ancho.
+  - Mantiene el empuje según la vida del enemigo y el aturdimiento de la punta (el último 30 % del alcance).
+  - Deshace las balas enemigas en todo el cono. Sigue sin hacer daño.
+  - Se dibuja como una cuerda que barre el abanico y deja la estela del área, con la franja de la punta en dorado.
+- Texto de la ficha del pistolero actualizado.
+
+### Pruebas
+- Pruebas nuevas de la recarga bala por bala, de disparar mientras recarga y del tajo en cono. Se ajustaron las del Mostazero y el Dead Eye a los tiempos nuevos.
+
+---
+
 ## [0.23.3] — alpha 0.23.3 — 2026-12-10
 
 Cuarta fase del **Curandero del Yanantin** (rama `curandero-0.23`): el **Tier III** de la urna, los espejos y el atado, con las cifras de la ficha. El Juicio del Altar no tiene Tier III. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

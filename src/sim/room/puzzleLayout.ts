@@ -1,5 +1,5 @@
 import type { Direction } from '../../rules/dungeonGenerator';
-import { ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X, ROOM_INNER_Y } from './layout';
+import { ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X, ROOM_INNER_Y, tileToWorld } from './layout';
 
 /**
  * v0.22.0: DÓNDE VAN LOS NODOS DE UNA SALA DE ACERTIJO (3 a 6), por cálculo polar.
@@ -29,6 +29,8 @@ export const DOOR_SPOTS: Record<Direction, { x: number; y: number }> = {
 
 type Clear = { door: number; pillar: number; chest: number; node: number; wall: number };
 /** Márgenes: primero los holgados; si la figura no cabe, unos algo más justos. */
+/** Vasijas decorativas de las esquinas (baldosas 0,0 y 12,6). */
+const CORNER_POTS = [tileToWorld(0, 0), tileToWorld(12, 6)];
 const CLEAR_STRICT: Clear = { door: 125, pillar: 110, chest: 120, node: 120, wall: 50 };
 const CLEAR_TIGHT: Clear = { door: 105, pillar: 95, chest: 120, node: 120, wall: 50 };
 /** Anchos de la elipse que se prueban (más ancha = más lejos del pilar y de la puerta sur). */
@@ -123,21 +125,25 @@ export function pedestalStartSpots(
   count: number
 ): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
-  const rows = [ROOM_CENTER_Y - 40, ROOM_CENTER_Y + 60, ROOM_CENTER_Y - 120, ROOM_CENTER_Y + 140];
-  const cols = [150, 225, 75, 300, 360];
+  // Cuadrícula de toda la sala; se prefieren los sitios cerca del centro
   const candidates: { x: number; y: number }[] = [];
-  for (const y of rows) for (const dx of cols) candidates.push({ x: ROOM_CENTER_X - dx, y }, { x: ROOM_CENTER_X + dx, y });
-  for (const c of candidates) {
-    if (out.length >= count) break;
-    if (c.x < ROOM_INNER_X + 40 || c.x > ROOM_INNER_X + ROOM_INNER_W - 40) continue;
-    if (c.y < ROOM_INNER_Y + 40 || c.y > ROOM_INNER_Y + ROOM_INNER_H - 40) continue;
-    if (dist(c, CHEST_POS) < 100 || dist(c, PILLAR_POS) < 80) continue;
-    if (nodes.some((n) => dist(c, n) < 70)) continue;
-    if (doors.some((d) => dist(c, DOOR_SPOTS[d]) < 80)) continue;
-    if (out.some((o) => dist(c, o) < 64)) continue;
-    out.push(c);
+  for (let y = ROOM_INNER_Y + 52; y <= ROOM_INNER_Y + ROOM_INNER_H - 52; y += 28) {
+    for (let x = ROOM_INNER_X + 52; x <= ROOM_INNER_X + ROOM_INNER_W - 52; x += 28) candidates.push({ x, y });
   }
-  // Si no alcanzan (no debería), se reparten en la fila de abajo
+  candidates.sort((p, q) => dist(p, CHEST_POS) - dist(q, CHEST_POS) || p.x - q.x || p.y - q.y);
+  // Primero con márgenes holgados; si no alcanzan, algo más justos
+  for (const nodeGap of [100, 84, 70]) {
+    for (const c of candidates) {
+      if (out.length >= count) break;
+      if (dist(c, CHEST_POS) < 100 || dist(c, PILLAR_POS) < 80) continue;
+      if (CORNER_POTS.some((pot) => dist(c, pot) < 64)) continue;
+      if (nodes.some((n) => dist(c, n) < nodeGap)) continue;
+      if (doors.some((d) => dist(c, DOOR_SPOTS[d]) < 80)) continue;
+      if (out.some((o) => dist(c, o) < 84)) continue;
+      out.push(c);
+    }
+  }
+  // Si aun así no alcanzan (no debería), se reparten en la fila de abajo
   while (out.length < count) out.push({ x: ROOM_CENTER_X - 300 + out.length * 70, y: ROOM_CENTER_Y + 150 });
   return out;
 }

@@ -9,7 +9,7 @@ import type { SeededRng } from '../prng';
  */
 
 /** Formatos de sala. 0.22.0 trae los 3 de siempre en el molde nuevo; 0.22.1–0.22.3 suman los demás. */
-export type PuzzleKind = 'INTERRUPTORES' | 'ANTORCHAS' | 'PEDESTALES' | 'ALTAR' | 'NAZCA';
+export type PuzzleKind = 'INTERRUPTORES' | 'ANTORCHAS' | 'PEDESTALES' | 'ALTAR' | 'NAZCA' | 'BALANZAS' | 'MURO';
 
 export type ChestTier = 'EPICO' | 'RARO' | 'COMUN';
 
@@ -39,6 +39,19 @@ export interface MovablePedestalState {
   placedOnNode: number | null;
   floorX?: number;
   floorY?: number;
+  /** MURO (v0.22.2): la tablilla ya está encajada en la inscripción (no se ve ni se agarra). */
+  used?: boolean;
+}
+
+/** v0.22.2: inscripción del Muro del Cronista. `parts` son los textos entre huecos (K + 1). */
+export interface CronistaWall {
+  parts: string[];
+  /** Id de la tablilla que va en cada hueco, en orden. */
+  answers: string[];
+  /** Huecos ya completados (se llenan en orden). */
+  filled: number;
+  /** Texto que se ve después de la frase (pista, no es hueco). */
+  hint: string;
 }
 
 /** v0.22.1: una baldosa del tablero de Nazca. `ok`: cumple la regla (forma parte del camino). */
@@ -80,6 +93,10 @@ export interface PuzzleRoomState {
   broken: boolean[];
   /** ALTAR: se rompió una que debía quedar (el cofre se abre, pero empobrecido). */
   failed: boolean;
+  // BALANZAS (v0.22.2): altar de cada pieza (índice de nodo) o null si es distractora
+  binOf: Record<string, number | null>;
+  // MURO (v0.22.2): la inscripción con huecos
+  wall?: CronistaWall;
   // NAZCA (v0.22.1): el tablero, la estela pisada y quién la va trazando
   board?: NazcaBoard;
   trail: number[];
@@ -95,7 +112,7 @@ export interface PuzzleRoomState {
 
 /** Lo que arma cada formato (el resto del estado lo completa `createPuzzleInstance`). */
 export type PuzzleBuild = Pick<PuzzleRoomState, 'noteTitle' | 'noteText' | 'nodes'> &
-  Partial<Pick<PuzzleRoomState, 'expectedSequence' | 'expectedLit' | 'criterionId' | 'pedestals' | 'distractors' | 'board'>>;
+  Partial<Pick<PuzzleRoomState, 'expectedSequence' | 'expectedLit' | 'criterionId' | 'pedestals' | 'distractors' | 'board' | 'binOf' | 'wall'>>;
 
 export interface PuzzleFormatDef {
   kind: PuzzleKind;

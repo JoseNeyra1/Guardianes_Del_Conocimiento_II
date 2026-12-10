@@ -43,8 +43,10 @@ export async function burnVerifyTime(plain) {
   return false;
 }
 
-const COOKIE = { t: 'gdc_t', s: 'gdc_s', g: 'gdc_g' };
+const COOKIE = { t: 'gdc_t', s: 'gdc_s', g: 'gdc_g', a: 'gdc_a' };
 const MAX_AGE_S = 60 * 60 * 24 * 30;
+/** v0.26.0: la sesión del admin dura menos (12 h). */
+const MAX_AGE_BY_ROLE = { a: 60 * 60 * 12 };
 
 function sign(payload) {
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -81,10 +83,15 @@ function isHttps(req) {
   return req.headers['x-forwarded-proto'] === 'https';
 }
 
-/** role: 't' profesor, 's' alumno. */
-export function setSession(req, res, role, id) {
-  const token = sign({ r: role, id, exp: Date.now() + MAX_AGE_S * 1000 });
-  const flags = `Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE_S}${isHttps(req) ? '; Secure' : ''}`;
+/**
+ * role: 't' profesor, 's' alumno, 'a' admin (v0.26.0).
+ * v0.26.0: `gen` = generación de la sesión de la cuenta; al reiniciar la contraseña o suspender,
+ * sube y las sesiones abiertas con la anterior dejan de valer.
+ */
+export function setSession(req, res, role, id, gen = 0) {
+  const maxAge = MAX_AGE_BY_ROLE[role] ?? MAX_AGE_S;
+  const token = sign({ r: role, id, g: gen, exp: Date.now() + maxAge * 1000 });
+  const flags = `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isHttps(req) ? '; Secure' : ''}`;
   appendCookie(res, `${COOKIE[role]}=${token}; ${flags}`);
 }
 
@@ -95,6 +102,19 @@ export function clearSession(req, res, role) {
 function appendCookie(res, value) {
   const prev = res.getHeader('Set-Cookie');
   res.setHeader('Set-Cookie', prev ? [].concat(prev, value) : value);
+}
+
+/** v0.26.0: id y generación de la sesión, o null. */
+export function sessionPayload(req, role) {
+  const payload = unsign(parseCookies(req)[COOKIE[role]]);
+  return payload && payload.r === role && Number.isInteger(payload.id) ? { id: payload.id, gen: Number.isInteger(payload.g) ? payload.g : 0 } : null;
+}
+
+/** Contraseña temporal para invitar o reiniciar (12 caracteres, sin letras que se confunden). */
+export function tempPassword() {
+  const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.randomBytes(12);
+  return [...bytes].map((b) => abc[b % abc.length]).join('');
 }
 
 /** Id del profesor o alumno con sesión, o null. */

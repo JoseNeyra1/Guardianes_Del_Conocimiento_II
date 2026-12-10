@@ -24,7 +24,8 @@ export default defineConfig(({ command }) => ({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
-        profesor: resolve(__dirname, 'profesor.html')
+        profesor: resolve(__dirname, 'profesor.html'),
+        admin: resolve(__dirname, 'admin.html')
       },
       output: {
         // v0.6.0: Phaser en su propio archivo; casi nunca cambia, así el navegador

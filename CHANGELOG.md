@@ -15,6 +15,90 @@ Reglas para versionar:
 
 ---
 
+## [0.26.1] — alpha 0.26.1 — 2026-12-10
+
+Segunda y última fase del **panel del admin** (`/admin`), con la que termina la etapa 5: monitor del servidor (Oracle), interruptores de mantenimiento, depuración en horario escolar y backup manual, y registro de auditoría. Cambia la base de datos: 2 tablas nuevas (`app_settings` y `audit_log`) con sus índices; todo se crea solo al arrancar.
+
+### Agregado
+- **Pestaña «Servidor» (monitor de Oracle):**
+  - ping a PostgreSQL (`SELECT 1`), salas activas, partidas en curso, jugadores conectados, costo por tick y ping de los jugadores;
+  - núcleos y carga de CPU (`os.loadavg()`), RAM del proceso Node y del sistema (con barra de uso), tiempo encendido y versión de `package.json`;
+  - se actualiza sola cada 6 segundos mientras la pestaña está abierta.
+- **Pestaña «Configuración» (`app_settings`, con caché corto en memoria):**
+  - **modo mantenimiento:** bloquea salas y partidas nuevas en el servidor de partidas con el mensaje que escriba el admin; las partidas en curso terminan con normalidad;
+  - **depuración en horario escolar:** ajuste en la base entre encendida, apagada o **apagada en horario escolar** (por defecto, lunes a viernes de 07:30 a 15:30, hora de Lima `America/Lima`). El horario se puede editar y aplica al instante sin reiniciar;
+  - **backup manual de la base de datos:** exporta todas las tablas desde Node como archivo `.json` descargable en streaming (con cursores SQL dentro de una transacción `REPEATABLE READ READ ONLY` y control de contrapresión), sin agregar `pg_dump` al contenedor ni detener partidas.
+- **Registro de auditoría (`audit_log`) y pestaña «Auditoría»:**
+  - registra fichas (crear, publicar, borrar, aprobar y devolver), bloques (crear, borrar y cambios por grado), profesores (invitar, suspender, reactivar y reiniciar contraseña), transferencias de clases, cambios de configuración (mantenimiento, depuración y horario) y cada backup descargado;
+  - helper `audit(actor, action, target, details)` que escribe dentro de la misma transacción (con `SAVEPOINT`) y nunca rompe la acción principal si falla;
+  - lista paginada en `/admin`, la más reciente primero, con filtros por tipo de acción y por profesor.
+
+### Seguridad
+- `GAME_DEBUG=1` sigue siendo el interruptor maestro: sin él, nunca hay depuración aunque el ajuste de la base esté encendido.
+- El backup manual solo lo puede descargar un admin, permite una sola transmisión a la vez y tiene límite de frecuencia (1 por minuto).
+- `audit_log` limpia `details` para no guardar nunca contraseñas, hashes, PIN, tokens, cookies ni el texto completo de las fichas; solo ids, nombres y lo que cambió.
+
+### Cambiado
+- `server/game/gameServer.mjs` comprueba en vivo el modo mantenimiento (al crear sala, unirse o empezar partida) y el permiso de depuración en cada conexión y en cada orden `MSG.debug`.
+- `src/net/lobby.ts` suma el código `MAINTENANCE` para mostrar en el lobby el mensaje del admin.
+
+### Pruebas
+- `server/__tests__/admin.test.mjs`: horario escolar en `America/Lima`, interruptor maestro `GAME_DEBUG`, limpieza de secretos y recuperación con `SAVEPOINT` en `audit()`, orden y límite del backup, y mantenimiento / depuración en vivo en `gameServer`.
+- Prueba de punta a punta contra la base temporal local: sesiones y permisos (`401` a profesores y anónimos en `/api/admin/*`), monitor del servidor, mantenimiento con partida en curso, cambio de depuración y horario sin reiniciar, backup en streaming + límite `429`, y las 17 acciones en `audit_log`.
+- Bots contra el servidor local (`classBot.mjs 20 guerrero` y `puzzleBot.mjs` con los 9 formatos), con 0 errores, y revisión en el navegador de las pestañas «Servidor», «Configuración» y «Auditoría».
+
+---
+
+## [0.26.0] — alpha 0.26.0 — 2026-12-10
+
+Primera fase del **panel del admin** (`/admin`), para el equipo del juego, con acceso desde fuera del colegio. Incluye la revisión de fichas, la visibilidad de bloques por grado y la gestión de profesores y clases. Cambia la base de datos: 1 tabla nueva de admins, 1 de grados apagados y columnas nuevas; todo se crea solo al arrancar. Las sesiones abiertas de los profesores siguen valiendo.
+
+### Agregado
+- **Rol admin:**
+  - inicio de sesión aparte en `/admin`, con su propia cookie y sesiones de 12 horas;
+  - no hay registro web: la cuenta se crea en la máquina con `tools/createAdmin.mjs`, que imprime una contraseña temporal (ver `deploy/oracle/GUIA.md`, sección 9b).
+- **Cola de revisión de fichas:**
+  - desde que existe un admin, publicar una ficha la deja **«En revisión»**, y no entra al juego hasta que se aprueba;
+  - el admin la ve con su vista previa del Códice, fecha, orden, región, zona, era y etiquetas;
+  - puede **aprobarla** (entra al juego) o **devolverla** con una nota obligatoria. Devuelta, la ficha vuelve a borrador y el profesor ve la nota en la tabla y en el formulario;
+  - volver a publicar una ficha aprobada **sin cambios** la deja aprobada; con cambios, vuelve a revisión;
+  - sin ningún admin, publicar aprueba directo, como antes.
+- **Grado de la clase:** el profesor lo elige en la cabecera de la clase (1.º a 6.º de Primaria, 1.º a 5.º de Secundaria).
+- **Visibilidad por grado:**
+  - el admin enciende o apaga cada bloque para cada grado. Un grado apagado no recibe ese bloque en el juego, aunque el profesor lo active;
+  - las clases sin grado lo reciben siempre;
+  - se resaltan los grados que tienen una clase usando el bloque.
+- **Profesores:**
+  - **invitar**: crea la cuenta con una contraseña temporal que se muestra una vez, y el profesor tiene que cambiarla al entrar;
+  - **suspender o reactivar**: suspender cierra sus sesiones abiertas y no le deja entrar; sus alumnos siguen jugando;
+  - **reiniciar la contraseña**: da una temporal nueva y cierra sus sesiones;
+  - la lista muestra clases, alumnos, último ingreso y estado.
+- **Transferir una clase** completa a otro profesor:
+  - los alumnos, partidas, respuestas y progreso siguen con la clase;
+  - los bloques del Códice que solo usa esa clase pasan al nuevo profesor;
+  - los que el anterior también usa en otras clases se copian con sus fichas, y la clase queda con la copia.
+- **Cambiar la contraseña** desde el panel del profesor (obligatorio tras una invitación o un reinicio). Cierra las demás sesiones de esa cuenta.
+
+### Seguridad
+- La sesión del profesor se comprueba contra la base en cada pedido. Una cuenta suspendida, o con la contraseña reiniciada (otra «generación» de sesión), deja de entrar al momento.
+- El inicio de sesión del admin tiene su propio límite de intentos, más estricto, y gasta el mismo tiempo si el correo no existe.
+
+### Cambiado
+- La vista previa de la ficha pasa a `src/teacher/codexPreview.ts` y la usan los dos paneles.
+- El `Dockerfile` copia `admin.html` y la herramienta para crear el admin.
+
+### Pruebas
+- `server/__tests__/admin.test.mjs`: grados iguales en el servidor y el navegador, la contraseña temporal y la generación de la sesión.
+- Prueba de punta a punta contra la base temporal local, 40 pasos:
+  - sesiones y permisos;
+  - publicar, devolver con nota, aprobar y volver a publicar;
+  - grados, incluido que un grado apagado deja al alumno sin ese bloque;
+  - invitar, cambiar la contraseña, suspender, reactivar y reiniciar;
+  - transferir moviendo o copiando los bloques.
+- En el navegador: la cola de revisión con su vista previa, la tabla de grados, una invitación y el cambio obligatorio de contraseña.
+
+---
+
 ## [0.25.3] — alpha 0.25.3 — 2026-12-10
 
 Cuarta y última fase del **panel del profesor**: **el juego usa el contenido de la clase**. Cuando un alumno juega con su clase, las salas de acertijo y las hojas clave del Códice salen de las fichas que publicó su profesor en los bloques activos. Los invitados siguen con las 10 culturas de prueba. Cambian la base de datos (2 columnas nuevas, se crean solas) y la partida (el contenido viaja en la foto del servidor): el navegador abierto con la versión anterior tendrá que recargar.

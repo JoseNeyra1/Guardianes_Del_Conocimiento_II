@@ -190,6 +190,49 @@ CREATE INDEX IF NOT EXISTS class_blocks_block_idx ON class_blocks(block_id);
 -- v0.25.3: desactivar un bloque no lo borra de la clase: queda como historial (repaso)
 ALTER TABLE class_blocks ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE class_blocks ADD COLUMN IF NOT EXISTS activated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+-- v0.26.0: panel del admin (el equipo del juego)
+CREATE TABLE IF NOT EXISTS admins (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  pass_hash TEXT NOT NULL,
+  session_gen INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE teachers ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
+ALTER TABLE teachers ADD COLUMN IF NOT EXISTS must_change_pass BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE teachers ADD COLUMN IF NOT EXISTS session_gen INT NOT NULL DEFAULT 0;
+ALTER TABLE teachers ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+ALTER TABLE classes ADD COLUMN IF NOT EXISTS grade TEXT;
+ALTER TABLE codex_entities ADD COLUMN IF NOT EXISTS review_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE codex_entities ADD COLUMN IF NOT EXISTS reviewed_by INT REFERENCES admins(id) ON DELETE SET NULL;
+ALTER TABLE codex_entities ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS codex_entities_status_idx ON codex_entities(status) WHERE status = 'revision';
+-- Bloques apagados por el admin para un grado (sin fila = encendido)
+CREATE TABLE IF NOT EXISTS block_grade_off (
+  block_id INT NOT NULL REFERENCES codex_blocks(id) ON DELETE CASCADE,
+  grade TEXT NOT NULL,
+  PRIMARY KEY (block_id, grade)
+);
+-- v0.26.1: ajustes del servidor (mantenimiento, depuración y horario escolar) y registro de auditoría
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL,
+  updated_by INT REFERENCES admins(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id BIGSERIAL PRIMARY KEY,
+  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('admin', 'teacher', 'system')),
+  actor_id INT,
+  action TEXT NOT NULL,
+  target_kind TEXT,
+  target_id INT,
+  details JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS audit_log_created_idx ON audit_log(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS audit_log_action_idx ON audit_log(action, created_at DESC);
 `;
 
 /** Crea las tablas si no existen. Se llama al arrancar el servidor. */

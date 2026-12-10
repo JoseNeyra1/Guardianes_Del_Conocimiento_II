@@ -15,6 +15,10 @@ export const REGIONS = ['COSTA', 'SIERRA'];
 export const ZONES = ['NORTE', 'CENTRO', 'SUR'];
 export const ERAS = ['AC', 'DC'];
 export const STATUSES = ['borrador', 'revision', 'aprobada'];
+
+/** v0.26.0: grados de una clase (el admin enciende o apaga bloques por grado). */
+export const GRADES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'S1', 'S2', 'S3', 'S4', 'S5'];
+export const gradeOf = (v) => (GRADES.includes(v) ? v : null);
 /** Hasta que exista el admin (etapa 5) publicar aprueba directo. */
 export const PUBLISH_STATUS = 'aprobada';
 
@@ -157,6 +161,7 @@ export function entityFromRow(r) {
     hint: r.hint,
     wall: r.wall,
     status: r.status,
+    reviewNote: r.review_note ?? '',
     position: r.position,
     updatedAt: r.updated_at
   };

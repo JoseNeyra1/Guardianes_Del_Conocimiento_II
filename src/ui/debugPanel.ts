@@ -21,6 +21,8 @@ export interface DebugActions {
   combatRoom: () => void;
   /** v0.20.0: todas las hojas del Códice (Tier III). */
   codexPages: () => void;
+  /** v0.22.3: a una sala de acertijo (cada clic, el formato siguiente). */
+  puzzleRoom: () => void;
 }
 
 type ToggleKey = keyof typeof debugCheats;
@@ -96,6 +98,7 @@ export function initDebugPanel(actions: DebugActions): void {
   makeButton('🚪 Abrir puertas', () => actions.openDoors());
   makeButton('⬇ Siguiente piso', () => actions.nextFloor());
   makeButton('⚔ Sala de combate', () => actions.combatRoom());
+  makeButton('🧩 Sala de acertijo', () => actions.puzzleRoom());
   makeButton('📜 Todas las hojas', () => actions.codexPages());
   makeButton('💔 1 de vida', () => actions.lowHp(false));
   makeButton('💔 Todos a 1', () => actions.lowHp(true));

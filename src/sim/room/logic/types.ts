@@ -32,7 +32,7 @@ export interface SimRoomLogic {
   /** [E] de un jugador. null: nada al alcance (o solo cambió el estado, sin `roomUsed`). */
   interact?(ctx: RoomUseCtx, room: DungeonRoom, p: SimPlayer, facing: number): RoomUse | null;
   /** ¿La espada golpeó algo de la sala en (x, y) con radio r? */
-  swordHit?(match: SimMatch, room: DungeonRoom, x: number, y: number, r: number): boolean;
+  swordHit?(match: SimMatch, room: DungeonRoom, x: number, y: number, r: number, from?: { x: number; y: number }): boolean;
   /** ¿Hay combate? (sin regenerar maná) */
   inCombat(room: DungeonRoom): boolean;
 }

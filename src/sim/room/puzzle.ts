@@ -5,6 +5,10 @@ import {
   insertTablet,
   nazcaStep,
   placePieceOnAltar,
+  rotateMirror,
+  turnRing,
+  validateBeam,
+  validateIntihuatana,
   validateBalanzas,
   placePedestalOnBase,
   pressSequentialButton,
@@ -29,7 +33,17 @@ import {
   ROOM_INNER_Y,
   tileToWorld
 } from './layout';
-import { DOOR_SPOTS, nazcaCellAt, pedestalStartSpots, roomDoorDirs, roomNazcaLayout, roomNodePositions } from './puzzleLayout';
+import {
+  DOOR_SPOTS,
+  intiLeverPositions,
+  nazcaCellAt,
+  nazcaCellCenter,
+  pedestalStartSpots,
+  roomBeamLayout,
+  roomDoorDirs,
+  roomNazcaLayout,
+  roomNodePositions
+} from './puzzleLayout';
 
 /**
  * v0.11.4: LÓGICA DE LAS SALAS DE ACERTIJO (antes dentro de `game/PuzzleRoomSystem.ts`).
@@ -62,7 +76,10 @@ export const PUZZLE_REACH = {
   node: 74,
   pairsSlot: 84,
   grab: 76,
-  stepOn: 36
+  stepOn: 36,
+  /** v0.22.3: espejo de los Haces de luz y palanca del Intihuatana. */
+  mirror: 56,
+  lever: 64
 } as const;
 const STEP_COOLDOWN_MS = 480;
 
@@ -344,6 +361,8 @@ export class PuzzleSim {
       if (puzzle.kind === 'ANTORCHAS') this.report(validateBooleanTorches(puzzle), false);
       else if (puzzle.kind === 'PEDESTALES') this.report(validatePairsPedestals(puzzle), false);
       else if (puzzle.kind === 'BALANZAS') this.report(validateBalanzas(puzzle), false);
+      else if (puzzle.kind === 'HACES') this.report(validateBeam(puzzle), false);
+      else if (puzzle.kind === 'INTIHUATANA') this.report(validateIntihuatana(puzzle), false);
       else if (puzzle.kind === 'MURO') this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando completes la inscripción del pilar con las tablillas.' });
       else if (puzzle.kind === 'ALTAR') this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando rompas con tu arma las estatuas que no cumplen la regla.' });
       else if (puzzle.kind === 'NAZCA') this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando traces la línea de la S a la E en el tablero.' });
@@ -360,6 +379,16 @@ export class PuzzleSim {
     if (puzzle.kind === 'ANTORCHAS') {
       const idx = this.findNearestNode(room, x, y, PUZZLE_REACH.node);
       if (idx !== null) this.toggleTorch(puzzle, idx);
+      return null;
+    }
+    if (puzzle.kind === 'HACES') {
+      const cell = this.nearestMirror(room, x, y, PUZZLE_REACH.mirror);
+      if (cell !== null) this.turnMirror(puzzle, cell);
+      return null;
+    }
+    if (puzzle.kind === 'INTIHUATANA') {
+      const lever = this.nearestLever(puzzle, x, y, PUZZLE_REACH.lever);
+      if (lever !== null) this.pullLever(puzzle, lever, x);
       return null;
     }
     if (puzzle.kind === 'ALTAR') {
@@ -462,11 +491,76 @@ export class PuzzleSim {
     this.changed();
   }
 
-  /** Golpe de arma en (x, y): pulsa interruptores o prende antorchas. true si tocó un nodo. */
-  swordHit(room: DungeonRoom, x: number, y: number, radius: number): boolean {
+  /** v0.22.3 HACES: espejo (índice de celda) más cercano a (x, y) dentro de `maxDist`, o null. */
+  nearestMirror(room: DungeonRoom, x: number, y: number, maxDist: number): number | null {
+    const layout = roomBeamLayout(room);
+    const b = room.puzzle?.beam;
+    if (!layout || !b) return null;
+    let best: number | null = null;
+    let bestD = maxDist;
+    b.cells.forEach((c, i) => {
+      if (c.t !== 'mirror') return;
+      const p = nazcaCellCenter(layout, i);
+      const d = dist(x, y, p.x, p.y);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  private turnMirror(puzzle: PuzzleRoomState, cell: number): void {
+    if (!rotateMirror(puzzle, cell)) return;
+    this.fx({ k: 'sfx', name: 'puzzleStepOk' });
+    this.changed();
+  }
+
+  /** v0.22.3 INTIHUATANA: palanca (índice de anillo) más cercana a (x, y) dentro de `maxDist`, o null. */
+  nearestLever(puzzle: PuzzleRoomState, x: number, y: number, maxDist: number): number | null {
+    if (!puzzle.rings) return null;
+    let best: number | null = null;
+    let bestD = maxDist;
+    intiLeverPositions(puzzle.rings.length).forEach((p, i) => {
+      const d = dist(x, y, p.x, p.y);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /** Mueve la palanca `ring` desde `fromX`: desde su mitad izquierda gira −1; desde la derecha, +1. */
+  private pullLever(puzzle: PuzzleRoomState, ring: number, fromX: number): void {
+    const lever = intiLeverPositions(puzzle.rings?.length ?? 0)[ring];
+    if (!lever) return;
+    const delta: -1 | 1 = fromX < lever.x ? -1 : 1;
+    if (!turnRing(puzzle, ring, delta)) return;
+    this.fx({ k: 'sfx', name: 'puzzleStepOk' });
+    this.changed();
+  }
+
+  /**
+   * Golpe de arma en (x, y): pulsa interruptores, prende antorchas, rompe estatuas, gira espejos o
+   * mueve palancas. `from` es dónde está quien golpea (decide el lado de la palanca). true si tocó algo.
+   */
+  swordHit(room: DungeonRoom, x: number, y: number, radius: number, from?: { x: number; y: number }): boolean {
     const puzzle = room.puzzle;
     if (!puzzle || puzzle.solved) return false;
     if (puzzle.kind === 'ALTAR') return this.hitStatue(room, puzzle, x, y, radius);
+    if (puzzle.kind === 'HACES') {
+      const cell = this.nearestMirror(room, x, y, radius + 16);
+      if (cell === null) return false;
+      this.turnMirror(puzzle, cell);
+      return true;
+    }
+    if (puzzle.kind === 'INTIHUATANA') {
+      const lever = this.nearestLever(puzzle, x, y, radius + 20);
+      if (lever === null) return false;
+      this.pullLever(puzzle, lever, from?.x ?? x);
+      return true;
+    }
     if (puzzle.kind !== 'INTERRUPTORES' && puzzle.kind !== 'ANTORCHAS') return false;
     const idx = this.findNearestNode(room, x, y, radius + 20);
     if (idx === null) return false;

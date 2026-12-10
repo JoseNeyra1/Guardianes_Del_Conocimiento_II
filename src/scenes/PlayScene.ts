@@ -58,7 +58,7 @@ import { SnapshotApplier, type SnapshotArrival } from './play/SnapshotApplier';
 import { PlayFeedback } from './play/PlayFeedback';
 import { buildHudSnapshot, roomHeader } from './play/hudSnapshot';
 import { SimEventView } from './play/SimEventView';
-import { cyclePuzzleKind, toggleRevealMap } from './play/debugKeys';
+import { cyclePuzzleKind, nextPuzzleKind, toggleRevealMap } from './play/debugKeys';
 import { PlayerLook } from './play/PlayerLook';
 
 /**
@@ -442,6 +442,12 @@ export class PlayScene extends Phaser.Scene {
   /** v0.18.6: a una sala de combate del piso que siga con enemigos. */
   public debugCombatRoom(): void {
     this.debugOp({ op: 'combatRoom' });
+  }
+
+  /** v0.22.3: a una sala de acertijo; cada clic, el formato siguiente (los 9). */
+  public debugPuzzleRoom(): void {
+    const here = this.currentRoom?.kind === 'PUZZLE' ? this.currentRoom.puzzle?.kind : undefined;
+    this.debugOp({ op: 'puzzleRoom', kind: nextPuzzleKind(here) });
   }
 
   /** v0.20.0: todas las hojas del Códice (para probar el Tier III). */

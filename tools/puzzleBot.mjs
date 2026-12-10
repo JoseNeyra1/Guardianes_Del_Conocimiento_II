@@ -7,10 +7,10 @@
 import WebSocket from 'ws';
 import * as game from '../dist-server/game.mjs';
 
-const { MSG, PROTOCOL_VERSION, BTN, encode, decodeServer, createMatch, addMatchPlayer, applySnapshot, runOf, roomNodePositions, roomNazcaLayout, nazcaCellCenter, PUZZLE_CHEST, PROBLEM_PILLAR } = game;
+const { MSG, PROTOCOL_VERSION, BTN, encode, decodeServer, createMatch, addMatchPlayer, applySnapshot, runOf, roomNodePositions, roomNazcaLayout, nazcaCellCenter, roomBeamLayout, intiLeverPositions, PUZZLE_CHEST, PROBLEM_PILLAR } = game;
 const URL = `ws://localhost:${process.env.GAME_PORT ?? 3001}/ws`;
-// v0.22.1: también el Altar de Sacrificio y las Líneas de Nazca (solo salen con la depuración)
-const KINDS = ['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES', 'ALTAR', 'NAZCA', 'BALANZAS', 'MURO'];
+// v0.22.3: los 9 formatos
+const KINDS = ['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES', 'ALTAR', 'NAZCA', 'BALANZAS', 'MURO', 'HACES', 'INTIHUATANA'];
 const LIMIT_MS = 300000;
 
 const results = {};
@@ -228,6 +228,39 @@ async function solve(st, kind) {
       await walkTo(st, PROBLEM_PILLAR.x, PROBLEM_PILLAR.y + 62, 12);
       await pressE(st, -Math.PI / 2);
     }
+  } else if (kind === 'HACES') {
+    // v0.22.3: se para sobre cada espejo mal girado y lo gira con [E]; luego valida en el cofre
+    const l = roomBeamLayout(room);
+    for (let tries = 0; tries < 4; tries++) {
+      const b = roomOf(st).puzzle.beam;
+      const wrong = b.cells.map((_, i) => i).filter((i) => b.solution[i] !== null && b.cells[i].mirror !== b.solution[i]);
+      if (!wrong.length) break;
+      for (const i of wrong) {
+        const c = nazcaCellCenter(l, i);
+        await walkTo(st, c.x, c.y, 8);
+        const before = roomOf(st).puzzle.beam.cells[i].mirror;
+        await pressE(st, -Math.PI / 2);
+        await waitFor(() => roomOf(st).puzzle.beam.cells[i].mirror !== before, 1500);
+      }
+    }
+    await openChest(st); // validar
+  } else if (kind === 'INTIHUATANA') {
+    // v0.22.3: cada palanca desde el lado que gira el anillo por el camino más corto
+    const levers = intiLeverPositions(pz.rings.length);
+    for (let i = 0; i < pz.rings.length; i++) {
+      for (let guard = 0; guard < 10; guard++) {
+        const r = roomOf(st).puzzle.rings[i];
+        if (r.pos === r.answer) break;
+        const n = r.options.length;
+        const fwd = (r.answer - r.pos + n) % n;
+        const side = fwd <= n - fwd ? 1 : -1;
+        await walkTo(st, levers[i].x + side * 30, levers[i].y, 8);
+        const before = r.pos;
+        await pressE(st, side > 0 ? Math.PI : 0);
+        await waitFor(() => roomOf(st).puzzle.rings[i].pos !== before, 1500);
+      }
+    }
+    await openChest(st); // validar
   } else if (kind === 'NAZCA') {
     const l = roomNazcaLayout(room);
     for (const cell of pz.board.path) {

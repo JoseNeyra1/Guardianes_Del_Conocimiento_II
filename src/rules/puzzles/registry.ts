@@ -1,7 +1,9 @@
 import { ALTAR } from './altar';
 import { ANTORCHAS } from './antorchas';
 import { BALANZAS } from './balanzas';
+import { HACES } from './haces';
 import { INTERRUPTORES } from './interruptores';
+import { INTIHUATANA } from './intihuatana';
 import { MURO } from './muro';
 import { NAZCA } from './nazca';
 import { PEDESTALES } from './pedestales';
@@ -19,14 +21,16 @@ export const PUZZLE_FORMATS: Record<PuzzleKind, PuzzleFormatDef> = {
   ALTAR,
   NAZCA,
   BALANZAS,
-  MURO
+  MURO,
+  HACES,
+  INTIHUATANA
 };
 
-/** Formatos que el generador sortea en las partidas normales (v0.22.1–0.22.2: los formatos nuevos solo con depuración hasta la 0.22.3). */
-export const ACTIVE_PUZZLE_KINDS: PuzzleKind[] = ['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES'];
-
-/** Todos los formatos (también los que aún solo salen con la depuración). */
+/** Todos los formatos. */
 export const ALL_PUZZLE_KINDS = Object.keys(PUZZLE_FORMATS) as PuzzleKind[];
+
+/** Formatos que el generador sortea en las partidas normales (v0.22.3: los 9). */
+export const ACTIVE_PUZZLE_KINDS: PuzzleKind[] = ALL_PUZZLE_KINDS;
 
 /** Formato básico al que se baja si las fichas no alcanzan para el pedido. */
 export const BASIC_PUZZLE_KIND: PuzzleKind = 'INTERRUPTORES';

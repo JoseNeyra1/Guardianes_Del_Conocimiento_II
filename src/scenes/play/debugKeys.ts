@@ -21,6 +21,12 @@ export function toggleRevealMap(scene: PlayScene): void {
   );
 }
 
+/** v0.22.3: formato que sigue a `current` (para el botón «Sala de acertijo» del panel). */
+export function nextPuzzleKind(current?: PuzzleKind): PuzzleKind {
+  const order = ALL_PUZZLE_KINDS;
+  return current ? order[(order.indexOf(current) + 1) % order.length] : order[0];
+}
+
 /** [T] (partida local): el acertijo de la sala pasa al formato siguiente; `rebuild` lo vuelve a armar. */
 export function cyclePuzzleKind(room: DungeonRoom, seed: string, rebuild: (room: DungeonRoom) => void): void {
   if (!room.puzzle) return;

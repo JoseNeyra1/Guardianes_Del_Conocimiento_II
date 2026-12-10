@@ -524,7 +524,10 @@ export function generateDungeon(
     }
   }
 
-  const puzzleKinds: PuzzleKind[] = masterRng.shuffle(ACTIVE_PUZZLE_KINDS);
+  // v0.22.3: los 9 formatos se sortean con su propia tirada; de la tirada principal se gastan las
+  // mismas que antes (una mezcla de 3), para que el resto del mapa de cada semilla no cambie.
+  masterRng.shuffle([0, 1, 2]);
+  const puzzleKinds: PuzzleKind[] = new SeededRng(`${seedInput}::F${floorNumber}::puzzle-kinds`).shuffle(ACTIVE_PUZZLE_KINDS);
   // v0.8.1: todas son acertijos de pilares/placas. Las salas de preguntas de historia
   // (v0.5.0) ya no se generan; QuizRoomSystem queda sin uso por ahora.
   puzzleRooms.forEach((room, idx) => {
@@ -701,6 +704,8 @@ function assignKeyPages(
   const placeBefore = (target: DungeonRoom, pageId: string, allowSanctuary: boolean): void => {
     target.requiredPageId = pageId;
     const path = pathFromStart(rooms, startId, target.id).filter((r) => r.id !== target.id);
+    // v0.22.3: dos salas pueden pedir la misma hoja; si ya hay una antes de esta, no se repite
+    if (startPages.includes(pageId) || path.some((r) => r.keyPageId === pageId)) return;
 
     if (allowSanctuary) {
       const sanct = Object.values(rooms).find((r) => r.kind === 'SANCTUARY' && !holders.has(r.id));

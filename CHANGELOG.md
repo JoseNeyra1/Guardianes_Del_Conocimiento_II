@@ -15,6 +15,31 @@ Reglas para versionar:
 
 ---
 
+## [0.22.3] — alpha 0.22.3 — 2026-12-10
+
+Última fase del **Códice modular** (rama `codice-0.22`): los dos formatos que faltaban, **Haces de luz** y **Ruedas del Intihuatana**, y **los 9 formatos salen ya en las partidas normales**. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Añadido
+- **Haces de luz** (`rules/puzzles/haces.ts`):
+  - Tablero de 5×5 o 6×6 al costado del cofre, con un emisor ☀ y un receptor ◎ (arriba o abajo del tablero), espejos, bloques de piedra y prismas con el glifo de una cultura.
+  - Un golpe o [E] gira un espejo 90°. El haz se ve en todo momento.
+  - Hay que llevar la luz al receptor atravesando TODOS los prismas de las culturas que cumplen la regla de la nota y NINGUNO de los otros, y validar en el cofre. Si está mal, cuenta como error y el aviso dice por qué: no llega, cruza un prisma prohibido o le faltan prismas.
+  - **Generación inversa:** primero se traza el camino de la luz con sus espejos y se ponen sobre él los prismas buenos. Los prohibidos y las piedras van, sobre todo, donde caería la luz con un espejo mal girado. Hay 0 a 2 espejos de más. Al final se desordenan los espejos del camino, así que la sala nunca empieza resuelta.
+- **Ruedas del Intihuatana** (`rules/puzzles/intihuatana.ts`):
+  - Hay 3 o 4 anillos alrededor del cofre. El de dentro es la Cultura; los otros, el Periodo, el Año o la Reliquia. Cada anillo tiene de 3 a 5 opciones.
+  - Al sur hay una palanca por anillo. Usarla ([E] o un golpe) desde su lado izquierdo gira el anillo −1; desde el derecho, +1. Con el golpe, el lado lo decide dónde está el jugador, no dónde cae el golpe.
+  - La nota da el hito de una cultura. Hay que alinear su fila sobre la franja dorada que va del pilar al cofre y validar en el cofre. Si está mal, cuenta como error.
+- **Los 9 formatos en las partidas normales:** cada piso sortea 3 formatos distintos entre los 9.
+- **Panel de depuración:** el botón «🧩 Sala de acertijo» lleva a una sala de acertijo, y cada clic pasa al formato siguiente. Funciona también en las partidas por el servidor, donde [T] no funcionaba.
+- `src/__tests__/codexPuzzles4.test.ts`: cubre 1000 semillas de cada formato nuevo (siempre con solución y sin empezar resueltas), los espejos, las palancas por lado, las dos salas resueltas en la simulación y los 9 formatos repartidos por el generador.
+- `tools/puzzleBot.mjs` resuelve las 9 salas contra el servidor.
+
+### Cambiado
+- Los formatos de cada piso salen de su propia tirada de la semilla. De la tirada principal se gastan las mismas que antes, así que el resto del mapa de cada semilla no cambia.
+- **Hojas clave:** ahora dos salas de un piso pueden pedir la misma hoja. Si ya hay una antes de la sala, no se pone otra.
+- Las hojas clave mencionan los formatos nuevos: la Línea del Tiempo sirve para el Intihuatana y el Mapa de Regiones, para los Haces de luz.
+- El encabezado de la sala dice «Tablero N×N» en los Haces y «N anillos» en el Intihuatana.
+
 ## [0.22.2] — alpha 0.22.2 — 2026-12-10
 
 Tercera fase del **Códice modular** (rama `codice-0.22`): dos formatos nuevos, las **Balanzas** y el **Muro del Cronista**. Igual que el Altar y Nazca, por ahora solo salen con la depuración (orden `puzzleRoom` o [T] en la sala); las partidas normales siguen con los 3 de siempre hasta la 0.22.3. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

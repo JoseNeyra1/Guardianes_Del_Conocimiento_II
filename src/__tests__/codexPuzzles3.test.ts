@@ -139,9 +139,9 @@ describe('Muro del Cronista (v0.22.2)', () => {
   });
 });
 
-it('Balanzas y Muro no salen en las partidas normales todavía', () => {
-  expect(ACTIVE_PUZZLE_KINDS).not.toContain('BALANZAS');
-  expect(ACTIVE_PUZZLE_KINDS).not.toContain('MURO');
+it('v0.22.3: Balanzas y Muro ya salen en las partidas normales', () => {
+  expect(ACTIVE_PUZZLE_KINDS).toContain('BALANZAS');
+  expect(ACTIVE_PUZZLE_KINDS).toContain('MURO');
 });
 
 it('junto al cofre, [E] agarra la pieza si está más cerca que el cofre (no valida por error)', () => {

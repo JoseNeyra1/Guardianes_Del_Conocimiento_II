@@ -370,6 +370,47 @@ describe('servidor de partidas (v0.12.2)', () => {
     await again.closedP;
   });
 
+  it('v0.26.3: el invitado que recarga la página (hello fresh) empieza de cero: sale de su sala y de su partida', async () => {
+    const a = await player('fresco00001');
+    const b = await player('fresco00002');
+    a.send({ t: MSG.createRoom });
+    const { room } = await a.until((m) => m.t === MSG.room && m.room);
+    b.send({ t: MSG.joinRoom, code: room.code });
+    await b.until((m) => m.t === MSG.room && m.room);
+    b.send({ t: MSG.setReady, ready: true });
+    await a.until((m) => m.t === MSG.room && m.room?.players[1]?.ready);
+    a.send({ t: MSG.startMatch });
+    await b.until((m) => m.t === MSG.snapshot);
+    const runner = gs.runners.get(room.code);
+    // Recarga la página: conexión nueva con fresh
+    const again = connect({ headers: { 'x-test-id': 'fresco00002' } });
+    await again.opened;
+    again.send({ t: MSG.hello, v: PROTOCOL_VERSION, fresh: true });
+    expect((await again.next(2)).room).toBeNull();
+    // El otro sigue jugando solo y como anfitrión; el héroe del que recargó salió
+    const res = await a.until((m) => m.t === MSG.room && m.room?.players.length === 1);
+    expect(res.room.state).toBe('playing');
+    expect(runner.has('g:fresco00002')).toBe(false);
+    again.ws.close();
+    await again.closedP;
+    a.ws.close();
+    await a.closedP;
+  });
+
+  it('v0.26.3: sin fresh (se cortó la red en la misma página), el invitado vuelve a su partida', async () => {
+    const a = await player('cortado0001');
+    a.send({ t: MSG.createRoom });
+    const { room } = await a.until((m) => m.t === MSG.room && m.room);
+    a.send({ t: MSG.startMatch });
+    await a.until((m) => m.t === MSG.snapshot);
+    a.ws.close();
+    await a.closedP;
+    const again = await player('cortado0001');
+    expect(again.msgs[1]).toMatchObject({ t: MSG.room, room: { code: room.code, state: 'playing' } });
+    again.ws.close();
+    await again.closedP;
+  });
+
   it('una nueva conexión del mismo jugador reemplaza a la anterior', async () => {
     const a = connect();
     await a.opened;

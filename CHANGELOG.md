@@ -15,6 +15,34 @@ Reglas para versionar:
 
 ---
 
+## [0.26.3] — alpha 0.26.3 — 2026-12-10
+
+Ajustes antes de la etapa 6. El invitado ya no retoma nada al recargar, y cada pantalla del menú tiene cómo volver.
+
+### Cambiado
+- **El invitado empieza de cero:**
+  - si recarga la página o vuelve a entrar, sale de su sala y de su partida, y no vuelve a ellas;
+  - antes, si recargaba antes de 30 segundos, volvía a la misma sala o partida;
+  - en el cooperativo, los demás siguen jugando sin él;
+  - si solo se le corta la conexión sin recargar, sí vuelve a su partida, como antes;
+  - el cliente avisa la primera presentación de cada carga de la página (`hello` con `fresh`), y el servidor solo la aplica a invitados. El alumno sigue retomando su partida al recargar.
+- El texto de «Sin clase» en la entrada ahora dice que no se guarda nada y que, al salir o recargar, se empieza de cero.
+
+### Agregado
+- **«← Volver al inicio»** en la pantalla de crear partida o unirse con código, y en la de «sin conexión». El invitado vuelve a la pantalla de entrada; el alumno, tras confirmar, cierra su sesión.
+- **«🚪 Salir de la partida»** en la etiqueta de arriba a la derecha, solo durante una partida y con confirmación. El alumno vuelve a la sala y el invitado a la pantalla de entrada.
+
+### Pruebas
+- `gameServer.test.mjs`:
+  - el invitado que recarga en plena partida cooperativa sale de la sala y de la partida, y el otro sigue jugando como anfitrión;
+  - sin `fresh` (se cortó la red), el invitado vuelve a su partida.
+- En el navegador, como invitado:
+  - el botón de volver en la pantalla del código;
+  - recargar en plena partida lleva a la entrada y luego a una sala vacía;
+  - «Salir de la partida» no deja salas ni partidas en el servidor.
+
+---
+
 ## [0.26.2] — alpha 0.26.2 — 2026-12-10
 
 Arreglo del despliegue. Desde la 0.26.0, la imagen del servidor no compilaba: el `Dockerfile` copia `tools/createAdmin.mjs`, pero `.dockerignore` excluía toda la carpeta `tools`. Por eso Oracle seguía en la 0.25.3, sin el panel del admin. El juego no cambia.

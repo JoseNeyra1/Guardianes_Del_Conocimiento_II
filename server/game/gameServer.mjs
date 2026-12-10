@@ -169,6 +169,16 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
           clearTimeout(waiting);
           awaiting.delete(conn.id);
         }
+        // v0.26.3: el invitado que recarga la página o vuelve a entrar no retoma nada: sale de su sala y
+        // de su partida y empieza de cero. Si solo se le cortó la red (misma página), sí vuelve.
+        if (conn.kind === 'invitado' && msg.fresh === true) {
+          const before = lobby.roomOfPlayer(conn.id);
+          if (before) {
+            runners.get(before.code)?.removePlayer(conn.id);
+            const left = lobby.leave(conn.id);
+            if (left) broadcastRoom(left);
+          }
+        }
         const room = lobby.roomOfPlayer(conn.id);
         send(ws, { t: MSG.room, room });
         const runner = room ? runners.get(room.code) : null;

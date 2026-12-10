@@ -1358,3 +1358,16 @@ body {
 .party-downed .party-hp {
   color: #f87171;
 }
+
+/* v0.26.3: volver al inicio desde el lobby y salir de la partida */
+.lobby-back {
+  display: block;
+  margin: 14px auto 0;
+}
+.player-badge button.player-badge-quit {
+  color: #fecaca;
+  border-color: #9f3a3a;
+}
+.player-badge button[hidden] {
+  display: none;
+}

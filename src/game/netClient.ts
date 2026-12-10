@@ -55,6 +55,11 @@ export class NetClient {
   private actionSeq = 0;
   /** Lo de la partida que llegó antes de que la escena escuche (mientras carga el juego). */
   private backlog: MatchMsg[] = [];
+  /**
+   * v0.26.3: hasta la primera bienvenida de esta carga de la página, el `hello` va con `fresh`: así el
+   * servidor sabe que el invitado recargó o volvió a entrar (empieza de cero) y no que se le cortó la red.
+   */
+  private freshPending = true;
 
   constructor(private readonly url?: string) {}
 
@@ -115,7 +120,7 @@ export class NetClient {
       return;
     }
     this.ws = ws;
-    ws.addEventListener('open', () => this.send({ t: MSG.hello, v: PROTOCOL_VERSION, h: DATA_HASH }));
+    ws.addEventListener('open', () => this.send({ t: MSG.hello, v: PROTOCOL_VERSION, h: DATA_HASH, ...(this.freshPending ? { fresh: true } : {}) }));
     ws.addEventListener('message', (ev) => {
       if (typeof ev.data !== 'string') return;
       const msg = decodeServer(ev.data);
@@ -134,6 +139,7 @@ export class NetClient {
   private handle(msg: ServerMsg): void {
     switch (msg.t) {
       case MSG.welcome:
+        this.freshPending = false;
         this.retryMs = RETRY_MIN_MS;
         this.set({ status: 'online', welcome: msg, lastError: null });
         this.ping();

@@ -128,7 +128,7 @@ export const CLASS_CATALOG: readonly ClassDef[] = [
   },
   {
     // v0.23.0 (`mejoras/Ficha_Curandero_0.23.md`): sanador con báculo dual. v0.23.1: urna y
-    // espejos. El atado y el juicio llegan en la 0.23.2; mientras tanto no se ofrecen.
+    // espejos. v0.23.2: atado y juicio del altar.
     id: 'curandero',
     name: 'Curandero del Yanantin',
     icon: '🌗',

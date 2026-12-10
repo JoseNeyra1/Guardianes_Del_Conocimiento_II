@@ -9,10 +9,12 @@ import { HealerSim } from './index';
 import { stanceColor, staffPrimary, stepBolts } from './staff';
 import { castUrna, stepUrns } from './urna';
 import { espejosDown, espejosUp, stepMirrors } from './espejos';
+import { castAtado, stepAtado } from './atado';
+import { castAltar, stepAltar } from './altar';
 
 /**
  * v0.23.0: Curandero del Yanantin: báculo dual (clic) y cambio de postura Gracia ☀ / Condena ☾
- * (clic derecho). v0.23.1: [Q] urna de ofrenda y [F] espejos de agua.
+ * (clic derecho). v0.23.1: [Q] urna de ofrenda y [F] espejos de agua. v0.23.2: [R] atado de cera y [X] juicio del altar.
  */
 export class HealerKitSim implements PlayerKitSim {
   readonly classId = 'curandero' as const;
@@ -53,7 +55,8 @@ export class HealerKitSim implements PlayerKitSim {
   skillDown(id: SkillId): void {
     if (id === 'urna') castUrna(this);
     else if (id === 'espejos') espejosDown(this);
-    // El atado y el juicio llegan en la 0.23.2
+    else if (id === 'atado') castAtado(this);
+    else if (id === 'altar') castAltar(this);
   }
 
   skillUp(id: SkillId): void {
@@ -69,6 +72,8 @@ export class HealerKitSim implements PlayerKitSim {
     this.sim.step(dtMs);
     stepUrns(this, dtMs);
     stepMirrors(this, dtMs);
+    stepAtado(this, dtMs);
+    stepAltar(this, dtMs);
     stepBolts(this, dtMs);
   }
 
@@ -108,7 +113,12 @@ export const HEALER_NET = {
   mirrors: 'net',
   mirrorCharges: 'net',
   mirrorHolding: 'net',
-  mirrorHoldMs: 'net'
+  mirrorHoldMs: 'net',
+  links: 'net',
+  orbs: 'net',
+  supay: 'net',
+  zones: 'net',
+  flows: 'net'
 } as const satisfies Record<SimFields<HealerSim>, NetRole>;
 
 /** El curandero en la simulación: su kit y lo que viaja de él. */

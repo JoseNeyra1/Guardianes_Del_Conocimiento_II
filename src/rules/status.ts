@@ -24,7 +24,10 @@ export const STATUS_TAG = {
   slowed: 'control.lento',
   /** v0.23.1: lento de la urna del curandero (`BALANCE.status.urnaSlowSpeedMult` y el fuerte). */
   slowedUrna: 'control.lento.urna',
-  slowedUrnaStrong: 'control.lento.urnaFuerte'
+  slowedUrnaStrong: 'control.lento.urnaFuerte',
+  /** v0.23.2: atado por el curandero: recibe más daño (`BALANCE.status.atadoDamageMult` y el fuerte). */
+  bound: 'dano.atado',
+  boundStrong: 'dano.atadoFuerte'
 } as const;
 
 export interface StatusDef {
@@ -117,4 +120,6 @@ export class StatusSet {
 export function statusDamageModifiers(set: StatusSet, out: DamageModifier[]): void {
   if (set.has(STATUS_TAG.immune)) out.push({ kind: 'inmune', id: 'estado' });
   if (set.has(STATUS_TAG.vulnerable)) out.push({ kind: 'multiplicador', id: 'vulnerable', value: BALANCE.status.vulnerableDamageMult });
+  if (set.has(STATUS_TAG.boundStrong)) out.push({ kind: 'multiplicador', id: 'atado', value: BALANCE.status.atadoStrongDamageMult });
+  else if (set.has(STATUS_TAG.bound)) out.push({ kind: 'multiplicador', id: 'atado', value: BALANCE.status.atadoDamageMult });
 }

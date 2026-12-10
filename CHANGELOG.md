@@ -15,6 +15,61 @@ Reglas para versionar:
 
 ---
 
+## [0.23.3] — alpha 0.23.3 — 2026-12-10
+
+Cuarta fase del **Curandero del Yanantin** (rama `curandero-0.23`): el **Tier III** de la urna, los espejos y el atado, con las cifras de la ficha. El Juicio del Altar no tiene Tier III. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Añadido
+- **[Q] Urna, Tier III: la sobrecarga.** Hay que dispararle a la urna: un anillo marca dónde.
+  - El **1.er disparo** la carga con su postura y el anillo brilla de ese color. El **2.º** la hace explotar en todo su radio (140) y la urna se gasta.
+  - **☀☀ Ofrenda:** cura 45 al instante y deja un aura dorada que cura 8/s durante 3 s.
+  - **☾☾ Azufre:** 60 de daño y rompe la armadura (vulnerable: +25 % de daño durante 4 s). Deja un charco de azufre verde que hace 10/s durante 3 s.
+  - **☀☾ Equilibrio:** cura 25 y hace 35 de daño con empuje.
+  - En Tier I y II los disparos atraviesan la urna como antes.
+- **[F] Espejos, Tier III: agua viva.** En vez del abanico o el rayo, lo que cruza un espejo deja un efecto de 1 s que pega cada 0,25 s. Si vuelves a disparar por el mismo espejo, el efecto empieza de nuevo.
+  - **1 espejo:** un cono de 220 px y 60°, débil: 4 de daño o 1,5 de curación por golpe.
+  - **2 espejos alineados:** un haz del largo del rayo (700 px), fuerte: 12 de daño o 4 de curación por golpe.
+  - Daña en Condena, también al jefe, y cura a los aliados en Gracia.
+- **[R] Atado, Tier III: doble atado.**
+  - Hasta 2 vínculos, puestos de uno en uno. Con 2, el siguiente mueve el más viejo.
+  - Cada vínculo cuesta 2,7 de maná/s (−55 %), o sea 5,4/s con los dos.
+  - Lanzarlo sobre un objetivo ya atado no hace nada ni gasta maná. Lanzarlo al vacío los corta todos.
+- 9 pruebas nuevas en `healer.test.ts` (45 en total).
+
+### Cambiado
+- Los textos de Tier III del catálogo tienen las cifras.
+- `tools/classBot.mjs`: con `TIER3=1`, el curandero le dispara a su urna (puesta a 120 px) y a su último espejo, y anota la carga, el aura, el azufre, el cono, el haz y el doble atado.
+
+---
+
+## [0.23.2] — alpha 0.23.2 — 2026-12-10
+
+Tercera fase del **Curandero del Yanantin** (rama `curandero-0.23`): **[R] Atado de Cera** con sus orbes y la definitiva **[X] Juicio del Altar**, en Tier I y II, con las cifras de la ficha. Con esto las 4 habilidades del curandero están hechas; el Tier III llega en la 0.23.3. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Añadido
+- **[R] Atado de Cera** (Paracas, 10 de maná al lanzarlo y 6 por segundo mientras dura):
+  - Se lanza hacia el cursor (hasta 420 px) sobre el aliado o el enemigo más cercano al punto.
+  - **Aliado:** lo cura 5 por segundo (7 en Tier II).
+  - **Enemigo:** recibe un 20 % más de daño (25 % en Tier II) y suelta 1 orbe de curación por cada 10 de vida que pierde. Cada orbe cura 4 al primer jugador que pasa cerca y se apaga a los 6 s.
+  - Lanzarlo a otro objetivo mueve el vínculo; lanzarlo al vacío lo corta sin gastar maná. Se corta solo a más de 520 px, si el objetivo muere o si no queda maná.
+  - Se ve como una cuerda de cera que ondula: dorada hacia un aliado, naranja hacia un enemigo. Los orbes son puntos verdes. La ranura R muestra 🕯️ mientras hay un vínculo.
+- **[X] Juicio del Altar** (Inca, definitiva; exige la barra de maná llena y la vacía):
+  - Lee las 3 últimas cargas del visor (sin 3 cargas no se usa y avisa) y actúa en un radio de 180 alrededor del curandero (220 en Tier II).
+  - **☀☀☀ Milagro del Inti:** cura 60 a los jugadores del área (75 en Tier II) y les da 2 s de invulnerabilidad.
+  - **☾☾☾ Ira del Supay:** inmoviliza 1,5 s a los enemigos del área y la deja activa 3 s, con 20 de daño cada 0,5 s (25 en Tier II), también al jefe.
+  - **Mezcla, Sincretismo:** cura 30 y hace 50 de daño con empuje (38 y 62 en Tier II).
+  - La ranura X muestra qué juicio saldría con las cargas de ahora (☀☀☀, ☾☾☾ o ☀☾).
+- Estados nuevos `atado` y `atadoFuerte` (+20 % / +25 % de daño recibido).
+- Pruebas del atado y del juicio en `healer.test.ts` (36 en total).
+
+### Cambiado
+- **Decisión: el Juicio del Altar borra las 3 cargas** al usarlo; hay que volver a armar el visor disparando. Era la propuesta pendiente de la ficha; si se prefiere que las conserve, es un cambio de una línea.
+- Como la definitiva vacía el maná, también corta el atado activo.
+- El atado y el juicio ya se ofrecen (se quitó `implemented: false`); las descripciones del catálogo tienen las cifras nuevas.
+- `tools/classBot.mjs` prueba el atado apuntando al compañero o al enemigo más cercano y anota orbes, Supay y juicio.
+
+---
+
 ## [0.23.1] — alpha 0.23.1 — 2026-12-10
 
 Segunda fase del **Curandero del Yanantin** (rama `curandero-0.23`): **[Q] Urna de Ofrenda** y **[F] Espejos de Agua**, en Tier I y II, con las cifras de la ficha. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

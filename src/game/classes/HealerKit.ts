@@ -1,9 +1,11 @@
 import type Phaser from 'phaser';
-import { BALANCE } from '../../data/balanceConfig';
 import type { SkillId } from '../../data/skillCatalog';
 import type { HealerKitSim } from '../../sim/classes/healer/kit';
 import type { Stance } from '../../sim/classes/healer';
 import { mirrorsAligned } from '../../sim/classes/healer/espejos';
+import { BALANCE } from '../../data/balanceConfig';
+import { linkTargetPos } from '../../sim/classes/healer/atado';
+import { altarVerdict } from '../../sim/classes/healer/altar';
 import type { ClassKit, ClassKitHost, ClassKitHud } from './types';
 
 const S = BALANCE.healer.staff;
@@ -20,6 +22,8 @@ const VIOLET = 0xa78bfa;
  * (dorados) y de Condena ☾ (violetas) y el visor de las 3 últimas cargas en el HUD.
  * v0.23.1: la urna (vasija sobre su área, dorada o violeta según la postura) y los espejos de agua
  * (con una flecha hacia su cara de adelante y una línea entre los que están alineados).
+ * v0.23.2: la cuerda de cera del atado (dorada a un aliado, naranja a un enemigo), los orbes de
+ * curación y el área de la Ira del Supay.
  */
 export class HealerKit implements ClassKit {
   readonly classId = 'curandero' as const;
@@ -28,6 +32,7 @@ export class HealerKit implements ClassKit {
   private readonly boltGfx: Phaser.GameObjects.Graphics;
   private readonly groundGfx: Phaser.GameObjects.Graphics;
   private readonly mirrorGfx: Phaser.GameObjects.Graphics;
+  private readonly linkGfx: Phaser.GameObjects.Graphics;
 
   constructor(private readonly host: ClassKitHost) {
     this.sim = host.simKit as HealerKitSim;
@@ -35,11 +40,13 @@ export class HealerKit implements ClassKit {
     this.boltGfx = host.scene.add.graphics().setDepth(11);
     this.groundGfx = host.scene.add.graphics().setDepth(3);
     this.mirrorGfx = host.scene.add.graphics().setDepth(10);
+    this.linkGfx = host.scene.add.graphics().setDepth(12);
   }
 
   render(): void {
     this.drawUrns();
     this.drawMirrors();
+    this.drawLinks();
     this.drawStaff();
     this.drawBolts();
   }
@@ -73,6 +80,102 @@ export class HealerKit implements ClassKit {
       g.fillEllipse(u.x, u.y - 12, 12, 4);
       g.lineStyle(1, 0xfde68a, 0.8 * fade);
       g.lineBetween(u.x - 8, u.y + 2, u.x + 8, u.y + 2);
+      // v0.23.3 Tier III: anillo que marca dónde dispararle; brilla con la postura del 1.er disparo
+      if (u.tier >= 3) {
+        const oc = u.overcharge;
+        const tc = oc === 'gracia' ? GOLD : oc === 'condena' ? VIOLET : 0xf5f5f4;
+        g.lineStyle(oc ? 3 : 1.5, tc, (oc ? 0.7 + 0.3 * pulse : 0.5) * fade);
+        g.strokeCircle(u.x, u.y, BALANCE.healer.urna.tier3.hitRadius);
+        if (oc) {
+          g.fillStyle(tc, 0.25 * pulse * fade);
+          g.fillCircle(u.x, u.y, BALANCE.healer.urna.tier3.hitRadius);
+        }
+      }
+    }
+    // v0.23.3: el aura ☀☀ y el charco de azufre ☾☾ que deja la urna sobrecargada
+    for (const z of this.sim.sim.zones) {
+      const c = z.kind === 'aura' ? GOLD : 0x84cc16;
+      const fade = Math.min(1, z.ms / 400);
+      const pulse = 0.5 + 0.5 * Math.sin(now / 120);
+      g.fillStyle(c, (0.14 + 0.08 * pulse) * fade);
+      g.fillCircle(z.x, z.y, z.radius);
+      g.lineStyle(2, c, 0.6 * fade);
+      g.strokeCircle(z.x, z.y, z.radius);
+    }
+    // v0.23.3: el cono o el haz de los espejos en Tier III
+    const half = (BALANCE.healer.espejos.tier3.coneHalfDeg * Math.PI) / 180;
+    for (const f of this.sim.sim.flows) {
+      const c = f.stance === 'gracia' ? GOLD : VIOLET;
+      const fade = Math.min(1, f.ms / 250);
+      const flick = 0.75 + 0.25 * Math.sin(now / 40);
+      if (f.kind === 'haz') {
+        const x1 = f.x + Math.cos(f.angle) * f.range;
+        const y1 = f.y + Math.sin(f.angle) * f.range;
+        g.lineStyle(14, c, 0.3 * fade);
+        g.lineBetween(f.x, f.y, x1, y1);
+        g.lineStyle(5, c, 0.9 * flick * fade);
+        g.lineBetween(f.x, f.y, x1, y1);
+        g.lineStyle(2, 0xffffff, 0.8 * fade);
+        g.lineBetween(f.x, f.y, x1, y1);
+        continue;
+      }
+      g.fillStyle(c, 0.22 * flick * fade);
+      g.slice(f.x, f.y, f.range, f.angle - half, f.angle + half, false);
+      g.fillPath();
+      g.lineStyle(2, c, 0.7 * fade);
+      g.slice(f.x, f.y, f.range, f.angle - half, f.angle + half, false);
+      g.strokePath();
+    }
+  }
+
+  /** v0.23.2: cuerdas del atado, orbes de curación y el área de la Ira del Supay. */
+  private drawLinks(): void {
+    const g = this.linkGfx;
+    g.clear();
+    const k = this.sim.sim;
+    const now = this.host.scene.time.now;
+    const p = this.host.sprite;
+    for (const l of k.links) {
+      const t = linkTargetPos(this.sim, l);
+      if (!t) continue;
+      const c = l.kind === 'ally' ? GOLD : 0xf97316;
+      // Cuerda que ondula un poco entre el curandero y el objetivo
+      const dx = t.x - p.x;
+      const dy = t.y - p.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      g.lineStyle(3, c, 0.85);
+      g.beginPath();
+      for (let i = 0; i <= 16; i++) {
+        const u = i / 16;
+        const wave = Math.sin(u * Math.PI * 3 + now / 120) * 4 * Math.sin(u * Math.PI);
+        const x = p.x + dx * u + nx * wave;
+        const y = p.y + dy * u + ny * wave;
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.strokePath();
+      g.lineStyle(2, c, 0.6);
+      g.strokeCircle(t.x, t.y, 20 + Math.sin(now / 150) * 2);
+    }
+    for (const o of k.orbs) {
+      const a = Math.min(1, o.ms / 800);
+      const bob = Math.sin(now / 200 + o.id) * 2;
+      g.fillStyle(0x4ade80, 0.3 * a);
+      g.fillCircle(o.x, o.y + bob, 9);
+      g.fillStyle(0x4ade80, a);
+      g.fillCircle(o.x, o.y + bob, 5);
+      g.fillStyle(0xffffff, 0.9 * a);
+      g.fillCircle(o.x - 1, o.y + bob - 1, 2);
+    }
+    for (const s of k.supay) {
+      const a = Math.min(1, s.ms / 400);
+      const pulse = 0.5 + 0.5 * Math.sin(now / 90);
+      g.fillStyle(0x4c1d95, (0.18 + 0.08 * pulse) * a);
+      g.fillCircle(s.x, s.y, s.radius);
+      g.lineStyle(3, VIOLET, 0.8 * a);
+      g.strokeCircle(s.x, s.y, s.radius);
     }
   }
 
@@ -172,6 +275,7 @@ export class HealerKit implements ClassKit {
     this.boltGfx.clear();
     this.groundGfx.clear();
     this.mirrorGfx.clear();
+    this.linkGfx.clear();
   }
 
   cooldownRemaining(id: SkillId): number {
@@ -186,9 +290,10 @@ export class HealerKit implements ClassKit {
       // v0.23.1: segundos de la urna en Q y espejos listos en F
       slotBadges: [
         k.urns.length > 0 ? `🏺${Math.ceil(k.urns[0].ms / 1000)}s` : null,
-        null,
+        k.links.length > 0 ? '🕯️' : null,
         `🪞${k.mirrorCharges.filter((c) => c <= 0).length}`,
-        null
+        // v0.23.2: qué juicio saldría con las cargas de ahora
+        verdictBadge(altarVerdict(k.charges))
       ],
       charges: { stance: k.stance, slots: [...k.charges] as Stance[], max: BALANCE.healer.charges }
     };
@@ -197,6 +302,11 @@ export class HealerKit implements ClassKit {
   showsEquippedSword(): boolean {
     return false;
   }
+}
+
+/** v0.23.2: el juicio que saldría, en la ranura X. */
+function verdictBadge(v: ReturnType<typeof altarVerdict>): string | null {
+  return v === 'milagro' ? '☀☀☀' : v === 'supay' ? '☾☾☾' : v === 'sincretismo' ? '☀☾' : null;
 }
 
 function wrap(a: number): number {

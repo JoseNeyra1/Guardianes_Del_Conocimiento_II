@@ -469,6 +469,49 @@ route('GET', '/api/teacher/classes/:id/report', async (req, res, body, p) => {
   };
 });
 
+/**
+ * v0.25.1: la telemetría de la clase para el panel (resumen, alertas, matriz y ficha del alumno).
+ * Se mandan los eventos de los últimos 120 días (con tope) y el panel los resume en el navegador,
+ * donde están los datos del Códice (fichas y hojas).
+ */
+const KPI_DAYS = 120;
+const KPI_MAX_EVENTS = 50000;
+route('GET', '/api/teacher/classes/:id/kpis', async (req, res, body, p) => {
+  const tid = requireTeacher(req);
+  const cls = await ownClass(tid, p.id);
+  const [students, events] = await Promise.all([
+    query(
+      `SELECT s.id, s.name, s.last_seen, s.created_at, (s.pin_hash IS NULL) AS pin_reset,
+              COALESCE(r.runs, 0)::int AS runs, COALESCE(r.max_floor, 0)::int AS max_floor,
+              COALESCE(r.victories, 0)::int AS victories
+         FROM students s
+         LEFT JOIN (SELECT student_id, count(*) AS runs, max(max_floor) AS max_floor,
+                           count(*) FILTER (WHERE victory) AS victories
+                      FROM runs WHERE student_id IN (SELECT id FROM students WHERE class_id = $1)
+                     GROUP BY student_id) r ON r.student_id = s.id
+        WHERE s.class_id = $1 ORDER BY lower(s.name)`,
+      [cls.id]
+    ),
+    query(
+      `SELECT e.student_id AS s, e.run_id AS r, e.type AS t, e.data AS d, e.created_at AS at
+         FROM game_events e
+        WHERE e.student_id IN (SELECT id FROM students WHERE class_id = $1)
+          AND e.created_at > now() - make_interval(days => $2)
+        ORDER BY e.created_at DESC, e.id DESC
+        LIMIT $3`,
+      [cls.id, KPI_DAYS, KPI_MAX_EVENTS]
+    )
+  ]);
+  return {
+    class: { id: cls.id, name: cls.name, code: cls.code },
+    students: students.rows,
+    // del más antiguo al más nuevo (la consulta toma los más recientes si hay tope)
+    events: events.rows.reverse(),
+    days: KPI_DAYS,
+    truncated: events.rowCount >= KPI_MAX_EVENTS
+  };
+});
+
 route('GET', '/api/teacher/students/:id', async (req, res, body, p) => {
   const tid = requireTeacher(req);
   const st = await ownStudent(tid, p.id);

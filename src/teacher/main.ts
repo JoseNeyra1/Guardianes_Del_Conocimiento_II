@@ -1,5 +1,20 @@
 import { HIST_BLOCKS, HIST_TOPICS, TOPIC_BY_ID, formatYear } from '../data/history';
 import { ApiError, api } from '../game/session';
+import { CODEX_ENTITIES } from '../data/codexEntities';
+import {
+  KPI_RULES,
+  classKpis,
+  className,
+  durationText,
+  kpiCsv,
+  type ClassKpis,
+  type KpiEvent,
+  type KpiStudent,
+  type Light,
+  type LightRow,
+  type MasteryState,
+  type StudentKpis
+} from './kpis';
 import { describeQuestion, templatesForTopic, type CustomQuestion, type QuestionKind, type QuestionPool } from '../rules/questionGen';
 
 /**
@@ -47,7 +62,15 @@ interface Report {
   pool: QuestionPool;
 }
 
-type Tab = 'alumnos' | 'estadisticas' | 'temas' | 'preguntas';
+/** v0.25.1: «Estadísticas» (aciertos de preguntas) pasa a «Resumen» (KPIs) y se suma la matriz de dominio. */
+type Tab = 'resumen' | 'alumnos' | 'matriz' | 'temas' | 'preguntas';
+
+interface KpiPayload {
+  students: KpiStudent[];
+  events: KpiEvent[];
+  days: number;
+  truncated: boolean;
+}
 
 const state: {
   teacher: Teacher | null;
@@ -56,7 +79,21 @@ const state: {
   tab: Tab;
   report: Report | null;
   questionTopic: number;
-} = { teacher: null, classes: [], classId: null, tab: 'alumnos', report: null, questionTopic: 1 };
+  /** v0.25.1: la telemetría de la clase y su resumen. */
+  kpiRaw: KpiPayload | null;
+  kpis: ClassKpis | null;
+  inactiveDays: number;
+} = {
+  teacher: null,
+  classes: [],
+  classId: null,
+  tab: 'resumen',
+  report: null,
+  questionTopic: 1,
+  kpiRaw: null,
+  kpis: null,
+  inactiveDays: KPI_RULES.inactiveDays
+};
 
 const app = document.getElementById('app')!;
 
@@ -144,7 +181,24 @@ async function loadClasses(): Promise<void> {
 }
 
 async function loadReport(): Promise<void> {
-  state.report = state.classId ? await api<Report>(`/api/teacher/classes/${state.classId}/report`) : null;
+  if (!state.classId) {
+    state.report = null;
+    state.kpiRaw = null;
+    state.kpis = null;
+    return;
+  }
+  const [report, raw] = await Promise.all([
+    api<Report>(`/api/teacher/classes/${state.classId}/report`),
+    api<KpiPayload>(`/api/teacher/classes/${state.classId}/kpis`)
+  ]);
+  state.report = report;
+  state.kpiRaw = raw;
+  recomputeKpis();
+}
+
+function recomputeKpis(): void {
+  const raw = state.kpiRaw;
+  state.kpis = raw ? classKpis(raw.students, raw.events, Date.now(), state.inactiveDays) : null;
 }
 
 async function refreshAll(): Promise<void> {
@@ -319,7 +373,7 @@ function renderClass(main: HTMLElement, rep: Report): void {
 
   const actions = h('div', 't-row');
   actions.style.marginBottom = '10px';
-  actions.appendChild(btn('📥 Exportar a Excel', () => exportCsv(rep)));
+  actions.appendChild(btn('📥 Reporte de KPIs (Excel)', () => exportKpis(rep)));
   actions.appendChild(
     btn('✏️ Renombrar', () => {
       const n = window.prompt('Nuevo nombre de la clase:', rep.class.name);
@@ -339,9 +393,11 @@ function renderClass(main: HTMLElement, rep: Report): void {
   main.appendChild(actions);
 
   const tabs = h('div', 't-tabs');
+  const alertCount = state.kpis?.alerts.length ?? 0;
   const labels: [Tab, string][] = [
+    ['resumen', alertCount ? `Resumen (⚠ ${alertCount})` : 'Resumen'],
     ['alumnos', `Alumnos (${rep.students.length})`],
-    ['estadisticas', 'Estadísticas'],
+    ['matriz', 'Matriz de dominio'],
     ['temas', `Temas avanzados (${rep.class.topics.length || 'todos'})`],
     ['preguntas', 'Preguntas']
   ];
@@ -356,8 +412,9 @@ function renderClass(main: HTMLElement, rep: Report): void {
   main.appendChild(tabs);
   const body = h('div');
   main.appendChild(body);
-  if (state.tab === 'alumnos') renderStudents(body, rep);
-  else if (state.tab === 'estadisticas') renderStats(body, rep);
+  if (state.tab === 'resumen') renderSummary(body);
+  else if (state.tab === 'alumnos') renderStudents(body, rep);
+  else if (state.tab === 'matriz') renderMatrix(body);
   else if (state.tab === 'temas') renderTopics(body, rep);
   else renderQuestions(body, rep);
 }
@@ -374,11 +431,12 @@ function renderStudents(body: HTMLElement, rep: Report): void {
   const head = h('tr');
   for (const [t, num] of [
     ['Alumno', false],
-    ['Respondidas', true],
-    ['Aciertos', true],
+    ['Tiempo', true],
     ['Partidas', true],
     ['Piso máx.', true],
     ['Victorias', true],
+    ['Salas sin errores', true],
+    ['Perfil', false],
     ['Última conexión', false],
     ['', false]
   ] as const) {
@@ -391,13 +449,15 @@ function renderStudents(body: HTMLElement, rep: Report): void {
     name.appendChild(h('b', '', s.name));
     if (s.pin_reset) name.appendChild(h('div', 't-muted', 'PIN reiniciado: elegirá uno nuevo al entrar'));
     tr.appendChild(name);
-    tr.appendChild(h('td', 'num', String(s.answered)));
-    const p = h('td', 'num');
-    p.appendChild(pctNode(s.correct, s.answered));
-    tr.appendChild(p);
+    const k = kpiOf(s.id);
+    tr.appendChild(h('td', 'num', k?.playMs ? durationText(k.playMs) : '—'));
     tr.appendChild(h('td', 'num', String(s.runs)));
     tr.appendChild(h('td', 'num', s.max_floor ? String(s.max_floor) : '—'));
     tr.appendChild(h('td', 'num', String(s.victories)));
+    const p = h('td', 'num');
+    p.appendChild(k?.puzzles ? pctNode(k.cleanPuzzles, k.puzzles) : h('span', 't-muted', '—'));
+    tr.appendChild(p);
+    tr.appendChild(h('td', '', k ? PROFILE_LABEL[k.profile] : '—'));
     tr.appendChild(h('td', 't-muted', dateText(s.last_seen)));
     const act = h('td');
     const row = h('div', 't-row');
@@ -423,95 +483,222 @@ function renderStudents(body: HTMLElement, rep: Report): void {
   body.appendChild(table);
 }
 
-async function showStudent(id: number): Promise<void> {
-  const r = await api<{
-    student: { name: string };
-    topics: TopicStat[];
-    recent: { question_id: string; topic: number; correct: boolean; created_at: string }[];
-  }>(`/api/teacher/students/${id}`);
-  const pool = state.report!.pool;
-  modal(`🎓 ${r.student.name}`, (card, close) => {
-    if (r.topics.length === 0) card.appendChild(h('p', 't-muted', 'Todavía no respondió preguntas.'));
+function kpiOf(studentId: number): StudentKpis | undefined {
+  return state.kpis?.students.find((k) => k.id === studentId);
+}
+
+const PROFILE_LABEL: Record<StudentKpis['profile'], string> = {
+  investigador: '🔎 Investigador',
+  impulsivo: '⚡ Impulsivo',
+  equilibrado: '⚖️ Equilibrado',
+  'sin datos': '—'
+};
+const PROFILE_HELP: Record<StudentKpis['profile'], string> = {
+  investigador: 'Lee el Códice antes de resolver y suele acertar a la primera.',
+  impulsivo: 'Prueba sin leer el Códice: comete errores que la lectura evitaría.',
+  equilibrado: 'Combina lectura y ensayo.',
+  'sin datos': 'Todavía no resolvió salas ni leyó el Códice.'
+};
+const RESULT_LABEL: Record<string, string> = { victoria: '🏆 Victoria', derrota: '💀 Derrota', salida: '🚪 Salió' };
+const MASTERY_LABEL: Record<MasteryState, string> = {
+  gris: 'No encontrada',
+  ambar: 'Recogida, sin leer',
+  azul: 'Leída, pendiente o fallada',
+  verde: 'Resuelta sin errores'
+};
+const LIGHT_DOT: Record<Light, string> = { verde: '🟢', ambar: '🟡', rojo: '🔴', gris: '⚪' };
+
+// ── Ficha del alumno (v0.25.1) ──
+function showStudent(id: number): void {
+  const k = kpiOf(id);
+  if (!k) return;
+  modal(`🎓 ${k.name}`, (card, close) => {
+    const stats = h('div', 't-stats');
+    const stat = (label: string, value: string) => {
+      const s = h('div', 't-stat');
+      s.appendChild(h('b', '', value));
+      s.appendChild(h('span', 't-muted', label));
+      stats.appendChild(s);
+    };
+    stat('perfil', PROFILE_LABEL[k.profile]);
+    stat('clase favorita', k.favoriteClass ? className(k.favoriteClass) : '—');
+    stat('tiempo jugado', durationText(k.playMs));
+    stat('salas sin errores', k.puzzles ? `${k.cleanPuzzles}/${k.puzzles}` : '—');
+    stat('sellos superados', k.seals ? `${k.sealsOk}/${k.seals}` : '—');
+    stat('lecturas del Códice', String(k.codexReads));
+    card.appendChild(stats);
+    card.appendChild(h('p', 't-muted', PROFILE_HELP[k.profile]));
+
+    card.appendChild(h('div', 't-block-title', 'Fichas del Códice'));
+    card.appendChild(masteryLegend());
+    const row = h('div', 't-mastery-row');
+    for (const e of CODEX_ENTITIES) {
+      const c = h('span', `t-cell ${k.mastery[e.id]}`, e.shortName);
+      c.title = `${e.name}: ${MASTERY_LABEL[k.mastery[e.id]]}`;
+      row.appendChild(c);
+    }
+    card.appendChild(row);
+
+    const bosses = Object.entries(k.bossDeaths).sort((a, b) => b[1] - a[1]);
+    if (bosses.length) {
+      card.appendChild(h('div', 't-block-title', 'Caídas contra jefes'));
+      card.appendChild(h('p', '', bosses.map(([b, n]) => `${b}: ${n}`).join(' · ')));
+    }
+
+    card.appendChild(h('div', 't-block-title', 'Historial de partidas'));
+    if (k.partidas.length === 0) card.appendChild(h('p', 't-muted', 'Todavía no terminó ninguna partida.'));
     else {
-      card.appendChild(h('div', 't-block-title', 'Aciertos por tema'));
       const t = h('table', 't-table');
-      for (const s of r.topics) {
+      const head = h('tr');
+      for (const x of ['Fecha', 'Clase', 'Tiempo', 'Piso', 'Resultado', 'Compañeros']) head.appendChild(h('th', '', x));
+      t.appendChild(head);
+      for (const p of k.partidas.slice(0, 15)) {
         const tr = h('tr');
-        tr.appendChild(h('td', '', topicLabel(s.topic)));
-        tr.appendChild(h('td', 'num', `${s.correct}/${s.answered}`));
-        const b = h('td');
-        b.appendChild(bar(s.correct, s.answered));
-        tr.appendChild(b);
+        tr.appendChild(h('td', 't-muted', dateText(p.at)));
+        tr.appendChild(h('td', '', className(p.classId)));
+        tr.appendChild(h('td', 'num', durationText(p.ms)));
+        tr.appendChild(h('td', 'num', String(p.floor || '—')));
+        tr.appendChild(h('td', '', RESULT_LABEL[p.result] ?? p.result));
+        tr.appendChild(h('td', 't-muted', p.partners.length ? p.partners.join(', ') : 'solo'));
         t.appendChild(tr);
       }
       card.appendChild(t);
-      card.appendChild(h('div', 't-block-title', 'Últimas respuestas'));
-      const list = h('table', 't-table');
-      for (const a of r.recent) {
-        const tr = h('tr');
-        tr.appendChild(h('td', a.correct ? 't-pct good' : 't-pct bad', a.correct ? '✔' : '✘'));
-        tr.appendChild(h('td', '', describeQuestion(a.question_id, pool)));
-        tr.appendChild(h('td', 't-muted', dateText(a.created_at)));
-        list.appendChild(tr);
-      }
-      card.appendChild(list);
     }
     card.appendChild(btn('Cerrar', close, 't-btn primary'));
   });
 }
 
-// ── Estadísticas ──
-function renderStats(body: HTMLElement, rep: Report): void {
-  const answered = rep.topics.reduce((a, t) => a + t.answered, 0);
-  const correct = rep.topics.reduce((a, t) => a + t.correct, 0);
+function masteryLegend(): HTMLElement {
+  const l = h('div', 't-row t-legend');
+  for (const m of ['gris', 'ambar', 'azul', 'verde'] as MasteryState[]) {
+    const item = h('span', 't-muted');
+    item.appendChild(h('span', `t-cell ${m} t-swatch`));
+    item.appendChild(document.createTextNode(MASTERY_LABEL[m]));
+    l.appendChild(item);
+  }
+  return l;
+}
+
+// ── Resumen (v0.25.1): KPIs, semáforo y alertas ──
+function renderSummary(body: HTMLElement): void {
+  const k = state.kpis;
+  if (!k) return;
+  const s = k.summary;
   const stats = h('div', 't-stats');
   const stat = (label: string, value: string) => {
-    const s = h('div', 't-stat');
-    s.appendChild(h('b', '', value));
-    s.appendChild(h('span', 't-muted', label));
-    stats.appendChild(s);
+    const x = h('div', 't-stat');
+    x.appendChild(h('b', '', value));
+    x.appendChild(h('span', 't-muted', label));
+    stats.appendChild(x);
   };
-  stat('alumnos', String(rep.students.length));
-  stat('preguntas respondidas', String(answered));
-  stat('aciertos de la clase', pct(correct, answered) === null ? '—' : `${pct(correct, answered)}%`);
-  stat('partidas jugadas', String(rep.students.reduce((a, s) => a + s.runs, 0)));
+  const pctText = (v: number | null) => (v === null ? '—' : `${v}%`);
+  stat(`alumnos activos (últimos ${KPI_RULES.activeDays} días)`, `${s.active}/${s.total}`);
+  stat('tiempo jugado promedio', s.played ? durationText(s.avgPlayMs) : '—');
+  stat(`salas resueltas sin errores (de ${s.puzzles})`, pctText(s.cleanPct));
+  stat(`sellos de jefe superados (de ${s.seals})`, pctText(s.sealsOkPct));
+  stat('alumnos que leen el Códice', pctText(s.codexReadersPct));
   body.appendChild(stats);
+  if (state.kpiRaw?.truncated) body.appendChild(h('p', 't-muted', 'Hay muchísimos eventos: el resumen usa solo los más recientes.'));
 
-  if (answered === 0) {
-    body.appendChild(h('p', 't-muted', 'Las estadísticas aparecerán cuando los alumnos respondan en las salas de la Crónica.'));
+  // Alertas
+  const head = h('div', 't-block-title t-row');
+  head.appendChild(document.createTextNode('Alertas'));
+  const days = input('number', '', String(state.inactiveDays));
+  days.className = 't-input t-days';
+  days.min = '1';
+  days.max = '60';
+  days.addEventListener('change', () => {
+    state.inactiveDays = Math.min(60, Math.max(1, Math.round(Number(days.value) || KPI_RULES.inactiveDays)));
+    recomputeKpis();
+    render();
+  });
+  const daysLabel = h('label', 't-muted');
+  daysLabel.appendChild(document.createTextNode('inactivo desde '));
+  daysLabel.appendChild(days);
+  daysLabel.appendChild(document.createTextNode(' días'));
+  head.appendChild(daysLabel);
+  body.appendChild(head);
+  if (k.alerts.length === 0) body.appendChild(h('p', 't-muted', 'Sin alertas.'));
+  else {
+    const ICON = { inactivo: '💤 Inactivo', impulsivo: '⚡ Impulsivo', bloqueado: '🛡️ Bloqueado en combate' } as const;
+    const t = h('table', 't-table');
+    for (const a of k.alerts) {
+      const tr = h('tr');
+      tr.appendChild(h('td', `t-alert ${a.kind}`, ICON[a.kind]));
+      const name = h('td');
+      const link = btn(a.name, () => showStudent(a.studentId), 't-link');
+      name.appendChild(link);
+      tr.appendChild(name);
+      tr.appendChild(h('td', 't-muted', a.detail));
+      t.appendChild(tr);
+    }
+    body.appendChild(t);
+  }
+
+  // Semáforo
+  const lights = (title: string, rows: LightRow[], empty: string) => {
+    body.appendChild(h('div', 't-block-title', title));
+    if (rows.length === 0) {
+      body.appendChild(h('p', 't-muted', empty));
+      return;
+    }
+    const t = h('table', 't-table');
+    const hr = h('tr');
+    for (const [x, n] of [['', false], ['', false], ['Salas', true], ['Sin errores', true], ['Errores por sala', true]] as const) hr.appendChild(h('th', n ? 'num' : '', x));
+    t.appendChild(hr);
+    for (const r of rows) {
+      const tr = h('tr');
+      const dot = h('td', '', LIGHT_DOT[r.light]);
+      dot.title = r.light === 'gris' ? `Menos de ${KPI_RULES.minSample} salas: todavía no se puede decir` : '';
+      tr.appendChild(dot);
+      tr.appendChild(h('td', '', r.label));
+      tr.appendChild(h('td', 'num', String(r.puzzles)));
+      const p = h('td', 'num');
+      p.appendChild(pctNode(r.clean, r.puzzles));
+      tr.appendChild(p);
+      tr.appendChild(h('td', 'num', (r.mistakes / r.puzzles).toFixed(1)));
+      t.appendChild(tr);
+    }
+    body.appendChild(t);
+  };
+  lights('Semáforo de formatos (de más errores a menos)', k.formats, 'Todavía no hay salas de acertijo resueltas.');
+  lights('Semáforo de fichas del Códice (de más errores a menos)', k.entities, 'Todavía no hay salas de acertijo resueltas.');
+}
+
+// ── Matriz de dominio (v0.25.1): alumnos × fichas ──
+function renderMatrix(body: HTMLElement): void {
+  const k = state.kpis;
+  if (!k || k.students.length === 0) {
+    body.appendChild(h('p', 't-muted', 'La matriz aparecerá cuando entren alumnos.'));
     return;
   }
-
-  body.appendChild(h('div', 't-block-title', 'Aciertos por tema (de menor a mayor: lo que más conviene repasar primero)'));
-  const t = h('table', 't-table');
-  for (const s of [...rep.topics].sort((a, b) => a.correct / a.answered - b.correct / b.answered)) {
+  body.appendChild(masteryLegend());
+  const wrap = h('div', 't-matrix-wrap');
+  const t = h('table', 't-table t-matrix');
+  const head = h('tr');
+  head.appendChild(h('th', '', 'Alumno'));
+  for (const e of CODEX_ENTITIES) {
+    const th = h('th', 't-matrix-head', e.shortName);
+    th.title = `${e.name} (${e.yearLabel})`;
+    head.appendChild(th);
+  }
+  head.appendChild(h('th', 'num', 'Sin errores'));
+  t.appendChild(head);
+  for (const s of k.students) {
     const tr = h('tr');
-    tr.appendChild(h('td', '', topicLabel(s.topic)));
-    tr.appendChild(h('td', 'num', `${s.correct}/${s.answered}`));
-    const p = h('td', 'num');
-    p.appendChild(pctNode(s.correct, s.answered));
-    tr.appendChild(p);
-    const b = h('td');
-    b.style.width = '35%';
-    b.appendChild(bar(s.correct, s.answered));
-    tr.appendChild(b);
+    const name = h('td');
+    name.appendChild(btn(s.name, () => showStudent(s.id), 't-link'));
+    tr.appendChild(name);
+    for (const e of CODEX_ENTITIES) {
+      const td = h('td', `t-cell ${s.mastery[e.id]}`);
+      td.title = `${s.name} · ${e.name}: ${MASTERY_LABEL[s.mastery[e.id]]}`;
+      tr.appendChild(td);
+    }
+    tr.appendChild(h('td', 'num', `${Object.values(s.mastery).filter((m) => m === 'verde').length}/${CODEX_ENTITIES.length}`));
     t.appendChild(tr);
   }
-  body.appendChild(t);
-
-  body.appendChild(h('div', 't-block-title', 'Preguntas más falladas'));
-  if (rep.missed.length === 0) body.appendChild(h('p', 't-muted', 'Ninguna pregunta fallada todavía.'));
-  const m = h('table', 't-table');
-  for (const q of rep.missed) {
-    const tr = h('tr');
-    const txt = h('td');
-    txt.appendChild(h('div', '', describeQuestion(q.question_id, rep.pool)));
-    txt.appendChild(h('div', 't-muted', topicLabel(q.topic)));
-    tr.appendChild(txt);
-    tr.appendChild(h('td', 'num t-pct bad', `${q.wrong} de ${q.answered} fallaron`));
-    m.appendChild(tr);
-  }
-  body.appendChild(m);
+  wrap.appendChild(t);
+  body.appendChild(wrap);
 }
 
 // ── Temas avanzados ──
@@ -753,47 +940,13 @@ function questionForm(rep: Report, edit: { q: CustomQuestion; replaces?: string 
   });
 }
 
-// ── Exportar ──
-function exportCsv(rep: Report): void {
-  const topics = [...new Set(rep.byStudentTopic.map((r) => r.topic))].sort((a, b) => a - b);
-  const cell = (v: string | number) => {
-    const s = String(v);
-    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const header = [
-    'Alumno',
-    'Preguntas respondidas',
-    'Aciertos',
-    '% aciertos',
-    'Partidas',
-    'Piso máximo',
-    'Victorias',
-    'Última conexión',
-    ...topics.map((t) => `% ${topicLabel(t)}`)
-  ];
-  const rows = rep.students.map((s) => {
-    const byTopic = topics.map((t) => {
-      const r = rep.byStudentTopic.find((x) => x.student_id === s.id && x.topic === t);
-      return r ? `${pct(r.correct, r.answered)}%` : '';
-    });
-    return [
-      s.name,
-      s.answered,
-      s.correct,
-      s.answered ? `${pct(s.correct, s.answered)}%` : '',
-      s.runs,
-      s.max_floor || '',
-      s.victories,
-      dateText(s.last_seen),
-      ...byTopic
-    ];
-  });
-  // Excel en español usa ";" como separador; el BOM hace que lea bien las tildes
-  const csv = '﻿' + [header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+// ── Exportar (v0.25.1): reporte de KPIs, sin notas ──
+function exportKpis(rep: Report): void {
+  if (!state.kpis) return;
+  const blob = new Blob([kpiCsv(state.kpis)], { type: 'text/csv;charset=utf-8' });
   const a = h('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `resultados_${rep.class.name.replace(/[^\w\-]+/g, '_')}.csv`;
+  a.download = `kpis_${rep.class.name.replace(/[^\w\-]+/g, '_')}.csv`;
   a.click();
   URL.revokeObjectURL(a.href);
 }

@@ -15,6 +15,43 @@ Reglas para versionar:
 
 ---
 
+## [0.25.1] — alpha 0.25.1 — 2026-12-10
+
+Segunda fase del **panel del profesor**: el panel ya muestra lo que mide la telemetría de la 0.25.0. Mide desarrollo y uso, no notas. El juego no cambia.
+
+### Agregado
+- **Ruta `GET /api/teacher/classes/:id/kpis`:** los eventos de la clase de los últimos 120 días (hasta 50 000), solo para el profesor dueño de la clase. El panel los resume en el navegador, donde están las fichas y las hojas del Códice.
+- **Pestaña «Resumen»** (la primera al entrar; reemplaza a «Estadísticas»):
+  - alumnos activos (últimos 7 días), tiempo jugado promedio, % de salas resueltas sin errores, % de sellos de jefe superados y % de alumnos que leen el Códice;
+  - **semáforo** de formatos y de fichas, de más errores a menos: 🟢 desde 70 % sin errores, 🔴 por debajo de 40 %, ⚪ con menos de 3 salas;
+  - **alertas**:
+    - 💤 inactivo: X días sin jugar (7 por defecto; el profesor lo cambia ahí mismo) o nunca jugó;
+    - ⚡ impulsivo: 6 o más errores en al menos 3 salas y ninguna lectura del Códice;
+    - 🛡️ bloqueado en combate: resuelve al menos 60 % de las salas sin errores, pero cayó 2 o más veces contra el mismo jefe.
+  - La pestaña muestra cuántas alertas hay.
+- **Pestaña «Matriz de dominio»:** alumnos × las 10 fichas del Códice, en 4 colores:
+  - gris: no encontrada;
+  - ámbar: recogida (hoja o sala) pero no leída;
+  - azul: leída, pero pendiente o fallada;
+  - verde: resuelta en una sala sin errores.
+  - Una doble página cuenta como leída desde 2 s. Las hojas de cronología, regiones y reliquias tratan todas las fichas.
+- **Ficha del alumno** (botón «Ver», o su nombre en las alertas y la matriz):
+  - perfil: 🔎 investigador (lee y acierta), ⚡ impulsivo (prueba sin leer) o ⚖️ equilibrado;
+  - clase favorita (la de más tiempo jugado), tiempo, salas, sellos y lecturas;
+  - sus fichas en los 4 colores, sus caídas contra cada jefe y el historial de partidas (clase, tiempo, piso, resultado y compañeros).
+- **Reporte de KPIs (Excel):** una fila por alumno con tiempo, partidas, clase favorita, salas, sellos, lecturas, hojas, caídas, perfil y fichas resueltas. Sin notas.
+
+### Cambiado
+- **Alumnos:** las columnas «Respondidas» y «Aciertos» pasan a «Tiempo», «Salas sin errores» y «Perfil».
+- **Se quita** lo que medía preguntas que ya no existen: «% de aciertos», «preguntas más falladas», los aciertos por tema de la ficha y las columnas por tema del Excel.
+- Una caída contra un jefe se atribuye al jefe de esa partida y ese piso aunque llegue antes que su sello.
+
+### Pruebas
+- `teacherKpis.test.ts`: hojas → fichas, los 4 colores de la matriz, el resumen, el semáforo, las 3 alertas (con el margen de días), la ficha y el reporte sin notas.
+- Prueba real en el panel con una base de datos temporal local y 4 alumnos de prueba: resumen, 3 alertas, matriz y ficha.
+
+---
+
 ## [0.25.0] — alpha 0.25.0 — 2026-12-10
 
 Primera fase del **panel del profesor** (rama `panel-0.25`): la **telemetría del aula**. Ahora el juego manda al servidor lo que el panel va a medir (desarrollo y uso, no notas). Cambian la base de datos (tabla nueva, se crea sola al arrancar), la API (`POST /api/events`) y dos eventos de la partida (`playerHit.cause`, `bossSeal`): el navegador abierto con la versión anterior tendrá que recargar.

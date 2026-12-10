@@ -355,3 +355,95 @@ table.t-table {
   line-height: 1.5;
   margin-bottom: 12px;
 }
+
+/* v0.25.1: matriz de dominio (4 estados), alertas y ficha del alumno */
+.t-cell {
+  border-radius: 4px;
+  text-align: center;
+}
+.t-table td.t-cell {
+  border: 2px solid #120d17;
+  min-width: 34px;
+}
+.t-cell.gris {
+  background: #3a3342;
+}
+.t-cell.ambar {
+  background: #b45309;
+}
+.t-cell.azul {
+  background: #1d4ed8;
+}
+.t-cell.verde {
+  background: #15803d;
+}
+.t-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+.t-legend {
+  gap: 14px;
+  margin: 6px 0 10px;
+  font-size: 12px;
+}
+.t-mastery-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.t-mastery-row .t-cell {
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.t-matrix-wrap {
+  overflow-x: auto;
+}
+.t-matrix th.t-matrix-head {
+  font-size: 11px;
+  text-transform: none;
+  text-align: center;
+  white-space: nowrap;
+}
+.t-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #fde68a;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.t-link:hover {
+  text-decoration: underline;
+}
+.t-alert {
+  white-space: nowrap;
+  font-weight: 700;
+}
+.t-alert.inactivo {
+  color: #cbd5e1;
+}
+.t-alert.impulsivo {
+  color: #fde68a;
+}
+.t-alert.bloqueado {
+  color: #fca5a5;
+}
+.t-days {
+  width: 64px;
+  padding: 3px 6px;
+  margin: 0 4px;
+  text-transform: none;
+}
+.t-block-title.t-row {
+  justify-content: space-between;
+}
+/* La columna principal puede encogerse: la matriz ancha se desplaza dentro de su caja */
+.t-layout > .t-card {
+  min-width: 0;
+}

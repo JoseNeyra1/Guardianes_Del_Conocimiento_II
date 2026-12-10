@@ -11,6 +11,7 @@ import {
   verifySecret
 } from './auth.mjs';
 import { hasDb, query, transaction } from './db.mjs';
+import { cleanEvents } from './telemetry.mjs';
 
 /**
  * API del juego (v0.5.0): /api/student/* para alumnos, /api/teacher/* para el panel del profesor.
@@ -283,6 +284,20 @@ route('POST', '/api/answers', async (req, res, body) => {
   }
   await query('UPDATE students SET last_seen = now() WHERE id = $1', [id]);
   return { ok: true };
+});
+
+// v0.25.0: telemetría del aula (ver server/telemetry.mjs). Hasta 30 eventos por petición, en una sola consulta
+route('POST', '/api/events', async (req, res, body) => {
+  const id = requireStudent(req);
+  const list = cleanEvents(body.events);
+  if (list.length > 0) {
+    await query(
+      'INSERT INTO game_events (student_id, run_id, type, data) SELECT $1, r.id, t.type, t.data FROM unnest($3::text[], $4::jsonb[]) AS t(type, data) LEFT JOIN runs r ON r.id = $2 AND r.student_id = $1',
+      [id, Number(body.runId) || 0, list.map((e) => e.type), list.map((e) => JSON.stringify(e.data))]
+    );
+  }
+  await query('UPDATE students SET last_seen = now() WHERE id = $1', [id]);
+  return { ok: true, saved: list.length };
 });
 
 route('POST', '/api/cronica', async (req, res, body) => {

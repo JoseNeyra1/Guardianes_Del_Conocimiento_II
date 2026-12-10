@@ -319,13 +319,49 @@ export function toggleCodex(onToggleChange?: (open: boolean) => void): boolean {
   return next;
 }
 
+// v0.25.0: cuánto tiempo está abierto el Códice y cuánto en cada doble página (telemetría del aula)
+let openedAt: number | null = null;
+let spreadSince = 0;
+let spreadShown: CodexSpread | null = null;
+let readLog: { id: string; pages: string[]; ms: number }[] = [];
+
+/** Suma el tiempo de la doble página que se estaba viendo. */
+function logSpreadTime(now: number): void {
+  if (!spreadShown) return;
+  const ms = now - spreadSince;
+  const entry = readLog.find((x) => x.id === spreadShown!.id);
+  if (entry) entry.ms += ms;
+  else readLog.push({ id: spreadShown.id, pages: spreadShown.pageIds, ms });
+  spreadSince = now;
+}
+
+/** v0.25.0: el Códice se cierra (o se va la página): sale el evento con los tiempos. */
+export function flushCodexReading(): void {
+  if (openedAt === null) return;
+  const now = Date.now();
+  logSpreadTime(now);
+  const ms = now - openedAt;
+  const spreads = readLog.filter((x) => x.ms >= 250).map((x) => ({ ...x, ms: Math.round(x.ms) }));
+  openedAt = null;
+  spreadShown = null;
+  readLog = [];
+  gameEvents.emit('codex-closed', { ms: Math.round(ms), spreads });
+}
+
 export function setCodexOpen(open: boolean, onToggleChange?: (open: boolean) => void): void {
   const modal = document.getElementById('codex-modal');
   if (!modal) return;
   if (open) {
+    if (openedAt === null) {
+      openedAt = Date.now();
+      spreadSince = openedAt;
+      spreadShown = null;
+      readLog = [];
+    }
     modal.classList.remove('hidden');
     renderCodexContent();
   } else {
+    if (!modal.classList.contains('hidden')) flushCodexReading();
     modal.classList.add('hidden');
     if (readTimer !== null) {
       window.clearTimeout(readTimer);
@@ -356,6 +392,11 @@ function renderCodexContent(): void {
   spreadsCache = buildSpreads();
   currentSpreadIdx = Math.min(Math.max(0, currentSpreadIdx), spreadsCache.length - 1);
   const spread = spreadsCache[currentSpreadIdx];
+  // v0.25.0: cambió la doble página: se anota cuánto estuvo en la anterior
+  if (openedAt !== null && spreadShown?.id !== spread.id) {
+    logSpreadTime(Date.now());
+    spreadShown = spread;
+  }
   leftEl.innerHTML = spread.left();
   rightEl.innerHTML = spread.right();
   leftEl.scrollTop = 0;

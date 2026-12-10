@@ -105,6 +105,8 @@ export interface SimBoss {
   mgVersion: number;
   arena: FinalArenaState;
   defeated: boolean;
+  /** v0.25.0: minijuego del sello en curso en el último paso (al terminar sale `bossSeal`). Solo del servidor. */
+  sealSeen: string | null;
   /**
    * v0.18.1: estados del jefe (aturdido y vulnerable, del mazazo en línea del guerrero). Aturdido
    * solo frena sus ataques en combate; el jefe final (Amaru) no se aturde.

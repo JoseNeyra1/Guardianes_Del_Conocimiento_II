@@ -28,7 +28,7 @@ export class PlayerDamage {
     host.sparks(player.x, player.y, 0xef4444, 7);
     if (ev.downed) {
       // La sala es en la que cayó (el aviso lo da la escena con `playerDowned`: solo o en grupo)
-      gameEvents.emit('player-downed', { by: host.playerId, floor: host.floor(), room: host.currentRoom().kind, level: host.run().level });
+      gameEvents.emit('player-downed', { by: host.playerId, floor: host.floor(), room: host.currentRoom().kind, level: host.run().level, cause: ev.cause });
     }
     host.syncHud();
   }

@@ -129,6 +129,18 @@ CREATE INDEX IF NOT EXISTS runs_student_idx ON runs(student_id);
 CREATE INDEX IF NOT EXISTS answers_run_idx ON answers(run_id);
 CREATE INDEX IF NOT EXISTS answers_student_created_idx ON answers(student_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS custom_questions_class_idx ON custom_questions(class_id);
+-- v0.25.0: telemetría del aula (acertijos, Códice, hojas, sellos, muertes y partidas)
+CREATE TABLE IF NOT EXISTS game_events (
+  id BIGSERIAL PRIMARY KEY,
+  student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  run_id INT REFERENCES runs(id) ON DELETE SET NULL,
+  type TEXT NOT NULL,
+  data JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS game_events_student_idx ON game_events(student_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS game_events_type_idx ON game_events(type, created_at DESC);
+CREATE INDEX IF NOT EXISTS game_events_run_idx ON game_events(run_id);
 `;
 
 /** Crea las tablas si no existen. Se llama al arrancar el servidor. */

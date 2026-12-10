@@ -652,6 +652,10 @@ export class PlayScene extends Phaser.Scene {
       case 'roomEntered':
         this.showRoom(ev.roomId);
         break;
+      case 'bossSeal':
+        // v0.25.0: la telemetría del aula registra cada sello (superado o fallado)
+        gameEvents.emit('boss-seal', { boss: ev.boss, seal: ev.seal, of: ev.of, threshold: ev.threshold, minigame: ev.minigame, ok: ev.ok });
+        break;
       case 'runOver':
         // En red la sala pasa a resultados: se vuelve al lobby recargando
         this.time.delayedCall(1200, () =>

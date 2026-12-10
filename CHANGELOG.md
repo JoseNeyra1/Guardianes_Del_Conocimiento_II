@@ -15,6 +15,45 @@ Reglas para versionar:
 
 ---
 
+## [0.25.0] — alpha 0.25.0 — 2026-12-10
+
+Primera fase del **panel del profesor** (rama `panel-0.25`): la **telemetría del aula**. Ahora el juego manda al servidor lo que el panel va a medir (desarrollo y uso, no notas). Cambian la base de datos (tabla nueva, se crea sola al arrancar), la API (`POST /api/events`) y dos eventos de la partida (`playerHit.cause`, `bossSeal`): el navegador abierto con la versión anterior tendrá que recargar.
+
+### Agregado
+- **Tabla `game_events`:**
+  - Columnas: alumno, run, tipo, datos (JSONB) y fecha.
+  - Índices por alumno y fecha, por tipo y fecha, y por run.
+- **`POST /api/events`:**
+  - Recibe hasta 30 eventos por petición y los guarda en una sola consulta, unidos a la run del alumno.
+  - Solo alumnos: los invitados no guardan nada.
+  - `server/telemetry.mjs` limpia cada evento: deja solo los campos de su tipo, recorta textos y listas, y pone tope a los números.
+- **Los 6 eventos del plan:**
+
+  | Evento | Datos |
+  |---|---|
+  | `acertijo` (sala resuelta) | formato, fichas de la sala, errores, distractores, si se rellenó, calidad del cofre, piso y si lo abrió él |
+  | `codice` (cerrar el Códice) | tiempo abierto y tiempo en cada doble página (con sus hojas) |
+  | `hoja` (hoja recogida) | cuál, de dónde (cofre, atril, santuario), piso y si la tomó él |
+  | `sello` (sello de jefe) | jefe, número de sello de cuántos, % del umbral, minijuego, superado o fallado y piso |
+  | `muerte` (caer) | piso, sala, nivel y causa: `jefe`, `sello` (castigo o presión del minijuego), `enemigo` o `trampa` |
+  | `partida` | clase, tiempo jugado, piso máximo, resultado (`victoria`, `derrota` o `salida`) y compañeros del cooperativo |
+
+- **Cooperativo:** cada alumno manda lo suyo desde su navegador.
+  - Los acertijos, las hojas y los sellos son del grupo: todos los registran, y `self` dice quién lo hizo.
+  - La muerte, el Códice y la partida son de cada uno.
+- **Simulación:**
+  - Cada golpe al jugador dice de dónde vino (`playerHit.cause`).
+  - El jefe avisa cuando termina cada sello (`bossSeal`), superado o fallado, también si se acabó el tiempo.
+- Los eventos salen en lote cada 3 s. Al cambiar de pestaña también salen, y al cerrar la página salen con `sendBeacon`. Irse a media partida la cierra como «salida», con lo que quedaba del Códice abierto.
+
+### Pruebas
+- `server/__tests__/telemetry.test.mjs`: campos permitidos y recortes, causas y resultados válidos, tiempos del Códice, tipos desconocidos y el tope de 30.
+- `classroomTelemetry.test.ts`: la causa de cada tipo de golpe.
+- `simBoss.test.ts`: `bossSeal` al superar el sello (sello 1, umbral 75 %) y al acabarse el tiempo (fallado).
+- Prueba real con una base de datos temporal local: se guardaron el Códice, la muerte por enemigo y la partida «salida», todos unidos a la run de la alumna.
+
+---
+
 ## [0.24.3] — alpha 0.24.3 — 2026-12-10
 
 Última fase del **rework del pistolero** (rama `pistolero-0.24`): el **Tier III nuevo**, que reemplaza al de la 0.20.0. Cambian los datos del juego (`src/data/`) y el estado que viaja por la red (el pistolero suma `fullCharges`, y sus balas cambian `seek` por el campo opcional `markDamage`): el navegador abierto con la versión anterior tendrá que recargar.

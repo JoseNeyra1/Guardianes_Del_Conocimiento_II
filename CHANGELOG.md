@@ -15,6 +15,15 @@ Reglas para versionar:
 
 ---
 
+## [0.26.2] — alpha 0.26.2 — 2026-12-10
+
+Arreglo del despliegue. Desde la 0.26.0, la imagen del servidor no compilaba: el `Dockerfile` copia `tools/createAdmin.mjs`, pero `.dockerignore` excluía toda la carpeta `tools`. Por eso Oracle seguía en la 0.25.3, sin el panel del admin. El juego no cambia.
+
+### Corregido
+- `.dockerignore` deja entrar solo `tools/createAdmin.mjs`. El resto de `tools` (bots y pruebas de carga) sigue fuera de la imagen.
+
+---
+
 ## [0.26.1] — alpha 0.26.1 — 2026-12-10
 
 Segunda y última fase del **panel del admin** (`/admin`), con la que termina la etapa 5: monitor del servidor (Oracle), interruptores de mantenimiento, depuración en horario escolar y backup manual, y registro de auditoría. Cambia la base de datos: 2 tablas nuevas (`app_settings` y `audit_log`) con sus índices; todo se crea solo al arrancar.

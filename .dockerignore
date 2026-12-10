@@ -8,7 +8,9 @@ dist
 README.md
 src/__tests__
 .omc
-tools
+# v0.26.2: de tools solo entra la herramienta para crear el admin (la copia el Dockerfile)
+tools/*
+!tools/createAdmin.mjs
 CHANGELOG.md
 coverage
 deploy

@@ -15,6 +15,28 @@ Reglas para versionar:
 
 ---
 
+## [0.26.4] — alpha 0.26.4 — 2026-12-10
+
+El Códice ya no crece fuera de la pantalla: el libro tiene un alto fijo, y una hoja que no cabe en una página sigue en la siguiente.
+
+### Cambiado
+- **Hojas repartidas en varias páginas** (`src/ui/codexPaginate.ts`):
+  - la hoja se mide en una caja invisible del mismo tamaño que la página, y lo que no cabe pasa a la página siguiente;
+  - las tablas se parten por filas y repiten su fila de encabezado (por ejemplo, la Línea del Tiempo);
+  - los recuadros y las listas se parten por elemento (por ejemplo, el Mapa de Regiones y Eras);
+  - un título nunca queda solo al pie de una página;
+  - la página que sigue empieza con «↪ Continúa: <título>».
+- **Alto del libro:** fijo, `min(640px, 84vh)`. Al cambiar el tamaño de la ventana, las hojas se vuelven a repartir. En pantallas angostas (una sola columna) se mantiene el desplazamiento de antes.
+- **El índice** también se reparte si no cabe. Sus botones siguen llevando a la doble página correcta de cada sección.
+- Cada sección sigue empezando en una doble página nueva.
+- Una hoja repartida cuenta como leída al verse cualquiera de sus páginas.
+- Si una imagen no había cargado cuando se midió la hoja, se vuelve a repartir al cargar.
+
+### Pruebas
+- En el navegador, recorriendo todas las dobles páginas con todas las hojas del Códice, a 800×600 y a 1280×880: ninguna página se desborda. La Línea del Tiempo, el Mapa de Regiones y Eras y las Reliquias siguen en la página de al lado, y los botones del índice llevan a su sección.
+
+---
+
 ## [0.26.3] — alpha 0.26.3 — 2026-12-10
 
 Ajustes antes de la etapa 6. El invitado ya no retoma nada al recargar, y cada pantalla del menú tiene cómo volver.

@@ -107,8 +107,8 @@ body {
 
 .codex-tome {
   width: 100%;
-  min-height: min(565px, 82vh);
-  max-height: 84vh;
+  /* v0.26.4: el libro tiene alto fijo; lo que no cabe pasa a la página siguiente */
+  height: min(640px, 84vh);
   background: #3b1c0c;
   border: 4px solid #1e0d04;
   outline: 2px solid #5e3018;
@@ -120,10 +120,12 @@ body {
     inset 0 0 0 3px #592c14;
   display: grid;
   grid-template-columns: 1fr 26px 1fr;
+  grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
 }
 
 .codex-page {
+  min-height: 0;
   background-color: #f6efd9;
   color: #261d15;
   display: flex;
@@ -192,6 +194,7 @@ body {
   padding: 18px 22px 8px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
   font-family: 'Courier New', Consolas, monospace;
   font-size: 13.5px;
   line-height: 1.38;
@@ -402,6 +405,8 @@ body {
 @media (max-width: 760px) {
   .codex-tome {
     grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    height: auto;
     max-height: 88vh;
     overflow-y: auto;
   }
@@ -1370,4 +1375,14 @@ body {
 }
 .player-badge button[hidden] {
   display: none;
+}
+
+/* v0.26.4: la hoja sigue de la página anterior */
+.codex-cont {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7a6a55;
+  border-bottom: 1px dashed #cbb78e;
+  padding-bottom: 4px;
+  margin-bottom: 8px;
 }

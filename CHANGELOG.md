@@ -15,6 +15,47 @@ Reglas para versionar:
 
 ---
 
+## [0.27.0] — alpha 0.27.0 — 2026-12-10
+
+Etapa 6, fase 1: reglas comunes de los minijefes, rotación de jefes y el primero de los 4 minijefes nuevos, **el Degollador de Chavín**.
+
+### Añadido
+- **Reglas comunes de los minijefes** (`BALANCE.miniBoss`):
+  - **vida:** la base del jefe × 1,05 por piso (piso I ×1,00, II ×1,05, III ×1,10), y en cooperativo un 10 % más por cada jugador de más;
+  - **umbrales** al 75 %, 50 % y 25 %, en pleno combate: el jefe no se va arriba y sigue atacando mientras se resuelve el minijuego;
+  - **acierto:** el escudo estalla, se limpian sus balas y el jefe queda vulnerable **3 s** con daño ×2,25;
+  - **fallo** (golpe equivocado o tiempo agotado): ataque de castigo (una onda grande alrededor del jefe y un anillo de balas), y el jefe se cura un **30 %**, sin pasar del techo del umbral anterior.
+- **Íconos de los minijuegos:** salen de las fichas activas (las de la clase o las de prueba). Si no alcanzan, se completan con las de repaso y después con las de prueba. La cultura del jefe aparece entre ellos el **75 %** de las veces.
+- **El Degollador de Chavín** (1200 de vida base; arte nuevo: felino de piedra con colmillos y serpientes en la cabeza):
+  - **fase 1:** acecha a media distancia, lanza abanicos de 3 huesos y hace una embestida telegrafiada;
+  - **fase 2:** suma el **Salto de Emboscada**: desaparece 1 s (no se le puede pegar), la marca de caída sigue al jugador y cae con una onda corta;
+  - **fase 3:** se encienden las **Cabezas Clavas** de las paredes: en cada pared brilla una cabeza y dispara un chorro horizontal;
+  - **fase 4:** encadena salto y embestida sin descanso.
+- **Minijuegos del Degollador:**
+  - **75 %, Torretas Alternas:** 4 cabezas (2 por pared) con un glifo cada una. Hay que destruir (3 golpes cada una) **solo** las de culturas que cumplen el criterio (Costa/Sierra, Norte/Sur, a.C./d.C.). Cada 2,5 s, en cada pared dispara 1 de sus 2 cabezas, al azar, y antes se ilumina. Romper una que no va falla el minijuego.
+  - **50 %, Pilares de Emboscada:** 3 o 4 pilares de periodos distintos. El jefe telegrafía y embiste al jugador; hay que pararse delante del pilar y esquivar, para que lo derribe en orden **del más antiguo al más reciente**. Uno fuera de orden levanta todos de nuevo.
+  - **25 %, Pilares con saltos:** lo mismo, con saltos de emboscada entre las embestidas.
+- **Depuración:** botón **«💀 Sala del jefe»**. Cada clic lleva a la sala del jefe con el siguiente de la rotación (empieza por los nuevos).
+
+### Cambiado
+- **Rotación de jefes:** los pisos I a III ya no tienen un jefe fijo. Rotan sin repetir en la misma partida (el orden sale de la semilla). Hasta la 0.27.3 conviven el Degollador y los 3 jefes de antes; el piso IV sigue con el jefe final.
+- La curación por fallo de **todos** los jefes ya no pasa del techo del umbral anterior.
+
+### Pruebas
+- `src/__tests__/miniBoss.test.ts` (10 pruebas):
+  - vida por piso y por jugador;
+  - rotación sin repetir;
+  - techo de la curación;
+  - Torretas: entre 1 y 3 válidas, y romper la equivocada falla;
+  - la cultura sale cerca del 75 % de las veces;
+  - Pilares en orden y reinicio;
+  - fichas del profesor;
+  - en la simulación: sigue atacando escudado, queda vulnerable 3 s, el tiempo agotado cura hasta el techo, y la embestida derriba el pilar que toca.
+- En el navegador: el Degollador en la sala del jefe, las Torretas al 75 %, los Pilares con las Cabezas Clavas al 50 % y el salto al 25 %.
+- Bots: `classBot` (pistolero) y `puzzleBot`, con 0 errores.
+
+---
+
 ## [0.26.4] — alpha 0.26.4 — 2026-12-10
 
 El Códice ya no crece fuera de la pantalla: el libro tiene un alto fijo, y una hoja que no cabe en una página sigue en la siguiente.

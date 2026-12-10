@@ -18,6 +18,18 @@ import {
   resetBossSwing
 } from '../sim/boss/bossSim';
 import { SAFE_ZONE_R, safeZoneProgress } from '../sim/boss/minigames';
+import {
+  CLAVA_HEAD_YS,
+  CLAVA_LEFT_X,
+  CLAVA_RIGHT_X,
+  JET_WARN_MS,
+  JUMP_WAVE_R,
+  PILLAR_R,
+  TURRET_R,
+  degolladorHidden,
+  degolladorPhase
+} from '../sim/boss/degollador';
+import { TURRET_HITS } from '../rules/miniBossRules';
 import type { BossFx, SimBoss } from '../sim/boss/types';
 import { destroyEnemyBulletsInCircle } from '../sim/enemySim';
 import type { SimPlayer } from '../sim/player/playerSim';
@@ -40,6 +52,8 @@ export class BossSystem {
   private mgObjects: Phaser.GameObjects.GameObject[] = [];
   private drawnMgVersion = -1;
   private finalArena: FinalBossArena;
+  /** v0.27.0: las 6 Cabezas Clavas de las paredes (Degollador, fases 3 y 4). */
+  private clavaHeads: Phaser.GameObjects.Image[] = [];
 
   constructor(
     scene: Phaser.Scene,
@@ -77,6 +91,8 @@ export class BossSystem {
     this.arenaGfx = null;
     this.shieldGfx?.destroy();
     this.shieldGfx = null;
+    for (const h of this.clavaHeads) h.destroy();
+    this.clavaHeads = [];
     this.sprite?.destroy();
     this.sprite = null;
   }
@@ -100,12 +116,21 @@ export class BossSystem {
     this.hazardGfx = this.scene.add.graphics().setDepth(3);
     const texKey = profile.isFinal
       ? 'boss_amaru'
-      : profile.archetypeId === 'ARCONTE_ECLIPSE'
+      : profile.archetypeId === 'DEGOLLADOR_CHAVIN'
+        ? 'boss_degollador'
+        : profile.archetypeId === 'ARCONTE_ECLIPSE'
         ? 'boss_eclipse'
         : profile.archetypeId === 'EMPERADOR_OBSIDIANA'
           ? 'boss_obsidian'
           : 'boss_skull';
     this.sprite = this.scene.add.image(b.body.x, b.body.y, texKey).setDepth(10);
+    if (profile.archetypeId === 'DEGOLLADOR_CHAVIN') {
+      for (const x of [CLAVA_LEFT_X, CLAVA_RIGHT_X]) {
+        for (const y of CLAVA_HEAD_YS) {
+          this.clavaHeads.push(this.scene.add.image(x, y, 'clava_head').setDepth(4).setFlipX(x === CLAVA_RIGHT_X).setVisible(false));
+        }
+      }
+    }
   }
 
   // ----------------------------- golpes y acciones (los decide la simulación) -----------------------------
@@ -255,8 +280,67 @@ export class BossSystem {
       shield?.lineStyle(3, 0xc084fc, 0.85);
       shield?.strokeCircle(s.x, s.y, b.body.r + 10 + Math.sin(now * 0.012) * 2);
     }
+    if (b.profile.miniBoss) this.drawMiniBoss(b, now);
     if (this.drawnMgVersion !== b.mgVersion) this.rebuildMinigameVisuals(b);
     this.finalArena.render(st, b.arena, p.x, p.y);
+  }
+
+  /** v0.27.0: lo propio de los minijefes: salto, embestida telegrafiada, cabezas, torretas y pilares. */
+  private drawMiniBoss(b: SimBoss, now: number): void {
+    const s = this.sprite;
+    const g = this.arenaGfx;
+    if (!s || !g) return;
+    const st = b.state;
+    const hidden = degolladorHidden(b);
+    s.setAlpha(hidden ? 0.08 : 1);
+    // En el aire no se ve su anillo (escudo, vulnerable)
+    if (hidden) this.shieldGfx?.clear();
+    if (b.mark) {
+      const pulse = 0.2 + 0.15 * Math.sin(now * 0.025);
+      g.fillStyle(0xf59e0b, pulse);
+      g.fillCircle(b.mark.x, b.mark.y, JUMP_WAVE_R);
+      g.lineStyle(3, 0xf59e0b, 0.9);
+      g.strokeCircle(b.mark.x, b.mark.y, JUMP_WAVE_R);
+    }
+    if (st.phase === 'SHIELDED_MINIGAME' && b.pattern === 'DASH' && !b.dashActive) {
+      g.lineStyle(7, 0xef4444, 0.6);
+      g.lineBetween(s.x, s.y, s.x + b.dashDirX * 520, s.y + b.dashDirY * 520);
+    }
+    // Cabezas Clavas: se encienden en la fase 3; las que van a disparar brillan antes
+    const jets = degolladorPhase(st) >= 3;
+    this.clavaHeads.forEach((h, i) => {
+      h.setVisible(jets);
+      const lane = b.jetLanes[i < 3 ? 0 : 1];
+      const armed = jets && b.jetLanes.length > 0 && lane === i % 3 && b.jetMs <= JET_WARN_MS;
+      if (armed) {
+        h.setTint(0xfb923c);
+        g.fillStyle(0xef4444, 0.25 + 0.2 * Math.sin(now * 0.03));
+        const x0 = i < 3 ? h.x : h.x - 220;
+        g.fillRect(x0, h.y - 9, 220, 18);
+      } else h.clearTint();
+    });
+    const mg = st.phase === 'SHIELDED_MINIGAME' ? st.activeMinigame : null;
+    if (mg?.kind === 'TORRETAS') {
+      mg.turrets.forEach((t, i) => {
+        if (t.destroyed) return;
+        if (mg.armed.includes(i) && mg.fireTimerMs <= 650) {
+          g.fillStyle(0xef4444, 0.3 + 0.25 * Math.sin(now * 0.04));
+          g.fillCircle(t.x, t.y, TURRET_R + 10);
+        }
+        g.lineStyle(3, t.glyph.colorHex, 0.95);
+        g.strokeCircle(t.x, t.y, TURRET_R + 4);
+        for (let k = 0; k < TURRET_HITS; k++) {
+          g.fillStyle(k < t.hp ? 0xfde047 : 0x334155, 1);
+          g.fillCircle(t.x - 10 + k * 10, t.y + TURRET_R + 10, 3);
+        }
+      });
+    } else if (mg?.kind === 'PILARES') {
+      for (const p of mg.pillars) {
+        if (p.broken) continue;
+        g.lineStyle(3, p.glyph.colorHex, 0.9);
+        g.strokeCircle(p.x, p.y + 6, PILLAR_R + 4);
+      }
+    }
   }
 
   private drawHazards(b: SimBoss, now: number): void {
@@ -328,6 +412,40 @@ export class BossSystem {
           .setOrigin(0.5)
           .setDepth(10);
         this.mgObjects.push(spr, lbl);
+      }
+    } else if (mg.kind === 'TORRETAS') {
+      for (const t of mg.turrets) {
+        const head = scene.add.image(t.x, t.y, 'clava_head').setScale(1.25).setDepth(9).setFlipX(t.side === 'R');
+        if (t.destroyed) head.setAlpha(0.25).setTint(0x44403c);
+        const lbl = scene.add
+          .text(t.x + (t.side === 'L' ? 34 : -34), t.y, `${t.glyph.symbol} ${t.glyph.shortName}`, {
+            fontFamily: 'Segoe UI Symbol, sans-serif',
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: t.destroyed ? '#64748b' : t.glyph.color,
+            backgroundColor: '#0f172add',
+            padding: { x: 4, y: 2 }
+          })
+          .setOrigin(t.side === 'L' ? 0 : 1, 0.5)
+          .setDepth(10);
+        this.mgObjects.push(head, lbl);
+      }
+    } else if (mg.kind === 'PILARES') {
+      for (const p of mg.pillars) {
+        const img = scene.add.image(p.x, p.y - 6, 'boss_pillar').setDepth(8);
+        if (p.broken) img.setAlpha(0.22).setTint(0x44403c);
+        const lbl = scene.add
+          .text(p.x, p.y - 52, `${p.glyph.symbol} ${p.glyph.shortName}`, {
+            fontFamily: 'Segoe UI Symbol, sans-serif',
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: p.broken ? '#64748b' : p.glyph.color,
+            backgroundColor: '#0f172add',
+            padding: { x: 4, y: 2 }
+          })
+          .setOrigin(0.5)
+          .setDepth(10);
+        this.mgObjects.push(img, lbl);
       }
     } else if (mg.kind === 'SAFE_ZONES_3_STEPS') {
       if (mg.step === 1 || mg.step === 2) {

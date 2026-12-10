@@ -23,6 +23,9 @@ import { ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X,
 import type { SimWorld } from '../world';
 import { arenaInteract, arenaSwordHit, arenaThrowStone, clearArena, emptyArena, ensureArena, isCarryingStone, stepArena } from './finalArena';
 import { minigameDef } from './minigames';
+import { DEGOLLADOR_PLAN, degolladorHidden, stepDegolladorCombat } from './degollador';
+import type { CodexEntity } from '../../data/codexEntities';
+import { failBossMinigame } from '../../rules/bossRules';
 import type { BossAttackPattern, BossFx, MinigameFrame, MinigameHost, SimBoss } from './types';
 
 /**
@@ -74,6 +77,7 @@ export function stunBoss(world: SimWorld, ms: number): boolean {
   b.dashActive = false;
   b.dashChainRemaining = 0;
   b.subStep = 0;
+  b.mark = null;
   setVelocity(b, 0, 0);
   return true;
 }
@@ -115,8 +119,37 @@ export function makeBossVulnerable(world: SimWorld, ms: number): void {
   if (b) b.status.add(STATUS.vulnerable, ms);
 }
 
-export function spawnBoss(world: SimWorld, profile: FloorBossProfile): SimBoss {
-  const state: BossState = profile.isFinal
+/** v0.27.0: fichas para los íconos de los minijuegos de los minijefes. */
+export interface BossGlyphSource {
+  pool: readonly CodexEntity[];
+  fill: readonly CodexEntity[];
+}
+
+/** v0.27.0: minijuegos de cada minijefe. */
+const MINI_BOSS_PLANS: Partial<Record<FloorBossProfile['archetypeId'], typeof DEGOLLADOR_PLAN>> = {
+  DEGOLLADOR_CHAVIN: DEGOLLADOR_PLAN
+};
+
+/** v0.27.0: en cooperativo el jefe tiene un 10 % más de vida por cada jugador de más. */
+export function coopBossHp(maxHp: number, players: number): number {
+  return Math.round(maxHp * (1 + BALANCE.miniBoss.coopHpPerPlayer * Math.max(0, players - 1)));
+}
+
+export function spawnBoss(world: SimWorld, profile: FloorBossProfile, glyphs: BossGlyphSource | null = null): SimBoss {
+  const hp = coopBossHp(profile.maxHp, world.players.filter((p) => !p.away).length);
+  const mb = BALANCE.miniBoss;
+  const state: BossState = profile.miniBoss
+    ? createBossState(hp, {
+        minigamePlan: MINI_BOSS_PLANS[profile.archetypeId],
+        healRatioOnFail: mb.healRatioOnFail,
+        vulnerableDurationMs: mb.vulnerableMs,
+        vulnerableDamageMultiplier: mb.vulnerableMult,
+        seedBase: `${profile.archetypeId}-${world.seed}-${world.rng.combat.int(0, 999_999)}`,
+        pool: glyphs?.pool ?? [],
+        fillPool: glyphs?.fill ?? [],
+        cultureId: profile.miniBoss.cultureId
+      })
+    : profile.isFinal
     ? createBossState(profile.maxHp, {
         thresholds: BALANCE.finalBoss.thresholds,
         minigamePlan: FINAL_MINIGAME_PLAN,
@@ -124,7 +157,7 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile): SimBoss {
         vulnerableDurationMs: BALANCE.finalBoss.vulnerableMs,
         seedBase: `amaru-${world.seed}-${world.rng.combat.int(0, 999_999)}`
       })
-    : createBossState(profile.maxHp);
+    : createBossState(hp);
   const x = ROOM_CENTER_X;
   const y = ROOM_CENTER_Y - 60;
   const boss: SimBoss = {
@@ -154,7 +187,10 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile): SimBoss {
     defeated: false,
     sealSeen: null,
     status: new StatusSet(),
-    tauntedBy: ''
+    tauntedBy: '',
+    mark: null,
+    jetMs: 2200,
+    jetLanes: []
   };
   world.boss = boss;
   return boss;
@@ -176,7 +212,7 @@ export function bossAlive(world: SimWorld): SimBoss | null {
 /** ¿El círculo (x, y, r) toca el cuerpo del jefe? */
 export function bossOverlaps(world: SimWorld, x: number, y: number, r: number): boolean {
   const b = bossAlive(world);
-  return Boolean(b && Math.hypot(x - b.body.x, y - b.body.y) <= r + BOSS_HIT_REACH);
+  return Boolean(b && !degolladorHidden(b) && Math.hypot(x - b.body.x, y - b.body.y) <= r + BOSS_HIT_REACH);
 }
 
 export function isFinalMinigameActive(b: SimBoss): boolean {
@@ -265,8 +301,49 @@ function hostFor(world: SimWorld, b: SimBoss): MinigameHost {
     advanceSpiral: (step) => (b.spiralOffsetRad += step),
     random: () => world.rng.combat.next(),
     fx: (f) => fx(world, f),
-    strike: (n) => strike(world, b, n)
+    strike: (n) => strike(world, b, n),
+    strikeWithin: (n, hits) => strikeAll(world, b, n, hits),
+    succeed: (msg) => miniSucceed(world, b, msg),
+    fail: (msg) => miniFail(world, b, msg)
   };
+}
+
+/** v0.27.0: minijuego de un minijefe superado: estalla el escudo, se limpian las balas y queda vulnerable 3 s. */
+function miniSucceed(world: SimWorld, b: SimBoss, msg: string): void {
+  enterBossVulnerable(b.state);
+  afterMiniGame(world, b);
+  fx(world, { k: 'sfx', name: 'bossVulnerable' });
+  fx(world, { k: 'shake', ms: 220, intensity: 0.012 });
+  fx(world, { k: 'boom', x: b.body.x, y: b.body.y, color: 0x38bdf8 });
+  fx(world, { k: 'toast', msg });
+}
+
+/** v0.27.0: minijuego fallado (golpe equivocado): castigo en área y el jefe se cura (con techo). */
+function miniFail(world: SimWorld, b: SimBoss, msg: string): void {
+  const heal = failBossMinigame(b.state);
+  miniPunish(world, b, `${msg} ${b.profile.name} se curó +${heal}.`);
+}
+
+/** El castigo del fallo: una onda grande alrededor del jefe y un anillo de balas. */
+function miniPunish(world: SimWorld, b: SimBoss, msg: string): void {
+  afterMiniGame(world, b);
+  const mb = BALANCE.miniBoss;
+  addCircleHazard(b, b.body.x, b.body.y, mb.punishRadius, 700, mb.punishDamage, 0, 0xdc2626);
+  for (let i = 0; i < 16; i++) fireBullet(world, b, b.body.x, b.body.y, (i * Math.PI * 2) / 16, 210);
+  fx(world, { k: 'sfx', name: 'puzzleFail' });
+  fx(world, { k: 'shake', ms: 220, intensity: 0.012 });
+  fx(world, { k: 'toast', msg });
+}
+
+function afterMiniGame(world: SimWorld, b: SimBoss): void {
+  clearOrbs(b);
+  world.enemyBullets = world.enemyBullets.filter((x) => x.look !== 'boss');
+  b.pattern = 'IDLE';
+  b.subStep = 0;
+  b.dashActive = false;
+  b.mark = null;
+  b.patternTimerMs = 900;
+  setVelocity(b, 0, 0);
 }
 
 function rebuildMinigame(world: SimWorld, b: SimBoss): void {
@@ -319,6 +396,12 @@ export function bossSwordArc(world: SimWorld, x: number, y: number, radius: numb
     }
     return false;
   }
+
+  // v0.27.0: objetos de los minijuegos de los minijefes (torretas)
+  const mgNow = st.activeMinigame;
+  if (st.phase === 'SHIELDED_MINIGAME' && mgNow && minigameDef(mgNow).hit?.(mgNow, hostFor(world, b), x, y, radius)) return true;
+  // v0.27.0: en el aire (salto de emboscada) no se le puede pegar
+  if (degolladorHidden(b)) return false;
 
   // 1. Orbes de minijuego (4 Orbes o el Orbe de la 3ra ronda de suelo)
   if (st.phase === 'SHIELDED_MINIGAME' && !b.orbSwingGuard && b.orbs.length > 0) {
@@ -394,7 +477,7 @@ export function bossDamageMult(world: SimWorld): number {
  */
 export function damageBoss(world: SimWorld, amount: number, sword = false): boolean {
   const b = bossAlive(world);
-  if (!b) return false;
+  if (!b || degolladorHidden(b)) return false;
   hitWorld = world;
   hitLanded = false;
   applyHit(damageable, b, { amount, sourceTeam: 'jugador', tags: sword ? SWORD_TAGS : undefined });
@@ -436,8 +519,19 @@ function enterMinigame(world: SimWorld, b: SimBoss): void {
   fx(world, { k: 'sfx', name: 'bossShieldLock' });
   b.pattern = 'IDLE';
   b.dashActive = false;
+  b.mark = null;
+  b.subStep = 0;
   setVelocity(b, 0, 0);
   world.enemyBullets = world.enemyBullets.filter((x) => x.look !== 'boss');
+  const def = minigameDef(b.state.activeMinigame);
+  if (def.inPlace) {
+    // v0.27.0: los minijefes no se van arriba: siguen peleando donde están
+    b.hazards = [];
+    b.patternTimerMs = 900;
+    rebuildMinigame(world, b);
+    fx(world, { k: 'toast', msg: `🛡️ ¡${b.profile.name.toUpperCase()} SE ESCUDA! Lee la consigna y consulta el Códice [TAB]. Sigue atacando.` });
+    return;
+  }
   b.glide = { fromX: b.body.x, fromY: b.body.y, toX: ROOM_CENTER_X, toY: ROOM_INNER_Y + 86, elapsedMs: 0, durMs: 320 };
   b.hazards = [];
   b.pressureMs = 2500;
@@ -540,6 +634,8 @@ export function stepBoss(world: SimWorld, p: SimPlayer, dtMs: number): void {
   } else if (timerRes.finalTimeoutHealed > 0) {
     onFinalResolved(world, b, { success: false, failed: true, healed: timerRes.finalTimeoutHealed, punishDamage: 0 });
     fx(world, { k: 'toast', msg: `⏱️ Se acabó el tiempo del sello: el Amaru se curó +${timerRes.finalTimeoutHealed} HP.` });
+  } else if (timerRes.miniTimeoutHealed > 0) {
+    miniPunish(world, b, `⏱️ Se acabó el tiempo: ${b.profile.name} se curó.`);
   } else if (timerRes.vulnerableEnded) {
     fx(world, { k: 'toast', msg: `${b.profile.name} recuperó la postura.` });
   }
@@ -559,6 +655,8 @@ export function stepBoss(world: SimWorld, p: SimPlayer, dtMs: number): void {
       frame.playerY = py;
       def.update(mg, hostFor(world, b), frame);
     }
+    // v0.27.0: el minijefe sigue atacando mientras se resuelve
+    if (def?.keepsAttacking && st.phase === 'SHIELDED_MINIGAME') stepCombatPatterns(world, b, dtMs, px, py);
   } else if (st.phase === 'VULNERABLE') {
     setVelocity(b, 0, 0);
   } else if (st.phase === 'COMBAT' && b.status.has(STATUS_TAG.stunned)) {
@@ -616,6 +714,10 @@ function applyMinigamePressure(world: SimWorld, b: SimBoss, dtMs: number, px: nu
 }
 
 function stepCombatPatterns(world: SimWorld, b: SimBoss, dtMs: number, px: number, py: number): void {
+  if (b.profile.archetypeId === 'DEGOLLADOR_CHAVIN') {
+    stepDegolladorCombat(b, hostFor(world, b), dtMs, px, py);
+    return;
+  }
   const body = b.body;
   const profile = b.profile;
   const st = b.state;

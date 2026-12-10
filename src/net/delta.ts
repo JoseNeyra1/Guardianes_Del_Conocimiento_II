@@ -100,7 +100,10 @@ export const BOSS_NET = {
   defeated: 'net',
   sealSeen: 'local',
   status: 'net',
-  tauntedBy: 'net'
+  tauntedBy: 'net',
+  mark: 'net',
+  jetMs: 'net',
+  jetLanes: 'net'
 } as const satisfies Record<keyof SimBoss, NetRole>;
 
 /** Los recolectables no pasan por `setPrev`: su posición anterior sí viaja. */

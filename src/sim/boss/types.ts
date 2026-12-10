@@ -1,5 +1,5 @@
 import type { RomanSlot } from '../../data/codexData';
-import type { ActiveBossMinigame, BossMinigameKind, BossState } from '../../rules/bossRules';
+import type { ActiveBossMinigame, BossState } from '../../rules/bossRules';
 import type { FloorBossProfile } from '../../rules/dungeonGenerator';
 import type { StatusSet } from '../../rules/status';
 import type { Circle, SimBody } from '../physics';
@@ -21,7 +21,10 @@ export type BossAttackPattern =
   | 'QUADRANT_SWEEP'
   | 'TRAIL_DASH'
   | 'SPIRAL'
-  | 'FRENZY';
+  | 'FRENZY'
+  // v0.27.0: Degollador de Chavín
+  | 'BONE_FAN'
+  | 'AMBUSH_JUMP';
 
 /** Zona de peligro telegrafiada (marcas de impacto, barridos, estelas). */
 export interface HazardZone {
@@ -114,6 +117,12 @@ export interface SimBoss {
   status: StatusSet;
   /** v0.18.2: jugador que lo provocó (vale mientras tenga el estado provocado; '' = nadie). */
   tauntedBy: string;
+  /** v0.27.0: dónde va a caer el salto de emboscada (mientras está oculto), o null. */
+  mark: { x: number; y: number } | null;
+  /** v0.27.0: hasta el próximo chorro de las Cabezas Clavas (fase 3 y 4 del Degollador). */
+  jetMs: number;
+  /** v0.27.0: cabeza de cada pared (0..2) que va a disparar el próximo chorro: [izquierda, derecha]. */
+  jetLanes: number[];
 }
 
 export type BossSfx =
@@ -159,6 +168,12 @@ export interface MinigameHost {
   fx(fx: BossFx): void;
   /** Daño del jefe al jugador. */
   strike(amount: number): void;
+  /** v0.27.0: daño a cada jugador que cumpla `hits` (embestidas, ondas). */
+  strikeWithin(amount: number, hits: (x: number, y: number) => boolean): void;
+  /** v0.27.0: minijuego superado: estalla el escudo, se limpian las balas y el jefe queda vulnerable. */
+  succeed(msg: string): void;
+  /** v0.27.0: minijuego fallado: castigo en área y el jefe se cura. */
+  fail(msg: string): void;
 }
 
 /** Datos del paso (un solo objeto reutilizado). */
@@ -177,8 +192,14 @@ export interface BossMinigameDef<S extends ActiveBossMinigame = ActiveBossMiniga
   update?(mg: S, host: MinigameHost, f: MinigameFrame): void;
   /** "Bajo fuego" mientras se resuelve. Devuelve los ms hasta la siguiente presión. */
   pressure?(mg: S, host: MinigameHost, playerX: number, playerY: number): number;
+  /** v0.27.0: el jefe no se va al centro de arriba: sigue donde está. */
+  inPlace?: boolean;
+  /** v0.27.0: el jefe sigue con sus ataques de combate mientras se resuelve. */
+  keepsAttacking?: boolean;
+  /** v0.27.0: golpe del jugador (tajo o bala) en (x, y) con radio r. Devuelve true si lo usó. */
+  hit?(mg: S, host: MinigameHost, x: number, y: number, r: number): boolean;
 }
 
 export type BossMinigameRegistry = {
-  [K in BossMinigameKind]: BossMinigameDef<Extract<ActiveBossMinigame, { kind: K }>>;
+  [K in ActiveBossMinigame['kind']]: BossMinigameDef<Extract<ActiveBossMinigame, { kind: K }>>;
 };

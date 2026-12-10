@@ -4,6 +4,7 @@ import { roomDoorSlots, type DungeonMap, type DungeonRoom } from '../rules/dunge
 import { toggleCodex } from '../ui/codexModal';
 import { toggleGeneratorModal } from '../ui/generatorModal';
 import { DEBUG_MODE } from '../game/debugMode';
+import type { HudCharges } from '../game/classes/types';
 import { ROOM_KIND_STYLE } from '../data/roomKindStyle';
 import { hasCell, roomCells, roomGridCells } from '../rules/roomShape';
 
@@ -40,6 +41,8 @@ export interface HudSnapshot {
   charge: { slot: number; ratio: number } | null;
   /** v0.9.0: munición del revólver (null si la clase no usa balas). */
   ammo: { current: number; max: number; reloadRatio: number } | null;
+  /** v0.23.0: visor de cargas del curandero (null en las otras clases). */
+  charges: HudCharges | null;
   hasShield: boolean;
   /** v0.9.0: la clase usa escudo (si no, no se avisa "sin escudo"). */
   usesShield: boolean;
@@ -391,7 +394,9 @@ export class HudScene extends Phaser.Scene {
         this.gfx.fillStyle(0xfde68a, 0.9);
         this.gfx.fillRect(30, 613, Math.floor((a.max * 11 - 4) * a.reloadRatio), 3);
       }
-      this.ammoText.setText(reloading ? 'Recargando…' : `${a.current}/${a.max}`).setVisible(true);
+      this.ammoText.setText(reloading ? 'Recargando…' : `${a.current}/${a.max}`).setColor('#fde68a').setVisible(true);
+    } else if (snap.charges) {
+      this.drawCharges(snap.charges);
     } else {
       this.ammoText.setVisible(false);
     }
@@ -487,6 +492,42 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** Resume todo lo que dibujan los mapas; si no cambia, el dibujo anterior sigue valiendo. */
+  /**
+   * v0.23.0: visor de cargas del curandero sobre las ranuras: sus últimos disparos (☀ sol dorado,
+   * ☾ luna violeta; el más nuevo a la derecha) y, al lado, la postura actual.
+   */
+  private drawCharges(c: HudCharges): void {
+    const g = this.gfx;
+    for (let i = 0; i < c.max; i++) {
+      const cx = 36 + i * 18;
+      const cy = 603;
+      g.fillStyle(0x110c15, 0.95);
+      g.fillCircle(cx, cy, 8);
+      g.lineStyle(1, 0x52525b, 1);
+      g.strokeCircle(cx, cy, 8);
+      // Alineadas a la derecha: con menos de 3 disparos, los huecos quedan a la izquierda
+      const s = c.slots[i - (c.max - c.slots.length)];
+      if (s === 'gracia') {
+        g.fillStyle(0xfde047, 1);
+        g.fillCircle(cx, cy, 4);
+        g.lineStyle(1, 0xfde047, 1);
+        for (let r = 0; r < 8; r++) {
+          const a = (r * Math.PI) / 4;
+          g.lineBetween(cx + Math.cos(a) * 5, cy + Math.sin(a) * 5, cx + Math.cos(a) * 7, cy + Math.sin(a) * 7);
+        }
+      } else if (s === 'condena') {
+        g.fillStyle(0xa78bfa, 1);
+        g.fillCircle(cx, cy, 6);
+        g.fillStyle(0x110c15, 1);
+        g.fillCircle(cx + 3, cy - 2, 5);
+      }
+    }
+    this.ammoText
+      .setText(c.stance === 'gracia' ? '☀ Gracia' : '☾ Condena')
+      .setColor(c.stance === 'gracia' ? '#fde047' : '#c4b5fd')
+      .setVisible(true);
+  }
+
   private mapSignature(snap: HudSnapshot): string {
     let key = `${snap.currentRoomId}|${snap.revealAllMap ? 1 : 0}|${snap.fullMapOpen ? 1 : 0}|${snap.hintRoomId ?? ''}|${snap.bossName}|`;
     for (const r of snap.dungeon.roomList) {

@@ -176,6 +176,29 @@ export const BALANCE = {
     }
   },
   /**
+   * v0.23.0: CURANDERO DEL YANANTIN (`mejoras/Ficha_Curandero_0.23.md`, cifras de prueba). El
+   * báculo dispara proyectiles de Gracia ☀ (curan aliados) o de Condena ☾ (dañan enemigos); el
+   * daño base (18) está en `classCatalog.ts`.
+   */
+  healer: {
+    staff: {
+      /** Un disparo cada 330 ms. */
+      fireCooldownMs: 330,
+      boltSpeed: 460,
+      boltRadius: 8,
+      range: 560,
+      /** Gracia: cura al primer aliado herido que toca; el curandero recupera `selfHeal`. */
+      graciaHeal: 6,
+      selfHeal: 2,
+      /** Maná por proyectil de Condena que pega y por proyectil de Gracia que cura. */
+      manaPerCondenaHit: 3,
+      manaPerGraciaHeal: 2,
+      knockback: 90
+    },
+    /** Cargas que guarda el visor (los últimos disparos). */
+    charges: 3
+  },
+  /**
    * v0.18.0: GUERRERO INCA (`mejoras/Guerrero inca.md`, cifras de prueba de
    * `mejoras/Plan_Guerrero_Inca_0.18.md`). El champi pega 35 % más lento y con un arco 35 % más
    * grande que la espada del caballero (215 ms, radio 70, medio arco 0,92); el daño base (+35 %)

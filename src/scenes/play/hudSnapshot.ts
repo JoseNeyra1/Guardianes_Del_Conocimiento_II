@@ -82,6 +82,7 @@ export function buildHudSnapshot(i: HudInput): HudSnapshot {
     skills,
     charge: kitHud.charge,
     ammo: kitHud.ammo,
+    charges: kitHud.charges ?? null,
     hasShield: Boolean(stats.shield),
     usesShield: cls.usesShield,
     controls: cls.controls,

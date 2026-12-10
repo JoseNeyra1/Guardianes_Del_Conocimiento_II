@@ -4,6 +4,7 @@ Cada capa admite cualquiera de las licencias listadas; este juego la usa bajo OG
 Caballero: capa y pintura del escudo recoloreadas a rojo; ribete del escudo recoloreado (hierro/oro) con las paletas ULPC.
 Pistolero: pantalón, botas, cabello y bigote recoloreados con las paletas ULPC.
 Guerrero inca: piel, sandalias, falda, cabello y cintillo recoloreados con las paletas ULPC.
+Curandero del Yanantin: piel, poncho (capa), camisa, pantalón, sandalias y cabello recoloreados con las paletas ULPC.
 
 - cape/solid/bg
   Autores: Nila122, JaidynReiman
@@ -209,4 +210,17 @@ Guerrero inca: piel, sandalias, falda, cabello y cintillo recoloreados con las p
   Autores: JaidynReiman
   Licencias: OGA-BY 3.0+, CC-BY 3.0+, GPL 3.0
   https://opengameart.org/content/lpc-relm-hair-xlong-ponytail
+  https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+- hair/long_tied
+  Autores: JaidynReiman, thecilekli, bluecarrot16
+  Licencias: CC0
+  https://opengameart.org/content/lpc-long-tied-hair-with-12-colors
+  https://opengameart.org/content/lpc-hair
+  https://opengameart.org/content/lpc-expanded-hair
+
+- hat/headband/tied
+  Autores: Nila122
+  Licencias: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
+  https://opengameart.org/content/lpc-lizard-headgear
   https://opengameart.org/content/lpc-expanded-hats-facial-helmets

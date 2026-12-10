@@ -3,6 +3,7 @@ import { netFields, type NetRole } from '../../net/delta';
 import type { KitEnv, PlayerKitSim } from '../player/playerKit';
 import type { SimPlayer } from '../player/playerSim';
 import { GUNSLINGER_CLASS } from './gunslinger/kit';
+import { HEALER_CLASS } from './healer/kit';
 import { KNIGHT_CLASS } from './knight/kit';
 import { WARRIOR_CLASS } from './warrior/kit';
 
@@ -24,7 +25,8 @@ export interface ClassSimModule<K extends PlayerKitSim = PlayerKitSim> {
 export const SIM_CLASSES: Record<ClassId, ClassSimModule> = {
   caballero: KNIGHT_CLASS,
   pistolero: GUNSLINGER_CLASS,
-  guerrero: WARRIOR_CLASS
+  guerrero: WARRIOR_CLASS,
+  curandero: HEALER_CLASS
 };
 
 export function createPlayerKit(classId: ClassId, env: KitEnv, p: SimPlayer): PlayerKitSim {

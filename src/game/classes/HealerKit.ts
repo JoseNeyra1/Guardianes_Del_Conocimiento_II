@@ -3,9 +3,13 @@ import { BALANCE } from '../../data/balanceConfig';
 import type { SkillId } from '../../data/skillCatalog';
 import type { HealerKitSim } from '../../sim/classes/healer/kit';
 import type { Stance } from '../../sim/classes/healer';
+import { mirrorsAligned } from '../../sim/classes/healer/espejos';
 import type { ClassKit, ClassKitHost, ClassKitHud } from './types';
 
 const S = BALANCE.healer.staff;
+const U = BALANCE.healer.urna;
+const M = BALANCE.healer.espejos;
+const WATER = 0x67e8f9;
 const GOLD = 0xfde047;
 const VIOLET = 0xa78bfa;
 
@@ -14,22 +18,91 @@ const VIOLET = 0xa78bfa;
  * partida (`HealerKitSim`); esta vista dibuja el báculo en la mano (vara de madera con una cabeza
  * de dos mitades, sol y luna, que brilla con la postura actual), los proyectiles de Gracia ☀
  * (dorados) y de Condena ☾ (violetas) y el visor de las 3 últimas cargas en el HUD.
+ * v0.23.1: la urna (vasija sobre su área, dorada o violeta según la postura) y los espejos de agua
+ * (con una flecha hacia su cara de adelante y una línea entre los que están alineados).
  */
 export class HealerKit implements ClassKit {
   readonly classId = 'curandero' as const;
   private readonly sim: HealerKitSim;
   private readonly staffGfx: Phaser.GameObjects.Graphics;
   private readonly boltGfx: Phaser.GameObjects.Graphics;
+  private readonly groundGfx: Phaser.GameObjects.Graphics;
+  private readonly mirrorGfx: Phaser.GameObjects.Graphics;
 
   constructor(private readonly host: ClassKitHost) {
     this.sim = host.simKit as HealerKitSim;
     this.staffGfx = host.scene.add.graphics();
     this.boltGfx = host.scene.add.graphics().setDepth(11);
+    this.groundGfx = host.scene.add.graphics().setDepth(3);
+    this.mirrorGfx = host.scene.add.graphics().setDepth(10);
   }
 
   render(): void {
+    this.drawUrns();
+    this.drawMirrors();
     this.drawStaff();
     this.drawBolts();
+  }
+
+  /** v0.23.1: el área de la urna (se apaga al final) y la vasija en el centro. */
+  private drawUrns(): void {
+    const g = this.groundGfx;
+    g.clear();
+    const now = this.host.scene.time.now;
+    for (const u of this.sim.sim.urns) {
+      const c = u.stance === 'gracia' ? GOLD : VIOLET;
+      const fade = Math.min(1, u.ms / 600);
+      const pulse = 0.5 + 0.5 * Math.sin(now / 180);
+      g.fillStyle(c, (0.1 + 0.05 * pulse) * fade);
+      g.fillCircle(u.x, u.y, u.radius);
+      g.lineStyle(2, c, 0.7 * fade);
+      g.strokeCircle(u.x, u.y, u.radius);
+      // Lo que le queda, como un arco sobre el borde
+      g.lineStyle(4, c, 0.9 * fade);
+      g.beginPath();
+      g.arc(u.x, u.y, u.radius - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (u.ms / U.durationMs), false);
+      g.strokePath();
+      // Vasija de barro con la boca del color de la postura
+      g.fillStyle(0x1c1917, fade);
+      g.fillEllipse(u.x, u.y + 2, 24, 26);
+      g.fillStyle(0x9a3412, fade);
+      g.fillEllipse(u.x, u.y + 2, 20, 22);
+      g.fillStyle(0xc2410c, fade);
+      g.fillRect(u.x - 6, u.y - 12, 12, 5);
+      g.fillStyle(c, fade);
+      g.fillEllipse(u.x, u.y - 12, 12, 4);
+      g.lineStyle(1, 0xfde68a, 0.8 * fade);
+      g.lineBetween(u.x - 8, u.y + 2, u.x + 8, u.y + 2);
+    }
+  }
+
+  /** v0.23.1: los espejos (una placa de agua perpendicular a su cara) y su alineación. */
+  private drawMirrors(): void {
+    const g = this.mirrorGfx;
+    g.clear();
+    const ms = this.sim.sim.mirrors;
+    if (ms.length === 2 && mirrorsAligned(ms[0], ms[1])) {
+      g.lineStyle(2, WATER, 0.35);
+      g.lineBetween(ms[0].x, ms[0].y, ms[1].x, ms[1].y);
+    }
+    for (const m of ms) {
+      const fade = Math.min(1, m.ms / 500);
+      const px = -Math.sin(m.angle) * M.halfLength;
+      const py = Math.cos(m.angle) * M.halfLength;
+      g.lineStyle(7, 0x0c4a6e, 0.9 * fade);
+      g.lineBetween(m.x - px, m.y - py, m.x + px, m.y + py);
+      g.lineStyle(4, WATER, fade);
+      g.lineBetween(m.x - px, m.y - py, m.x + px, m.y + py);
+      g.lineStyle(1, 0xffffff, 0.8 * fade);
+      g.lineBetween(m.x - px * 0.6, m.y - py * 0.6, m.x + px * 0.2, m.y + py * 0.2);
+      // Flecha hacia la cara de adelante (por donde sale lo que lo cruza)
+      const cx = Math.cos(m.angle);
+      const cy = Math.sin(m.angle);
+      const tx = m.x + cx * 18;
+      const ty = m.y + cy * 18;
+      g.fillStyle(WATER, 0.8 * fade);
+      g.fillTriangle(tx + cx * 7, ty + cy * 7, tx - cy * 5, ty + cx * 5, tx + cy * 5, ty - cx * 5);
+    }
   }
 
   private drawStaff(): void {
@@ -97,6 +170,8 @@ export class HealerKit implements ClassKit {
   clear(): void {
     this.staffGfx.clear();
     this.boltGfx.clear();
+    this.groundGfx.clear();
+    this.mirrorGfx.clear();
   }
 
   cooldownRemaining(id: SkillId): number {
@@ -108,7 +183,13 @@ export class HealerKit implements ClassKit {
     return {
       charge: null,
       ammo: null,
-      slotBadges: [null, null, null, null],
+      // v0.23.1: segundos de la urna en Q y espejos listos en F
+      slotBadges: [
+        k.urns.length > 0 ? `🏺${Math.ceil(k.urns[0].ms / 1000)}s` : null,
+        null,
+        `🪞${k.mirrorCharges.filter((c) => c <= 0).length}`,
+        null
+      ],
       charges: { stance: k.stance, slots: [...k.charges] as Stance[], max: BALANCE.healer.charges }
     };
   }

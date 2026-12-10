@@ -15,6 +15,36 @@ Reglas para versionar:
 
 ---
 
+## [0.23.1] — alpha 0.23.1 — 2026-12-10
+
+Segunda fase del **Curandero del Yanantin** (rama `curandero-0.23`): **[Q] Urna de Ofrenda** y **[F] Espejos de Agua**, en Tier I y II, con las cifras de la ficha. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Añadido
+- **[Q] Urna de Ofrenda** (Chavín, 25 de maná, 8 s de enfriamiento):
+  - Se pone en el cursor (hasta 260 px), toma la postura actual y dura 5 s. Una urna nueva reemplaza a la anterior.
+  - **Gracia ☀:** cada medio segundo cura y da maná a los jugadores de su radio, el curandero incluido: 4 de vida/s y 2 de maná/s en un radio de 110. En Tier II: 6/s, 3/s y radio 140.
+  - **Condena ☾:** los enemigos de su radio van un 35 % más lentos (45 % en Tier II). Los jefes no.
+  - Se ve como una vasija de barro sobre su área, dorada o violeta, con un arco que marca lo que le queda. La ranura Q muestra los segundos.
+- **[F] Espejos de Agua** (Mochica, 15 de maná por espejo, 2 cargas que se recargan cada 3 s):
+  - **Tocar F** pone un espejo a 60 px, mirando hacia el cursor. Dura 5 s (7 s en Tier II). Con dos espejos ya puestos, el nuevo reemplaza al más viejo.
+  - **Mantener F** (0,35 s) gira 180° los espejos activos, sin gastar maná.
+  - Solo afectan a los proyectiles del curandero. Un proyectil que cruza un espejo, por cualquiera de sus caras, sale por la cara de adelante:
+    - **1 espejo:** abanico de 3 proyectiles al 70 % (85 % en Tier II), en daño o en curación. Los del abanico ya no cruzan espejos.
+    - **2 espejos alineados** (a menos de 400 px y con menos de 30° entre sus ejes): un **rayo** de 600 px (700 en Tier II) que atraviesa todo y hace el doble. En Condena, daño a cada enemigo y al jefe; en Gracia, curación a cada aliado.
+  - Se ven como una placa de agua con una flecha hacia su cara de adelante, y una línea une a los espejos alineados. La ranura F muestra las cargas listas.
+- Estados `lentoUrna` y `lentoUrnaFuerte`. El enemigo usa el lento más fuerte que tenga.
+- `KitEnv.giveMana`, para dar maná a cualquier jugador de la partida.
+- Pruebas: 13 más en `healer.test.ts` (24 en total). `tools/classBot.mjs` cuenta la urna y los espejos, y toca F rápido con el curandero.
+
+### Cambiado
+- La urna y los espejos ya se ofrecen al subir de nivel. El atado y el juicio llegan en la 0.23.2.
+- Al cambiar de sala, la urna y los espejos se van, igual que los proyectiles.
+
+### Notas
+- El Tier II usa las cifras de la ficha, no la regla Ornn. El costo de maná sí sigue la regla general de las habilidades, así que en Tier II baja un poco.
+
+---
+
 ## [0.23.0] — alpha 0.23 — 2026-12-10
 
 Primera fase del **Curandero del Yanantin** (rama `curandero-0.23`, `mejoras/Ficha_Curandero_0.23.md`): la clase, el báculo dual, el visor de cargas, el sprite y la ficha. Las cifras son **de prueba**, las de la ficha. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

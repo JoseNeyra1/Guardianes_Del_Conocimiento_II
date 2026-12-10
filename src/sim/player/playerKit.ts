@@ -39,6 +39,8 @@ export interface KitEnv {
   healPlayer?(id: string, amount: number): number;
   /** v0.23.0: la vida que le falta a un jugador (0 con la vida llena o si no está). */
   missingHp?(id: string): number;
+  /** v0.23.1: da maná a un jugador de la partida (sin pasar su máximo; nada si está caído); devuelve lo dado. */
+  giveMana?(id: string, amount: number): number;
 }
 
 export interface PlayerKitSim {

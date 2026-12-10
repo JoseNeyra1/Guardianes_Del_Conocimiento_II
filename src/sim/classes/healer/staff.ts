@@ -7,6 +7,7 @@ import { allocId } from '../../world';
 import { dist, emitFx } from '../types';
 import { BOLT_STEP, HL, type HealerBolt, type Stance } from './common';
 import type { HealerKitSim } from './kit';
+import { crossMirror, mirrorAt } from './espejos';
 
 const S = HL.staff;
 
@@ -43,7 +44,9 @@ export function staffPrimary(kit: HealerKitSim, angle: number): void {
     dirY: Math.sin(angle),
     traveled: 0,
     stance: sim.stance,
-    damage: ctx.swordDamage()
+    damage: ctx.swordDamage(),
+    power: 1,
+    mirrored: false
   });
 }
 
@@ -79,6 +82,7 @@ export function stepBolts(kit: HealerKitSim, dt: number): void {
   const boss = ctx.boss();
   const bounds = world.room.bounds;
   const survivors: HealerBolt[] = [];
+  const spawned: HealerBolt[] = [];
 
   for (const b of sim.bolts) {
     let alive = true;
@@ -97,11 +101,19 @@ export function stepBolts(kit: HealerKitSim, dt: number): void {
         break;
       }
 
+      // v0.23.1: un espejo de agua lo desvía (abanico o rayo)
+      const mirror = mirrorAt(kit, b);
+      if (mirror) {
+        spawned.push(...crossMirror(kit, b, mirror));
+        alive = false;
+        break;
+      }
+
       if (b.stance === 'gracia') {
         const ally = allyAt(kit, b.x, b.y, S.boltRadius);
         if (ally) {
           emitFx(ctx, { k: 'sparks', x: b.x, y: b.y, color: 0xfde047, n: 6 });
-          if (healPlayer(kit, ally, S.graciaHeal) > 0) {
+          if (healPlayer(kit, ally, Math.max(1, Math.round(S.graciaHeal * b.power))) > 0) {
             addMana(ctx.run(), S.manaPerGraciaHeal);
             healPlayer(kit, kit.player, S.selfHeal);
           }
@@ -146,5 +158,5 @@ export function stepBolts(kit: HealerKitSim, dt: number): void {
     }
     if (alive) survivors.push(b);
   }
-  sim.bolts = survivors;
+  sim.bolts = spawned.length > 0 ? survivors.concat(spawned) : survivors;
 }

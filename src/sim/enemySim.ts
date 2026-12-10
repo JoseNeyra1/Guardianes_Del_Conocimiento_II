@@ -20,6 +20,15 @@ export const MAX_ENEMY_BULLETS = 160;
 export const ENEMY_BULLET_RADIUS = 7;
 const DEFAULT_BULLET_SPEED = 255;
 const SLOWED = BALANCE.status.slowedSpeedMult;
+
+/** v0.20.2 / v0.23.1: el lento más fuerte que tenga el enemigo (1 = ninguno). */
+function slowMultOf(e: SimEnemy): number {
+  let m = 1;
+  if (e.status.has(STATUS_TAG.slowed)) m = Math.min(m, SLOWED);
+  if (e.status.has(STATUS_TAG.slowedUrna)) m = Math.min(m, BALANCE.status.urnaSlowSpeedMult);
+  if (e.status.has(STATUS_TAG.slowedUrnaStrong)) m = Math.min(m, BALANCE.status.urnaSlowStrongSpeedMult);
+  return m;
+}
 /** Margen de la caja de la sala para el cuerpo (antes `setBoundsRectangle` con 6 px). */
 const BODY_BOUNDS_INSET = 6;
 /** Las balas mueren al salir de la sala más allá del grosor de los muros. */
@@ -307,7 +316,7 @@ export function stepEnemies(world: SimWorld, targets: readonly EnemyTarget[], dt
     if (!beh.locksFacing?.(e)) e.facingLeft = target.x < body.x;
 
     // v0.20.2: lento (grietas del Salto Tier III): avanza al 60 % sin tocar la velocidad que eligió
-    const slow = !stunned && e.status.size > 0 && e.status.has(STATUS_TAG.slowed) ? SLOWED : 1;
+    const slow = !stunned && e.status.size > 0 ? slowMultOf(e) : 1;
     if (slow !== 1) {
       body.vx *= slow;
       body.vy *= slow;

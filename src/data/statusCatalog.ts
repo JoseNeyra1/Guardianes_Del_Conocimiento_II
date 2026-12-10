@@ -17,5 +17,8 @@ export const STATUS = {
   /** v0.18.2: Provocar del guerrero: el objetivo va por quien lo provocó (`tauntedBy`). */
   provocado: { id: 'provocado', tags: [STATUS_TAG.taunted], durationMs: 5000, stacking: 'refrescar' },
   /** v0.20.2: grietas del Salto del Inti en Tier III (dura un poco más que el paso por ellas). */
-  lento: { id: 'lento', tags: [STATUS_TAG.slowed], durationMs: 300, stacking: 'refrescar' }
+  lento: { id: 'lento', tags: [STATUS_TAG.slowed], durationMs: 300, stacking: 'refrescar' },
+  /** v0.23.1: urna del curandero en Condena (se refresca mientras sigue en el radio). */
+  lentoUrna: { id: 'lentoUrna', tags: [STATUS_TAG.slowedUrna], durationMs: 300, stacking: 'refrescar' },
+  lentoUrnaFuerte: { id: 'lentoUrnaFuerte', tags: [STATUS_TAG.slowedUrnaStrong], durationMs: 300, stacking: 'refrescar' }
 } as const satisfies Record<string, StatusDef>;

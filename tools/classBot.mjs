@@ -101,6 +101,7 @@ function bot(classId, hostCode) {
             const sim = p ? kitOf(match, p).sim : null;
             if (sim) {
               note('estado', true);
+              note('caído', p.state.hp !== undefined ? p.state.hp <= 0 : runOf(match, p)?.hp <= 0);
               if (classId === 'caballero') {
                 note('embiste', sim.embisteMs > 0);
                 note('estocadas', sim.stabsLeft > 0);
@@ -165,6 +166,10 @@ function bot(classId, hostCode) {
                 note('balas', sim.bullets.length > 0);
                 note('lazo', sim.lassoMs > 0);
                 note('carga full', sim.fullCharging);
+                // v0.24.1: bala cargada y Full shot incrustado
+                note('full cargado', sim.fullLoaded > 0);
+                note('full incrustado', sim.pending.some((x) => x.a === 'stuck'));
+                note('rebotes', sim.bullets.some((b) => b.kind === 'fan' && b.bounces < 997));
                 note('abanico', (sim.cooldowns.get('fanning') ?? 0) > 0);
                 for (const b of sim.bullets) if (b.kind === 'fan' && !fanBounces.has(b.id)) fanBounces.set(b.id, b.bounces);
                 note('rebote', sim.bullets.some((b) => b.kind === 'fan' && b.bounces < fanBounces.get(b.id)));

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { BALANCE } from '../../data/balanceConfig';
 import type { SkillId } from '../../data/skillCatalog';
-import { fullShotLevel, isCoinGlowing, isReloading, readyCoins, reloadRatio } from '../../rules/gunslinger';
+import { isCoinGlowing, isReloading, readyCoins, reloadRatio } from '../../rules/gunslinger';
 import { computeSkillStats } from '../../rules/skills';
 import type { GunslingerSim } from '../../sim/classes/gunslinger';
 import type { GunslingerKitSim } from '../../sim/classes/gunslinger/kit';
@@ -116,6 +116,15 @@ export class GunslingerKit implements ClassKit {
     const ty = hy + Math.sin(aim) * 13;
     gun.lineStyle(5, 0x1f2937, 1);
     gun.lineBetween(hx, hy, tx, ty);
+    // v0.24.1: bala del Full shot cargada: brillo naranja (amarillo con 2 cargas) en la boca del cañón
+    if (sim.fullLoaded > 0) {
+      const pulse = 0.6 + 0.4 * Math.sin(host.scene.time.now / 90);
+      const c = sim.fullLoaded === 2 ? 0xfde047 : 0xfb923c;
+      gun.fillStyle(c, 0.35 * pulse);
+      gun.fillCircle(tx, ty, 9);
+      gun.fillStyle(c, 0.95);
+      gun.fillCircle(tx, ty, 3.5);
+    }
     gun.lineStyle(2, 0x9ca3af, 1);
     gun.lineBetween(hx, hy - 1, tx, ty - 1);
     const down = Math.cos(aim) >= 0 ? 1 : -1;
@@ -162,12 +171,12 @@ export class GunslingerKit implements ClassKit {
       g.fillCircle(p.x + dx * len, p.y + dy * len, 4);
     }
 
-    // Full shot cargando: anillo que se llena (naranja = carga 1, amarillo = carga 2)
+    // Full shot cargando: anillo que se llena (v0.24.1: naranja = carga 1 desde el toque, amarillo = carga 2)
     if (sim.fullCharging) {
       const st = computeSkillStats(this.run, 'fullshot');
-      const ratio = sim.fullChargeMs / Math.max(1, st.durationMs);
-      const level = fullShotLevel(sim.fullChargeMs, st.durationMs);
-      g.lineStyle(4, level === 2 ? 0xfde047 : level === 1 ? 0xfb923c : 0x94a3b8, 0.9);
+      const ratio = Math.min(1, sim.fullChargeMs / Math.max(1, st.durationMs));
+      const level = ratio >= 1 ? 2 : 1;
+      g.lineStyle(4, level === 2 ? 0xfde047 : 0xfb923c, 0.9);
       g.beginPath();
       g.arc(p.x, p.y, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio, false);
       g.strokePath();
@@ -255,7 +264,7 @@ export class GunslingerKit implements ClassKit {
     return {
       charge,
       ammo: { current: sim.gun.ammo, max: GS.magazine, reloadRatio: reloadRatio(sim.gun) },
-      slotBadges: [null, null, `${readyCoins(sim.coinCooldowns)}/${GS.coin.max}`, streakBadge(sim.coinStreak)]
+      slotBadges: [sim.fullLoaded === 2 ? '💥×2' : sim.fullLoaded === 1 ? '💥' : null, null, `${readyCoins(sim.coinCooldowns)}/${GS.coin.max}`, streakBadge(sim.coinStreak)]
     };
   }
 

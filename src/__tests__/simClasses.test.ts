@@ -277,7 +277,7 @@ describe('pistolero en la simulación', () => {
     expect(fxOf(r.w).filter((f) => f.k === 'ring')).toHaveLength(2);
   });
 
-  it('Full shot: cargar frena, soltar explota en área', () => {
+  it('Full shot v0.24.1: cargar frena; al soltar la bala queda cargada y el próximo disparo explota en área', () => {
     const r = rig('pistolero', ['fullshot']);
     const near = spawnEnemy(r.w, 500, 400, 'melee');
     const side = spawnEnemy(r.w, 510, 440, 'melee');
@@ -286,12 +286,43 @@ describe('pistolero en la simulación', () => {
     g.skillDown('fullshot');
     expect(g.fullCharging).toBe(true);
     expect(g.movement()).toEqual({ mode: 'libre', speedFactor: 0.65 });
-    run(r, g, SKILL_BY_ID.fullshot.base.durationMs);
+    run(r, g, SKILL_BY_ID.fullshot.base.durationMs + 50);
     g.skillUp('fullshot');
+    expect(g.fullLoaded).toBe(2);
+    expect(g.bullets).toHaveLength(0);
+    expect(g.gun.ammo).toBe(GS.magazine);
+    // Q no se puede volver a cargar mientras hay una bala cargada
+    g.skillDown('fullshot');
+    expect(g.fullCharging).toBe(false);
+    g.primary(0);
+    expect(g.fullLoaded).toBe(0);
+    expect(g.gun.ammo).toBe(GS.magazine - 1);
+    expect(g.bullets[0].kind).toBe('full');
     run(r, g, 800);
     expect(near.hp).toBeLessThan(9999);
     expect(side.hp).toBeLessThan(9999);
-    expect(fxOf(r.w).filter((f) => f.k === 'ring').length).toBeGreaterThanOrEqual(1);
+    // Dos explosiones (carga 2) y Q espera 1 s
+    expect(fxOf(r.w).filter((f) => f.k === 'ring').length).toBeGreaterThanOrEqual(2);
+    expect(SKILL_BY_ID.fullshot.cooldownMs).toBe(1000);
+  });
+
+  it('Full shot v0.24.1: un toque carga 1 explosión; la bala se incrusta y explota a los 0,2 s siguiendo al enemigo', () => {
+    const r = rig('pistolero', ['fullshot']);
+    const e = spawnEnemy(r.w, 380, 400, 'melee');
+    e.hp = e.maxHp = 9999;
+    const g = new GunslingerSim(r.ctx);
+    g.skillDown('fullshot');
+    g.skillUp('fullshot');
+    expect(g.fullLoaded).toBe(1);
+    g.primary(0);
+    // La bala llega en el primer paso; todavía no explota
+    run(r, g, 100);
+    expect(g.bullets).toHaveLength(0);
+    expect(g.pending.some((a) => a.a === 'stuck')).toBe(true);
+    expect(e.hp).toBe(9999);
+    run(r, g, GS.fullShot.embedMs + 50);
+    expect(e.hp).toBeLessThan(9999);
+    expect(fxOf(r.w).filter((f) => f.k === 'ring')).toHaveLength(1);
   });
 
   it('Fanning: al apretar [R] vacía el tambor en abanico, una bala cada 28 ms', () => {
@@ -319,12 +350,12 @@ describe('pistolero en la simulación', () => {
     const back = g.bullets.filter((b) => b.kind === 'fan' && b.dirX < 0);
     expect(back.length).toBeGreaterThan(0);
     for (const b of back) expect(b.bounces).toBe(GS.fanning.maxBounces - 1);
-    run(r, g, 450);
+    run(r, g, 800);
     expect(e.hp).toBeLessThan(9999);
     expect(g.bullets).toHaveLength(0);
   });
 
-  it('Fanning v3: entre dos rocas cada bala rebota hasta gastar sus rebotes y se detiene', () => {
+  it('Fanning v0.24.1: entre dos rocas cada bala rebota sin límite hasta gastar su alcance (600 px, ×2)', () => {
     const r = rig('pistolero', ['fanning']);
     r.w.room.solids = [
       { x: 260, y: 300, w: 20, h: 200 },
@@ -333,10 +364,14 @@ describe('pistolero en la simulación', () => {
     const g = new GunslingerSim(r.ctx);
     r.aim.a = 0;
     g.skillDown('fanning');
+    expect(SKILL_BY_ID.fanning.base.range).toBe(600);
     run(r, g, 400);
+    expect(g.bullets.length).toBeGreaterThan(0);
+    run(r, g, 600);
     expect(g.bullets).toHaveLength(0);
+    // Hueco de 40 px: muchos más rebotes que los 2 de antes
     const bounceSparks = fxOf(r.w).filter((f) => f.k === 'sparks' && f.color === 0xfde68a);
-    expect(bounceSparks).toHaveLength(GS.magazine * GS.fanning.maxBounces);
+    expect(bounceSparks.length).toBeGreaterThan(GS.magazine * 5);
   });
 
   it('Fanning v3: la bala parte la moneda, rebota en ella y sigue sin gastar rebote', () => {

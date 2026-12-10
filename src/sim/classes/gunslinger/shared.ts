@@ -107,6 +107,13 @@ export function runPending(k: GunslingerSim): void {
       if (e) stunEnemy(e, act.ms);
     } else if (act.a === 'blast') {
       explode(k, act.x, act.y, act.damage, true);
+    } else if (act.a === 'stuck') {
+      // v0.24.1: sigue al enemigo en que se incrustó
+      const e = act.enemyId !== null ? enemyById(k, act.enemyId) : null;
+      const x = e ? e.body.x : act.x;
+      const y = e ? e.body.y : act.y;
+      explode(k, x, y, act.damage, act.hitBoss);
+      if (act.level >= 2) later(k, GS.fullShot.secondBlastDelayMs, { a: 'blast', x, y, damage: act.damage });
     } else if (act.a === 'fan') {
       const p = k.ctx.player.body;
       fx(k, { k: 'sfx', name: 'gunShot' });

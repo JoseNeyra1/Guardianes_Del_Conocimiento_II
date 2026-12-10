@@ -18,7 +18,7 @@ export type { BulletKind, BulletTarget, SimPlayerBullet, SimCoin, MarkedTarget }
  *  - Clic / J: revólver de 6 balas; al vaciarse recarga solo (sin frenar al jugador).
  *  - Clic derecho: qorilazo. Empuja según la vida del enemigo (los jefes no se mueven), la punta
  *    además aturde y deshace las balas que toca. No hace daño.
- *  - Q Full shot (mantener): bala cargada que explota 1 o 2 veces.
+ *  - Q Full shot: v0.24.1 carga la próxima bala (tocar = 1 explosión, mantener = 2); se incrusta y explota.
  *  - R Fanning: al apretar, vacía el tambor en abanico (sin cono previo desde la v0.15.1;
  *    desde la v0.16.0 cada bala sale al azar en un cono más cerrado y rebota).
  *  - F Coin shot: lanza un real; si una bala lo golpea, se parte y las mitades buscan enemigos
@@ -50,6 +50,8 @@ export class GunslingerSim {
 
   // Full shot
   fullCharging = false;
+  /** v0.24.1: bala cargada para el próximo disparo (0 = ninguna; 1 o 2 explosiones). */
+  fullLoaded: 0 | 1 | 2 = 0;
   fullChargeMs = 0;
   fullLevelShown: 0 | 1 | 2 = 0;
 

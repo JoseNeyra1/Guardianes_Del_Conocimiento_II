@@ -5,7 +5,7 @@ import type { SimEnemy } from '../../enemies/types';
 import { allocId } from '../../world';
 import { dist } from '../types';
 import { fx, isBlocked, muzzle, targetPos } from './shared';
-import { detonate, detonateCoin } from './fullShot';
+import { detonate, detonateCoin, fireLoadedFullShot } from './fullShot';
 import { splitCoin } from './coinShot';
 import { BULLET_STEP, GS, type BulletKind, type BulletTarget, type SimPlayerBullet } from './common';
 import type { GunslingerSim } from './index';
@@ -26,6 +26,11 @@ export function primary(k: GunslingerSim, angle: number): void {
   if (k.fullCharging || k.deadEyeChanneling) return;
   if (!canFire(k.gun)) return;
   spendAmmo(k.gun, 1);
+  // v0.24.1: con el Full shot cargado, este tiro sale como Full shot
+  if (k.fullLoaded > 0) {
+    fireLoadedFullShot(k, angle);
+    return;
+  }
   p.state.facingAngle = angle;
   fx(k, { k: 'playerSlash', angle });
   fx(k, { k: 'sfx', name: 'gunShot' });
@@ -165,7 +170,7 @@ export function stepBullets(k: GunslingerSim, dt: number): void {
           detonate(k, b, false);
           continue;
         }
-        if (b.kind === 'full') detonate(k, b, false);
+        if (b.kind === 'full') detonate(k, b, false, hitEnemy.id);
         else {
           fx(k, { k: 'sparks', x: b.x, y: b.y, color: b.kind === 'half' ? 0xfacc15 : 0xfef08a, n: 4 });
           damageEnemy(world, hitEnemy, b.damage, b.x - b.dirX * 30, b.y - b.dirY * 30, 150);

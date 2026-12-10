@@ -61,6 +61,11 @@ export interface MarkedTarget extends DeadEyeTarget {
 export type PendingAction =
   | { at: number; a: 'stun'; enemyId: number; ms: number }
   | { at: number; a: 'blast'; x: number; y: number; damage: number }
+  /**
+   * v0.24.1: el Full shot incrustado. Explota a los `embedMs` donde esté el enemigo en que se clavó
+   * (o en el punto, si no hay enemigo o ya murió). `hitBoss`: la explosión también daña al jefe.
+   */
+  | { at: number; a: 'stuck'; enemyId: number | null; x: number; y: number; damage: number; level: 0 | 1 | 2; hitBoss: boolean }
   | { at: number; a: 'fan'; angle: number; damage: number; range: number; mx: number; my: number; t3?: boolean }
   /** v0.16.2: `free` = el tiro gratis de la racha de monedas. */
   | { at: number; a: 'deadeye'; enemyId: number | null; damage: number; free: boolean };

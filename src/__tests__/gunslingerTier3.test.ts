@@ -75,6 +75,8 @@ describe('Tier III del pistolero (v0.20.0)', () => {
     // Carga 1 (una explosión por punto)
     step(r, g, SKILL_BY_ID.fullshot.base.durationMs * GS.fullShot.charge1Fraction + r.w.stepMs * 2);
     g.skillUp('fullshot');
+    // v0.24.1: la carga queda en la bala; el próximo disparo sale como Full shot
+    g.primary(0);
     step(r, g, 900);
     return g;
   }

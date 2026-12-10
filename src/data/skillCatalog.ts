@@ -137,9 +137,9 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '💥',
     role: 'Disparo cargado explosivo',
     description:
-      'Mantén [Q] para canalizar maná en una bala y suelta para dispararla. Explota al impactar: carga 1 = una explosión, carga 2 = dos. Si da en una moneda, la moneda explota con su multiplicador, y las monedas que alcanza una explosión también explotan. Gasta 1 bala y su costo de maná completo; si sueltas antes de la carga 1, no se dispara ni gasta nada.',
+      'Toca [Q] para cargar una bala con maná (1 explosión) o mantenla 0,9 s para cargarla dos veces (2 explosiones). Tu próximo disparo sale como Full Shot: se incrusta en lo que toca y explota a los 0,2 s, con poco empuje. Si da en una moneda, la moneda explota con su multiplicador, y las monedas que alcanza una explosión también explotan. Gasta 1 bala; después Q espera 1 s.',
     affinity: 'chavin',
-    cooldownMs: 900,
+    cooldownMs: 1000,
     choosable: true,
     requiresFullMana: false,
     // durationMs: tiempo hasta la carga 2 (la carga 1 llega a la mitad)
@@ -154,13 +154,13 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🔥',
     role: 'Ráfaga con rebote',
     description:
-      'Al apretar [R] vacía el revólver hacia el cursor en un abanico cerrado: cada bala sale con un desvío al azar. Las balas rebotan hasta 2 veces en muros y rocas, y si tocan una moneda la parten y siguen rebotando. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
+      'Al apretar [R] vacía el revólver hacia el cursor en un abanico cerrado: cada bala sale con un desvío al azar. Las balas rebotan en muros y rocas sin límite, hasta gastar su alcance (600 px) o chocar con un enemigo, y si tocan una moneda la parten y siguen rebotando. Usa todas las balas que queden (1/6 del maná máximo por bala) y luego recarga.',
     affinity: 'paracas',
     cooldownMs: 1200,
     choosable: true,
     requiresFullMana: false,
-    // damage: por bala · range: alcance del cono · manaCost: por bala (se recalcula con el maná máximo)
-    base: { damage: 20, range: 300, durationMs: 0, manaCost: 20 },
+    // damage: por bala · range: alcance de cada bala (v0.24.1: ×2) · manaCost: por bala (se recalcula con el maná máximo)
+    base: { damage: 20, range: 600, durationMs: 0, manaCost: 20 },
     tier3Text: 'Rebote cazador: cada bala rebota una vez más y, al rebotar, va hacia el enemigo más cercano que tenga delante.'
   },
   {

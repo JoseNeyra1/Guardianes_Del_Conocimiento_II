@@ -15,6 +15,32 @@ Reglas para versionar:
 
 ---
 
+## [0.24.1] — alpha 0.24.1 — 2026-12-10
+
+Segunda fase del **rework del pistolero** (rama `pistolero-0.24`): **Full Shot imbuidor** y **Fanning base**. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Cambiado
+- **[Q] Full Shot, ahora imbuidor:**
+  - Q ya no dispara: **carga la próxima bala**. Un toque la carga para 1 explosión; mantenerla 0,9 s la carga dos veces (2 explosiones). El maná se gasta al soltar.
+  - **El próximo disparo del revólver sale como Full Shot** y gasta 1 bala, como cualquier tiro.
+  - La bala **se incrusta** en lo que toca (enemigo, muro, roca o el final de su alcance) y **explota a los 0,2 s**. Si se clavó en un enemigo, explota donde esté él. Con 2 cargas, la segunda explosión llega 0,23 s después.
+  - **Empuje reducido:** 150 en vez de 300.
+  - Con una bala cargada, Q no hace nada. Después del tiro, Q espera **1 s** (antes 0,9 s).
+  - Las monedas siguen explotando al instante con su multiplicador.
+  - Se ve un brillo naranja en la boca del revólver (amarillo con 2 cargas), y la ranura Q muestra 💥 o 💥×2.
+- **[R] Fanning:**
+  - **Alcance ×2:** cada bala llega a 600 px (antes 300).
+  - **Rebote sin límite** en muros, rocas y bordes, hasta gastar el alcance o chocar con un enemigo (antes 2 rebotes).
+  - Las monedas siguen sin gastar rebote.
+- Textos del catálogo de las dos habilidades actualizados.
+
+### Pruebas
+- Pruebas nuevas: la carga de 1 y 2 explosiones, que Q no dispara ni gasta bala, que el tiro siguiente sale como Full Shot, y que la bala se incrusta, sigue al enemigo y explota a los 0,2 s.
+- Se ajustaron las del Fanning (alcance de 600 y rebotes sin límite) y las del Tier III perforante (ahora disparan después de cargar).
+- `tools/classBot.mjs` anota la bala cargada, el Full Shot incrustado y si el jugador está caído.
+
+---
+
 ## [0.24.0] — alpha 0.24.0 — 2026-12-10
 
 Empieza la **etapa 3: rework del pistolero** (rama `pistolero-0.24`; plan en `mejoras/Plan_Maestro_Dic2026.md`). Primera fase: **bala, recarga y lazo**. Antes de empezar se unió la etapa del curandero (0.23.0–0.23.3) a `main`. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

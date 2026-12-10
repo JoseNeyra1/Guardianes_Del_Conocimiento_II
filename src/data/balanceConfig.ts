@@ -131,11 +131,19 @@ export const BALANCE = {
       /** Cuánto dura el latigazo visible. */
       activeMs: 160
     },
+    /**
+     * v0.24.1: FULL SHOT IMBUIDOR. Tocar Q carga la bala (1 explosión); mantenerla hasta
+     * `durationMs` (catálogo) la carga 2 veces (2 explosiones). El próximo disparo del revólver sale
+     * como Full shot: se incrusta en lo que toca y explota a los `embedMs`, con empuje reducido.
+     */
     fullShot: {
       /** La carga 1 llega a esta fracción del tiempo total de la habilidad (durationMs). */
       charge1Fraction: 0.5,
       radius: 72,
       secondBlastDelayMs: 230,
+      embedMs: 200,
+      /** Empuje de la explosión (antes 300). */
+      knockback: 150,
       /** v0.20.0 Tier III (perforante): enemigos que atraviesa explotando en cada uno antes de la explosión final. */
       tier3Pierce: 2
     },
@@ -159,8 +167,11 @@ export const BALANCE = {
     fanning: {
       /** v0.16.0 (v3): cono al 35 % del de antes (22°); cada bala sale en un ángulo al azar dentro. */
       halfAngleDeg: 7.7,
-      /** Rebotes de cada bala en muros, rocas y el borde de la sala (las monedas no cuentan). */
-      maxBounces: 2,
+      /**
+       * Rebotes de cada bala en muros, rocas y el borde de la sala (las monedas no cuentan).
+       * v0.24.1: sin límite (rebota hasta gastar su alcance o chocar con un enemigo); 999 viaja bien por la red.
+       */
+      maxBounces: 999,
       /**
        * v0.20.0 Tier III (rebote cazador): un rebote más y, tras cada rebote, la bala va hacia el
        * enemigo más cercano dentro de un cono de `tier3SeekHalfAngleDeg` y a `tier3SeekRange`.

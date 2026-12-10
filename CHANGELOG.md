@@ -15,6 +15,40 @@ Reglas para versionar:
 
 ---
 
+## [0.26.1] — alpha 0.26.1 — 2026-12-10
+
+Segunda y última fase del **panel del admin** (`/admin`), con la que termina la etapa 5: monitor del servidor (Oracle), interruptores de mantenimiento, depuración en horario escolar y backup manual, y registro de auditoría. Cambia la base de datos: 2 tablas nuevas (`app_settings` y `audit_log`) con sus índices; todo se crea solo al arrancar.
+
+### Agregado
+- **Pestaña «Servidor» (monitor de Oracle):**
+  - ping a PostgreSQL (`SELECT 1`), salas activas, partidas en curso, jugadores conectados, costo por tick y ping de los jugadores;
+  - núcleos y carga de CPU (`os.loadavg()`), RAM del proceso Node y del sistema (con barra de uso), tiempo encendido y versión de `package.json`;
+  - se actualiza sola cada 6 segundos mientras la pestaña está abierta.
+- **Pestaña «Configuración» (`app_settings`, con caché corto en memoria):**
+  - **modo mantenimiento:** bloquea salas y partidas nuevas en el servidor de partidas con el mensaje que escriba el admin; las partidas en curso terminan con normalidad;
+  - **depuración en horario escolar:** ajuste en la base entre encendida, apagada o **apagada en horario escolar** (por defecto, lunes a viernes de 07:30 a 15:30, hora de Lima `America/Lima`). El horario se puede editar y aplica al instante sin reiniciar;
+  - **backup manual de la base de datos:** exporta todas las tablas desde Node como archivo `.json` descargable en streaming (con cursores SQL dentro de una transacción `REPEATABLE READ READ ONLY` y control de contrapresión), sin agregar `pg_dump` al contenedor ni detener partidas.
+- **Registro de auditoría (`audit_log`) y pestaña «Auditoría»:**
+  - registra fichas (crear, publicar, borrar, aprobar y devolver), bloques (crear, borrar y cambios por grado), profesores (invitar, suspender, reactivar y reiniciar contraseña), transferencias de clases, cambios de configuración (mantenimiento, depuración y horario) y cada backup descargado;
+  - helper `audit(actor, action, target, details)` que escribe dentro de la misma transacción (con `SAVEPOINT`) y nunca rompe la acción principal si falla;
+  - lista paginada en `/admin`, la más reciente primero, con filtros por tipo de acción y por profesor.
+
+### Seguridad
+- `GAME_DEBUG=1` sigue siendo el interruptor maestro: sin él, nunca hay depuración aunque el ajuste de la base esté encendido.
+- El backup manual solo lo puede descargar un admin, permite una sola transmisión a la vez y tiene límite de frecuencia (1 por minuto).
+- `audit_log` limpia `details` para no guardar nunca contraseñas, hashes, PIN, tokens, cookies ni el texto completo de las fichas; solo ids, nombres y lo que cambió.
+
+### Cambiado
+- `server/game/gameServer.mjs` comprueba en vivo el modo mantenimiento (al crear sala, unirse o empezar partida) y el permiso de depuración en cada conexión y en cada orden `MSG.debug`.
+- `src/net/lobby.ts` suma el código `MAINTENANCE` para mostrar en el lobby el mensaje del admin.
+
+### Pruebas
+- `server/__tests__/admin.test.mjs`: horario escolar en `America/Lima`, interruptor maestro `GAME_DEBUG`, limpieza de secretos y recuperación con `SAVEPOINT` en `audit()`, orden y límite del backup, y mantenimiento / depuración en vivo en `gameServer`.
+- Prueba de punta a punta contra la base temporal local: sesiones y permisos (`401` a profesores y anónimos en `/api/admin/*`), monitor del servidor, mantenimiento con partida en curso, cambio de depuración y horario sin reiniciar, backup en streaming + límite `429`, y las 17 acciones en `audit_log`.
+- Bots contra el servidor local (`classBot.mjs 20 guerrero` y `puzzleBot.mjs` con los 9 formatos), con 0 errores, y revisión en el navegador de las pestañas «Servidor», «Configuración» y «Auditoría».
+
+---
+
 ## [0.26.0] — alpha 0.26.0 — 2026-12-10
 
 Primera fase del **panel del admin** (`/admin`), para el equipo del juego, con acceso desde fuera del colegio. Incluye la revisión de fichas, la visibilidad de bloques por grado y la gestión de profesores y clases. Cambia la base de datos: 1 tabla nueva de admins, 1 de grados apagados y columnas nuevas; todo se crea solo al arrancar. Las sesiones abiertas de los profesores siguen valiendo.

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { handleApi, setGameStats, studentContent, studentCronica } from './server/api.mjs';
 import { guestId, newGuestCookie, sessionId } from './server/auth.mjs';
 import { migrate, pool, query } from './server/db.mjs';
+import { isDebugAllowedSync, loadSettings, maintenanceMessageSync } from './server/settings.mjs';
 import { attachGameServer } from './server/game/gameServer.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -197,6 +198,8 @@ async function loadStatic(filePath) {
 async function migrateWithRetry(attempt = 1) {
   try {
     await migrate();
+    // v0.26.1: precarga en caché los ajustes del servidor (mantenimiento y depuración)
+    await loadSettings();
   } catch (err) {
     console.error(`[db] No se pudieron crear las tablas (intento ${attempt}):`, err.message || err.code || String(err));
     if (attempt < 6) {
@@ -222,8 +225,10 @@ try {
     // v0.14.7: topes de capacidad (sin variable, los de gameServer.mjs)
     ...envLimit('maxMatches', process.env.MAX_MATCHES),
     ...envLimit('maxPlayers', process.env.MAX_PLAYERS_ONLINE),
-    // v0.12.6: el panel de depuración (?debug=1) actúa en el servidor: en desarrollo, o con GAME_DEBUG=1
-    debug: process.env.NODE_ENV !== 'production' || process.env.GAME_DEBUG === '1',
+    // v0.26.1: GAME_DEBUG=1 es el interruptor maestro; el ajuste en base puede apagarla o limitarla en horario escolar
+    debug: () => isDebugAllowedSync(process.env.GAME_DEBUG === '1'),
+    // v0.26.1: modo mantenimiento (bloquea salas y partidas nuevas con el mensaje del admin)
+    maintenance: () => maintenanceMessageSync(),
     // v0.12.6: la Crónica del alumno (temas de su clase); el invitado usa todos los temas
     async cronicaOf(id) {
       return id.startsWith('a:') ? studentCronica(Number(id.slice(2))) : null;

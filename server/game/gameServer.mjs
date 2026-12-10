@@ -53,7 +53,13 @@ export function originAllowed(req, { dev = false } = {}) {
   return dev && (o.hostname === 'localhost' || o.hostname === '127.0.0.1');
 }
 
-export function attachGameServer(httpServer, { game, identify, cronicaOf = null, contentOf = null, dev = false, debug = dev, reconnectGraceMs = RECONNECT_GRACE_MS, maxMatches = DEFAULT_MAX_MATCHES, maxPlayers = DEFAULT_MAX_PLAYERS, tickBudgetMs = TICK_BUDGET_MS, log = console }) {
+export function attachGameServer(httpServer, { game, identify, cronicaOf = null, contentOf = null, dev = false, debug = dev, maintenance = null, reconnectGraceMs = RECONNECT_GRACE_MS, maxMatches = DEFAULT_MAX_MATCHES, maxPlayers = DEFAULT_MAX_PLAYERS, tickBudgetMs = TICK_BUDGET_MS, log = console }) {
+  // v0.26.1: `debug` puede ser función (cambia en vivo según horario escolar) y `maintenance` bloquea partidas nuevas
+  const isDebug = () => (typeof debug === 'function' ? Boolean(debug()) : Boolean(debug));
+  const maintMsg = () => {
+    const m = typeof maintenance === 'function' ? maintenance() : maintenance;
+    return typeof m === 'string' && m.length > 0 ? m : m ? game.LOBBY_FAIL_TEXT.MAINTENANCE : null;
+  };
   const { MSG, PROTOCOL_VERSION, WS_PATH, SERVER_TICK_HZ, MAX_CLIENT_MESSAGE_BYTES, HELLO_TIMEOUT_MS, encode, decodeClient } = game;
   const { Lobby, LOBBY_FAIL_TEXT, isLobbyFail } = game;
   /** v0.14.7: huella de src/data/ con la que se compiló el servidor ('dev' en los tests). */
@@ -156,7 +162,7 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
         const prev = players.get(conn.id);
         if (prev && prev !== conn) prev.ws.close(4000, 'REEMPLAZADA');
         players.set(conn.id, conn);
-        send(ws, { t: MSG.welcome, id: conn.id, kind: conn.kind, v: PROTOCOL_VERSION, tickHz: SERVER_TICK_HZ, serverTime: Date.now(), debug });
+        send(ws, { t: MSG.welcome, id: conn.id, kind: conn.kind, v: PROTOCOL_VERSION, tickHz: SERVER_TICK_HZ, serverTime: Date.now(), debug: isDebug() });
         // Si recargó la página sigue en su sala: se la manda de nuevo (y la partida, completa)
         const waiting = awaiting.get(conn.id);
         if (waiting) {
@@ -182,14 +188,27 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
           send(ws, { t: MSG.pong, at: msg.at, serverTime: Date.now(), tickMs: r2(lastTickMs), matchTickMs: runner ? r2(runner.tickMs) : null });
           break;
         }
-        case MSG.createRoom:
+        case MSG.createRoom: {
+          // v0.26.1: en mantenimiento no se abren salas nuevas; las partidas en curso siguen normal
+          const m = maintMsg();
+          if (m) {
+            send(conn.ws, { t: MSG.lobbyError, code: 'MAINTENANCE', msg: m });
+            break;
+          }
           answer(conn, lobby.create(me(conn)));
           break;
-        case MSG.joinRoom:
+        }
+        case MSG.joinRoom: {
+          const m = maintMsg();
+          if (m) {
+            send(conn.ws, { t: MSG.lobbyError, code: 'MAINTENANCE', msg: m });
+            break;
+          }
           answer(conn, lobby.join(msg.code, me(conn)));
           break;
+        }
         case MSG.debug: {
-          if (!debug) break;
+          if (!isDebug()) break;
           const room = lobby.roomOfPlayer(conn.id);
           if (room) runners.get(room.code)?.debug(conn.id, msg.op);
           break;
@@ -210,6 +229,12 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
           answer(conn, lobby.setReady(conn.id, msg.ready));
           break;
         case MSG.startMatch: {
+          // v0.26.1: tampoco arranca una partida nueva desde una sala abierta antes del mantenimiento
+          const m = maintMsg();
+          if (m) {
+            send(conn.ws, { t: MSG.lobbyError, code: 'MAINTENANCE', msg: m });
+            break;
+          }
           // v0.14.7: tope de partidas a la vez (las que están arrancando también cuentan)
           if (playingRooms() >= maxMatches) {
             answer(conn, { ok: false, reason: 'SERVER_FULL' });
@@ -350,6 +375,16 @@ export function attachGameServer(httpServer, { game, identify, cronicaOf = null,
     // Mientras se leía la base la sala pudo terminar o empezar otra run
     const now = lobby.rooms.get(code);
     if (!now || now.state !== 'playing' || now.seed !== seed || runners.has(code)) return;
+    // v0.26.1: si el mantenimiento se activó mientras se leía la base, no se crea el runner
+    const m = maintMsg();
+    if (m) {
+      now.state = 'lobby';
+      now.seed = null;
+      broadcastRoom(now);
+      const hc = players.get(now.hostId);
+      if (hc) send(hc.ws, { t: MSG.lobbyError, code: 'MAINTENANCE', msg: m });
+      return;
+    }
     runners.set(code, new MatchRunner({ seed, classId: host.classId, playerId: host.id, players, cronica, content }));
   }
 

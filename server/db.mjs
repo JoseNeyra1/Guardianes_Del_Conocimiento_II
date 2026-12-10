@@ -214,6 +214,25 @@ CREATE TABLE IF NOT EXISTS block_grade_off (
   grade TEXT NOT NULL,
   PRIMARY KEY (block_id, grade)
 );
+-- v0.26.1: ajustes del servidor (mantenimiento, depuración y horario escolar) y registro de auditoría
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL,
+  updated_by INT REFERENCES admins(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id BIGSERIAL PRIMARY KEY,
+  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('admin', 'teacher', 'system')),
+  actor_id INT,
+  action TEXT NOT NULL,
+  target_kind TEXT,
+  target_id INT,
+  details JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS audit_log_created_idx ON audit_log(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS audit_log_action_idx ON audit_log(action, created_at DESC);
 `;
 
 /** Crea las tablas si no existen. Se llama al arrancar el servidor. */

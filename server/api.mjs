@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import { AUDIT_ACTIONS, AUDIT_GROUPS, audit } from './audit.mjs';
 import {
   burnVerifyTime,
   clearAttempts,
@@ -12,9 +15,20 @@ import {
   tooManyAttempts,
   verifySecret
 } from './auth.mjs';
+import { streamDatabaseBackup } from './backup.mjs';
 import { hasDb, query, transaction } from './db.mjs';
+import { getSettings, isDebugAllowedSync, isInSchoolHours, limaTimeParts, saveSettings } from './settings.mjs';
 import { cleanEvents } from './telemetry.mjs';
 import { ENTITY_COLUMNS, GRADES, LIMITS as CONTENT_LIMITS, cleanBlock, cleanEntity, entityFromRow, entityParams, gradeOf } from './content.mjs';
+
+/** v0.26.1: versión de package.json para el monitor del servidor y la cabecera del backup. */
+const PKG_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version || '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+})();
 
 /**
  * API del juego (v0.5.0): /api/student/* para alumnos, /api/teacher/* para el panel del profesor.
@@ -665,6 +679,7 @@ route('POST', '/api/teacher/blocks', async (req, res, body) => {
     block.description,
     block.formats
   ]);
+  await audit({ kind: 'teacher', id: tid }, 'bloque.crear', { kind: 'block', id: r.rows[0].id }, { name: block.name, formats: block.formats });
   return { block: blockFromRow(r.rows[0], []) };
 });
 
@@ -686,6 +701,7 @@ route('DELETE', '/api/teacher/blocks/:id', async (req, res, body, p) => {
   const tid = await requireTeacher(req);
   const b = await ownBlock(tid, p.id);
   await query('DELETE FROM codex_blocks WHERE id = $1', [b.id]);
+  await audit({ kind: 'teacher', id: tid }, 'bloque.borrar', { kind: 'block', id: b.id }, { name: b.name });
   return { ok: true };
 });
 
@@ -704,7 +720,22 @@ route('POST', '/api/teacher/blocks/:id/entities', async (req, res, body, p) => {
     params
   );
   await query('UPDATE codex_blocks SET updated_at = now() WHERE id = $1', [b.id]);
-  return { entity: entityFromRow(r.rows[0]) };
+  const created = r.rows[0];
+  await audit(
+    { kind: 'teacher', id: tid },
+    'ficha.crear',
+    { kind: 'entity', id: created.id },
+    { name: entity.name, symbol: entity.symbol, blockId: b.id, blockName: b.name, status: entity.status }
+  );
+  if (entity.status !== 'borrador') {
+    await audit(
+      { kind: 'teacher', id: tid },
+      'ficha.publicar',
+      { kind: 'entity', id: created.id },
+      { name: entity.name, symbol: entity.symbol, blockId: b.id, blockName: b.name, status: entity.status }
+    );
+  }
+  return { entity: entityFromRow(created) };
 });
 
 route('PUT', '/api/teacher/entities/:id', async (req, res, body, p) => {
@@ -712,11 +743,14 @@ route('PUT', '/api/teacher/entities/:id', async (req, res, body, p) => {
   const old = await ownEntity(tid, p.id);
   const { entity, error } = cleanEntity(body);
   if (error) fail(400, error);
+  let publishedNow = false;
   if (entity.status !== 'borrador') {
     // v0.26.0: publicar sin cambiar nada deja la ficha aprobada como estaba; con cambios, vuelve a revisión
     const before = entityParams(cleanEntity({ ...entityFromRow(old), publish: true }).entity);
     const same = JSON.stringify(before.slice(0, -1)) === JSON.stringify(entityParams(entity).slice(0, -1));
-    entity.status = same && old.status === 'aprobada' ? 'aprobada' : await publishStatus();
+    const stayedApproved = same && old.status === 'aprobada';
+    entity.status = stayedApproved ? 'aprobada' : await publishStatus();
+    publishedNow = !stayedApproved;
   }
   const sets = ENTITY_COLUMNS.map((c, i) => `${c} = $${i + 1}`).join(', ');
   const r = await query(`UPDATE codex_entities SET ${sets}, review_note = '', updated_at = now() WHERE id = $${ENTITY_COLUMNS.length + 1} RETURNING *`, [
@@ -724,6 +758,14 @@ route('PUT', '/api/teacher/entities/:id', async (req, res, body, p) => {
     old.id
   ]);
   await query('UPDATE codex_blocks SET updated_at = now() WHERE id = $1', [old.block_id]);
+  if (publishedNow) {
+    await audit(
+      { kind: 'teacher', id: tid },
+      'ficha.publicar',
+      { kind: 'entity', id: old.id },
+      { name: entity.name, symbol: entity.symbol, blockId: old.block_id, prevStatus: old.status, status: entity.status }
+    );
+  }
   return { entity: entityFromRow(r.rows[0]) };
 });
 
@@ -731,6 +773,12 @@ route('DELETE', '/api/teacher/entities/:id', async (req, res, body, p) => {
   const tid = await requireTeacher(req);
   const e = await ownEntity(tid, p.id);
   await query('DELETE FROM codex_entities WHERE id = $1', [e.id]);
+  await audit(
+    { kind: 'teacher', id: tid },
+    'ficha.borrar',
+    { kind: 'entity', id: e.id },
+    { name: e.name, symbol: e.symbol, blockId: e.block_id, status: e.status }
+  );
   return { ok: true };
 });
 
@@ -858,7 +906,7 @@ route('GET', '/api/admin/teachers', async (req) => {
 
 /** Invitar: crea la cuenta con una contraseña temporal que el profesor cambia al entrar. */
 route('POST', '/api/admin/teachers', async (req, res, body) => {
-  await requireAdmin(req);
+  const a = await requireAdmin(req);
   const name = str(body.name, 60);
   const email = str(body.email, 120).toLowerCase();
   if (name.length < 2) fail(400, 'Escribe el nombre del profesor.');
@@ -870,32 +918,42 @@ route('POST', '/api/admin/teachers', async (req, res, body) => {
     'INSERT INTO teachers (name, email, pass_hash, must_change_pass) VALUES ($1, $2, $3, true) RETURNING id, name, email',
     [name, email, await hashSecret(password)]
   );
+  await audit({ kind: 'admin', id: a.id }, 'profesor.invitar', { kind: 'teacher', id: r.rows[0].id }, { name: r.rows[0].name, email: r.rows[0].email });
   return { teacher: r.rows[0], password };
 });
 
 /** Suspender o reactivar. Suspender cierra sus sesiones abiertas; sus alumnos siguen jugando. */
 route('POST', '/api/admin/teachers/:id/suspend', async (req, res, body, p) => {
-  await requireAdmin(req);
+  const a = await requireAdmin(req);
   const on = body.suspended !== false;
   const r = await query(
     `UPDATE teachers SET suspended_at = CASE WHEN $1 THEN COALESCE(suspended_at, now()) ELSE NULL END,
             session_gen = session_gen + CASE WHEN $1 THEN 1 ELSE 0 END
-      WHERE id = $2 RETURNING id, suspended_at`,
+      WHERE id = $2 RETURNING id, name, email, suspended_at`,
     [on, idOf(p.id)]
   );
   if (r.rowCount === 0) fail(404, 'Profesor no encontrado.');
-  return { teacher: r.rows[0] };
+  const row = r.rows[0];
+  await audit(
+    { kind: 'admin', id: a.id },
+    on ? 'profesor.suspender' : 'profesor.reactivar',
+    { kind: 'teacher', id: row.id },
+    { name: row.name, email: row.email }
+  );
+  return { teacher: { id: row.id, suspended_at: row.suspended_at } };
 });
 
 /** Reiniciar la contraseña: una temporal nueva, se cierran sus sesiones y la cambia al entrar. */
 route('POST', '/api/admin/teachers/:id/reset-password', async (req, res, body, p) => {
-  await requireAdmin(req);
+  const a = await requireAdmin(req);
   const password = tempPassword();
   const r = await query(
-    'UPDATE teachers SET pass_hash = $1, must_change_pass = true, session_gen = session_gen + 1 WHERE id = $2 RETURNING id',
+    'UPDATE teachers SET pass_hash = $1, must_change_pass = true, session_gen = session_gen + 1 WHERE id = $2 RETURNING id, name, email',
     [await hashSecret(password), idOf(p.id)]
   );
   if (r.rowCount === 0) fail(404, 'Profesor no encontrado.');
+  const row = r.rows[0];
+  await audit({ kind: 'admin', id: a.id }, 'profesor.reiniciar_clave', { kind: 'teacher', id: row.id }, { name: row.name, email: row.email });
   return { password };
 });
 
@@ -915,16 +973,17 @@ route('GET', '/api/admin/classes', async (req) => {
  * clases se copian (con sus fichas), así el nuevo los puede editar y el anterior conserva los suyos.
  */
 route('POST', '/api/admin/classes/:id/transfer', async (req, res, body, p) => {
-  await requireAdmin(req);
+  const a = await requireAdmin(req);
   const classId = idOf(p.id);
   const to = Number(body.teacherId);
   const out = await transaction(async (tq) => {
     const c = await tq('SELECT * FROM classes WHERE id = $1 FOR UPDATE', [classId]);
     if (c.rowCount === 0) fail(404, 'Clase no encontrada.');
     const from = c.rows[0].teacher_id;
-    const t = await tq('SELECT id FROM teachers WHERE id = $1', [Number.isInteger(to) ? to : 0]);
+    const t = await tq('SELECT id, name FROM teachers WHERE id = $1', [Number.isInteger(to) ? to : 0]);
     if (t.rowCount === 0) fail(400, 'Elige el profesor que recibe la clase.');
     if (to === from) fail(400, 'La clase ya es de ese profesor.');
+    const ft = await tq('SELECT name FROM teachers WHERE id = $1', [from]);
     const blocks = await tq(
       `SELECT b.*, EXISTS (SELECT 1 FROM class_blocks o WHERE o.block_id = b.id AND o.class_id <> $1) AS shared
          FROM class_blocks cb JOIN codex_blocks b ON b.id = cb.block_id WHERE cb.class_id = $1 AND b.teacher_id = $2`,
@@ -954,7 +1013,24 @@ route('POST', '/api/admin/classes/:id/transfer', async (req, res, body, p) => {
       await tq('UPDATE class_blocks SET block_id = $1 WHERE class_id = $2 AND block_id = $3', [newId, classId, b.id]);
     }
     await tq('UPDATE classes SET teacher_id = $1 WHERE id = $2', [to, classId]);
-    return { movedBlocks: blocks.rowCount - copied, copiedBlocks: copied };
+    const movedBlocks = blocks.rowCount - copied;
+    await audit(
+      { kind: 'admin', id: a.id },
+      'clase.transferir',
+      { kind: 'class', id: classId },
+      {
+        name: c.rows[0].name,
+        code: c.rows[0].code,
+        fromTeacherId: from,
+        fromTeacherName: ft.rows[0]?.name ?? '',
+        toTeacherId: to,
+        toTeacherName: t.rows[0].name,
+        movedBlocks,
+        copiedBlocks: copied
+      },
+      tq
+    );
+    return { movedBlocks, copiedBlocks: copied };
   });
   return { ok: true, ...out };
 });
@@ -980,12 +1056,28 @@ route('POST', '/api/admin/entities/:id/review', async (req, res, body, p) => {
   const note = str(body.note, 300);
   if (!approve && note.length < 3) fail(400, 'Escribe al profesor por qué se rechaza.');
   const r = await query(
-    `UPDATE codex_entities SET status = $1, review_note = $2, reviewed_by = $3, reviewed_at = now()
-      WHERE id = $4 AND status = 'revision' RETURNING id, status`,
+    `UPDATE codex_entities e SET status = $1, review_note = $2, reviewed_by = $3, reviewed_at = now()
+       FROM codex_blocks b
+      WHERE e.id = $4 AND e.block_id = b.id AND e.status = 'revision'
+      RETURNING e.id, e.status, e.name, e.symbol, e.block_id, b.name AS block_name, b.teacher_id`,
     [approve ? 'aprobada' : 'borrador', approve ? '' : note, a.id, idOf(p.id)]
   );
   if (r.rowCount === 0) fail(409, 'Esa ficha ya no está en revisión (el profesor la cambió o ya se revisó).');
-  return { entity: r.rows[0] };
+  const row = r.rows[0];
+  await audit(
+    { kind: 'admin', id: a.id },
+    approve ? 'ficha.aprobar' : 'ficha.devolver',
+    { kind: 'entity', id: row.id },
+    {
+      name: row.name,
+      symbol: row.symbol,
+      blockId: row.block_id,
+      blockName: row.block_name,
+      teacherId: row.teacher_id,
+      ...(approve ? {} : { note })
+    }
+  );
+  return { entity: { id: row.id, status: row.status } };
 });
 
 /** Todos los bloques, con su profesor, sus fichas, las clases que los usan y los grados apagados. */
@@ -1005,16 +1097,154 @@ route('GET', '/api/admin/blocks', async (req) => {
 
 /** Encender o apagar un bloque por grado: los alumnos de clases de un grado apagado no lo ven en el juego. */
 route('PUT', '/api/admin/blocks/:id/grades', async (req, res, body, p) => {
-  await requireAdmin(req);
+  const a = await requireAdmin(req);
   const id = idOf(p.id);
-  const off = Array.isArray(body.off) ? [...new Set(body.off.filter((g) => GRADES.includes(g)))] : [];
+  const off = Array.isArray(body.off) ? [...new Set(body.off.filter((g) => GRADES.includes(g)))].sort() : [];
   await transaction(async (tq) => {
-    const b = await tq('SELECT id FROM codex_blocks WHERE id = $1', [id]);
+    const b = await tq('SELECT id, name, teacher_id FROM codex_blocks WHERE id = $1 FOR UPDATE', [id]);
     if (b.rowCount === 0) fail(404, 'Bloque no encontrado.');
+    const prev = await tq('SELECT COALESCE(array_agg(grade ORDER BY grade), $2) AS off FROM block_grade_off WHERE block_id = $1', [id, []]);
+    const prevOff = prev.rows[0].off ?? [];
     await tq('DELETE FROM block_grade_off WHERE block_id = $1', [id]);
     if (off.length) await tq('INSERT INTO block_grade_off (block_id, grade) SELECT $1, unnest($2::text[])', [id, off]);
+    if (JSON.stringify(prevOff) !== JSON.stringify(off)) {
+      await audit(
+        { kind: 'admin', id: a.id },
+        'bloque.grados',
+        { kind: 'block', id },
+        { name: b.rows[0].name, teacherId: b.rows[0].teacher_id, prevOff, off },
+        tq
+      );
+    }
   });
   return { off };
+});
+
+// ── v0.26.1: monitor del servidor (Oracle), configuración, backup y auditoría ──
+
+function settingsPayload(s) {
+  const masterDebug = process.env.GAME_DEBUG === '1';
+  const now = new Date();
+  return {
+    maintenance: s.maintenance,
+    debug: s.debug,
+    updatedAt: s.updatedAt,
+    status: {
+      masterDebug,
+      inSchoolHours: isInSchoolHours(s.debug.schedule, now),
+      effectiveDebug: isDebugAllowedSync(masterDebug, now),
+      limaTime: limaTimeParts(now)
+    }
+  };
+}
+
+/** Monitor del servidor: latencia a Postgres, partidas y jugadores, CPU, RAM, tiempo encendido y versión. */
+route('GET', '/api/admin/server', async (req) => {
+  await requireAdmin(req);
+  const t0 = performance.now();
+  await query('SELECT 1');
+  const dbPingMs = Math.round((performance.now() - t0) * 100) / 100;
+  const g = gameStats?.() ?? null;
+  const mem = process.memoryUsage();
+  const totalMem = os.totalmem();
+  const freeMem = os.freemem();
+  const cores = os.cpus().length || os.availableParallelism?.() || 1;
+  const loadAvg = os.loadavg().map((v) => Math.round(v * 100) / 100);
+  return {
+    version: PKG_VERSION,
+    nodeVersion: process.version,
+    platform: `${os.platform()} (${os.arch()})`,
+    uptimeSec: Math.floor(process.uptime()),
+    osUptimeSec: Math.floor(os.uptime()),
+    db: { pingMs: dbPingMs },
+    game: g,
+    cpu: { cores, loadAvg },
+    memory: {
+      process: { rss: mem.rss, heapUsed: mem.heapUsed, heapTotal: mem.heapTotal, external: mem.external },
+      system: { total: totalMem, free: freeMem, used: totalMem - freeMem }
+    },
+    now: new Date().toISOString()
+  };
+});
+
+/** Ajustes actuales de mantenimiento y depuración en horario escolar. */
+route('GET', '/api/admin/settings', async (req) => {
+  await requireAdmin(req);
+  return settingsPayload(await getSettings());
+});
+
+/** Guarda cambios de mantenimiento, modo de depuración y horario escolar (sin reiniciar). */
+route('PUT', '/api/admin/settings', async (req, res, body) => {
+  const a = await requireAdmin(req);
+  const out = await saveSettings(a.id, body);
+  if (out.error) fail(400, out.error);
+  return settingsPayload(out.settings);
+});
+
+/** Descarga un backup completo de la base en streaming (solo admin, con límite de frecuencia). */
+route('GET', '/api/admin/backup', async (req, res) => {
+  const a = await requireAdmin(req);
+  await streamDatabaseBackup(req, res, { admin: a, version: PKG_VERSION });
+});
+
+/** Lista paginada del registro de auditoría, la más reciente primero, con filtros por acción y profesor. */
+route('GET', '/api/admin/audit', async (req) => {
+  await requireAdmin(req);
+  const sp = new URL(req.url ?? '/', 'http://localhost').searchParams;
+  const page = Math.max(1, Number.parseInt(sp.get('page') ?? '1', 10) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(sp.get('limit') ?? '25', 10) || 25));
+  const action = str(sp.get('action') ?? '', 64);
+  const teacherId = Number.parseInt(sp.get('teacherId') ?? '', 10);
+
+  const conds = [];
+  const params = [];
+  if (action) {
+    if (AUDIT_ACTIONS.includes(action)) {
+      params.push(action);
+      conds.push(`a.action = $${params.length}`);
+    } else if (AUDIT_GROUPS.includes(action)) {
+      params.push(`${action}.%`);
+      conds.push(`a.action LIKE $${params.length}`);
+    } else {
+      fail(400, 'Filtro de acción no válido.');
+    }
+  }
+  if (Number.isInteger(teacherId) && teacherId > 0) {
+    params.push(teacherId, String(teacherId));
+    const iNum = params.length - 1;
+    const iTxt = params.length;
+    conds.push(
+      `((a.actor_kind = 'teacher' AND a.actor_id = $${iNum}) OR (a.target_kind = 'teacher' AND a.target_id = $${iNum}) OR a.details->>'teacherId' = $${iTxt} OR a.details->>'fromTeacherId' = $${iTxt} OR a.details->>'toTeacherId' = $${iTxt})`
+    );
+  }
+
+  const whereSql = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  const offset = (page - 1) * limit;
+  const [totalRes, listRes] = await Promise.all([
+    query(`SELECT count(*)::int AS total FROM audit_log a ${whereSql}`, params),
+    query(
+      `SELECT a.id, a.actor_kind, a.actor_id,
+              COALESCE(adm.name, tch.name) AS actor_name,
+              COALESCE(adm.email, tch.email) AS actor_email,
+              a.action, a.target_kind, a.target_id, a.details, a.created_at
+         FROM audit_log a
+         LEFT JOIN admins adm ON a.actor_kind = 'admin' AND adm.id = a.actor_id
+         LEFT JOIN teachers tch ON a.actor_kind = 'teacher' AND tch.id = a.actor_id
+        ${whereSql}
+        ORDER BY a.created_at DESC, a.id DESC
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    )
+  ]);
+
+  const total = totalRes.rows[0]?.total ?? 0;
+  return {
+    entries: listRes.rows.map((r) => ({ ...r, id: Number(r.id) })),
+    total,
+    page,
+    limit,
+    pages: Math.max(1, Math.ceil(total / limit))
+  };
 });
 
 // ── Profesor: preguntas ──
@@ -1093,6 +1323,8 @@ export async function handleApi(req, res, pathname) {
       if (!hasDb() && pathname !== '/api/status') fail(503, 'El servidor no tiene base de datos configurada.');
       const body = method === 'GET' || method === 'DELETE' ? {} : await readBody(req);
       const data = await r.handler(req, res, body, params);
+      // v0.26.1: rutas en streaming (como /api/admin/backup) escriben y cierran su propia respuesta
+      if (res.writableEnded || res.headersSent) return true;
       send(res, 200, data);
       return true;
     }
@@ -1100,7 +1332,9 @@ export async function handleApi(req, res, pathname) {
   } catch (err) {
     const status = err instanceof HttpError ? err.status : err.status || 500;
     if (status >= 500) console.error('[api]', method, pathname, err);
-    send(res, status, { error: status >= 500 && !(err instanceof HttpError) ? 'Error del servidor.' : err.message });
+    if (!res.headersSent) {
+      send(res, status, { error: status >= 500 && !(err instanceof HttpError) ? 'Error del servidor.' : err.message });
+    }
   }
   return true;
 }

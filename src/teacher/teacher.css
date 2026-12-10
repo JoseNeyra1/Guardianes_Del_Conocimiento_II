@@ -592,3 +592,15 @@ table.t-table {
 .t-grade-table td.num { text-align: center; }
 .t-grade-table td.t-used { background: rgba(34, 197, 94, 0.12); }
 @media (max-width: 800px) { .t-review { grid-template-columns: 1fr; } }
+
+/* v0.26.1: monitor del servidor, configuración y auditoría en /admin */
+.t-section { border: 1px solid #3d2b4c; background: #140e19; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+.t-section h3 { margin: 0 0 6px; font-family: Georgia, serif; font-size: 16px; color: #fde68a; }
+.t-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.t-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #2d2236; color: #e7dcc8; }
+.t-badge.good { background: #14532d; color: #bbf7d0; }
+.t-badge.warn { background: #78350f; color: #fde68a; }
+.t-badge.bad { background: #4c1d24; color: #fecaca; }
+.t-days-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.t-day-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid #5b4370; border-radius: 6px; background: #0f0a14; cursor: pointer; font-size: 12.5px; font-weight: 700; }
+.t-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; flex-wrap: wrap; }

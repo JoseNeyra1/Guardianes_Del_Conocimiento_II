@@ -52,7 +52,9 @@ export type LobbyFail =
   | 'NOT_READY'
   | 'WRONG_STATE'
   /** v0.14.7: el servidor ya corre el máximo de partidas a la vez. */
-  | 'SERVER_FULL';
+  | 'SERVER_FULL'
+  /** v0.26.1: modo mantenimiento activo (bloquea partidas nuevas). */
+  | 'MAINTENANCE';
 
 /** Mensaje para el jugador de cada fallo. */
 export const LOBBY_FAIL_TEXT: Record<LobbyFail, string> = {
@@ -67,7 +69,8 @@ export const LOBBY_FAIL_TEXT: Record<LobbyFail, string> = {
   NOT_HOST: 'Solo el anfitrión puede empezar.',
   NOT_READY: 'Todos deben elegir clase y estar listos.',
   WRONG_STATE: 'Ahora no se puede hacer eso.',
-  SERVER_FULL: 'El servidor está lleno: hay muchas partidas en curso. Intenta en un rato.'
+  SERVER_FULL: 'El servidor está lleno: hay muchas partidas en curso. Intenta en un rato.',
+  MAINTENANCE: 'El servidor está en mantenimiento. Las partidas nuevas vuelven en unos minutos.'
 };
 
 export type LobbyResult = { ok: true } | { ok: false; reason: LobbyFail };

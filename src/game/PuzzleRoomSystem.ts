@@ -1,9 +1,20 @@
 import Phaser from 'phaser';
 import type { DungeonRoom } from '../rules/dungeonGenerator';
-import { NODE_LABELS, PUZZLE_FORMATS, wallSentence, type MovablePedestalState, type PuzzleRoomState } from '../rules/puzzleRules';
+import { NODE_LABELS, PUZZLE_FORMATS, traceBeam, wallSentence, type MovablePedestalState, type PuzzleRoomState } from '../rules/puzzleRules';
 import type { SimPlayer } from '../sim/player/playerSim';
 import { CARRY_KINDS, PROBLEM_PILLAR, PUZZLE_CHEST, type PuzzleSim } from '../sim/room/puzzle';
-import { nazcaCellCenter, roomNazcaLayout, roomNodePositions } from '../sim/room/puzzleLayout';
+import {
+  INTI_CENTER,
+  beamPortCenter,
+  boardPoint,
+  intiLeverPositions,
+  intiRingPoint,
+  intiRingRadii,
+  nazcaCellCenter,
+  roomBeamLayout,
+  roomNazcaLayout,
+  roomNodePositions
+} from '../sim/room/puzzleLayout';
 import { ROOM_CENTER_X, ROOM_CENTER_Y } from './roomGeometry';
 import { hideNoteBanner, openPuzzleNoteModal } from '../ui/codexModal';
 
@@ -38,6 +49,8 @@ export class PuzzleRoomSystem {
   /** v0.22.1: tablero de Nazca (baldosas y estela). */
   private boardGraphics: Phaser.GameObjects.Graphics | null = null;
   private boardTexts: Phaser.GameObjects.Text[] = [];
+  /** v0.22.3 INTIHUATANA: textos de las opciones de cada anillo. */
+  private ringTexts: Phaser.GameObjects.Text[][] = [];
   private problemPillarLabel: Phaser.GameObjects.Text | null = null;
   private chestSprite: Phaser.GameObjects.Image | null = null;
   private chestLabel: Phaser.GameObjects.Text | null = null;
@@ -62,6 +75,7 @@ export class PuzzleRoomSystem {
     this.nodeGlyphTexts = [];
     this.boardGraphics = null;
     this.boardTexts = [];
+    this.ringTexts = [];
     this.problemPillarLabel = null;
     this.chestSprite = null;
     this.chestLabel = null;
@@ -202,6 +216,57 @@ export class PuzzleRoomSystem {
       });
     }
 
+    // 3c. v0.22.3 HACES: tablero, prismas, emisor y receptor (espejos y haz en refreshVisuals)
+    const beamLayout = roomBeamLayout(room);
+    if (puzzle.beam && beamLayout) {
+      this.boardGraphics = this.scene.add.graphics().setDepth(2);
+      this.objects.push(this.boardGraphics);
+      const b = puzzle.beam;
+      b.cells.forEach((cell, i) => {
+        if (cell.t !== 'prism') return;
+        const c = nazcaCellCenter(beamLayout, i);
+        const t = this.scene.add
+          .text(c.x, c.y, cell.symbol ?? '?', { fontFamily: 'Segoe UI Symbol, sans-serif', fontSize: '22px', fontStyle: 'bold', color: cell.color ?? '#fff' })
+          .setOrigin(0.5)
+          .setDepth(5);
+        this.objects.push(t);
+      });
+      for (const [port, icon, color] of [
+        [b.emitter, '☀', '#fde047'],
+        [b.receptor, '◎', '#7dd3fc']
+      ] as const) {
+        const c = beamPortCenter(beamLayout, port);
+        const t = this.scene.add
+          .text(c.x, c.y, icon, { fontFamily: 'Segoe UI Symbol, sans-serif', fontSize: '28px', fontStyle: 'bold', color, backgroundColor: '#0f172acc', padding: { x: 4, y: 0 } })
+          .setOrigin(0.5)
+          .setDepth(5);
+        this.objects.push(t);
+      }
+    }
+
+    // 3d. v0.22.3 INTIHUATANA: anillos, franja dorada y palancas (las opciones giran en refreshVisuals)
+    if (puzzle.rings) {
+      this.boardGraphics = this.scene.add.graphics().setDepth(2);
+      this.objects.push(this.boardGraphics);
+      puzzle.rings.forEach((ring, ri) => {
+        this.ringTexts[ri] = ring.options.map((_, oi) => {
+          const t = this.scene.add
+            .text(INTI_CENTER.x, INTI_CENTER.y, ring.options[oi], { fontFamily: 'Segoe UI, sans-serif', fontSize: '10.5px', fontStyle: 'bold', color: '#e2e8f0', backgroundColor: '#0f172acc', padding: { x: 3, y: 1 } })
+            .setOrigin(0.5)
+            .setDepth(9);
+          this.objects.push(t);
+          return t;
+        });
+      });
+      intiLeverPositions(puzzle.rings.length).forEach((lp, ri) => {
+        const t = this.scene.add
+          .text(lp.x, lp.y + 30, `◄ ${puzzle.rings![ri].field} ►`, { fontFamily: 'Segoe UI, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#fde68a', backgroundColor: '#0f172acc', padding: { x: 4, y: 1 } })
+          .setOrigin(0.5)
+          .setDepth(7);
+        this.objects.push(t);
+      });
+    }
+
     // 4. Las piezas que se cargan (pedestales, reliquias de las balanzas, tablillas del muro)
     if (CARRY_KINDS.has(puzzle.kind)) {
       for (const ped of this.sim.pedestals) {
@@ -238,7 +303,8 @@ export class PuzzleRoomSystem {
     if (room.chestOpened) return 'Cofre Abierto';
     if (puzzle.solved && puzzle.failed) return `🔓 Abrir Cofre ${puzzle.chestTier} (empobrecido) [E]`;
     if (puzzle.solved) return `🔓 Abrir Cofre ${puzzle.chestTier} [E]`;
-    if (puzzle.kind !== 'ANTORCHAS' && puzzle.kind !== 'PEDESTALES' && puzzle.kind !== 'BALANZAS') return `🔒 Cofre (${puzzle.chestTier})`;
+    const validates = ['ANTORCHAS', 'PEDESTALES', 'BALANZAS', 'HACES', 'INTIHUATANA'].includes(puzzle.kind);
+    if (!validates) return `🔒 Cofre (${puzzle.chestTier})`;
     return `🔒 Cofre (${puzzle.chestTier})\n⚙️ Validar [E]`;
   }
 
@@ -354,10 +420,119 @@ export class PuzzleRoomSystem {
       }
     }
 
+    const beamLayout = roomBeamLayout(room);
+    if (this.boardGraphics && puzzle.beam && beamLayout) this.drawBeam(this.boardGraphics, puzzle, beamLayout);
+    if (this.boardGraphics && puzzle.rings) this.drawRings(this.boardGraphics, puzzle);
+
     if (this.chestSprite && this.chestLabel) {
       this.chestSprite.setTexture(this.chestTexture(room, puzzle));
       this.chestLabel.setText(this.getChestCaption(room, puzzle)).setColor(puzzle.solved ? '#fde047' : '#cbd5e1');
     }
+  }
+
+  /** v0.22.3 HACES: tablero, bloques, espejos, prismas encendidos y el haz. */
+  private drawBeam(g: Phaser.GameObjects.Graphics, puzzle: PuzzleRoomState, l: { x0: number; y0: number; size: number; tile: number }): void {
+    const b = puzzle.beam!;
+    const tr = traceBeam(b);
+    const lit = new Set(tr.cells);
+    const half = l.tile / 2;
+    g.clear();
+    g.fillStyle(0x0c0a09, 0.92);
+    g.fillRect(l.x0 - 6, l.y0 - 6, l.size * l.tile + 12, l.size * l.tile + 12);
+    b.cells.forEach((cell, i) => {
+      const c = nazcaCellCenter(l, i);
+      g.fillStyle(cell.t === 'block' ? 0x44403c : 0x292524, 1);
+      g.fillRect(c.x - half + 2, c.y - half + 2, l.tile - 4, l.tile - 4);
+      if (cell.t === 'block') {
+        g.fillStyle(0x78716c, 1);
+        g.fillRect(c.x - half + 6, c.y - half + 6, l.tile - 12, l.tile - 12);
+        g.lineStyle(2, 0x1c1917, 1);
+        g.strokeRect(c.x - half + 6, c.y - half + 6, l.tile - 12, l.tile - 12);
+      } else if (cell.t === 'prism') {
+        // Prisma: rombo oscuro (el glifo de la cultura va encima); encendido, borde dorado y brillo
+        const on = lit.has(i);
+        const k = half - 4;
+        if (on) {
+          g.fillStyle(0xfacc15, 0.3);
+          g.fillCircle(c.x, c.y, half - 1);
+        }
+        g.fillStyle(on ? 0x422006 : 0x1e293b, 1);
+        g.fillPoints([{ x: c.x, y: c.y - k }, { x: c.x + k, y: c.y }, { x: c.x, y: c.y + k }, { x: c.x - k, y: c.y }], true);
+        g.lineStyle(2, on ? 0xfde047 : 0x94a3b8, 1);
+        g.strokePoints([{ x: c.x, y: c.y - k }, { x: c.x + k, y: c.y }, { x: c.x, y: c.y + k }, { x: c.x - k, y: c.y }], true);
+      } else if (cell.t === 'mirror') {
+        const k = half - 7;
+        g.lineStyle(6, 0x0f172a, 1);
+        if (cell.mirror === '/') g.lineBetween(c.x - k, c.y + k, c.x + k, c.y - k);
+        else g.lineBetween(c.x - k, c.y - k, c.x + k, c.y + k);
+        g.lineStyle(3, 0xe0f2fe, 1);
+        if (cell.mirror === '/') g.lineBetween(c.x - k, c.y + k, c.x + k, c.y - k);
+        else g.lineBetween(c.x - k, c.y - k, c.x + k, c.y + k);
+      }
+    });
+    // El haz: del emisor, por cada celda, hasta donde sale (o hasta el bloque)
+    const pts = [beamPortCenter(l, b.emitter), ...tr.cells.map((i) => nazcaCellCenter(l, i))];
+    const endPt = boardPoint(l, tr.end.r, tr.end.c);
+    const last = pts[pts.length - 1];
+    pts.push(tr.blockedAt !== null ? { x: (last.x + endPt.x) / 2, y: (last.y + endPt.y) / 2 } : endPt);
+    for (const [w, color, alpha] of [
+      [9, 0xfacc15, 0.25],
+      [3, 0xfef08a, 1]
+    ] as const) {
+      g.lineStyle(w, color, alpha);
+      g.beginPath();
+      pts.forEach((p, k) => (k === 0 ? g.moveTo(p.x, p.y) : g.lineTo(p.x, p.y)));
+      g.strokePath();
+    }
+    if (tr.reached) {
+      const rc = beamPortCenter(l, b.receptor);
+      g.fillStyle(0x7dd3fc, 0.35);
+      g.fillCircle(rc.x, rc.y, 22);
+    }
+  }
+
+  /** v0.22.3 INTIHUATANA: anillos, franja dorada, opciones giradas y palancas. */
+  private drawRings(g: Phaser.GameObjects.Graphics, puzzle: PuzzleRoomState): void {
+    const rings = puzzle.rings!;
+    g.clear();
+    for (let ri = rings.length - 1; ri >= 0; ri--) {
+      const { rx, ry } = intiRingRadii(ri);
+      g.fillStyle(ri % 2 ? 0x3f3a2e : 0x2e2a22, 0.85);
+      g.fillEllipse(INTI_CENTER.x, INTI_CENTER.y, rx * 2 + 36, ry * 2 + 30);
+      g.lineStyle(2, 0xa16207, 0.9);
+      g.strokeEllipse(INTI_CENTER.x, INTI_CENTER.y, rx * 2 + 36, ry * 2 + 30);
+    }
+    // Franja dorada: del pilar al cofre por arriba de los anillos
+    const top = intiRingPoint(rings.length - 1, -90);
+    g.fillStyle(0xfacc15, 0.28);
+    g.fillRect(INTI_CENTER.x - 9, top.y - 18, 18, INTI_CENTER.y - top.y + 6);
+    rings.forEach((ring, ri) => {
+      const n = ring.options.length;
+      this.ringTexts[ri]?.forEach((t, oi) => {
+        const slot = (((oi - ring.pos) % n) + n) % n;
+        const p = intiRingPoint(ri, -90 + (slot * 360) / n);
+        const onStrip = slot === 0;
+        const label = ring.options[oi];
+        t.setPosition(p.x, p.y)
+          .setText(onStrip ? label : label.length > 12 ? `${label.slice(0, 11)}…` : label)
+          .setColor(onStrip ? '#fde047' : '#94a3b8')
+          .setFontSize(onStrip ? 11.5 : 9.5)
+          .setDepth(onStrip ? 10 : 9);
+      });
+    });
+    // Palancas con su surco hacia los anillos
+    intiLeverPositions(rings.length).forEach((lp, ri) => {
+      const ringBottom = intiRingPoint(ri, 90);
+      g.lineStyle(3, 0x1c1917, 0.8);
+      g.lineBetween(lp.x, lp.y - 14, (lp.x + ringBottom.x) / 2, ringBottom.y + 10);
+      g.fillStyle(0x44403c, 1);
+      g.fillRect(lp.x - 16, lp.y - 6, 32, 20);
+      const lean = ((rings[ri].pos % 3) - 1) * 9;
+      g.lineStyle(5, 0xd6d3d1, 1);
+      g.lineBetween(lp.x, lp.y, lp.x + lean, lp.y - 24);
+      g.fillStyle(0xef4444, 1);
+      g.fillCircle(lp.x + lean, lp.y - 26, 5);
+    });
   }
 
   /** v0.12.0: [E] ya lo resolvió la partida; si tocaba el pilar, aquí se abre el enunciado. */

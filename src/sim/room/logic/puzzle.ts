@@ -26,6 +26,6 @@ export const PUZZLE_ROOM: SimRoomLogic = {
     if (res?.kind === 'chest') return openPuzzleChest(ctx, room, res.tier);
     return null;
   },
-  swordHit: (match, room, x, y, r) => match.puzzle.swordHit(room, x, y, r),
+  swordHit: (match, room, x, y, r, from) => match.puzzle.swordHit(room, x, y, r, from),
   inCombat: () => false
 };

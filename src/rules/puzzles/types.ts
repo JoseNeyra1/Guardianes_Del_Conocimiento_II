@@ -8,8 +8,17 @@ import type { SeededRng } from '../prng';
  * El estado es datos planos: viaja tal cual en la foto de la partida (`dun`).
  */
 
-/** Formatos de sala. 0.22.0 trae los 3 de siempre en el molde nuevo; 0.22.1–0.22.3 suman los demás. */
-export type PuzzleKind = 'INTERRUPTORES' | 'ANTORCHAS' | 'PEDESTALES' | 'ALTAR' | 'NAZCA' | 'BALANZAS' | 'MURO';
+/** Formatos de sala. 0.22.0 trae los 3 de siempre en el molde nuevo; 0.22.1–0.22.3 suman los demás (9 en total). */
+export type PuzzleKind =
+  | 'INTERRUPTORES'
+  | 'ANTORCHAS'
+  | 'PEDESTALES'
+  | 'ALTAR'
+  | 'NAZCA'
+  | 'BALANZAS'
+  | 'MURO'
+  | 'HACES'
+  | 'INTIHUATANA';
 
 export type ChestTier = 'EPICO' | 'RARO' | 'COMUN';
 
@@ -72,6 +81,48 @@ export interface NazcaBoard {
   path: number[];
 }
 
+/** v0.22.3: espejo de los Haces de luz. Un golpe o [E] lo gira 90° (de `/` a `\\` y al revés). */
+export type BeamMirror = '/' | '\\';
+
+/** v0.22.3: una celda del tablero de los Haces de luz (índice = fila × lado + columna). */
+export interface BeamCell {
+  t: 'empty' | 'block' | 'mirror' | 'prism';
+  /** Espejo: cómo está girado ahora. */
+  mirror?: BeamMirror;
+  /** Prisma: la ficha que muestra y si el haz debe atravesarlo (`ok`) o no. */
+  entityId?: string;
+  symbol?: string;
+  color?: string;
+  ok?: boolean;
+}
+
+/** v0.22.3: entrada o salida del haz: arriba (N) o abajo (S) del tablero, en la columna `col`. */
+export interface BeamPort {
+  side: 'N' | 'S';
+  col: number;
+}
+
+/** v0.22.3: tablero de los Haces de luz. */
+export interface BeamBoard {
+  size: number;
+  cells: BeamCell[];
+  emitter: BeamPort;
+  receptor: BeamPort;
+  /** Giro de cada espejo en la solución generada (null en las celdas sin espejo). */
+  solution: (BeamMirror | null)[];
+}
+
+/** v0.22.3: un anillo del Intihuatana (del centro hacia fuera). */
+export interface IntiRing {
+  /** Qué columna del Códice muestra (Cultura, Periodo, Año, Reliquia). */
+  field: string;
+  options: string[];
+  /** Opción correcta (la de la ficha que pide la nota). */
+  answer: number;
+  /** Opción que está ahora sobre la franja dorada. */
+  pos: number;
+}
+
 export interface PuzzleRoomState {
   kind: PuzzleKind;
   seed: string;
@@ -97,6 +148,10 @@ export interface PuzzleRoomState {
   binOf: Record<string, number | null>;
   // MURO (v0.22.2): la inscripción con huecos
   wall?: CronistaWall;
+  // HACES (v0.22.3): el tablero de espejos y prismas
+  beam?: BeamBoard;
+  // INTIHUATANA (v0.22.3): los anillos
+  rings?: IntiRing[];
   // NAZCA (v0.22.1): el tablero, la estela pisada y quién la va trazando
   board?: NazcaBoard;
   trail: number[];
@@ -112,7 +167,7 @@ export interface PuzzleRoomState {
 
 /** Lo que arma cada formato (el resto del estado lo completa `createPuzzleInstance`). */
 export type PuzzleBuild = Pick<PuzzleRoomState, 'noteTitle' | 'noteText' | 'nodes'> &
-  Partial<Pick<PuzzleRoomState, 'expectedSequence' | 'expectedLit' | 'criterionId' | 'pedestals' | 'distractors' | 'board' | 'binOf' | 'wall'>>;
+  Partial<Pick<PuzzleRoomState, 'expectedSequence' | 'expectedLit' | 'criterionId' | 'pedestals' | 'distractors' | 'board' | 'binOf' | 'wall' | 'beam' | 'rings'>>;
 
 export interface PuzzleFormatDef {
   kind: PuzzleKind;

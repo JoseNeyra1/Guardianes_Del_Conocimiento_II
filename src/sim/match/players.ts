@@ -87,7 +87,8 @@ function kitEnv(match: SimMatch, p: { id: string }): KitEnv {
     roomKind: () => currentRoom(match)?.kind ?? null,
     puzzleSwordHit: (x, y, r) => {
       const room = currentRoom(match);
-      return Boolean(room && SIM_ROOMS[room.kind].swordHit?.(match, room, x, y, r));
+      const from = match.players.find((q) => q.id === p.id)?.body;
+      return Boolean(room && SIM_ROOMS[room.kind].swordHit?.(match, room, x, y, r, from));
     },
     breakRocks: (x, y, r) => breakRoomRocks(match, x, y, r)
   };

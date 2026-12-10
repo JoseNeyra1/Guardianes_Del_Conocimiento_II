@@ -305,21 +305,20 @@ describe('Generador v0.6: hojas clave, criaturillas y Piso IV', () => {
           else expect(pageId).toBe(floor === 4 ? KEY_PAGE_FINAL : KEY_PAGE_SEALS);
 
           if (map.startPageIds.includes(pageId)) continue;
-          const holder = map.roomList.find((r) => r.keyPageId === pageId);
-          expect(holder, `hoja ${pageId} sin cofre en ${map.seed} piso ${floor}`).toBeDefined();
+          // v0.22.3: una hoja puede estar en varios cofres (dos salas que la piden); basta con uno antes
+          const holders = map.roomList.filter((r) => r.keyPageId === pageId);
+          expect(holders.length, `hoja ${pageId} sin cofre en ${map.seed} piso ${floor}`).toBeGreaterThan(0);
           // El portador nunca está "detrás" de la sala que la necesita
           // (se ignora la Sala Secreta: es un atajo oculto que el jugador puede no haber descubierto)
           const pathToTarget = pathFromStart(map.rooms, map.startRoomId, target.id, ['SECRET']).map((r) => r.id);
-          const pathToHolder = pathFromStart(map.rooms, map.startRoomId, holder!.id, ['SECRET']).map((r) => r.id);
-          expect(pathToHolder).not.toContain(target.id);
-          if (holder!.kind === 'COMBAT') {
-            expect(pathToTarget).toContain(holder!.id);
-            expect(holder!.rewardChest).toBeDefined();
-          } else if (holder!.kind === 'CHEST') {
-            expect(holder!.distanceFromStart).toBeLessThanOrEqual(target.distanceFromStart);
-          } else {
-            expect(holder!.kind).toBe('SANCTUARY');
-          }
+          const before = holders.filter((holder) => {
+            const pathToHolder = pathFromStart(map.rooms, map.startRoomId, holder.id, ['SECRET']).map((r) => r.id);
+            if (pathToHolder.includes(target.id)) return false;
+            if (holder.kind === 'COMBAT') return pathToTarget.includes(holder.id) && holder.rewardChest !== undefined;
+            if (holder.kind === 'CHEST') return holder.distanceFromStart <= target.distanceFromStart;
+            return holder.kind === 'SANCTUARY';
+          });
+          expect(before.length, `hoja ${pageId} no está antes de ${target.id} en ${map.seed} piso ${floor}`).toBeGreaterThan(0);
         }
       }
     }

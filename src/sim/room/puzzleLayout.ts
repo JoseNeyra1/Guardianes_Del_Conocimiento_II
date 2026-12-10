@@ -164,12 +164,12 @@ export interface NazcaLayout {
  * Dónde va el tablero de Nazca: a un lado del cofre (el pilar queda arriba), en el lado contrario
  * a la puerta si la sala entra por este u oeste.
  */
-export function nazcaBoardLayout(size: number, doors: readonly Direction[]): NazcaLayout {
+export function nazcaBoardLayout(size: number, doors: readonly Direction[], tile: number = NAZCA_TILE): NazcaLayout {
   const side = doors.includes('E') ? -1 : 1;
-  const span = size * NAZCA_TILE;
+  const span = size * tile;
   const cx = ROOM_CENTER_X + side * 260;
   const cy = ROOM_CENTER_Y + 12;
-  return { x0: Math.round(cx - span / 2), y0: Math.round(cy - span / 2), size, tile: NAZCA_TILE };
+  return { x0: Math.round(cx - span / 2), y0: Math.round(cy - span / 2), size, tile };
 }
 
 export function roomNazcaLayout(room: {
@@ -202,4 +202,43 @@ export function nazcaCellAt(l: NazcaLayout, x: number, y: number): number | 'edg
   const ly = dy - r * l.tile;
   if (lx < NAZCA_DEAD || ly < NAZCA_DEAD || lx > l.tile - NAZCA_DEAD || ly > l.tile - NAZCA_DEAD) return 'edge';
   return r * l.size + c;
+}
+
+/** v0.22.3: lado de una celda de los Haces de luz (px). El tablero va donde el de Nazca. */
+export const BEAM_TILE = 48;
+
+export function roomBeamLayout(room: {
+  doors: Partial<Record<Direction, string>>;
+  puzzle?: { beam?: { size: number } };
+}): NazcaLayout | null {
+  const size = room.puzzle?.beam?.size;
+  return size ? nazcaBoardLayout(size, roomDoorDirs(room), BEAM_TILE) : null;
+}
+
+/** Centro de la celda (r, c) aunque quede fuera del tablero (las entradas están en la fila −1 o `size`). */
+export function boardPoint(l: NazcaLayout, r: number, c: number): { x: number; y: number } {
+  return { x: l.x0 + c * l.tile + l.tile / 2, y: l.y0 + r * l.tile + l.tile / 2 };
+}
+
+/** Centro del emisor o del receptor de los Haces de luz. */
+export function beamPortCenter(l: NazcaLayout, port: { side: 'N' | 'S'; col: number }): { x: number; y: number } {
+  return boardPoint(l, port.side === 'N' ? -1 : l.size, port.col);
+}
+
+/** v0.22.3: anillos del Intihuatana (elipses alrededor del cofre, del centro hacia fuera). */
+export const INTI_CENTER = { x: CHEST_POS.x, y: CHEST_POS.y };
+export function intiRingRadii(i: number): { rx: number; ry: number } {
+  return { rx: 100 + i * 58, ry: 34 + i * 20 };
+}
+
+/** Punto del anillo `i` en el ángulo `deg` (−90 = arriba, sobre la franja dorada). */
+export function intiRingPoint(i: number, deg: number): { x: number; y: number } {
+  const { rx, ry } = intiRingRadii(i);
+  const rad = (deg * Math.PI) / 180;
+  return { x: Math.round(INTI_CENTER.x + Math.cos(rad) * rx), y: Math.round(INTI_CENTER.y + Math.sin(rad) * ry) };
+}
+
+/** Palancas del Intihuatana: una fila al sur de los anillos (la del anillo interior a la izquierda). */
+export function intiLeverPositions(count: number): { x: number; y: number }[] {
+  return Array.from({ length: count }, (_, i) => ({ x: ROOM_CENTER_X + Math.round((i - (count - 1) / 2) * 120), y: ROOM_CENTER_Y + 160 }));
 }

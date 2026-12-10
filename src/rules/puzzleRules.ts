@@ -1,5 +1,6 @@
 import { CODEX_ENTITIES, type CodexEntity } from '../data/codexEntities';
 import { SeededRng } from './prng';
+import { checkBeam } from './puzzles/haces';
 import { renderWall } from './puzzles/muro';
 import { isOrthogonalStep } from './puzzles/nazca';
 import { BASIC_PUZZLE_KIND, PUZZLE_FORMATS } from './puzzles/registry';
@@ -7,6 +8,7 @@ import { MAX_NODES, MIN_NODES, type ChestTier, type PuzzleKind, type PuzzleRoomS
 
 export * from './puzzles/types';
 export { ACTIVE_PUZZLE_KINDS, ALL_PUZZLE_KINDS, PUZZLE_FORMATS } from './puzzles/registry';
+export { checkBeam, traceBeam, type BeamTrace } from './puzzles/haces';
 
 export interface PuzzleActionResult {
   solvedNow: boolean;
@@ -345,6 +347,57 @@ export function wallSentence(state: PuzzleRoomState): string {
   if (!w) return '';
   const words = w.answers.map((id) => state.pedestals.find((p) => p.id === id)?.relicName ?? '');
   return renderWall(w, words);
+}
+
+/** v0.22.3 HACES: gira 90° el espejo de la celda `cell`. true si había un espejo. */
+export function rotateMirror(state: PuzzleRoomState, cell: number): boolean {
+  const c = state.beam?.cells[cell];
+  if (state.solved || state.kind !== 'HACES' || !c || c.t !== 'mirror') return false;
+  c.mirror = c.mirror === '/' ? '\\' : '/';
+  return true;
+}
+
+/** v0.22.3 HACES: valida en el cofre el camino del haz. */
+export function validateBeam(state: PuzzleRoomState): PuzzleActionResult {
+  if (state.solved || state.kind !== 'HACES' || !state.beam) return { solvedNow: false, mistakeNow: false, progressText: '' };
+  const c = checkBeam(state.beam);
+  if (c.ok) {
+    state.solved = true;
+    return { solvedNow: true, mistakeNow: false, progressText: '¡La luz llega al receptor por los prismas correctos! Cofre desbloqueado.' };
+  }
+  state.mistakes += 1;
+  state.chestTier = computeChestTier(state.mistakes);
+  const why = !c.reached
+    ? 'la luz no llega al receptor'
+    : c.forbidden > 0
+      ? `la luz atraviesa ${c.forbidden === 1 ? 'un prisma prohibido' : `${c.forbidden} prismas prohibidos`}`
+      : `faltan ${c.missing === 1 ? '1 prisma' : `${c.missing} prismas`} por atravesar`;
+  return { solvedNow: false, mistakeNow: true, progressText: `¡No es así: ${why}! Cofre: ${state.chestTier}` };
+}
+
+/** v0.22.3 INTIHUATANA: gira el anillo `ring` un paso (−1 o +1). */
+export function turnRing(state: PuzzleRoomState, ring: number, delta: -1 | 1): boolean {
+  const r = state.rings?.[ring];
+  if (state.solved || state.kind !== 'INTIHUATANA' || !r) return false;
+  r.pos = (r.pos + delta + r.options.length) % r.options.length;
+  return true;
+}
+
+/** v0.22.3 INTIHUATANA: valida en el cofre la fila alineada sobre la franja dorada. */
+export function validateIntihuatana(state: PuzzleRoomState): PuzzleActionResult {
+  if (state.solved || state.kind !== 'INTIHUATANA' || !state.rings) return { solvedNow: false, mistakeNow: false, progressText: '' };
+  const off = state.rings.filter((r) => r.pos !== r.answer).length;
+  if (off === 0) {
+    state.solved = true;
+    return { solvedNow: true, mistakeNow: false, progressText: '¡El Intihuatana amarra al sol! Cofre desbloqueado.' };
+  }
+  state.mistakes += 1;
+  state.chestTier = computeChestTier(state.mistakes);
+  return {
+    solvedNow: false,
+    mistakeNow: true,
+    progressText: `¡La fila no es de una sola cultura (${off === 1 ? '1 anillo fuera de lugar' : `${off} anillos fuera de lugar`})! Cofre: ${state.chestTier}`
+  };
 }
 
 function wallNoteText(state: PuzzleRoomState): string {

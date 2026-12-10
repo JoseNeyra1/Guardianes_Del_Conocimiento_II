@@ -41,7 +41,7 @@ export const PuzzleRoom: RoomHandler = {
   header(room) {
     return {
       title: `❓ Sala de Acertijo — ${room.puzzle ? PUZZLE_FORMATS[room.puzzle.kind].title : ''}`,
-      subtitle: `${room.puzzle?.board ? `Tablero ${room.puzzle.board.size}×${room.puzzle.board.size}` : `${room.puzzle?.nodes.length ?? 0} nodos`} + Pilar del problema [E] + Cofre central (altar)${DEBUG_MODE ? ' ([T] cambiar formato)' : ''}`
+      subtitle: `${puzzleShape(room.puzzle)} + Pilar del problema [E] + Cofre central (altar)${DEBUG_MODE ? ' ([T] cambiar formato)' : ''}`
     };
   }
 };
@@ -50,4 +50,12 @@ export const PuzzleRoom: RoomHandler = {
 function missingPageHintForPuzzle(room: DungeonRoom, ctx: RoomCtx): string | null {
   if (!room.puzzle) return null;
   return ctx.missingPageHint(KEY_PAGE_FOR_PUZZLE[room.puzzle.kind]);
+}
+
+/** v0.22.3: «Tablero 5×5», «4 anillos» o «5 nodos» para el encabezado de la sala. */
+function puzzleShape(p: DungeonRoom['puzzle']): string {
+  const board = p?.board ?? p?.beam;
+  if (board) return `Tablero ${board.size}×${board.size}`;
+  if (p?.rings) return `${p.rings.length} anillos`;
+  return `${p?.nodes.length ?? 0} nodos`;
 }

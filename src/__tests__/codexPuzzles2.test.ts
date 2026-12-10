@@ -192,9 +192,9 @@ describe('Líneas de Nazca (v0.22.1)', () => {
 });
 
 describe('formatos activos y depuración (v0.22.1)', () => {
-  it('Altar y Nazca no salen en las partidas normales todavía', () => {
-    expect(ACTIVE_PUZZLE_KINDS).not.toContain('ALTAR');
-    expect(ACTIVE_PUZZLE_KINDS).not.toContain('NAZCA');
+  it('v0.22.3: Altar y Nazca ya salen en las partidas normales', () => {
+    expect(ACTIVE_PUZZLE_KINDS).toContain('ALTAR');
+    expect(ACTIVE_PUZZLE_KINDS).toContain('NAZCA');
   });
 
   it('la orden puzzleRoom acepta los formatos del registro', () => {

@@ -241,6 +241,7 @@ interface CodexSheetSrc {
  * pantallas angostas (una sola columna que se desplaza), no se reparte.
  */
 function pageBox(): PageBox | null {
+  if (typeof document === 'undefined') return null; // pruebas sin navegador
   const inner = document.getElementById('codex-left-content');
   const host = inner?.parentElement;
   if (!inner || !host || !isCodexOpen() || !window.matchMedia('(min-width: 761px)').matches) return null;
@@ -311,7 +312,8 @@ function buildSpreads(): CodexSpread[] {
   return [...index, ...spreads];
 }
 
-let spreadsCache: CodexSpread[] = buildSpreads();
+// v0.26.4: se arma al abrir el libro (repartir las hojas necesita la página en pantalla)
+let spreadsCache: CodexSpread[] = [];
 
 function scheduleReadTracking(spread: CodexSpread): void {
   if (readTimer !== null) window.clearTimeout(readTimer);
@@ -468,11 +470,13 @@ export function setCodexOpen(open: boolean, onToggleChange?: (open: boolean) => 
 }
 
 /** Abre el libro directamente en la hoja indicada (p. ej. al recoger una hoja nueva). */
+/** v0.26.4: la hoja que hay que mostrar al abrir (se busca ya repartida, con el libro en pantalla). */
+let pendingPageId: string | null = null;
+
 export function openCodexAtPage(pageId: string): void {
-  spreadsCache = buildSpreads();
-  const idx = spreadsCache.findIndex((s) => s.pageIds.includes(pageId));
-  if (idx >= 0) currentSpreadIdx = idx;
-  setCodexOpen(true);
+  pendingPageId = pageId;
+  if (isCodexOpen()) renderCodexContent();
+  else setCodexOpen(true);
 }
 
 function renderCodexContent(): void {
@@ -486,6 +490,11 @@ function renderCodexContent(): void {
   if (!leftEl || !rightEl) return;
 
   spreadsCache = buildSpreads();
+  if (pendingPageId !== null) {
+    const idx = spreadsCache.findIndex((s) => s.pageIds.includes(pendingPageId!));
+    if (idx >= 0) currentSpreadIdx = idx;
+    pendingPageId = null;
+  }
   currentSpreadIdx = Math.min(Math.max(0, currentSpreadIdx), spreadsCache.length - 1);
   const spread = spreadsCache[currentSpreadIdx];
   // v0.25.0: cambió la doble página: se anota cuánto estuvo en la anterior
@@ -529,7 +538,7 @@ function renderCodexContent(): void {
 
 // v0.26.4: al cambiar el tamaño de la ventana cambia lo que entra en cada página
 let resizeTimer: number | null = null;
-window.addEventListener('resize', () => {
+if (typeof window !== 'undefined') window.addEventListener('resize', () => {
   if (resizeTimer !== null) window.clearTimeout(resizeTimer);
   resizeTimer = window.setTimeout(() => {
     resizeTimer = null;

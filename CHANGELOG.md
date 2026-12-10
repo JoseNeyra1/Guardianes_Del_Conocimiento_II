@@ -31,6 +31,7 @@ El Códice ya no crece fuera de la pantalla: el libro tiene un alto fijo, y una 
 - Cada sección sigue empezando en una doble página nueva.
 - Una hoja repartida cuenta como leída al verse cualquiera de sus páginas.
 - Si una imagen no había cargado cuando se midió la hoja, se vuelve a repartir al cargar.
+- El libro se arma al abrirlo, no al cargar el juego. Así las pruebas sin navegador no tocan la página, y «abrir el Códice en la hoja X» (el aviso del Pilar) busca esa hoja ya repartida.
 
 ### Pruebas
 - En el navegador, recorriendo todas las dobles páginas con todas las hojas del Códice, a 800×600 y a 1280×880: ninguna página se desborda. La Línea del Tiempo, el Mapa de Regiones y Eras y las Reliquias siguen en la página de al lado, y los botones del índice llevan a su sección.

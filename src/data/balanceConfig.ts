@@ -94,28 +94,38 @@ export const BALANCE = {
   gunslinger: {
     magazine: 6,
     fireCooldownMs: 269,
-    reloadMs: 1110,
+    /**
+     * v0.24.0: la recarga es bala por bala, 1 cada `reloadBulletMs` (6 balas = 1,2 s; antes 1110 ms
+     * de golpe). Empieza sola al vaciar el tambor y disparar la corta (con las balas que ya entraron).
+     */
+    reloadBulletMs: 200,
     bulletSpeed: 920,
     bulletRange: 640,
-    bulletRadius: 7,
+    /** v0.24.0: 7 → 8 (y la bala se dibuja más ancha). */
+    bulletRadius: 8,
     /**
      * v0.16.3 (v3): pasiva MOSTAZERO. Tras `idleMs` sin disparar (nada que gaste balas) ni recibir
-     * golpes, el revólver se recarga solo: 1 bala cada `bulletMs` (la recarga de 1110 ms repartida
-     * en 6) hasta llenar el tambor. Disparar o recibir un golpe la corta y la espera empieza de nuevo.
+     * golpes, el revólver se recarga solo: 1 bala cada `bulletMs` hasta llenar el tambor. Disparar o
+     * recibir un golpe la corta y la espera empieza de nuevo. v0.24.0: 185 → 200 ms, como la recarga.
      */
     mostazero: {
       idleMs: 3000,
-      bulletMs: 185
+      bulletMs: 200
     },
+    /**
+     * v0.24.0: el QORILAZO pasa a ser un tajo en cono hacia adelante (`length` de alcance y
+     * `halfAngleDeg` a cada lado). Mantiene el empuje y el aturdimiento de la punta (el último
+     * `tipFraction` del alcance). Sigue sin hacer daño.
+     */
     lasso: {
       length: 150,
-      width: 26,
+      halfAngleDeg: 50,
       cooldownMs: 650,
       /** Velocidad del empuje sobre un enemigo de `refHp` de vida máxima o menos. */
       push: 430,
       refHp: 60,
       minPushFactor: 0.3,
-      /** El último tramo del látigo (la punta) además aturde. */
+      /** El último tramo del alcance del tajo (la punta) además aturde. */
       tipFraction: 0.3,
       tipStunMs: 400,
       /** Cuánto dura el latigazo visible. */

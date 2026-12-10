@@ -203,6 +203,21 @@ describe('pistolero en la simulación', () => {
     expect(e.status.has(STATUS_TAG.stunned)).toBe(true);
   });
 
+  it('v0.24.0 qorilazo: tajo en cono (50° a cada lado); fuera del cono o del alcance no toca', () => {
+    const r = rig('pistolero');
+    const side = spawnEnemy(r.w, 300 + Math.cos(0.7) * 80, 400 + Math.sin(0.7) * 80, 'melee');
+    const behind = spawnEnemy(r.w, 300 - 80, 400, 'melee');
+    const far = spawnEnemy(r.w, 300 + GS.lasso.length + 60, 400, 'melee');
+    const g = new GunslingerSim(r.ctx);
+    g.secondaryDown();
+    // A 40° del frente y cerca: empujado, sin aturdir (no es la punta)
+    expect(side.body.vx).toBeGreaterThan(0);
+    expect(behind.body.vx).toBe(0);
+    expect(far.body.vx).toBe(0);
+    run(r, g, 200);
+    expect(side.status.has(STATUS_TAG.stunned)).toBe(false);
+  });
+
   it('Coin shot: una bala parte la moneda y las mitades buscan al enemigo', () => {
     const r = rig('pistolero', ['coinshot']);
     const g = new GunslingerSim(r.ctx);
@@ -417,7 +432,8 @@ describe('pistolero en la simulación', () => {
     g.skillDown('deadeye');
     run(r, g, SKILL_BY_ID.deadeye.base.durationMs + 600);
     expect(fxOf(r.w).filter((f) => f.k === 'floatText' && f.text.startsWith('-'))).toHaveLength(3);
-    expect(g.gun.ammo).toBe(0);
+    // v0.24.0: el tambor quedó vacío y ya recarga bala por bala (todavía no está lleno)
+    expect(g.gun.ammo).toBeLessThan(GS.magazine);
     expect(g.gun.reloadMs).toBeGreaterThan(0);
     expect(g.coinStreak).toBe(0);
 
@@ -444,7 +460,7 @@ describe('pistolero en la simulación', () => {
     // 2,9 s después del último tiro aún no entra nada; a los 3,2 s ya entró una bala
     run(r, g, 2600);
     expect(g.gun.ammo).toBe(3);
-    run(r, g, 300);
+    run(r, g, 350);
     expect(g.gun.ammo).toBe(4);
     expect(mostazero()).toBe(1);
     // Disparar en medio de la recarga pasiva la corta y la espera empieza de nuevo

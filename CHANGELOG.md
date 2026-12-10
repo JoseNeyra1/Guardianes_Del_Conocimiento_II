@@ -15,6 +15,29 @@ Reglas para versionar:
 
 ---
 
+## [0.24.0] — alpha 0.24.0 — 2026-12-10
+
+Empieza la **etapa 3: rework del pistolero** (rama `pistolero-0.24`; plan en `mejoras/Plan_Maestro_Dic2026.md`). Primera fase: **bala, recarga y lazo**. Antes de empezar se unió la etapa del curandero (0.23.0–0.23.3) a `main`. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Cambiado
+- **Bala del revólver:** radio 7 → **8**, y el dibujo es más ancho (14 × 11 en vez de 12 × 9) para que se vea mejor.
+- **Recarga bala por bala:**
+  - Al vaciar el tambor entra **1 bala cada 0,2 s**: 6 balas en 1,2 s. Antes se cargaban las 6 de golpe a los 1,11 s.
+  - **Disparar corta la recarga:** con alguna bala ya cargada se puede disparar, y te quedas con las que entraron. Al vaciarlo otra vez, empieza de nuevo.
+  - El Fanning, el Full shot y el Dead Eye también pueden usar las balas que ya entraron.
+  - El HUD muestra las balas que van entrando y el arco de la recarga avanza bala a bala.
+- **Mostazero:** la recarga pasiva también va a 1 bala cada 0,2 s (antes cada 0,185 s).
+- **Qorilazo → tajo en cono** hacia adelante: 150 px de alcance y 50° a cada lado, en vez de una cuerda recta de 26 px de ancho.
+  - Mantiene el empuje según la vida del enemigo y el aturdimiento de la punta (el último 30 % del alcance).
+  - Deshace las balas enemigas en todo el cono. Sigue sin hacer daño.
+  - Se dibuja como una cuerda que barre el abanico y deja la estela del área, con la franja de la punta en dorado.
+- Texto de la ficha del pistolero actualizado.
+
+### Pruebas
+- Pruebas nuevas de la recarga bala por bala, de disparar mientras recarga y del tajo en cono. Se ajustaron las del Mostazero y el Dead Eye a los tiempos nuevos.
+
+---
+
 ## [0.23.3] — alpha 0.23.3 — 2026-12-10
 
 Cuarta fase del **Curandero del Yanantin** (rama `curandero-0.23`): el **Tier III** de la urna, los espejos y el atado, con las cifras de la ficha. El Juicio del Altar no tiene Tier III. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

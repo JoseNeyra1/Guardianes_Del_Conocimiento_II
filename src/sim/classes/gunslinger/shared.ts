@@ -41,7 +41,8 @@ export function preCheck(k: GunslingerSim, id: SkillId): boolean {
 
 /** ¿Hay balas para disparar ya? Si recarga, lo dice. */
 export function needAmmo(k: GunslingerSim, bullets: number): boolean {
-  if (isReloading(k.gun)) {
+  // v0.24.0: con balas ya cargadas se puede disparar aunque recargue (el disparo corta la recarga)
+  if (k.gun.ammo < bullets && isReloading(k.gun) && k.gun.ammo === 0) {
     fx(k, { k: 'toast', msg: '🔄 Recargando el revólver…' });
     return false;
   }

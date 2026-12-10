@@ -19,7 +19,7 @@ export function deadEyeCost(k: GunslingerSim): number {
 
 /** Tiros pagados y gratis con las balas, el maná y la racha de ahora. */
 function budgetOf(k: GunslingerSim): DeadEyeBudget {
-  const ammo = isReloading(k.gun) ? 0 : k.gun.ammo;
+  const ammo = k.gun.ammo;
   return deadEyeBudget(ammo, k.ctx.run().mana, deadEyeCost(k), k.coinStreak);
 }
 
@@ -28,7 +28,7 @@ export function startDeadEye(k: GunslingerSim): void {
   if (!preCheck(k, 'deadeye')) return;
   const budget = budgetOf(k);
   if (budget.paid + budget.free <= 0) {
-    const ammo = isReloading(k.gun) ? 0 : k.gun.ammo;
+    const ammo = k.gun.ammo;
     const n = budget.bulletsPerShot;
     if (ammo < n) fx(k, { k: 'toast', msg: n > 1 ? `🔫 Dead Eye necesita ${n} balas por tiro.` : '🔫 Dead Eye necesita una bala.' });
     else failMana(k, 'deadeye');

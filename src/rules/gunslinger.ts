@@ -11,7 +11,10 @@ const G = BALANCE.gunslinger;
 // ----------------------------- revólver -----------------------------
 export interface GunState {
   ammo: number;
-  /** > 0 mientras recarga (la recarga es automática al vaciar el tambor). */
+  /**
+   * > 0 mientras recarga: lo que falta para la próxima bala. v0.24.0: la recarga es bala por bala
+   * (empieza sola al vaciar el tambor) y disparar la corta.
+   */
   reloadMs: number;
   /** Espera hasta el siguiente disparo. */
   fireCooldownMs: number;
@@ -31,29 +34,39 @@ export function isReloading(g: GunState): boolean {
   return g.reloadMs > 0;
 }
 
-/** Avanza la cadencia y la recarga. Devuelve true si la recarga terminó en este paso. */
+/**
+ * Avanza la cadencia y la recarga (v0.24.0: entra 1 bala cada `reloadBulletMs`). Devuelve true si
+ * la recarga llenó el tambor en este paso.
+ */
 export function tickGun(g: GunState, deltaMs: number): boolean {
   if (g.fireCooldownMs > 0) g.fireCooldownMs = Math.max(0, g.fireCooldownMs - deltaMs);
   if (g.reloadMs <= 0) return false;
   g.reloadMs -= deltaMs;
-  if (g.reloadMs > 0) return false;
-  g.reloadMs = 0;
-  g.ammo = G.magazine;
-  return true;
+  while (g.reloadMs <= 0) {
+    g.ammo = Math.min(G.magazine, g.ammo + 1);
+    if (g.ammo >= G.magazine) {
+      g.reloadMs = 0;
+      return true;
+    }
+    g.reloadMs += G.reloadBulletMs;
+  }
+  return false;
 }
 
+/** v0.24.0: se puede disparar mientras recarga si ya entró alguna bala (el disparo corta la recarga). */
 export function canFire(g: GunState, bullets = 1): boolean {
-  return !isReloading(g) && g.fireCooldownMs <= 0 && g.ammo >= bullets;
+  return g.fireCooldownMs <= 0 && g.ammo >= bullets;
 }
 
 /**
  * Gasta balas; al vaciar el tambor empieza la recarga automática.
  * v0.16.3: disparar corta la recarga pasiva (Mostazero) y su espera empieza de nuevo.
+ * v0.24.0: disparar también corta la recarga bala por bala (se quedan las balas que ya entraron).
  */
 export function spendAmmo(g: GunState, bullets: number, cooldownMs: number = G.fireCooldownMs): void {
   g.ammo = Math.max(0, g.ammo - bullets);
   g.fireCooldownMs = cooldownMs;
-  if (g.ammo === 0) g.reloadMs = G.reloadMs;
+  g.reloadMs = g.ammo === 0 ? G.reloadBulletMs : 0;
   resetIdle(g);
 }
 
@@ -91,9 +104,10 @@ export function tickMostazero(g: GunState, deltaMs: number): number {
   return added;
 }
 
-/** Progreso de la recarga (0..1); 1 si no recarga. */
+/** Progreso de la recarga hasta el tambor lleno (0..1); 1 si no recarga. */
 export function reloadRatio(g: GunState): number {
-  return isReloading(g) ? 1 - g.reloadMs / G.reloadMs : 1;
+  if (!isReloading(g)) return 1;
+  return Math.min(1, (g.ammo + 1 - g.reloadMs / G.reloadBulletMs) / G.magazine);
 }
 
 // ----------------------------- qorilazo -----------------------------
@@ -107,9 +121,24 @@ export function lassoPushSpeed(maxHp: number, isBoss = false): number {
   return Math.round(G.lasso.push * f);
 }
 
-/** ¿Ese punto del látigo (distancia desde el jugador) es la punta? */
+/** ¿A esa distancia del jugador es la punta del tajo (aturde)? */
 export function isLassoTip(distance: number, length: number = G.lasso.length): boolean {
   return distance >= length * (1 - G.lasso.tipFraction);
+}
+
+/**
+ * v0.24.0: ¿el tajo en cono del qorilazo toca un círculo en (dx, dy) desde el jugador, de radio r,
+ * apuntando a `angle`? Devuelve la distancia (para saber si es la punta) o null si no lo toca.
+ */
+export function lassoConeHit(dx: number, dy: number, r: number, angle: number): number | null {
+  const d = Math.hypot(dx, dy);
+  if (d > G.lasso.length + r) return null;
+  if (d <= r) return d;
+  let diff = Math.atan2(dy, dx) - angle;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  const half = (G.lasso.halfAngleDeg * Math.PI) / 180 + Math.asin(Math.min(1, r / d));
+  return Math.abs(diff) <= half ? d : null;
 }
 
 // ----------------------------- Full shot -----------------------------

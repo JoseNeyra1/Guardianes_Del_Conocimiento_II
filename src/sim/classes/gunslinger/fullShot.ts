@@ -30,7 +30,7 @@ export function releaseFullShot(k: GunslingerSim): void {
   const level = fullShotLevel(k.fullChargeMs, st.durationMs);
   // Soltar antes de la carga 1 no dispara ni gasta nada
   if (level === 0) return;
-  if (isReloading(k.gun) || k.gun.ammo < 1) return;
+  if (k.gun.ammo < 1) return;
   if (!trySpendMana(k.ctx.run(), st.manaCost)) return failMana(k, 'fullshot');
   const angle = k.ctx.aim();
   const p = k.ctx.player;

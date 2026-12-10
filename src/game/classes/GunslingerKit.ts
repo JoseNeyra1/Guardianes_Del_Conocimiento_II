@@ -131,17 +131,30 @@ export class GunslingerKit implements ClassKit {
       g.strokePath();
     }
 
-    // Qorilazo: la cuerda ondulada hasta la punta
+    // v0.24.0 Qorilazo: tajo en cono. La cuerda barre el abanico de un lado al otro y deja la
+    // estela del área; la franja de la punta (aturde) se marca en dorado
     if (sim.lassoMs > 0) {
       const t = 1 - sim.lassoMs / GS.lasso.activeMs;
-      const len = GS.lasso.length * Math.min(1, 0.4 + t * 1.6);
-      const dx = Math.cos(sim.lassoAngle);
-      const dy = Math.sin(sim.lassoAngle);
+      const len = GS.lasso.length;
+      const half = (GS.lasso.halfAngleDeg * Math.PI) / 180;
+      const a0 = sim.lassoAngle - half;
+      const sweep = a0 + 2 * half * Math.min(1, t * 1.4);
+      const fade = 1 - t * 0.6;
+      g.fillStyle(0xfbbf24, 0.16 * fade);
+      g.slice(p.x, p.y, len, a0, sweep, false);
+      g.fillPath();
+      g.lineStyle(5, 0xfacc15, 0.55 * fade);
+      g.beginPath();
+      g.arc(p.x, p.y, len * (1 - GS.lasso.tipFraction / 2), a0, sweep, false);
+      g.strokePath();
+      // La cuerda en el borde que avanza
       g.lineStyle(3, 0xa16207, 1);
       g.beginPath();
       g.moveTo(p.x, p.y);
+      const dx = Math.cos(sweep);
+      const dy = Math.sin(sweep);
       for (let d = 10; d <= len; d += 10) {
-        const wave = Math.sin(d * 0.12 + t * 9) * 5 * (1 - d / (len + 1));
+        const wave = Math.sin(d * 0.12 + t * 9) * 4 * (1 - d / (len + 1));
         g.lineTo(p.x + dx * d - dy * wave, p.y + dy * d + dx * wave);
       }
       g.strokePath();
@@ -241,7 +254,7 @@ export class GunslingerKit implements ClassKit {
     }
     return {
       charge,
-      ammo: { current: isReloading(sim.gun) ? 0 : sim.gun.ammo, max: GS.magazine, reloadRatio: reloadRatio(sim.gun) },
+      ammo: { current: sim.gun.ammo, max: GS.magazine, reloadRatio: reloadRatio(sim.gun) },
       slotBadges: [null, null, `${readyCoins(sim.coinCooldowns)}/${GS.coin.max}`, streakBadge(sim.coinStreak)]
     };
   }
@@ -265,14 +278,16 @@ export function streakBadge(streak: number): string {
 function ensureTextures(scene: Phaser.Scene): void {
   if (scene.textures.exists('gs_bullet')) return;
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
-  // Bala: cuerpo de latón con estela clara
+  // Bala: cuerpo de latón con estela clara (v0.24.0: más ancha, 7 px de alto, para que se vea)
   g.fillStyle(0x7c2d12, 1);
-  g.fillRect(0, 2, 12, 5);
+  g.fillRect(0, 1, 14, 9);
   g.fillStyle(0xfde68a, 1);
-  g.fillRect(1, 3, 10, 3);
+  g.fillRect(1, 2, 12, 7);
   g.fillStyle(0xfffbeb, 1);
-  g.fillRect(8, 3, 3, 3);
-  g.generateTexture('gs_bullet', 12, 9);
+  g.fillRect(9, 3, 4, 5);
+  g.fillStyle(0xfbbf24, 0.9);
+  g.fillRect(1, 2, 3, 7);
+  g.generateTexture('gs_bullet', 14, 11);
   g.clear();
   // Bala cargada (Full shot)
   g.fillStyle(0x7c2d12, 1);

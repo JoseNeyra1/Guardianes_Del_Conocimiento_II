@@ -15,7 +15,7 @@ import type { GunslingerSim } from './index';
 export function fireFanning(k: GunslingerSim): void {
   if (!preCheck(k, 'fanning') || !needAmmo(k, 1)) return;
   if (!hasMana(k.ctx.run(), scaledCost(k, 'fanning', 1 / 6))) return failMana(k, 'fanning');
-  if (isReloading(k.gun) || k.gun.ammo <= 0) return;
+  if (k.gun.ammo <= 0) return;
   const st = computeSkillStats(k.ctx.run(), 'fanning');
   const costPer = scaledCost(k, 'fanning', 1 / 6);
   const n = Math.min(k.gun.ammo, Math.floor((k.ctx.run().mana + 1e-6) / costPer));

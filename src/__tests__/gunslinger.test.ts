@@ -21,6 +21,7 @@ import {
   resetIdle,
   spendAmmo,
   tickGun,
+  reloadRatio,
   tickMostazero
 } from '../rules/gunslinger';
 import { SeededRng } from '../rules/prng';
@@ -31,18 +32,45 @@ describe('revólver', () => {
   it('6 balas, cadencia 25% más lenta que la espada y recarga automática al vaciar', () => {
     expect(G.magazine).toBe(6);
     expect(G.fireCooldownMs).toBe(Math.round(215 * 1.25));
-    expect(G.reloadMs).toBe(Math.round((215 + 215 + 310) * 1.5));
     const g = createGunState();
     for (let i = 0; i < 6; i++) {
       expect(canFire(g)).toBe(true);
       spendAmmo(g, 1);
-      tickGun(g, G.fireCooldownMs);
+      g.fireCooldownMs = 0;
     }
     expect(g.ammo).toBe(0);
     expect(canFire(g)).toBe(false);
-    expect(tickGun(g, G.reloadMs - G.fireCooldownMs - 1)).toBe(false);
-    expect(tickGun(g, 2)).toBe(true);
+    // v0.24.0: bala por bala, 1 cada 0,2 s (6 = 1,2 s)
+    expect(G.reloadBulletMs).toBe(200);
+    expect(tickGun(g, 199)).toBe(false);
+    expect(g.ammo).toBe(0);
+    expect(tickGun(g, 1)).toBe(false);
+    expect(g.ammo).toBe(1);
+    expect(tickGun(g, 200 * 4)).toBe(false);
+    expect(g.ammo).toBe(5);
+    expect(tickGun(g, 200)).toBe(true);
     expect(g.ammo).toBe(6);
+    expect(g.reloadMs).toBe(0);
+  });
+
+  it('v0.24.0: disparar mientras recarga la corta y se quedan las balas que entraron', () => {
+    const g = createGunState();
+    spendAmmo(g, 6);
+    g.fireCooldownMs = 0;
+    tickGun(g, 200 * 3);
+    expect(g.ammo).toBe(3);
+    expect(canFire(g)).toBe(true);
+    spendAmmo(g, 1);
+    expect(g.ammo).toBe(2);
+    expect(g.reloadMs).toBe(0);
+    tickGun(g, 5000);
+    expect(g.ammo).toBe(2);
+    // Al vaciar otra vez vuelve a empezar
+    spendAmmo(g, 2);
+    expect(g.reloadMs).toBe(200);
+    expect(reloadRatio(g)).toBe(0);
+    tickGun(g, 300);
+    expect(reloadRatio(g)).toBeCloseTo(1.5 / 6);
   });
 });
 
@@ -103,9 +131,9 @@ describe('Fanning', () => {
 
 describe('Mostazero (pasiva)', () => {
   const M = G.mostazero;
-  it('v3: tras 3 s sin disparar entra 1 bala cada 185 ms hasta llenar el tambor', () => {
+  it('tras 3 s sin disparar entra 1 bala cada 0,2 s hasta llenar el tambor (v0.24.0: 185 → 200)', () => {
     expect(M.idleMs).toBe(3000);
-    expect(M.bulletMs).toBe(Math.round(G.reloadMs / G.magazine));
+    expect(M.bulletMs).toBe(G.reloadBulletMs);
     const g = createGunState();
     spendAmmo(g, 3);
     expect(tickMostazero(g, M.idleMs - 1)).toBe(0);

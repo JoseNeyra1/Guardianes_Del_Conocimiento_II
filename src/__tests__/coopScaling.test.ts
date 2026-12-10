@@ -7,14 +7,13 @@ import {
   createMatch,
   enterMatchRoom,
   extraEnemyCount,
-  getRomanSlotWorldPos,
   runOf,
   statsOf,
   stepMatch,
   teleportPlayer,
   type SimMatch
 } from '../sim';
-import { ROMAN_SLOTS } from '../data/codexData';
+import { roomNodePositions } from '../sim/room/puzzleLayout';
 
 /**
  * v0.13.4: ESCALADO Y ACERTIJOS del cooperativo. Más jugadores = más enemigos (sin más vida);
@@ -81,7 +80,7 @@ describe('cooperativo: escalado, acertijos y jefe (v0.13.4)', () => {
   it('acertijo de pares: cada uno carga su pilar y no le quita el suyo al otro', () => {
     const m = withPlayers('pares', 2);
     const room = Object.values(m.dungeon.rooms).find((r) => r.kind === 'PUZZLE')!;
-    room.puzzle = createPuzzleInstance('PARES', 'coop-pares');
+    room.puzzle = createPuzzleInstance('PEDESTALES', 'coop-pares');
     enterMatchRoom(m, room.id);
     const [a, b] = m.players;
     const [pa, pb] = m.puzzle.pedestals;
@@ -98,19 +97,19 @@ describe('cooperativo: escalado, acertijos y jefe (v0.13.4)', () => {
     expect(Math.abs(pa.x - a.body.x)).toBeLessThan(2);
     expect(Math.abs(pb.x - b.body.x)).toBeLessThan(2);
     // A encaja el suyo en una base; B sigue con el suyo en las manos
-    const slot = ROMAN_SLOTS[0];
-    const base = getRomanSlotWorldPos(slot);
+    const slot = 0;
+    const base = roomNodePositions(room)[slot];
     teleportPlayer(a, base.x + 20, base.y + 20);
     m.puzzle.interact(room, a);
     expect(m.puzzle.carriedBy(a.id)).toBeNull();
-    expect(room.puzzle!.pedestals.find((q) => q.id === pa.id)!.placedOnSlot).toBe(slot);
+    expect(room.puzzle!.pedestals.find((q) => q.id === pa.id)!.placedOnNode).toBe(slot);
     expect(m.puzzle.carriedBy(b.id)).toBe(pb);
   });
 
   it('si el que carga un pilar cae, lo suelta donde está', () => {
     const m = withPlayers('suelta', 2);
     const room = Object.values(m.dungeon.rooms).find((r) => r.kind === 'PUZZLE')!;
-    room.puzzle = createPuzzleInstance('PARES', 'coop-suelta');
+    room.puzzle = createPuzzleInstance('PEDESTALES', 'coop-suelta');
     enterMatchRoom(m, room.id);
     const [a, b] = m.players;
     const ped = m.puzzle.pedestals[0];

@@ -1,6 +1,7 @@
 import type { ClassId } from '../data/classCatalog';
 import type { EquipSlot } from '../data/balanceConfig';
 import type { MapSizePreset } from '../rules/dungeonGenerator';
+import { ALL_PUZZLE_KINDS, type PuzzleKind } from '../rules/puzzleRules';
 import { BTN, emptyCommand, type PlayerCommand } from '../sim/commands';
 import type { SimEvent } from '../sim/events';
 import { addMatchPlayer, applyMatchAction, createMatch, removeMatchPlayer, type MatchCronica, type SimMatch } from '../sim/match';
@@ -267,6 +268,9 @@ export function readDebug(x: unknown): DebugOp | null {
     case 'combatRoom':
     case 'codexPages':
       return { op: x.op };
+    case 'puzzleRoom':
+      if (x.kind === undefined) return { op: 'puzzleRoom' };
+      return ALL_PUZZLE_KINDS.includes(x.kind as PuzzleKind) ? { op: 'puzzleRoom', kind: x.kind as PuzzleKind } : null;
     case 'lowHp':
       return typeof x.all === 'boolean' ? { op: 'lowHp', all: x.all } : null;
     case 'xp':

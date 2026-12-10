@@ -1,0 +1,105 @@
+import type { CodexEntity } from '../../data/codexEntities';
+import type { SeededRng } from '../prng';
+
+/**
+ * v0.22.0: TIPOS DE LAS SALAS DE ACERTIJO MODULARES.
+ *
+ * Una sala tiene N nodos (3 a 6) alrededor del cofre. Cada nodo muestra una ficha del Códice.
+ * El estado es datos planos: viaja tal cual en la foto de la partida (`dun`).
+ */
+
+/** Formatos de sala. 0.22.0 trae los 3 de siempre en el molde nuevo; 0.22.1–0.22.3 suman los demás. */
+export type PuzzleKind = 'INTERRUPTORES' | 'ANTORCHAS' | 'PEDESTALES';
+
+export type ChestTier = 'EPICO' | 'RARO' | 'COMUN';
+
+export const MIN_NODES = 3;
+export const MAX_NODES = 6;
+export const NODE_LABELS = ['I', 'II', 'III', 'IV', 'V', 'VI'] as const;
+
+/** Lo que la sala necesita saber de una ficha (copia: la sala no depende de la lista original). */
+export interface PuzzleNodeView {
+  entityId: string;
+  symbol: string;
+  name: string;
+  shortName: string;
+  color: string;
+  colorHex: number;
+  yearLabel: string;
+  relicName: string;
+  relicIcon: string;
+}
+
+export interface MovablePedestalState {
+  id: string;
+  conceptId: string;
+  relicName: string;
+  relicIcon: string;
+  /** Índice del nodo (base) donde está encajado, o null. */
+  placedOnNode: number | null;
+  floorX?: number;
+  floorY?: number;
+}
+
+export interface PuzzleRoomState {
+  kind: PuzzleKind;
+  seed: string;
+  noteTitle: string;
+  noteText: string;
+  codexHint: string;
+  /** Un elemento por nodo; el índice es el nodo (I = 0). */
+  nodes: PuzzleNodeView[];
+  // INTERRUPTORES: índices de nodo en el orden pedido y los ya pulsados
+  expectedSequence: number[];
+  pressedSequence: number[];
+  // ANTORCHAS: qué nodos deben quedar encendidos y cuáles lo están
+  expectedLit: boolean[];
+  lit: boolean[];
+  criterionId?: string;
+  // PEDESTALES: reliquias que se cargan (las de más son distractores)
+  pedestals: MovablePedestalState[];
+  /** Opciones de más (M − K): reliquias sobrantes en PEDESTALES, antorchas que no van en ANTORCHAS. */
+  distractors: number;
+  /** Regla «avisar y rellenar»: se completó con otras fichas o se cambió a un formato básico. */
+  fallback: boolean;
+  solved: boolean;
+  mistakes: number;
+  chestTier: ChestTier;
+}
+
+/** Lo que arma cada formato (el resto del estado lo completa `createPuzzleInstance`). */
+export type PuzzleBuild = Pick<PuzzleRoomState, 'noteTitle' | 'noteText' | 'nodes'> &
+  Partial<Pick<PuzzleRoomState, 'expectedSequence' | 'expectedLit' | 'criterionId' | 'pedestals' | 'distractors'>>;
+
+export interface PuzzleFormatDef {
+  kind: PuzzleKind;
+  /** Nombre que se ve en la sala. */
+  title: string;
+  /** Hoja clave del Códice que ayuda a resolverlo. */
+  keyPageId: string;
+  /** ¿Admite opciones de más (M > K)? Interruptores no (siempre M = K). */
+  distractors: boolean;
+  /** Arma el acertijo con `n` nodos usando `pool`; null si esas fichas no alcanzan. */
+  build(rng: SeededRng, pool: readonly CodexEntity[], n: number): PuzzleBuild | null;
+  /** ¿Tiene solución? Se comprueba antes de colocar la sala. */
+  solvable(state: PuzzleRoomState): boolean;
+}
+
+export function nodeView(e: CodexEntity): PuzzleNodeView {
+  return {
+    entityId: e.id,
+    symbol: e.symbol,
+    name: e.name,
+    shortName: e.shortName,
+    color: e.color,
+    colorHex: e.colorHex,
+    yearLabel: e.yearLabel,
+    relicName: e.relicName,
+    relicIcon: e.relicIcon
+  };
+}
+
+/** «I–IV», «I–VI»… para los títulos de las notas. */
+export function nodeRangeLabel(n: number): string {
+  return `I–${NODE_LABELS[n - 1]}`;
+}

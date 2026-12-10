@@ -160,10 +160,10 @@ describe('Isaac-Style Procedural Dungeon Generator & Multi-Floor Bosses', () => 
   });
 });
 
-describe('Puzzle Room Rules (Secuencial, Booleano, Pares)', () => {
-  it('validates sequential buttons I..IV and resets on wrong press', () => {
-    const puz = createPuzzleInstance('SECUENCIAL', 'seq-seed');
-    const wrongFirst = ROMAN_SLOTS.find((s) => s !== puz.expectedSequence[0])!;
+describe('Puzzle Room Rules (Interruptores, Antorchas, Pedestales)', () => {
+  it('validates sequential buttons and resets on wrong press', () => {
+    const puz = createPuzzleInstance('INTERRUPTORES', 'seq-seed', { nodes: 4 });
+    const wrongFirst = [0, 1, 2, 3].find((s) => s !== puz.expectedSequence[0])!;
     const failRes = pressSequentialButton(puz, wrongFirst);
     expect(failRes.mistakeNow).toBe(true);
     expect(puz.solved).toBe(false);
@@ -176,10 +176,10 @@ describe('Puzzle Room Rules (Secuencial, Booleano, Pares)', () => {
     expect(puz.solved).toBe(true);
   });
 
-  it('validates boolean torches I..IV', () => {
-    const puz = createPuzzleInstance('BOOLEANO', 'bool-seed');
-    for (const s of ROMAN_SLOTS) {
-      if (puz.expectedBoolean[s]) {
+  it('validates boolean torches', () => {
+    const puz = createPuzzleInstance('ANTORCHAS', 'bool-seed');
+    for (let s = 0; s < puz.nodes.length; s++) {
+      if (puz.expectedLit[s]) {
         toggleBooleanTorch(puz, s);
       }
     }
@@ -188,11 +188,11 @@ describe('Puzzle Room Rules (Secuencial, Booleano, Pares)', () => {
     expect(puz.solved).toBe(true);
   });
 
-  it('validates movable pedestals placed on bases I..IV', () => {
-    const puz = createPuzzleInstance('PARES', 'pairs-seed');
+  it('validates movable pedestals placed on their bases', () => {
+    const puz = createPuzzleInstance('PEDESTALES', 'pairs-seed');
     let solved = false;
-    for (const slot of ROMAN_SLOTS) {
-      const matchingPed = puz.pedestals.find((p) => p.conceptId === puz.slots[slot].id)!;
+    for (let slot = 0; slot < puz.nodes.length; slot++) {
+      const matchingPed = puz.pedestals.find((p) => p.conceptId === puz.nodes[slot].entityId)!;
       const r = placePedestalOnBase(puz, matchingPed.id, slot);
       solved = r.solvedNow;
     }

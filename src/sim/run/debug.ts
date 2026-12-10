@@ -8,6 +8,7 @@ import type { SimEvent } from '../events';
 import { depleteBushes } from '../room/bushes';
 import { setDoorsLocked } from '../room/terrain';
 import { createFlow, descend, enterCamp, goToRoom, type MatchFlow } from './matchFlow';
+import { createPuzzleInstance, type PuzzleKind } from '../../rules/puzzleRules';
 
 /**
  * v0.12.6: el PANEL DE DEPURACIÓN (?debug=1) actúa sobre la partida, en el servidor como todo lo
@@ -19,6 +20,8 @@ export type DebugOp =
   | { op: 'nextFloor' }
   /** v0.18.6: lleva al grupo a una sala de combate del piso que no esté limpia (con enemigos). */
   | { op: 'combatRoom' }
+  /** v0.22.0: lleva al grupo a una sala de acertijo del piso (si se pide un formato, la sala pasa a ese formato). */
+  | { op: 'puzzleRoom'; kind?: PuzzleKind }
   /** v0.20.0: el grupo recibe todas las hojas del Códice (todas las habilidades en Tier III). */
   | { op: 'codexPages' }
   | { op: 'xp'; amount: number }
@@ -95,6 +98,19 @@ function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp, by?: string):
       room.discovered = true;
       goToRoom(match, flow, room.id, null);
       toast(match, '[DEBUG] A una sala de combate.');
+      return;
+    }
+    case 'puzzleRoom': {
+      const rooms = Object.values(match.dungeon.rooms).filter((r) => r.kind === 'PUZZLE' && r.puzzle && r.id !== match.roomId);
+      const room = rooms.find((r) => !op.kind || r.puzzle!.kind === op.kind) ?? rooms[0];
+      if (!room) {
+        toast(match, '[DEBUG] No hay salas de acertijo en este piso.');
+        return;
+      }
+      if (op.kind && room.puzzle!.kind !== op.kind) room.puzzle = createPuzzleInstance(op.kind, `${room.puzzle!.seed}_dbg_${op.kind}`);
+      room.discovered = true;
+      goToRoom(match, flow, room.id, null);
+      toast(match, `[DEBUG] A una sala de acertijo (${room.puzzle!.kind}).`);
       return;
     }
     case 'codexPages':

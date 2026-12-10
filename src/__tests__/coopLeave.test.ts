@@ -59,7 +59,7 @@ describe('cooperativo: salidas, reconexión y PvP apagado (v0.13.5)', () => {
   it('si el que se va cargaba un pilar, lo suelta', () => {
     const m = duo('pilar');
     const room = Object.values(m.dungeon.rooms).find((r) => r.kind === 'PUZZLE')!;
-    room.puzzle = createPuzzleInstance('PARES', 'salida-pares');
+    room.puzzle = createPuzzleInstance('PEDESTALES', 'salida-pares');
     enterMatchRoom(m, room.id);
     const b = m.players[1];
     const ped = m.puzzle.pedestals[0];

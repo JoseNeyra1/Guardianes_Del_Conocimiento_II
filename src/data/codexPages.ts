@@ -1,4 +1,5 @@
-import type { PuzzleKind } from '../rules/puzzleRules';
+import { PUZZLE_FORMATS, type PuzzleKind } from '../rules/puzzleRules';
+import { chronologyPageHtml, regionsPageHtml, relicsPageHtml } from './codexKeyPages';
 
 /**
  * EL LIBRO DEL CÓDICE (v0.6) — estilo Patchouli: el libro empieza VACÍO y cada hoja se encuentra
@@ -83,11 +84,10 @@ export const CODEX_SECTIONS: CodexSection[] = [
   }
 ];
 
-export const KEY_PAGE_FOR_PUZZLE: Record<PuzzleKind, string> = {
-  SECUENCIAL: 'hoja_cronologia',
-  BOOLEANO: 'hoja_regiones',
-  PARES: 'hoja_reliquias'
-};
+/** v0.22.0: la hoja clave de cada formato la dice el registro (`rules/puzzles/registry.ts`). */
+export const KEY_PAGE_FOR_PUZZLE: Record<PuzzleKind, string> = Object.fromEntries(
+  Object.values(PUZZLE_FORMATS).map((f) => [f.kind, f.keyPageId])
+) as Record<PuzzleKind, string>;
 export const KEY_PAGE_SEALS = 'hoja_sellos';
 export const KEY_PAGE_FINAL = 'hoja_unica';
 
@@ -99,35 +99,14 @@ export const CODEX_PAGES: CodexPage[] = [
     title: 'Línea del Tiempo',
     isKey: true,
     art: 'cultures',
-    html: `
-      <p class="codex-p">Hoja clave de las salas de <strong>SECUENCIA</strong> (botones de piso). Ordena las culturas por antigüedad:</p>
-      <table class="codex-mini-table">
-        <thead><tr><th>Orden</th><th>Glifo</th><th>Cultura</th><th>Época</th></tr></thead>
-        <tbody>
-          <tr><td>1.ª (más antigua)</td><td><strong style="color:#b45309">◆</strong></td><td>Chavín</td><td>1200 a.C.</td></tr>
-          <tr><td>2.ª</td><td><strong style="color:#0f766e">▲</strong></td><td>Paracas</td><td>700 a.C.</td></tr>
-          <tr><td>3.ª</td><td><strong style="color:#be123c">●</strong></td><td>Mochica</td><td>150 d.C.</td></tr>
-          <tr><td>4.ª (más reciente)</td><td><strong style="color:#6b21a8">✦</strong></td><td>Inca</td><td>1438 d.C.</td></tr>
-        </tbody>
-      </table>
-      <p class="codex-p">Recuerda: un año <em>a.C.</em> más grande es <strong>más antiguo</strong> (1200 a.C. es anterior a 700 a.C.).</p>
-    `
+    html: chronologyPageHtml()
   },
   {
     id: 'hoja_regiones',
     section: 'guia',
     title: 'Mapa de Regiones y Eras',
     isKey: true,
-    html: `
-      <p class="codex-p">Hoja clave de las salas de <strong>ANTORCHAS</strong> (booleano). Enciende solo las que cumplen la condición del pilar:</p>
-      <div class="codex-craft-grid">
-        <div class="codex-craft-cell"><span>⛰️ <strong>SIERRA:</strong> ◆ Chavín, ✦ Inca</span></div>
-        <div class="codex-craft-cell"><span>🌊 <strong>COSTA:</strong> ▲ Paracas, ● Mochica</span></div>
-        <div class="codex-craft-cell"><span>⏳ <strong>Era a.C.:</strong> ◆ Chavín, ▲ Paracas</span></div>
-        <div class="codex-craft-cell"><span>☀️ <strong>Era d.C.:</strong> ● Mochica, ✦ Inca</span></div>
-      </div>
-      <p class="codex-p">La <strong>Sierra</strong> son los Andes (valles altos); la <strong>Costa</strong> es el desierto junto al océano Pacífico.</p>
-    `
+    html: regionsPageHtml()
   },
   {
     id: 'hoja_reliquias',
@@ -135,15 +114,7 @@ export const CODEX_PAGES: CodexPage[] = [
     title: 'Reliquias y sus Culturas',
     isKey: true,
     art: 'puzzles',
-    html: `
-      <p class="codex-p">Hoja clave de las salas de <strong>PEDESTALES</strong> (pares). Agarra cada reliquia con [E] y déjala sobre la base del glifo de su cultura:</p>
-      <div class="codex-craft-grid">
-        <div class="codex-craft-cell"><span><strong style="color:#b45309">◆</strong> Chavín ➔ 🗿 <strong>Lanzón de Piedra</strong></span></div>
-        <div class="codex-craft-cell"><span><strong style="color:#0f766e">▲</strong> Paracas ➔ 🧶 <strong>Manto Ritual</strong></span></div>
-        <div class="codex-craft-cell"><span><strong style="color:#be123c">●</strong> Mochica ➔ 🏺 <strong>Huaco Retrato</strong></span></div>
-        <div class="codex-craft-cell"><span><strong style="color:#6b21a8">✦</strong> Inca ➔ ☀️ <strong>Cetro de Inti</strong></span></div>
-      </div>
-    `
+    html: relicsPageHtml()
   },
   {
     id: 'hoja_sellos',

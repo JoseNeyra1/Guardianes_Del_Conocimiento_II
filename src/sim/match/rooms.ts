@@ -93,7 +93,7 @@ export function refreshPlayerSolids(match: SimMatch): void {
 export function matchInteract(match: SimMatch, p: SimPlayer, facing = Math.PI / 2): RoomUse | null {
   const room = currentRoom(match);
   if (!room) return null;
-  return useRoom({ world: match.world, run: runOf(match, p), dungeon: match.dungeon, floor: match.floor, puzzle: match.puzzle }, room, p, facing);
+  return useRoom({ world: match.world, run: runOf(match, p), dungeon: match.dungeon, floor: match.floor, puzzle: match.puzzle, partySize: match.players.length }, room, p, facing);
 }
 
 /** ¿Hay combate en la sala? (combate o jefe sin limpiar: sin regenerar maná) */

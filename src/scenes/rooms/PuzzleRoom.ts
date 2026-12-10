@@ -31,7 +31,7 @@ export const PuzzleRoom: RoomHandler = {
     }
     else if (use.kind === 'puzzleChest') {
       gameEvents.emit('puzzle-solved', { by, kind: use.puzzleKind, mistakes: use.mistakes, quality: use.quality });
-      const times = use.resources > 1 ? ` ×${use.resources} (cooperativo)` : '';
+      const times = use.resources > 1 ? ` ×${use.resources}` : '';
       ctx.showToast(`⚒️ Recurso de forja ${RARITY_LABEL[use.quality]}${times} + 💰 ${use.gold} oro. Fórjalo en el campamento entre pisos.`);
       ctx.syncHud();
     }
@@ -41,7 +41,7 @@ export const PuzzleRoom: RoomHandler = {
   header(room) {
     return {
       title: `❓ Sala de Acertijo — ${room.puzzle ? PUZZLE_FORMATS[room.puzzle.kind].title : ''}`,
-      subtitle: `${room.puzzle?.nodes.length ?? 0} nodos + Pilar del problema [E] + Cofre central (altar)${DEBUG_MODE ? ' ([T] cambiar formato)' : ''}`
+      subtitle: `${room.puzzle?.board ? `Tablero ${room.puzzle.board.size}×${room.puzzle.board.size}` : `${room.puzzle?.nodes.length ?? 0} nodos`} + Pilar del problema [E] + Cofre central (altar)${DEBUG_MODE ? ' ([T] cambiar formato)' : ''}`
     };
   }
 };

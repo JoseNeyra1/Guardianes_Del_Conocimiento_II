@@ -1,6 +1,8 @@
 import type { DungeonRoom } from '../../rules/dungeonGenerator';
 import {
   NODE_LABELS,
+  breakStatue,
+  nazcaStep,
   placePedestalOnBase,
   pressSequentialButton,
   toggleBooleanTorch,
@@ -23,7 +25,7 @@ import {
   ROOM_INNER_Y,
   tileToWorld
 } from './layout';
-import { DOOR_SPOTS, pedestalStartSpots, roomDoorDirs, roomNodePositions } from './puzzleLayout';
+import { DOOR_SPOTS, nazcaCellAt, pedestalStartSpots, roomDoorDirs, roomNazcaLayout, roomNodePositions } from './puzzleLayout';
 
 /**
  * v0.11.4: LÓGICA DE LAS SALAS DE ACERTIJO (antes dentro de `game/PuzzleRoomSystem.ts`).
@@ -38,6 +40,8 @@ export const PROBLEM_PILLAR = { x: ROOM_CENTER_X, y: ROOM_CENTER_Y - 112 };
 export const PROBLEM_PILLAR_RECT: Rect = { x: PROBLEM_PILLAR.x - 19, y: PROBLEM_PILLAR.y + 2, w: 38, h: 26 };
 /** Cuerpo de un pedestal (34 × 34 centrado). */
 export const PEDESTAL_SIZE = 34;
+/** v0.22.1: cuerpo de una estatua del Altar de Sacrificio (en pie). */
+export const STATUE_BODY = { w: 40, h: 30, dy: 6 } as const;
 /** Cofre (y altar de validación) en el centro. */
 export const PUZZLE_CHEST = { x: ROOM_CENTER_X, y: ROOM_CENTER_Y + 10 };
 
@@ -126,6 +130,11 @@ export class PuzzleSim {
   solids(room: DungeonRoom): Rect[] {
     if (!room.puzzle) return [];
     const out: Rect[] = [PROBLEM_PILLAR_RECT];
+    if (room.puzzle.kind === 'ALTAR') {
+      roomNodePositions(room).forEach((n, i) => {
+        if (!room.puzzle!.broken[i]) out.push({ x: n.x - STATUE_BODY.w / 2, y: n.y + STATUE_BODY.dy - STATUE_BODY.h / 2, w: STATUE_BODY.w, h: STATUE_BODY.h });
+      });
+    }
     for (const p of this.pedestals) {
       if (p.carriedBy) continue;
       out.push({ x: p.x - PEDESTAL_SIZE / 2, y: p.y - PEDESTAL_SIZE / 2, w: PEDESTAL_SIZE, h: PEDESTAL_SIZE });
@@ -295,6 +304,8 @@ export class PuzzleSim {
     if (this.isNearChest(x, y)) {
       if (puzzle.kind === 'ANTORCHAS') this.report(validateBooleanTorches(puzzle), false);
       else if (puzzle.kind === 'PEDESTALES') this.report(validatePairsPedestals(puzzle), false);
+      else if (puzzle.kind === 'ALTAR') this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando rompas con tu arma las estatuas que no cumplen la regla.' });
+      else if (puzzle.kind === 'NAZCA') this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando traces la línea de la S a la E en el tablero.' });
       else this.fx({ k: 'toast', msg: 'El cofre se abrirá cuando pulses los interruptores en el orden correcto.' });
       return null;
     }
@@ -310,6 +321,11 @@ export class PuzzleSim {
       if (idx !== null) this.toggleTorch(puzzle, idx);
       return null;
     }
+    if (puzzle.kind === 'ALTAR') {
+      if (this.findNearestNode(room, x, y, PUZZLE_REACH.node) !== null) this.fx({ k: 'toast', msg: 'Las estatuas se rompen con tu arma (clic), no con [E].' });
+      return null;
+    }
+    if (puzzle.kind !== 'PEDESTALES') return null;
     // PEDESTALES: agarrar el pedestal más cercano
     const grab = this.nearestGrabbable(room, p.id, x, y);
     if (grab) {
@@ -373,12 +389,65 @@ export class PuzzleSim {
   swordHit(room: DungeonRoom, x: number, y: number, radius: number): boolean {
     const puzzle = room.puzzle;
     if (!puzzle || puzzle.solved) return false;
+    if (puzzle.kind === 'ALTAR') return this.hitStatue(room, puzzle, x, y, radius);
     if (puzzle.kind !== 'INTERRUPTORES' && puzzle.kind !== 'ANTORCHAS') return false;
     const idx = this.findNearestNode(room, x, y, radius + 20);
     if (idx === null) return false;
     if (puzzle.kind === 'INTERRUPTORES') this.triggerSequentialNode(puzzle, idx);
     else this.toggleTorch(puzzle, idx);
     return true;
+  }
+
+  /** v0.22.1 ALTAR: rompe la estatua en pie más cercana al golpe. */
+  private hitStatue(room: DungeonRoom, puzzle: PuzzleRoomState, x: number, y: number, radius: number): boolean {
+    let best = -1;
+    let bestD = radius + 24;
+    roomNodePositions(room).forEach((p, i) => {
+      if (puzzle.broken[i]) return;
+      const d = dist(x, y, p.x, p.y);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    if (best < 0) return false;
+    const res = breakStatue(puzzle, best);
+    if (!res.brokeNow) return false;
+    this.fx({ k: 'shake', ms: 90, intensity: 0.004 });
+    this.report(res);
+    return true;
+  }
+
+  /** v0.22.1 NAZCA: la baldosa que pisa `p`. */
+  private stepNazca(room: DungeonRoom, puzzle: PuzzleRoomState, p: SimPlayer): void {
+    const layout = roomNazcaLayout(room);
+    if (!layout) return;
+    const at = nazcaCellAt(layout, p.body.x, p.body.y);
+    if (at === 'edge') return;
+    const res = nazcaStep(puzzle, p.id, at);
+    switch (res.kind) {
+      case 'none':
+        return;
+      case 'start':
+        this.fx({ k: 'sfx', name: 'puzzleStepOk' });
+        this.fx({ k: 'toast', msg: 'La estela se enciende: traza tu línea hasta la E.' });
+        break;
+      case 'advance':
+        break;
+      case 'solved':
+        this.fx({ k: 'sfx', name: 'puzzleSolved' });
+        this.fx({ k: 'toast', msg: '¡Las líneas brillan! Cofre desbloqueado.' });
+        break;
+      case 'cancel':
+        this.fx({ k: 'toast', msg: res.reason });
+        break;
+      case 'mistake':
+        this.fx({ k: 'sfx', name: 'puzzleFail' });
+        this.fx({ k: 'shake', ms: 160, intensity: 0.008 });
+        this.fx({ k: 'toast', msg: `${res.reason} Vuelve a la S. Cofre: ${puzzle.chestTier}` });
+        break;
+    }
+    this.changed();
   }
 
   /** v0.13.4: el tiempo del acertijo corre una vez por paso (no una vez por jugador). */
@@ -402,6 +471,8 @@ export class PuzzleSim {
         this.triggerSequentialNode(puzzle, stepped);
       }
     }
+
+    if (puzzle.kind === 'NAZCA' && !puzzle.solved) this.stepNazca(room, puzzle, p);
 
     if (puzzle.kind !== 'PEDESTALES') return;
     for (const ped of this.pedestals) {

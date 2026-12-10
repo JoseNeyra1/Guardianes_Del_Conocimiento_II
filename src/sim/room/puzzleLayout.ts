@@ -141,3 +141,59 @@ export function pedestalStartSpots(
   while (out.length < count) out.push({ x: ROOM_CENTER_X - 300 + out.length * 70, y: ROOM_CENTER_Y + 150 });
   return out;
 }
+
+/** v0.22.1: lado de una baldosa de Nazca (px). */
+export const NAZCA_TILE = 56;
+/** Margen dentro de cada baldosa que no cuenta (evita pasar de una a otra por la esquina). */
+const NAZCA_DEAD = 8;
+
+export interface NazcaLayout {
+  x0: number;
+  y0: number;
+  size: number;
+  tile: number;
+}
+
+/**
+ * Dónde va el tablero de Nazca: a un lado del cofre (el pilar queda arriba), en el lado contrario
+ * a la puerta si la sala entra por este u oeste.
+ */
+export function nazcaBoardLayout(size: number, doors: readonly Direction[]): NazcaLayout {
+  const side = doors.includes('E') ? -1 : 1;
+  const span = size * NAZCA_TILE;
+  const cx = ROOM_CENTER_X + side * 260;
+  const cy = ROOM_CENTER_Y + 12;
+  return { x0: Math.round(cx - span / 2), y0: Math.round(cy - span / 2), size, tile: NAZCA_TILE };
+}
+
+export function roomNazcaLayout(room: {
+  doors: Partial<Record<Direction, string>>;
+  puzzle?: { board?: { size: number } };
+}): NazcaLayout | null {
+  const size = room.puzzle?.board?.size;
+  return size ? nazcaBoardLayout(size, roomDoorDirs(room)) : null;
+}
+
+/** Centro de la baldosa `cell`. */
+export function nazcaCellCenter(l: NazcaLayout, cell: number): { x: number; y: number } {
+  const r = Math.floor(cell / l.size);
+  const c = cell % l.size;
+  return { x: l.x0 + c * l.tile + l.tile / 2, y: l.y0 + r * l.tile + l.tile / 2 };
+}
+
+/**
+ * Baldosa bajo (x, y): el índice; 'edge' si está en el borde muerto de una baldosa (no cuenta);
+ * null si está fuera del tablero.
+ */
+export function nazcaCellAt(l: NazcaLayout, x: number, y: number): number | 'edge' | null {
+  const span = l.size * l.tile;
+  const dx = x - l.x0;
+  const dy = y - l.y0;
+  if (dx < 0 || dy < 0 || dx >= span || dy >= span) return null;
+  const c = Math.floor(dx / l.tile);
+  const r = Math.floor(dy / l.tile);
+  const lx = dx - c * l.tile;
+  const ly = dy - r * l.tile;
+  if (lx < NAZCA_DEAD || ly < NAZCA_DEAD || lx > l.tile - NAZCA_DEAD || ly > l.tile - NAZCA_DEAD) return 'edge';
+  return r * l.size + c;
+}

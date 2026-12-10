@@ -71,14 +71,19 @@ export function openPuzzleChest(ctx: RoomUseCtx, room: DungeonRoom, tier: ChestT
   const quality = qualityFromChestTier(tier);
   // v0.22.0: en cooperativo los errores son del grupo y el cofre da el doble (recurso y oro)
   const mult = (ctx.partySize ?? 1) > 1 ? 2 : 1;
-  for (let i = 0; i < mult; i++) addForgeResource(run, quality, ctx.floor);
+  // v0.22.1: el Altar de Sacrificio da más botín si se acierta y menos si se falla
+  const altar = room.puzzle?.kind === 'ALTAR' ? BALANCE.economy.altarSacrifice : null;
+  const altarFailed = Boolean(altar && room.puzzle?.failed);
+  const extra = altar && !altarFailed ? altar.winExtraResources : 0;
+  const goldMult = altar ? (altarFailed ? altar.failGoldMult : altar.winGoldMult) : 1;
+  for (let i = 0; i < mult * (1 + extra); i++) addForgeResource(run, quality, ctx.floor);
   const [gMin, gMax] = BALANCE.economy.chestGold.puzzle;
-  const gold = chestRng(ctx.dungeon, ctx.floor, room.id, 'puzzle').int(gMin, gMax) * mult;
+  const gold = Math.round(chestRng(ctx.dungeon, ctx.floor, room.id, 'puzzle').int(gMin, gMax) * goldMult) * mult;
   addGold(run, gold);
   run.counters.puzzlesSolved += 1;
   const mistakes = room.puzzle?.mistakes ?? 0;
   run.counters.puzzleMistakes += mistakes;
-  return { kind: 'puzzleChest', roomId: room.id, gold, quality, mistakes, puzzleKind: room.puzzle?.kind ?? '', resources: mult };
+  return { kind: 'puzzleChest', roomId: room.id, gold, quality, mistakes, puzzleKind: room.puzzle?.kind ?? '', resources: mult * (1 + extra) };
 }
 
 /** Santuario: +daño de espada (capa plana), cura y su hoja clave. */

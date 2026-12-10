@@ -1,5 +1,7 @@
+import { ALTAR } from './altar';
 import { ANTORCHAS } from './antorchas';
 import { INTERRUPTORES } from './interruptores';
+import { NAZCA } from './nazca';
 import { PEDESTALES } from './pedestales';
 import type { PuzzleFormatDef, PuzzleKind } from './types';
 
@@ -11,10 +13,12 @@ import type { PuzzleFormatDef, PuzzleKind } from './types';
 export const PUZZLE_FORMATS: Record<PuzzleKind, PuzzleFormatDef> = {
   INTERRUPTORES,
   ANTORCHAS,
-  PEDESTALES
+  PEDESTALES,
+  ALTAR,
+  NAZCA
 };
 
-/** Formatos que el generador sortea en las partidas normales. */
+/** Formatos que el generador sortea en las partidas normales (v0.22.1: Altar y Nazca solo con depuración hasta la 0.22.3). */
 export const ACTIVE_PUZZLE_KINDS: PuzzleKind[] = ['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES'];
 
 /** Todos los formatos (también los que aún solo salen con la depuración). */

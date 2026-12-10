@@ -107,7 +107,11 @@ function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp, by?: string):
         toast(match, '[DEBUG] No hay salas de acertijo en este piso.');
         return;
       }
-      if (op.kind && room.puzzle!.kind !== op.kind) room.puzzle = createPuzzleInstance(op.kind, `${room.puzzle!.seed}_dbg_${op.kind}`);
+      // Una sala nueva con su cofre cerrado (con 5 formatos y 3 salas, la depuración reutiliza salas)
+      if (op.kind && (room.puzzle!.kind !== op.kind || room.chestOpened)) {
+        room.puzzle = createPuzzleInstance(op.kind, `${room.puzzle!.seed}_dbg_${op.kind}_t${world.tick}`);
+        room.chestOpened = false;
+      }
       room.discovered = true;
       goToRoom(match, flow, room.id, null);
       toast(match, `[DEBUG] A una sala de acertijo (${room.puzzle!.kind}).`);

@@ -7,9 +7,10 @@
 import WebSocket from 'ws';
 import * as game from '../dist-server/game.mjs';
 
-const { MSG, PROTOCOL_VERSION, BTN, encode, decodeServer, createMatch, addMatchPlayer, applySnapshot, runOf, roomNodePositions, PUZZLE_CHEST } = game;
+const { MSG, PROTOCOL_VERSION, BTN, encode, decodeServer, createMatch, addMatchPlayer, applySnapshot, runOf, roomNodePositions, roomNazcaLayout, nazcaCellCenter, PUZZLE_CHEST } = game;
 const URL = `ws://localhost:${process.env.GAME_PORT ?? 3001}/ws`;
-const KINDS = ['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES'];
+// v0.22.1: también el Altar de Sacrificio y las Líneas de Nazca (solo salen con la depuración)
+const KINDS = ['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES', 'ALTAR', 'NAZCA'];
 const LIMIT_MS = 120000;
 
 const results = {};
@@ -123,6 +124,13 @@ async function pressE(st, aim = Math.PI / 2) {
   await sleep(120);
 }
 
+async function attack(st, aim) {
+  st.send({ t: MSG.input, cmds: [{ seq: ++st.seq, moveX: 0, moveY: 0, aim, held: 0, pressed: BTN.attack, released: 0 }] });
+  await sleep(120);
+  cmd(st, 0, 0, 0, aim);
+  await sleep(450);
+}
+
 async function waitFor(fn, ms = 6000) {
   const t = Date.now();
   while (Date.now() - t < ms) {
@@ -158,12 +166,28 @@ async function solve(st, kind) {
       await pressE(st, -Math.PI / 2);
     }
     await openChest(st);
+  } else if (kind === 'ALTAR') {
+    for (let i = 0; i < nodes.length; i++) {
+      if (pz.expectedLit[i]) continue;
+      await walkTo(st, nodes[i].x, nodes[i].y + 56, 10);
+      await attack(st, -Math.PI / 2);
+    }
+  } else if (kind === 'NAZCA') {
+    const l = roomNazcaLayout(room);
+    for (const cell of pz.board.path) {
+      const c = nazcaCellCenter(l, cell);
+      await walkTo(st, c.x, c.y, 6);
+    }
   } else {
     for (let i = 0; i < nodes.length; i++) {
       const want = pz.pedestals.find((q) => q.conceptId === pz.nodes[i].entityId);
       const ped = st.match.puzzle.pedestals.find((q) => q.id === want.id);
-      await walkTo(st, ped.x, ped.y + 44, 12);
-      await pressE(st, -Math.PI / 2);
+      // Se acerca por abajo, arriba o los lados hasta agarrarlo
+      for (const [ox, oy, aim] of [[0, 44, -Math.PI / 2], [0, -44, Math.PI / 2], [44, 0, Math.PI], [-44, 0, 0]]) {
+        await walkTo(st, ped.x + ox, ped.y + oy, 12);
+        await pressE(st, aim);
+        if (st.match.puzzle.pedestals.find((q) => q.id === want.id)?.carriedBy) break;
+      }
       if (!st.match.puzzle.pedestals.find((q) => q.id === want.id)?.carriedBy) {
         res.why = `no agarró ${want.relicName}`;
         break;
@@ -179,9 +203,12 @@ async function solve(st, kind) {
     await openChest(st);
     await waitFor(() => roomOf(st)?.chestOpened, 3000);
   }
+  await sleep(800);
   res.chestOpened = !!roomOf(st)?.chestOpened;
+  res.bag = runOf(st.match, meOf(st)).resources.length;
   res.resources = runOf(st.match, meOf(st)).resources.length - resourcesBefore;
-  res.ok = res.solved && res.chestOpened && res.resources === 2;
+  // En coop el cofre da el doble; el altar acertado, un recurso más (×2 en coop)
+  res.ok = res.solved && res.chestOpened && res.mistakes === 0 && res.resources === (kind === 'ALTAR' ? 4 : 2);
   return res;
 }
 
@@ -200,6 +227,6 @@ for (const kind of KINDS) {
   console.log(JSON.stringify(r));
 }
 const fine = all.length === KINDS.length && all.every((r) => r.ok);
-console.log(fine ? 'OK: las 3 salas resueltas por el servidor (cofre ×2 en coop)' : 'FALLÓ');
+console.log(fine ? `OK: las ${KINDS.length} salas resueltas por el servidor (cofre ×2 en coop)` : 'FALLÓ');
 console.log('avisos:', [...new Set(host.toasts)].slice(-12).join(' | '));
 process.exit(fine ? 0 : 1);

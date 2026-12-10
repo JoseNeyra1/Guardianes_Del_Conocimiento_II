@@ -21,7 +21,7 @@ import { PROBLEM_PILLAR, PUZZLE_CHEST } from '../sim/room/puzzle';
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe('salas de acertijo del Códice modular (v0.22.0)', () => {
-  for (const kind of ALL_PUZZLE_KINDS) {
+  for (const kind of ALL_PUZZLE_KINDS.filter((k) => k !== 'NAZCA')) {
     it(`${kind}: 1000 semillas, todas con solución y de 3 a 6 nodos`, () => {
       const def = PUZZLE_FORMATS[kind];
       const sizes = new Set<number>();

@@ -3,7 +3,7 @@ import type { DungeonRoom } from '../rules/dungeonGenerator';
 import { NODE_LABELS, PUZZLE_FORMATS, type MovablePedestalState, type PuzzleRoomState } from '../rules/puzzleRules';
 import type { SimPlayer } from '../sim/player/playerSim';
 import { PROBLEM_PILLAR, PUZZLE_CHEST, type PuzzleSim } from '../sim/room/puzzle';
-import { roomNodePositions } from '../sim/room/puzzleLayout';
+import { nazcaCellCenter, roomNazcaLayout, roomNodePositions } from '../sim/room/puzzleLayout';
 import { ROOM_CENTER_X, ROOM_CENTER_Y } from './roomGeometry';
 import { hideNoteBanner, openPuzzleNoteModal } from '../ui/codexModal';
 
@@ -34,6 +34,10 @@ export class PuzzleRoomSystem {
   private objects: Phaser.GameObjects.GameObject[] = [];
   private nodeGraphics: Phaser.GameObjects.Graphics[] = [];
   private nodeStatusTexts: Phaser.GameObjects.Text[] = [];
+  private nodeGlyphTexts: Phaser.GameObjects.Text[] = [];
+  /** v0.22.1: tablero de Nazca (baldosas y estela). */
+  private boardGraphics: Phaser.GameObjects.Graphics | null = null;
+  private boardTexts: Phaser.GameObjects.Text[] = [];
   private problemPillarLabel: Phaser.GameObjects.Text | null = null;
   private chestSprite: Phaser.GameObjects.Image | null = null;
   private chestLabel: Phaser.GameObjects.Text | null = null;
@@ -55,6 +59,9 @@ export class PuzzleRoomSystem {
     this.objects = [];
     this.nodeGraphics = [];
     this.nodeStatusTexts = [];
+    this.nodeGlyphTexts = [];
+    this.boardGraphics = null;
+    this.boardTexts = [];
     this.problemPillarLabel = null;
     this.chestSprite = null;
     this.chestLabel = null;
@@ -169,8 +176,31 @@ export class PuzzleRoomSystem {
         .setDepth(5);
 
       this.nodeStatusTexts[idx] = statusTxt;
+      this.nodeGlyphTexts[idx] = glyphTxt;
       this.objects.push(romanTxt, glyphTxt, statusTxt);
     });
+
+    // 3b. v0.22.1 NAZCA: el tablero con sus glifos (la estela se pinta en refreshVisuals)
+    const layout = roomNazcaLayout(room);
+    if (puzzle.board && layout) {
+      this.boardGraphics = this.scene.add.graphics().setDepth(2);
+      this.objects.push(this.boardGraphics);
+      puzzle.board.cells.forEach((cell, i) => {
+        const c = nazcaCellCenter(layout, i);
+        const special = i === puzzle.board!.start || i === puzzle.board!.end;
+        const t = this.scene.add
+          .text(c.x, c.y, cell.symbol, {
+            fontFamily: special ? 'Georgia, serif' : 'Segoe UI Symbol, sans-serif',
+            fontSize: special ? '22px' : '24px',
+            fontStyle: 'bold',
+            color: cell.color
+          })
+          .setOrigin(0.5)
+          .setDepth(4);
+        this.boardTexts.push(t);
+        this.objects.push(t);
+      });
+    }
 
     // 4. En PEDESTALES, las reliquias que se cargan (la posición la lleva la simulación)
     if (puzzle.kind === 'PEDESTALES') {
@@ -206,8 +236,9 @@ export class PuzzleRoomSystem {
 
   private getChestCaption(room: DungeonRoom, puzzle: PuzzleRoomState): string {
     if (room.chestOpened) return 'Cofre Abierto';
+    if (puzzle.solved && puzzle.failed) return `🔓 Abrir Cofre ${puzzle.chestTier} (empobrecido) [E]`;
     if (puzzle.solved) return `🔓 Abrir Cofre ${puzzle.chestTier} [E]`;
-    if (puzzle.kind === 'INTERRUPTORES') return `🔒 Cofre (${puzzle.chestTier})`;
+    if (puzzle.kind !== 'ANTORCHAS' && puzzle.kind !== 'PEDESTALES') return `🔒 Cofre (${puzzle.chestTier})`;
     return `🔒 Cofre (${puzzle.chestTier})\n⚙️ Validar [E]`;
   }
 
@@ -230,6 +261,30 @@ export class PuzzleRoomSystem {
         sg.lineStyle(3, active ? 0x4ade80 : 0x38bdf8, 1);
         sg.strokeRect(pos.x - 40, pos.y - 40, 80, 80);
         st.setText(active ? `✔ Orden #${orderIdx + 1}` : 'Pisar / [E]').setColor(active ? '#86efac' : '#cbd5e1');
+      } else if (puzzle.kind === 'ALTAR') {
+        // v0.22.1: estatua de piedra en pie, o escombros
+        const broken = puzzle.broken[idx];
+        sg.fillStyle(0x000000, 0.28);
+        sg.fillEllipse(pos.x, pos.y + 26, 64, 16);
+        if (broken) {
+          sg.fillStyle(0x57534e, 1);
+          sg.fillRect(pos.x - 26, pos.y + 12, 18, 10);
+          sg.fillRect(pos.x - 4, pos.y + 16, 22, 8);
+          sg.fillRect(pos.x + 14, pos.y + 8, 12, 12);
+          sg.fillStyle(0x78716c, 1);
+          sg.fillRect(pos.x - 14, pos.y + 4, 14, 10);
+        } else {
+          sg.fillStyle(0x44403c, 1);
+          sg.fillRect(pos.x - 22, pos.y + 10, 44, 16);
+          sg.fillStyle(0x78716c, 1);
+          sg.fillRect(pos.x - 18, pos.y - 30, 36, 42);
+          sg.fillStyle(0xa8a29e, 1);
+          sg.fillRect(pos.x - 18, pos.y - 30, 36, 5);
+          sg.lineStyle(2, 0x292524, 1);
+          sg.strokeRect(pos.x - 18, pos.y - 30, 36, 42);
+        }
+        this.nodeGlyphTexts[idx]?.setAlpha(broken ? 0.35 : 1).setPosition(pos.x, broken ? pos.y + 10 : pos.y - 10);
+        st.setText(broken ? '💥 Rota' : '🗿 En pie').setColor(broken ? '#a8a29e' : '#e7e5e4');
       } else if (puzzle.kind === 'ANTORCHAS') {
         const lit = puzzle.lit[idx];
         sg.fillStyle(0x110c15, 1);
@@ -257,6 +312,36 @@ export class PuzzleRoomSystem {
         st.setText(hasPedestal ? 'Pilar encajado' : `Base ${NODE_LABELS[idx]}`).setColor(hasPedestal ? '#7dd3fc' : '#cbd5e1');
       }
     });
+
+    const layout = roomNazcaLayout(room);
+    if (this.boardGraphics && puzzle.board && layout) {
+      const g = this.boardGraphics;
+      const b = puzzle.board;
+      const trail = new Set(puzzle.trail);
+      g.clear();
+      g.fillStyle(0x1c1917, 0.9);
+      g.fillRect(layout.x0 - 6, layout.y0 - 6, layout.size * layout.tile + 12, layout.size * layout.tile + 12);
+      b.cells.forEach((_, i) => {
+        const c = nazcaCellCenter(layout, i);
+        const special = i === b.start || i === b.end;
+        const lit = trail.has(i);
+        g.fillStyle(lit ? 0x854d0e : special ? 0x3f3a2e : 0x57534e, 1);
+        g.fillRect(c.x - layout.tile / 2 + 2, c.y - layout.tile / 2 + 2, layout.tile - 4, layout.tile - 4);
+        g.lineStyle(2, lit ? 0xfacc15 : special ? 0xfde68a : 0x292524, 1);
+        g.strokeRect(c.x - layout.tile / 2 + 2, c.y - layout.tile / 2 + 2, layout.tile - 4, layout.tile - 4);
+      });
+      const line = puzzle.trail;
+      if (line.length > 1) {
+        g.lineStyle(6, 0xfde047, 0.85);
+        g.beginPath();
+        line.forEach((cell, k) => {
+          const c = nazcaCellCenter(layout, cell);
+          if (k === 0) g.moveTo(c.x, c.y);
+          else g.lineTo(c.x, c.y);
+        });
+        g.strokePath();
+      }
+    }
 
     if (this.chestSprite && this.chestLabel) {
       this.chestSprite.setTexture(this.chestTexture(room, puzzle));

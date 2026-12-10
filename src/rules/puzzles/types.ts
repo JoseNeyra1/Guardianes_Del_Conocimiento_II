@@ -9,7 +9,7 @@ import type { SeededRng } from '../prng';
  */
 
 /** Formatos de sala. 0.22.0 trae los 3 de siempre en el molde nuevo; 0.22.1–0.22.3 suman los demás. */
-export type PuzzleKind = 'INTERRUPTORES' | 'ANTORCHAS' | 'PEDESTALES';
+export type PuzzleKind = 'INTERRUPTORES' | 'ANTORCHAS' | 'PEDESTALES' | 'ALTAR' | 'NAZCA';
 
 export type ChestTier = 'EPICO' | 'RARO' | 'COMUN';
 
@@ -41,6 +41,24 @@ export interface MovablePedestalState {
   floorY?: number;
 }
 
+/** v0.22.1: una baldosa del tablero de Nazca. `ok`: cumple la regla (forma parte del camino). */
+export interface NazcaCell {
+  entityId: string | null;
+  symbol: string;
+  color: string;
+  ok: boolean;
+}
+
+/** v0.22.1: tablero de Nazca (lado × lado baldosas, índice = fila × lado + columna). */
+export interface NazcaBoard {
+  size: number;
+  cells: NazcaCell[];
+  start: number;
+  end: number;
+  /** Un camino válido (el generado). Hay que pisar todas las baldosas `ok`; otro orden también vale. */
+  path: number[];
+}
+
 export interface PuzzleRoomState {
   kind: PuzzleKind;
   seed: string;
@@ -58,6 +76,14 @@ export interface PuzzleRoomState {
   criterionId?: string;
   // PEDESTALES: reliquias que se cargan (las de más son distractores)
   pedestals: MovablePedestalState[];
+  // ALTAR (v0.22.1): estatuas rotas; `expectedLit` dice cuáles deben quedar en pie. Una sola oportunidad
+  broken: boolean[];
+  /** ALTAR: se rompió una que debía quedar (el cofre se abre, pero empobrecido). */
+  failed: boolean;
+  // NAZCA (v0.22.1): el tablero, la estela pisada y quién la va trazando
+  board?: NazcaBoard;
+  trail: number[];
+  trailBy: string | null;
   /** Opciones de más (M − K): reliquias sobrantes en PEDESTALES, antorchas que no van en ANTORCHAS. */
   distractors: number;
   /** Regla «avisar y rellenar»: se completó con otras fichas o se cambió a un formato básico. */
@@ -69,7 +95,7 @@ export interface PuzzleRoomState {
 
 /** Lo que arma cada formato (el resto del estado lo completa `createPuzzleInstance`). */
 export type PuzzleBuild = Pick<PuzzleRoomState, 'noteTitle' | 'noteText' | 'nodes'> &
-  Partial<Pick<PuzzleRoomState, 'expectedSequence' | 'expectedLit' | 'criterionId' | 'pedestals' | 'distractors'>>;
+  Partial<Pick<PuzzleRoomState, 'expectedSequence' | 'expectedLit' | 'criterionId' | 'pedestals' | 'distractors' | 'board'>>;
 
 export interface PuzzleFormatDef {
   kind: PuzzleKind;

@@ -15,6 +15,24 @@ Reglas para versionar:
 
 ---
 
+## [0.22.1] — alpha 0.22.1 — 2026-12-10
+
+Segunda fase del **Códice modular** (rama `codice-0.22`): dos formatos nuevos, el **Altar de Sacrificio** y las **Líneas de Nazca**. Por ahora solo salen con la depuración (orden `puzzleRoom` o [T] en la sala); las partidas normales siguen con Interruptores, Antorchas y Pedestales hasta la 0.22.3. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Añadido
+- **Altar de Sacrificio** (`rules/puzzles/altar.ts`): de 3 a 6 estatuas con glifos alrededor del cofre. Hay que **romper con el arma** (espada, maza, balas) las que **no** cumplen la regla de la nota y dejar en pie las que sí. **Una sola oportunidad:** romper una que debía quedar abre el cofre en COMÚN y empobrecido; acertar lo abre en ÉPICO con más botín. Las estatuas en pie frenan al jugador.
+- **Líneas de Nazca** (`rules/puzzles/nazca.ts`): tablero de 4×4 o 5×5 a un lado del cofre (al lado contrario de la puerta este u oeste). Al pisar la **S** se enciende la estela; hay que llegar a la **E** en línea recta (sin diagonales), pisando **todas** las baldosas de culturas que cumplen la regla y ninguna otra. Pisar una prohibida, cruzar la propia estela o llegar a la E sin haberlas pisado todas cuenta como error y reinicia. Salir del tablero o ir en diagonal borra la estela sin contar error. El tablero se genera al revés (primero el camino, luego el relleno), así que siempre tiene solución.
+- Economía provisional del altar en `balanceConfig.ts` (`altarSacrifice`): acertar da oro ×1,5 y un recurso de forja más; fallar da la mitad de oro. Se ajusta cuando cambie la economía de cofres.
+- `src/__tests__/codexPuzzles2.test.ts`: 1000 semillas de cada formato nuevo, una sola oportunidad del altar, errores de Nazca, posición del tablero y botín del altar.
+- `tools/puzzleBot.mjs` también rompe estatuas y traza Nazca contra el servidor (las 5 salas, sin errores).
+
+### Cambiado
+- La hoja clave «Mapa de Regiones y Eras» sirve también para el Altar y Nazca.
+- El aviso del cofre muestra cuántos recursos da (×2 en coop, más en el altar acertado).
+
+### Corregido
+- La orden de depuración `puzzleRoom` reutiliza salas (hay 3 salas y 5 formatos): ahora arma un acertijo nuevo y vuelve a cerrar el cofre si ya estaba abierto.
+
 ## [0.22.0] — alpha 0.22 — 2026-12-10
 
 Primera fase del **Códice modular** (etapa 0.22, rama `codice-0.22`). Las salas de acertijo dejan de estar fijas en 4 culturas y 4 espacios: ahora se arman con las fichas del Códice, tienen de 3 a 6 nodos y pueden traer distractores. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

@@ -1,5 +1,6 @@
 import { CODEX_ENTITIES, type CodexEntity } from '../data/codexEntities';
 import { SeededRng } from './prng';
+import { isOrthogonalStep } from './puzzles/nazca';
 import { BASIC_PUZZLE_KIND, PUZZLE_FORMATS } from './puzzles/registry';
 import { MAX_NODES, MIN_NODES, type ChestTier, type PuzzleKind, type PuzzleRoomState } from './puzzles/types';
 
@@ -66,6 +67,10 @@ export function createPuzzleInstance(kind: PuzzleKind, seed: string, opts: Puzzl
         expectedLit: [],
         lit: built.nodes.map(() => false),
         pedestals: [],
+        broken: built.nodes.map(() => false),
+        failed: false,
+        trail: [],
+        trailBy: null,
         distractors: 0,
         solved: false,
         mistakes: 0,
@@ -181,4 +186,93 @@ export function validatePairsPedestals(state: PuzzleRoomState): PuzzleActionResu
     mistakeNow: true,
     progressText: `¡Hay reliquias en la base equivocada! Consulta el Códice [TAB]. Cofre: ${state.chestTier}`
   };
+}
+
+/**
+ * v0.22.1 ALTAR: rompe la estatua `idx`. Una sola oportunidad: si debía quedar en pie, el altar
+ * falla (el cofre se abre en COMÚN, empobrecido); si con esta ya no queda ninguna de las que
+ * sobraban, se resuelve (ÉPICO y más botín).
+ */
+export function breakStatue(state: PuzzleRoomState, idx: number): PuzzleActionResult & { brokeNow: boolean } {
+  const none = { solvedNow: false, mistakeNow: false, progressText: '', brokeNow: false };
+  if (state.solved || state.kind !== 'ALTAR' || idx < 0 || idx >= state.broken.length || state.broken[idx]) return none;
+  state.broken[idx] = true;
+  if (state.expectedLit[idx]) {
+    state.failed = true;
+    state.solved = true;
+    state.mistakes = 1;
+    state.chestTier = 'COMUN';
+    return {
+      solvedNow: false,
+      mistakeNow: true,
+      brokeNow: true,
+      progressText: `¡${state.nodes[idx].shortName} debía quedar en pie! Los dioses se enojan: el cofre se abre empobrecido (COMÚN).`
+    };
+  }
+  const left = state.expectedLit.filter((keep, i) => !keep && !state.broken[i]).length;
+  if (left === 0) {
+    state.solved = true;
+    state.chestTier = 'EPICO';
+    return { solvedNow: true, mistakeNow: false, brokeNow: true, progressText: '¡Sacrificio aceptado! El cofre se abre con más botín.' };
+  }
+  return { solvedNow: false, mistakeNow: false, brokeNow: true, progressText: `Estatua rota. Faltan ${left}.` };
+}
+
+/** Lo que pasó al pisar una baldosa de Nazca. */
+export type NazcaStepResult =
+  | { kind: 'none' }
+  | { kind: 'start' }
+  | { kind: 'advance' }
+  | { kind: 'solved' }
+  /** Se borra la estela sin contar error (salir del tablero o moverse en diagonal). */
+  | { kind: 'cancel'; reason: string }
+  | { kind: 'mistake'; reason: string };
+
+function nazcaMistake(state: PuzzleRoomState, reason: string): NazcaStepResult {
+  state.trail = [];
+  state.trailBy = null;
+  state.mistakes += 1;
+  state.chestTier = computeChestTier(state.mistakes);
+  return { kind: 'mistake', reason };
+}
+
+/**
+ * v0.22.1 NAZCA: el jugador `by` está sobre la baldosa `cell` (null: fuera del tablero).
+ * Pisar la S (re)empieza la estela; solo cuenta la estela de quien la empezó.
+ */
+export function nazcaStep(state: PuzzleRoomState, by: string, cell: number | null): NazcaStepResult {
+  const b = state.board;
+  if (state.solved || state.kind !== 'NAZCA' || !b) return { kind: 'none' };
+  if (cell === b.start) {
+    const mine = state.trailBy === by && state.trail.length > 0;
+    if (mine && state.trail.length > 1) return nazcaMistake(state, '¡Cruzaste tu propia estela!');
+    if (mine) return { kind: 'none' };
+    // Cualquiera que pise la S empieza (o retoma) la estela
+    state.trail = [b.start];
+    state.trailBy = by;
+    return { kind: 'start' };
+  }
+  if (state.trailBy !== by || state.trail.length === 0) return { kind: 'none' };
+  if (cell === null) {
+    state.trail = [];
+    state.trailBy = null;
+    return { kind: 'cancel', reason: 'Saliste del tablero: la estela se borra. Vuelve a pisar la S.' };
+  }
+  const last = state.trail[state.trail.length - 1];
+  if (cell === last) return { kind: 'none' };
+  if (!isOrthogonalStep(last, cell, b.size)) {
+    state.trail = [];
+    state.trailBy = null;
+    return { kind: 'cancel', reason: 'Sin diagonales: la estela se borra. Vuelve a pisar la S.' };
+  }
+  if (state.trail.includes(cell)) return nazcaMistake(state, '¡Cruzaste tu propia estela!');
+  if (!b.cells[cell].ok) return nazcaMistake(state, `¡Esa baldosa (${b.cells[cell].symbol}) no cumple la regla!`);
+  state.trail.push(cell);
+  if (cell === b.end) {
+    const need = b.cells.filter((c) => c.ok).length;
+    if (state.trail.length < need) return nazcaMistake(state, `Llegaste a la meta sin pisar todas las baldosas (${state.trail.length}/${need}).`);
+    state.solved = true;
+    return { kind: 'solved' };
+  }
+  return { kind: 'advance' };
 }

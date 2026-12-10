@@ -18,10 +18,12 @@ import {
   createMatch,
   createPlayer,
   createWorld,
+  altarVerdict,
   kitOf,
   runOf,
   setPlayerBounds,
   spawnEnemy,
+  damageEnemy,
   type ClassFx,
   type SimPlayer,
   type SimWorld
@@ -94,14 +96,12 @@ describe('curandero: catálogo', () => {
     expect(c.description).toContain('Gracia ☀ cura y Condena ☾ daña');
   });
 
-  it('v0.23.1: la urna y los espejos ya se ofrecen; el atado y el juicio todavía no', () => {
-    expect(isSkillImplemented('urna')).toBe(true);
-    expect(isSkillImplemented('espejos')).toBe(true);
-    expect(isSkillImplemented('atado')).toBe(false);
-    expect(isSkillImplemented('altar')).toBe(false);
-    expect(choosableSkillsOf('curandero')).toEqual(['urna', 'espejos']);
+  it('v0.23.2: las 4 habilidades están hechas; el juicio es la definitiva (no se elige)', () => {
+    for (const id of CLASS_BY_ID.curandero.skills) expect(isSkillImplemented(id)).toBe(true);
+    expect(choosableSkillsOf('curandero')).toEqual(['urna', 'atado', 'espejos']);
     const run = createRunState('curandero');
-    expect([...skillChoiceOptions(run)].sort()).toEqual(['espejos', 'urna']);
+    expect([...skillChoiceOptions(run)].sort()).toEqual(['atado', 'espejos', 'urna']);
+    expect(SKILL_BY_ID.altar.requiresFullMana).toBe(true);
   });
 });
 
@@ -447,5 +447,196 @@ describe('curandero: [F] Espejos de Agua (v0.23.1)', () => {
     kit.clear();
     expect(kit.sim.mirrors).toHaveLength(0);
     expect(kit.sim.urns).toHaveLength(0);
+  });
+});
+
+describe('curandero: [R] Atado de Cera (v0.23.2)', () => {
+  const A = BALANCE.healer.atado;
+
+  function aimAt(kit: HealerKitSim, x: number, y: number): void {
+    const p = kit.player.body;
+    kit.aim = Math.atan2(y - p.y, x - p.x);
+    kit.aimDist = Math.hypot(x - p.x, y - p.y);
+  }
+
+  it('sobre un aliado: 10 de maná, lo cura 5/s y cuesta 6 de maná/s', () => {
+    const { w, kit, run, ally, allyRun } = rig();
+    unlock(run, 'atado');
+    allyRun.hp = 40;
+    aimAt(kit, ally.body.x + 20, ally.body.y);
+    kit.skillDown('atado');
+    expect(kit.sim.links).toEqual([expect.objectContaining({ kind: 'ally', id: 'aliado' })]);
+    expect(run.mana).toBe(120 - 10);
+    tick(w, kit, 1000);
+    expect(allyRun.hp).toBe(45);
+    expect(run.mana).toBeCloseTo(120 - 10 - 6, 0);
+  });
+
+  it('sobre un enemigo: recibe +20 % de daño (+25 % en Tier II)', () => {
+    for (const tier2 of [false, true]) {
+      const { w, kit, run } = rig();
+      unlock(run, 'atado', tier2);
+      const e = spawnEnemy(w, 500, 400, 'melee');
+      aimAt(kit, 500, 400);
+      kit.skillDown('atado');
+      tick(w, kit, 50);
+      const hp = e.hp;
+      damageEnemy(w, e, 20, 500, 300, 0);
+      expect(hp - e.hp).toBe(tier2 ? 25 : 24);
+    }
+  });
+
+  it('el enemigo atado suelta 1 orbe por cada 10 de vida y el orbe cura 4 al que pasa cerca', () => {
+    const { w, kit, run, ally, allyRun } = rig();
+    unlock(run, 'atado');
+    const e = spawnEnemy(w, 500, 250, 'melee');
+    aimAt(kit, 500, 250);
+    kit.skillDown('atado');
+    tick(w, kit, 50);
+    damageEnemy(w, e, 21, 500, 300, 0);
+    tick(w, kit, 50);
+    // 21 × 1,2 = 25 → 2 orbes (quedan 5 para el próximo)
+    expect(kit.sim.orbs).toHaveLength(2);
+    allyRun.hp = 40;
+    ally.body.x = kit.sim.orbs[0].x;
+    ally.body.y = kit.sim.orbs[0].y;
+    tick(w, kit, 50);
+    expect(allyRun.hp).toBeGreaterThanOrEqual(44);
+    expect(kit.sim.orbs.length).toBeLessThan(2);
+  });
+
+  it('los orbes se apagan a los 6 s', () => {
+    const { w, kit, run } = rig();
+    unlock(run, 'atado');
+    const e = spawnEnemy(w, 700, 250, 'melee');
+    aimAt(kit, 700, 250);
+    kit.skillDown('atado');
+    tick(w, kit, 50);
+    damageEnemy(w, e, 10, 700, 200, 0);
+    tick(w, kit, 50);
+    expect(kit.sim.orbs).toHaveLength(1);
+    // Que no lo recoja nadie: el curandero lejos (también se corta el atado)
+    kit.player.body.x = 200;
+    kit.player.body.y = 600;
+    tick(w, kit, A.orbMs + 100);
+    expect(kit.sim.orbs).toHaveLength(0);
+  });
+
+  it('lanzarlo a otro objetivo mueve el vínculo; al vacío lo corta', () => {
+    const { w, kit, run, ally } = rig();
+    unlock(run, 'atado');
+    const e = spawnEnemy(w, 300, 250, 'melee');
+    aimAt(kit, ally.body.x, ally.body.y);
+    kit.skillDown('atado');
+    tick(w, kit, SKILL_BY_ID.atado.cooldownMs + 20);
+    aimAt(kit, e.body.x, e.body.y);
+    kit.skillDown('atado');
+    expect(kit.sim.links).toEqual([expect.objectContaining({ kind: 'enemy', id: e.id })]);
+    tick(w, kit, SKILL_BY_ID.atado.cooldownMs + 20);
+    const mana = run.mana;
+    aimAt(kit, 300, 650);
+    kit.skillDown('atado');
+    expect(kit.sim.links).toHaveLength(0);
+    expect(run.mana).toBe(mana);
+  });
+
+  it('se corta lejos (más de 520 px) o sin maná', () => {
+    const { w, kit, run, ally } = rig();
+    unlock(run, 'atado');
+    aimAt(kit, ally.body.x, ally.body.y);
+    kit.skillDown('atado');
+    ally.body.x = 300 + A.breakRange + 30;
+    tick(w, kit, 50);
+    expect(kit.sim.links).toHaveLength(0);
+    ally.body.x = 500;
+    tick(w, kit, SKILL_BY_ID.atado.cooldownMs + 20);
+    kit.skillDown('atado');
+    expect(kit.sim.links).toHaveLength(1);
+    run.mana = 1;
+    tick(w, kit, 500);
+    expect(kit.sim.links).toHaveLength(0);
+  });
+});
+
+describe('curandero: [X] Juicio del Altar (v0.23.2)', () => {
+  const J = BALANCE.healer.altar;
+
+  function charge(kit: HealerKitSim, ...c: ('gracia' | 'condena')[]): void {
+    kit.sim.charges = [...c];
+  }
+
+  it('el juicio sale de las 3 cargas', () => {
+    expect(altarVerdict(['gracia', 'gracia'])).toBeNull();
+    expect(altarVerdict(['gracia', 'gracia', 'gracia'])).toBe('milagro');
+    expect(altarVerdict(['condena', 'condena', 'condena'])).toBe('supay');
+    expect(altarVerdict(['gracia', 'condena', 'gracia'])).toBe('sincretismo');
+  });
+
+  it('sin 3 cargas o sin el maná lleno no se usa (y no gasta nada)', () => {
+    const { w, kit, run } = rig();
+    unlock(run, 'altar');
+    charge(kit, 'gracia', 'gracia');
+    kit.skillDown('altar');
+    expect(run.mana).toBe(120);
+    expect(fxOf(w).some((f) => f.k === 'toast')).toBe(true);
+    charge(kit, 'gracia', 'gracia', 'gracia');
+    run.mana = 100;
+    kit.skillDown('altar');
+    expect(kit.sim.charges).toHaveLength(3);
+    expect(run.mana).toBe(100);
+  });
+
+  it('☀☀☀ Milagro del Inti: cura 60 en el área, da 2 s de invulnerabilidad, vacía el maná y borra las cargas', () => {
+    const { kit, run, ally, allyRun } = rig();
+    unlock(run, 'altar');
+    charge(kit, 'gracia', 'gracia', 'gracia');
+    ally.body.x = 300 + 150;
+    allyRun.hp = 20;
+    run.hp = 20;
+    kit.skillDown('altar');
+    expect(allyRun.hp).toBe(80);
+    expect(run.hp).toBe(80);
+    expect(ally.state.status.has(STATUS_TAG.immune)).toBe(true);
+    expect(run.mana).toBe(0);
+    expect(kit.sim.charges).toEqual([]);
+  });
+
+  it('☾☾☾ Ira del Supay: inmoviliza 1,5 s y hace 20 cada 0,5 s durante 3 s (120)', () => {
+    const { w, kit, run } = rig();
+    unlock(run, 'altar');
+    charge(kit, 'condena', 'condena', 'condena');
+    const e = spawnEnemy(w, 400, 400, 'melee');
+    e.hp = 500;
+    const out = spawnEnemy(w, 700, 400, 'melee');
+    const hpOut = out.hp;
+    kit.skillDown('altar');
+    expect(e.status.has(STATUS_TAG.stunned)).toBe(true);
+    tick(w, kit, J.supayMs + 100);
+    expect(e.hp).toBe(500 - 6 * J.tiers[0].supayTick);
+    expect(out.hp).toBe(hpOut);
+    expect(kit.sim.supay).toHaveLength(0);
+  });
+
+  it('mezcla, Sincretismo: cura 30 y hace 50 de daño', () => {
+    const { w, kit, run, allyRun, ally } = rig();
+    unlock(run, 'altar');
+    charge(kit, 'condena', 'gracia', 'condena');
+    ally.body.x = 420;
+    allyRun.hp = 20;
+    const e = spawnEnemy(w, 300, 500, 'melee');
+    e.hp = 200;
+    kit.skillDown('altar');
+    expect(allyRun.hp).toBe(50);
+    expect(e.hp).toBe(150);
+  });
+
+  it('Tier II: radio 220 y cura 75', () => {
+    const { kit, run, ally, allyRun } = rig();
+    unlock(run, 'altar', true);
+    charge(kit, 'gracia', 'gracia', 'gracia');
+    ally.body.x = 300 + 210;
+    allyRun.hp = 10;
+    kit.skillDown('altar');
+    expect(allyRun.hp).toBe(85);
   });
 });

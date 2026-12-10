@@ -48,3 +48,35 @@ export interface SimMirror {
   ms: number;
   tier: number;
 }
+
+/** v0.23.2: un vínculo del Atado de Cera [R] (con un aliado o un enemigo). */
+export interface HealerLink {
+  kind: 'ally' | 'enemy';
+  /** Id del jugador (aliado) o del enemigo. */
+  id: string | number;
+  /** Curación acumulada que aún no llega a 1 (aliado). */
+  healAcc: number;
+  /** Vida del enemigo en el último paso y la perdida que aún no suelta orbe. */
+  lastHp: number;
+  lostAcc: number;
+  tier: number;
+}
+
+/** v0.23.2: orbe de curación que suelta el enemigo atado. */
+export interface SimOrb {
+  id: number;
+  x: number;
+  y: number;
+  ms: number;
+}
+
+/** v0.23.2: el área de la Ira del Supay (juicio ☾☾☾). */
+export interface SupayZone {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  ms: number;
+  tickMs: number;
+  damage: number;
+}

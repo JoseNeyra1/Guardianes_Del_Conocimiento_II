@@ -20,5 +20,8 @@ export const STATUS = {
   lento: { id: 'lento', tags: [STATUS_TAG.slowed], durationMs: 300, stacking: 'refrescar' },
   /** v0.23.1: urna del curandero en Condena (se refresca mientras sigue en el radio). */
   lentoUrna: { id: 'lentoUrna', tags: [STATUS_TAG.slowedUrna], durationMs: 300, stacking: 'refrescar' },
-  lentoUrnaFuerte: { id: 'lentoUrnaFuerte', tags: [STATUS_TAG.slowedUrnaStrong], durationMs: 300, stacking: 'refrescar' }
+  lentoUrnaFuerte: { id: 'lentoUrnaFuerte', tags: [STATUS_TAG.slowedUrnaStrong], durationMs: 300, stacking: 'refrescar' },
+  /** v0.23.2: Atado de Cera sobre un enemigo (se refresca mientras dura el vínculo). */
+  atado: { id: 'atado', tags: [STATUS_TAG.bound], durationMs: 300, stacking: 'refrescar' },
+  atadoFuerte: { id: 'atadoFuerte', tags: [STATUS_TAG.boundStrong], durationMs: 300, stacking: 'refrescar' }
 } as const satisfies Record<string, StatusDef>;

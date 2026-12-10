@@ -236,6 +236,42 @@ export const BALANCE = {
         { durationMs: 5000, fanMult: 0.7, beamRange: 600 },
         { durationMs: 7000, fanMult: 0.85, beamRange: 700 }
       ]
+    },
+    /**
+     * v0.23.2: [R] ATADO DE CERA. Se lanza sobre el aliado o enemigo más cercano al cursor (a
+     * `pickRadius` px del punto apuntado, hasta `range` px). Cuesta maná al lanzarlo y por segundo
+     * mientras se sostiene. Sobre un aliado lo cura; sobre un enemigo lo hace recibir más daño y le
+     * saca orbes de curación. Se corta lejos (`breakRange`), si el objetivo muere o sin maná.
+     */
+    atado: {
+      range: 420,
+      pickRadius: 70,
+      breakRange: 520,
+      manaPerSec: 6,
+      /** Orbes: 1 por cada `orbEveryHp` de vida que pierde el enemigo atado. */
+      orbEveryHp: 10,
+      orbHeal: 4,
+      orbMs: 6000,
+      orbPickup: 40,
+      tiers: [
+        { healPerSec: 5, damageMult: 1.2 },
+        { healPerSec: 7, damageMult: 1.25 }
+      ]
+    },
+    /**
+     * v0.23.2: [X] JUICIO DEL ALTAR (definitiva). Lee las 3 últimas cargas y las borra. Área
+     * alrededor del curandero. ☀☀☀ Milagro del Inti, ☾☾☾ Ira del Supay y 2 + 1 Sincretismo.
+     */
+    altar: {
+      supayTickMs: 500,
+      supayMs: 3000,
+      supayRootMs: 1500,
+      miracleInvulnMs: 2000,
+      knockback: 260,
+      tiers: [
+        { radius: 180, miracleHeal: 60, supayTick: 20, mixHeal: 30, mixDamage: 50 },
+        { radius: 220, miracleHeal: 75, supayTick: 25, mixHeal: 38, mixDamage: 62 }
+      ]
     }
   },
   /**
@@ -364,7 +400,10 @@ export const BALANCE = {
     slowedSpeedMult: 0.6,
     /** v0.23.1: lento de la urna en Condena: Tier I (−35 %) y Tier II (−45 %). */
     urnaSlowSpeedMult: 0.65,
-    urnaSlowStrongSpeedMult: 0.55
+    urnaSlowStrongSpeedMult: 0.55,
+    /** v0.23.2: daño extra que recibe el enemigo del Atado de Cera (Tier I y Tier II). */
+    atadoDamageMult: 1.2,
+    atadoStrongDamageMult: 1.25
   },
   /**
    * v0.18.4: DAÑO ACUMULADO, un recurso de cualquier jugador (hoy lo usa el Castigo del

@@ -15,7 +15,7 @@ const GUEST = process.argv[3] ?? 'pistolero';
 const URL = `ws://localhost:${process.env.GAME_PORT ?? 3001}/ws`;
 // v0.20.0: TIER3=1 da todas las hojas del Códice (las habilidades en Tier III)
 const TIER3 = process.env.TIER3 === '1';
-const SKILLS = { caballero: ['embiste', 'sierra', 'tajo', 'juicio'], pistolero: ['fullshot', 'fanning', 'coinshot', 'deadeye'], guerrero: ['provocar', 'giro', 'castigo', 'salto'], curandero: ['urna', 'espejos'] };
+const SKILLS = { caballero: ['embiste', 'sierra', 'tajo', 'juicio'], pistolero: ['fullshot', 'fanning', 'coinshot', 'deadeye'], guerrero: ['provocar', 'giro', 'castigo', 'salto'], curandero: ['urna', 'atado', 'espejos', 'altar'] };
 // Dead Eye antes del abanico (que vacía el tambor)
 const BUTTONS = [BTN.attack, BTN.secondary, BTN.skill4, BTN.skill3, BTN.skill1, BTN.skill2];
 
@@ -124,6 +124,12 @@ function bot(classId, hostCode) {
                 note('2 espejos', sim.mirrors.length === 2);
                 note('abanico', sim.bolts.some((b) => b.mirrored));
                 note('enemigos lentos', match.world.enemies.some((e) => e.status.has('control.lento.urna')));
+                // v0.23.2: atado (aliado o enemigo), orbes y la Ira del Supay
+                note('atado', sim.links.length > 0);
+                note('atado enemigo', sim.links.some((l) => l.kind === 'enemy'));
+                note('orbes', sim.orbs.length > 0);
+                note('supay', sim.supay.length > 0);
+                note('juicio', (sim.cooldowns.altar ?? 0) > 0);
               } else if (classId === 'guerrero') {
                 // v0.18.0: el combo del champi (2 mazazos); sus habilidades llegan en las fases siguientes
                 note('mazazo', p.state.attackCooldownMs > 0);
@@ -197,8 +203,21 @@ function bot(classId, hostCode) {
         const holdSteps = classId === 'curandero' && btn === BTN.skill3 ? (Math.floor(seq / 150 / BUTTONS.length) % 2 === 0 ? 3 : 30) : 40;
         const last = step === holdSteps;
         const idle = step === 0 || step > holdSteps;
-        const a = seq * 0.02;
-        return { seq, moveX: 0, moveY: 0, aim: a, held: last || idle ? 0 : btn, pressed: !idle && (first || (phase === 0 && seq % 8 === 0)) ? btn : 0, released: last ? btn : 0 };
+        let a = seq * 0.02;
+        let aimDist;
+        // v0.23.2: el atado del curandero apunta al compañero (o al enemigo más cercano en fases impares)
+        if (classId === 'curandero' && btn === BTN.skill2 && match) {
+          const meP = match.players.find((x) => x.id === me);
+          const odd = Math.floor(seq / 150 / BUTTONS.length) % 2 === 1;
+          const tgt = odd ? match.world.enemies.find((e) => !e.dead)?.body : match.players.find((x) => x.id !== me)?.body;
+          if (meP && tgt) {
+            a = Math.atan2(tgt.y - meP.body.y, tgt.x - meP.body.x);
+            aimDist = Math.hypot(tgt.x - meP.body.x, tgt.y - meP.body.y);
+          }
+        }
+        const cmd = { seq, moveX: 0, moveY: 0, aim: a, held: last || idle ? 0 : btn, pressed: !idle && (first || (phase === 0 && seq % 8 === 0)) ? btn : 0, released: last ? btn : 0 };
+        if (aimDist !== undefined) cmd.aimDist = aimDist;
+        return cmd;
       });
       send({ t: MSG.input, cmds });
     }, 50);

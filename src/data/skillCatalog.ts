@@ -270,8 +270,8 @@ export const SKILL_CATALOG: SkillDef[] = [
   },
 
   // ---------- Curandero del Yanantin (v0.23.0, `mejoras/Ficha_Curandero_0.23.md`) ----------
-  // Cifras de prueba de la ficha. v0.23.1: urna y espejos. Llegan en la 0.23.2 (atado, juicio) y
-  // la 0.23.3 (Tier III); hasta entonces no se ofrecen.
+  // Cifras de prueba de la ficha. v0.23.1: urna y espejos. v0.23.2: atado y juicio. El Tier III
+  // llega en la 0.23.3.
   {
     id: 'urna',
     classId: 'curandero',
@@ -297,15 +297,14 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '🕯️',
     role: 'Vínculo sostenido',
     description:
-      'Atas a un aliado (cura 5 por segundo) o a un enemigo (recibe un 20 % más de daño y suelta orbes de curación). Cuesta maná mientras lo sostienes.',
+      'Lánzalo hacia el cursor (hasta 420 px) sobre un aliado o un enemigo. Aliado: lo curas 5 por segundo. Enemigo: recibe un 20 % más de daño y suelta 1 orbe de curación por cada 10 de vida que pierde (cada orbe cura 4 al primero que pasa cerca). 10 de maná al lanzarlo y 6 por segundo mientras dura; lánzalo a otro objetivo para moverlo o al vacío para cortarlo. Se corta a más de 520 px. Tier II: cura 7/s y +25 %.',
     affinity: 'paracas',
     cooldownMs: 1000,
     choosable: true,
     requiresFullMana: false,
     // range: alcance al lanzarlo · manaCost: al lanzarlo (luego 6 por segundo)
     base: { damage: 0, range: 420, durationMs: 0, manaCost: 10 },
-    tier3Text: 'Doble atado: dos vínculos a la vez y cada uno cuesta un 55 % menos de maná.',
-    implemented: false
+    tier3Text: 'Doble atado: dos vínculos a la vez y cada uno cuesta un 55 % menos de maná.'
   },
   {
     id: 'espejos',
@@ -332,15 +331,14 @@ export const SKILL_CATALOG: SkillDef[] = [
     icon: '⚖️',
     role: 'Definitiva según tus 3 últimos disparos',
     description:
-      'Lee tus 3 últimas cargas. ☀☀☀ Milagro del Inti: cura 60 e invulnerabilidad 2 s. ☾☾☾ Ira del Supay: 120 de daño en 3 s e inmoviliza. Mezcla: cura 30 y hace 50 de daño.',
+      'Con la barra de maná llena, lee tus 3 últimas cargas y las gasta (radio 180 a tu alrededor). ☀☀☀ Milagro del Inti: cura 60 a los jugadores y les da 2 s de invulnerabilidad. ☾☾☾ Ira del Supay: 20 de daño cada 0,5 s durante 3 s (120) e inmoviliza 1,5 s. Mezcla, Sincretismo: cura 30 y hace 50 de daño con empuje. Tier II: radio 220, cura 75, 25 por golpe, mezcla 38 y 62.',
     affinity: 'inca',
     cooldownMs: 2000,
     choosable: false,
     requiresFullMana: true,
     // range: radio · damage: el de la Ira del Supay por tick
     base: { damage: 20, range: 180, durationMs: 3000, manaCost: 120 },
-    tier3Text: 'Sin Tier III (decisión de diseño).',
-    implemented: false
+    tier3Text: 'Sin Tier III (decisión de diseño).'
   }
 ];
 

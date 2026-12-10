@@ -15,6 +15,30 @@ Reglas para versionar:
 
 ---
 
+## [0.23.0] — alpha 0.23 — 2026-12-10
+
+Primera fase del **Curandero del Yanantin** (rama `curandero-0.23`, `mejoras/Ficha_Curandero_0.23.md`): la clase, el báculo dual, el visor de cargas, el sprite y la ficha. Las cifras son **de prueba**, las de la ficha. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Añadido
+- **Clase nueva: Curandero del Yanantin** (`curandero`): 90 de vida, 120 de maná, velocidad 250 y 18 de daño base por proyectil.
+- **Báculo dual (clic / J):** un proyectil cada 330 ms (velocidad 460, radio 8, alcance 560 px).
+  - **Condena ☾:** daña al primer enemigo que toca, y también al jefe y sus mecanismos. No afecta a los aliados. Da +3 de maná por cada proyectil que pega.
+  - **Gracia ☀:** atraviesa a los enemigos y cura 6 al primer aliado herido que toca. El curandero recupera 2 de vida y gana +2 de maná. Los aliados con la vida llena no la frenan.
+  - Las dos posturas golpean los mecanismos de las salas de acertijo. Con la piedra del Amaru en la mano, el clic la lanza, como en las otras clases.
+- **Cambio de postura (clic derecho):** al instante y sin enfriamiento, con un anillo y un aviso del color de la postura. Empieza en Condena.
+- **Cargas:** cada disparo guarda su símbolo. El **visor del HUD** (sobre las ranuras) muestra las 3 últimas, la más nueva a la derecha, y la postura actual. Las cargas siguen al cambiar de sala; los proyectiles en vuelo se van.
+- **Sprite LPC** de chamán andino: camisa crema, poncho granate, pantalón y sandalias marrones, pelo largo atado, cintillo y collar de plata. Lo arma `tools/lpc/compose-healer.mjs`, y los créditos nuevos van en `public/lpc/CREDITS.txt`. El **báculo** se dibuja en el juego: una vara con cintas y una cabeza de medio sol y media luna, donde brilla la mitad de la postura actual.
+- **Ficha de clase** en el lobby, con el texto de la ficha.
+- **Habilidades en el catálogo:** Urna de Ofrenda (Q, Chavín), Atado de Cera (R, Paracas), Espejos de Agua (F, Mochica) y Juicio del Altar (X, Inca). Llegan en las fases 0.23.1–0.23.3; mientras tanto no se ofrecen al subir de nivel.
+- `KitEnv` gana `healPlayer` y `missingHp`, para curar a cualquier jugador de la partida.
+- Pruebas: `healer.test.ts` (11). `tools/classBot.mjs` acepta `curandero` como invitado.
+
+### Cambiado
+- Con 4 clases, el cuarto jugador del lobby entra con el curandero en vez de sin clase (`lobby.test.ts`).
+- El texto de la munición del HUD fija su color, porque el visor del curandero lo comparte.
+
+---
+
 ## [0.22.3] — alpha 0.22.3 — 2026-12-10
 
 Última fase del **Códice modular** (rama `codice-0.22`): los dos formatos que faltaban, **Haces de luz** y **Ruedas del Intihuatana**, y **los 9 formatos salen ya en las partidas normales**. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

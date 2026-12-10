@@ -35,6 +35,10 @@ export interface KitEnv {
   puzzleSwordHit(x: number, y: number, r: number): boolean;
   /** v0.18.5: rompe las rocas de la sala cerca de (x, y); devuelve los centros de las que rompió. */
   breakRocks?(x: number, y: number, r: number): { x: number; y: number }[];
+  /** v0.23.0: cura a un jugador de la partida (sin pasar su máximo; nada si está caído); devuelve lo curado. */
+  healPlayer?(id: string, amount: number): number;
+  /** v0.23.0: la vida que le falta a un jugador (0 con la vida llena o si no está). */
+  missingHp?(id: string): number;
 }
 
 export interface PlayerKitSim {

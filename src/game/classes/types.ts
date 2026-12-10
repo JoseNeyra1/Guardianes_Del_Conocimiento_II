@@ -30,6 +30,14 @@ export interface ClassKitHud {
   ammo: { current: number; max: number; reloadRatio: number } | null;
   /** Texto pequeño extra por ranura (p. ej. monedas listas). */
   slotBadges: (string | null)[];
+  /** v0.23.0: visor de cargas del curandero: su postura y sus últimos disparos (el más nuevo al final). */
+  charges?: HudCharges | null;
+}
+
+export interface HudCharges {
+  stance: 'gracia' | 'condena';
+  slots: ('gracia' | 'condena')[];
+  max: number;
 }
 
 export interface ClassKit {

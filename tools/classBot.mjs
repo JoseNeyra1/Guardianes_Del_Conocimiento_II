@@ -4,6 +4,7 @@
 // cuenta qué estado de su clase llegó: ondas, sierra, juicio, balas, monedas, marcas…
 //   npm run build:server && GAME_PORT=3002 node tools/classBot.mjs [segundos] [clase del invitado]
 // v0.18.0: el invitado puede ser el guerrero (`... node tools/classBot.mjs 25 guerrero`).
+// v0.23.0: o el curandero (`... 25 curandero`): báculo dual, posturas y cargas (sin habilidades aún).
 // (el servidor tiene que aceptar las órdenes de depuración: en desarrollo o con GAME_DEBUG=1)
 import WebSocket from 'ws';
 import * as game from '../dist-server/game.mjs';
@@ -14,7 +15,7 @@ const GUEST = process.argv[3] ?? 'pistolero';
 const URL = `ws://localhost:${process.env.GAME_PORT ?? 3001}/ws`;
 // v0.20.0: TIER3=1 da todas las hojas del Códice (las habilidades en Tier III)
 const TIER3 = process.env.TIER3 === '1';
-const SKILLS = { caballero: ['embiste', 'sierra', 'tajo', 'juicio'], pistolero: ['fullshot', 'fanning', 'coinshot', 'deadeye'], guerrero: ['provocar', 'giro', 'castigo', 'salto'] };
+const SKILLS = { caballero: ['embiste', 'sierra', 'tajo', 'juicio'], pistolero: ['fullshot', 'fanning', 'coinshot', 'deadeye'], guerrero: ['provocar', 'giro', 'castigo', 'salto'], curandero: [] };
 // Dead Eye antes del abanico (que vacía el tambor)
 const BUTTONS = [BTN.attack, BTN.secondary, BTN.skill4, BTN.skill3, BTN.skill1, BTN.skill2];
 
@@ -107,6 +108,14 @@ function bot(classId, hostCode) {
                 note('carga tajo', sim.tajoCharging);
                 note('ondas', sim.waves.length > 0);
                 note('juicio', sim.juicioMs > 0);
+              } else if (classId === 'curandero') {
+                // v0.23.0: proyectiles de las dos posturas, cambio de postura y las 3 cargas del visor
+                note('condena', sim.bolts.some((b) => b.stance === 'condena'));
+                note('gracia', sim.bolts.some((b) => b.stance === 'gracia'));
+                note('postura gracia', sim.stance === 'gracia');
+                note('3 cargas', sim.charges.length === 3);
+                note('mezcla', new Set(sim.charges).size === 2);
+                note('enemigos', match.world.enemies.length > 0);
               } else if (classId === 'guerrero') {
                 // v0.18.0: el combo del champi (2 mazazos); sus habilidades llegan en las fases siguientes
                 note('mazazo', p.state.attackCooldownMs > 0);

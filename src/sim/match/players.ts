@@ -90,7 +90,19 @@ function kitEnv(match: SimMatch, p: { id: string }): KitEnv {
       const from = match.players.find((q) => q.id === p.id)?.body;
       return Boolean(room && SIM_ROOMS[room.kind].swordHit?.(match, room, x, y, r, from));
     },
-    breakRocks: (x, y, r) => breakRoomRocks(match, x, y, r)
+    breakRocks: (x, y, r) => breakRoomRocks(match, x, y, r),
+    healPlayer: (id, amount) => {
+      const q = match.players.find((x) => x.id === id);
+      const run = match.runs[id];
+      if (!q || !run || q.downed || amount <= 0) return 0;
+      const before = run.hp;
+      run.hp = Math.min(statsOf(match, q).maxHp, run.hp + amount);
+      return Math.round(run.hp - before);
+    },
+    missingHp: (id) => {
+      const run = match.runs[id];
+      return run ? Math.max(0, statsOf(match, { id }).maxHp - run.hp) : 0;
+    }
   };
 }
 

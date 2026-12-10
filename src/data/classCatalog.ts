@@ -7,7 +7,7 @@ import type { SkillId } from './skillCatalog';
  * `game/classes/` + sus habilidades en `skillCatalog.ts`.
  */
 
-export type ClassId = 'caballero' | 'pistolero' | 'guerrero';
+export type ClassId = 'caballero' | 'pistolero' | 'guerrero' | 'curandero';
 
 export interface ClassBaseStats {
   maxHp: number;
@@ -125,6 +125,32 @@ export const CLASS_CATALOG: readonly ClassDef[] = [
     secondaryName: 'Mazazo en línea',
     controls:
       'WASD Mover · Clic/J Champi · Clic der. Mazazo en línea · Espacio Dash · Q R F X Habilidades · E Interactuar · I Inventario · 1 Poción · 2 Bomba'
+  },
+  {
+    // v0.23.0 (`mejoras/Ficha_Curandero_0.23.md`): sanador con báculo dual. Las habilidades llegan
+    // en las fases 0.23.1–0.23.3; mientras tanto no se ofrecen al subir de nivel.
+    id: 'curandero',
+    name: 'Curandero del Yanantin',
+    icon: '🌗',
+    tagline: 'Báculo dual: cura y castiga',
+    description:
+      'Báculo dual: Gracia ☀ cura y Condena ☾ daña. Cambia de postura con el clic derecho. Urna, espejos y atado para controlar la sala; la definitiva depende de tus 3 últimos disparos.',
+    base: { maxHp: 90, damage: 18, moveSpeed: 250, maxMana: 120 },
+    sheet: {
+      key: 'player_healer',
+      url: 'lpc/healer.png',
+      json: 'lpc/healer.json',
+      animPrefix: 'heal',
+      attackFrames: 7,
+      attackFrameRate: 24
+    },
+    skills: ['urna', 'atado', 'espejos', 'altar'],
+    ultimate: 'altar',
+    usesShield: false,
+    weaponName: 'Báculo',
+    secondaryName: 'Cambiar postura',
+    controls:
+      'WASD Mover · Clic/J Báculo · Clic der. Gracia ☀ / Condena ☾ · Espacio Dash · Q R F X Habilidades · E Interactuar · I Inventario · 1 Poción · 2 Bomba'
   }
 ];
 

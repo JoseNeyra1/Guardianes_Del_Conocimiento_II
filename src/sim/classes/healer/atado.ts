@@ -13,7 +13,7 @@ import { healPlayer } from './staff';
 
 const A = HL.atado;
 
-/** Cifras del atado según el tier (el Tier III suma el doble vínculo en la 0.23.3). */
+/** Cifras del atado según el tier (el Tier III usa las del II y suma el doble vínculo). */
 export function atadoTier(tier: number): (typeof A.tiers)[number] {
   return A.tiers[Math.min(tier, 2) - 1];
 }
@@ -26,6 +26,8 @@ export function atadoTier(tier: number): (typeof A.tiers)[number] {
  *    pierde. Cada orbe cura 4, dura 6 s y lo recoge el primer jugador que pasa a menos de 40 px.
  * Lanzarlo sobre otro objetivo mueve el vínculo; lanzarlo al vacío lo cancela. Se corta si el
  * objetivo se aleja a más de 520 px, muere o cae, o si se acaba el maná. Los jefes no se atan.
+ * v0.23.3 Tier III, doble atado: hasta 2 vínculos, puestos de uno en uno (con 2, el nuevo mueve el
+ * más viejo), y cada uno cuesta 2,7 de maná/s. Al vacío se cancelan todos.
  */
 export function castAtado(kit: HealerKitSim): void {
   if (!isUnlocked(kit, 'atado')) return;
@@ -41,12 +43,16 @@ export function castAtado(kit: HealerKitSim): void {
   }
   const run = kit.ctx.run();
   const st = computeSkillStats(run, 'atado');
+  const id = target.kind === 'ally' ? target.player.id : target.enemy.id;
+  // Ya atado: no se gasta nada
+  if (k.links.some((l) => l.kind === target.kind && l.id === id)) return;
   if (!trySpendMana(run, st.manaCost)) return failCast(kit, 'mana', 'atado');
   const link: HealerLink =
     target.kind === 'ally'
       ? { kind: 'ally', id: target.player.id, healAcc: 0, lastHp: 0, lostAcc: 0, tier: st.tier }
       : { kind: 'enemy', id: target.enemy.id, healAcc: 0, lastHp: target.enemy.hp, lostAcc: 0, tier: st.tier };
-  k.links = [link];
+  const max = st.hasTier3 ? A.tier3.maxLinks : 1;
+  k.links = k.links.concat(link).slice(-max);
   k.cooldowns.atado = SKILL_BY_ID.atado.cooldownMs;
   const pos = target.kind === 'ally' ? target.player.body : target.enemy.body;
   emitFx(kit.ctx, { k: 'skillCast', id: 'atado', tier: st.tier, level: run.level });
@@ -98,7 +104,8 @@ export function stepAtado(kit: HealerKitSim, dt: number): void {
   const p = kit.player.body;
   const world = kit.ctx.world;
   // El costo por segundo de todos los vínculos; sin maná se cortan todos
-  if (!trySpendMana(run, (A.manaPerSec * k.links.length * dt) / 1000)) {
+  const perLink = k.links.some((l) => l.tier >= 3) ? A.tier3.manaPerSecPerLink : A.manaPerSec;
+  if (!trySpendMana(run, (perLink * k.links.length * dt) / 1000)) {
     breakAll(kit, '💧 Sin maná: el atado se corta.');
     return;
   }

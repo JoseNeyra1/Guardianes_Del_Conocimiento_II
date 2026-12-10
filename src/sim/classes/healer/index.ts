@@ -1,8 +1,8 @@
 import type { SkillId } from '../../../data/skillCatalog';
 import type { ClassCtx, ClassMovement } from '../types';
-import { HL, type HealerBolt, type HealerLink, type SimMirror, type SimOrb, type SimUrn, type Stance, type SupayZone } from './common';
+import { HL, type HealerBolt, type HealerLink, type SimMirror, type SimOrb, type SimUrn, type Stance, type SupayZone, type HealerZone, type MirrorFlow } from './common';
 
-export type { HealerBolt, HealerLink, SimMirror, SimOrb, SimUrn, Stance, SupayZone } from './common';
+export type { HealerBolt, HealerLink, HealerZone, MirrorFlow, SimMirror, SimOrb, SimUrn, Stance, SupayZone } from './common';
 
 /**
  * v0.23.0: el CURANDERO DEL YANANTIN (`mejoras/Ficha_Curandero_0.23.md`). Aquí va solo su ESTADO;
@@ -30,6 +30,9 @@ export class HealerSim {
   orbs: SimOrb[] = [];
   /** v0.23.2: [X] el área de la Ira del Supay mientras dura. */
   supay: SupayZone[] = [];
+  /** v0.23.3 Tier III: lo que deja la urna sobrecargada y los conos/haces de los espejos. */
+  zones: HealerZone[] = [];
+  flows: MirrorFlow[] = [];
 
   constructor(readonly ctx: ClassCtx) {}
 
@@ -64,6 +67,8 @@ export class HealerSim {
     this.links = [];
     this.orbs = [];
     this.supay = [];
+    this.zones = [];
+    this.flows = [];
   }
 
   cooldownRemaining(id: SkillId): number {

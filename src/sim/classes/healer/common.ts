@@ -37,6 +37,8 @@ export interface SimUrn {
   /** Tiempo acumulado hacia el próximo pulso de curación (Gracia). */
   pulseMs: number;
   tier: number;
+  /** v0.23.3 Tier III: la postura del 1.er disparo que la cargó (null: todavía vacía). */
+  overcharge: Stance | null;
 }
 
 /** v0.23.1: un espejo de agua [F]. `angle`: hacia dónde mira su cara de adelante. */
@@ -79,4 +81,33 @@ export interface SupayZone {
   ms: number;
   tickMs: number;
   damage: number;
+}
+
+/** v0.23.3: lo que deja la urna sobrecargada (aura ☀☀ que cura o charco de azufre ☾☾ que daña). */
+export interface HealerZone {
+  id: number;
+  kind: 'aura' | 'azufre';
+  x: number;
+  y: number;
+  radius: number;
+  ms: number;
+  tickMs: number;
+  /** Curación o daño por golpe. */
+  amount: number;
+}
+
+/** v0.23.3: efecto de 1 s de un espejo en Tier III (cono con 1 espejo, haz con 2 alineados). */
+export interface MirrorFlow {
+  id: number;
+  mirrorId: number;
+  kind: 'cono' | 'haz';
+  stance: Stance;
+  x: number;
+  y: number;
+  angle: number;
+  range: number;
+  ms: number;
+  tickMs: number;
+  /** Curación fraccionaria acumulada (el cono cura 1,5). */
+  healAcc: number;
 }

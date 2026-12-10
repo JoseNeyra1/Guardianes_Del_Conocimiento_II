@@ -1,9 +1,9 @@
 import type Phaser from 'phaser';
-import { BALANCE } from '../../data/balanceConfig';
 import type { SkillId } from '../../data/skillCatalog';
 import type { HealerKitSim } from '../../sim/classes/healer/kit';
 import type { Stance } from '../../sim/classes/healer';
 import { mirrorsAligned } from '../../sim/classes/healer/espejos';
+import { BALANCE } from '../../data/balanceConfig';
 import { linkTargetPos } from '../../sim/classes/healer/atado';
 import { altarVerdict } from '../../sim/classes/healer/altar';
 import type { ClassKit, ClassKitHost, ClassKitHud } from './types';
@@ -80,6 +80,51 @@ export class HealerKit implements ClassKit {
       g.fillEllipse(u.x, u.y - 12, 12, 4);
       g.lineStyle(1, 0xfde68a, 0.8 * fade);
       g.lineBetween(u.x - 8, u.y + 2, u.x + 8, u.y + 2);
+      // v0.23.3 Tier III: anillo que marca dónde dispararle; brilla con la postura del 1.er disparo
+      if (u.tier >= 3) {
+        const oc = u.overcharge;
+        const tc = oc === 'gracia' ? GOLD : oc === 'condena' ? VIOLET : 0xf5f5f4;
+        g.lineStyle(oc ? 3 : 1.5, tc, (oc ? 0.7 + 0.3 * pulse : 0.5) * fade);
+        g.strokeCircle(u.x, u.y, BALANCE.healer.urna.tier3.hitRadius);
+        if (oc) {
+          g.fillStyle(tc, 0.25 * pulse * fade);
+          g.fillCircle(u.x, u.y, BALANCE.healer.urna.tier3.hitRadius);
+        }
+      }
+    }
+    // v0.23.3: el aura ☀☀ y el charco de azufre ☾☾ que deja la urna sobrecargada
+    for (const z of this.sim.sim.zones) {
+      const c = z.kind === 'aura' ? GOLD : 0x84cc16;
+      const fade = Math.min(1, z.ms / 400);
+      const pulse = 0.5 + 0.5 * Math.sin(now / 120);
+      g.fillStyle(c, (0.14 + 0.08 * pulse) * fade);
+      g.fillCircle(z.x, z.y, z.radius);
+      g.lineStyle(2, c, 0.6 * fade);
+      g.strokeCircle(z.x, z.y, z.radius);
+    }
+    // v0.23.3: el cono o el haz de los espejos en Tier III
+    const half = (BALANCE.healer.espejos.tier3.coneHalfDeg * Math.PI) / 180;
+    for (const f of this.sim.sim.flows) {
+      const c = f.stance === 'gracia' ? GOLD : VIOLET;
+      const fade = Math.min(1, f.ms / 250);
+      const flick = 0.75 + 0.25 * Math.sin(now / 40);
+      if (f.kind === 'haz') {
+        const x1 = f.x + Math.cos(f.angle) * f.range;
+        const y1 = f.y + Math.sin(f.angle) * f.range;
+        g.lineStyle(14, c, 0.3 * fade);
+        g.lineBetween(f.x, f.y, x1, y1);
+        g.lineStyle(5, c, 0.9 * flick * fade);
+        g.lineBetween(f.x, f.y, x1, y1);
+        g.lineStyle(2, 0xffffff, 0.8 * fade);
+        g.lineBetween(f.x, f.y, x1, y1);
+        continue;
+      }
+      g.fillStyle(c, 0.22 * flick * fade);
+      g.slice(f.x, f.y, f.range, f.angle - half, f.angle + half, false);
+      g.fillPath();
+      g.lineStyle(2, c, 0.7 * fade);
+      g.slice(f.x, f.y, f.range, f.angle - half, f.angle + half, false);
+      g.strokePath();
     }
   }
 

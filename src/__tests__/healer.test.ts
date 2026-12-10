@@ -7,6 +7,7 @@ import { STATUS_TAG } from '../rules/status';
 import { skillChoiceOptions } from '../rules/progression';
 import { createRunState, type RunState } from '../rules/runState';
 import { computePlayerStats } from '../rules/stats';
+import { computeSkillStats } from '../rules/skills';
 import {
   HealerKitSim,
   ROOM_CENTER_X,
@@ -222,10 +223,12 @@ describe('curandero: en la partida', () => {
 });
 
 /** Desbloquea la habilidad, con maná lleno y (si `tier2`) 2 hojas de su sección. */
-function unlock(run: RunState, id: SkillId, tier2 = false): void {
+/** `tier`: true o 2 → Tier II (2 hojas); 3 → Tier III (4 hojas). */
+function unlock(run: RunState, id: SkillId, tier: boolean | 3 = false): void {
   run.skillsUnlocked = [...run.skillsUnlocked, id];
   run.mana = 120;
-  if (tier2) run.pagesOwned = [...run.pagesOwned, ...pagesOfSection(SKILL_BY_ID[id].affinity).slice(0, 2).map((p) => p.id)];
+  const pages = tier === 3 ? 4 : tier ? 2 : 0;
+  if (pages) run.pagesOwned = [...run.pagesOwned, ...pagesOfSection(SKILL_BY_ID[id].affinity).slice(0, pages).map((p) => p.id)];
 }
 
 describe('curandero: [Q] Urna de Ofrenda (v0.23.1)', () => {
@@ -311,13 +314,14 @@ describe('curandero: [Q] Urna de Ofrenda (v0.23.1)', () => {
   });
 });
 
+function tapF(kit: HealerKitSim): void {
+  kit.skillDown('espejos');
+  kit.skillUp('espejos');
+}
+
 describe('curandero: [F] Espejos de Agua (v0.23.1)', () => {
   const M = BALANCE.healer.espejos;
 
-  function tapF(kit: HealerKitSim): void {
-    kit.skillDown('espejos');
-    kit.skillUp('espejos');
-  }
 
   it('tocar F pone un espejo a 60 px mirando al cursor: 2 cargas de 15 de maná que se recargan en 3 s', () => {
     const { w, kit, run } = rig();
@@ -638,5 +642,170 @@ describe('curandero: [X] Juicio del Altar (v0.23.2)', () => {
     allyRun.hp = 10;
     kit.skillDown('altar');
     expect(allyRun.hp).toBe(85);
+  });
+});
+
+describe('curandero: Tier III (v0.23.3)', () => {
+  const UT = BALANCE.healer.urna.tier3;
+  const MT = BALANCE.healer.espejos.tier3;
+
+  /** Urna a 100 px a la derecha (en 400, 400) y el curandero listo para dispararle. */
+  function urnRig(tier: boolean | 3 = 3) {
+    const r = rig();
+    unlock(r.run, 'urna', tier);
+    r.kit.aim = 0;
+    r.kit.aimDist = 100;
+    r.kit.skillDown('urna');
+    r.kit.skillUp?.('urna');
+    return r;
+  }
+
+  function shoot(r: ReturnType<typeof rig>): void {
+    tick(r.w, r.kit, 400);
+    r.kit.primary(0);
+    tick(r.w, r.kit, 300);
+  }
+
+  it('urna: hay 4 hojas → Tier III', () => {
+    const { run } = urnRig();
+    expect(computeSkillStats(run, 'urna').hasTier3).toBe(true);
+  });
+
+  it('urna en Tier II: los disparos la atraviesan (no se sobrecarga)', () => {
+    const r = urnRig(true);
+    shoot(r);
+    expect(r.kit.sim.urns[0].overcharge).toBeNull();
+  });
+
+  it('sobrecarga ☾☾: 1.er disparo la carga; el 2.º explota: 60, vulnerable y charco de azufre', () => {
+    const r = urnRig();
+    const e = spawnEnemy(r.w, 450, 470, 'melee');
+    e.hp = 500;
+    shoot(r);
+    expect(r.kit.sim.urns[0].overcharge).toBe('condena');
+    expect(e.hp).toBe(500);
+    shoot(r);
+    expect(r.kit.sim.urns).toHaveLength(0);
+    expect(e.status.has(STATUS_TAG.vulnerable)).toBe(true);
+    expect(r.kit.sim.zones).toEqual([expect.objectContaining({ kind: 'azufre' })]);
+    // 60 al explotar y el azufre ya empezó a pegar (5 cada 0,5 s, +25 % por vulnerable)
+    expect(e.hp).toBeLessThanOrEqual(500 - UT.moonDamage);
+    const hp = e.hp;
+    tick(r.w, r.kit, UT.sulfurMs);
+    expect(e.hp).toBeLessThan(hp);
+    expect(r.kit.sim.zones).toHaveLength(0);
+  });
+
+  it('sobrecarga ☀☀: cura 45 al instante y deja un aura de 8/s', () => {
+    const r = urnRig();
+    r.kit.secondaryDown();
+    r.ally.body.x = 430;
+    r.ally.body.y = 470;
+    r.allyRun.hp = 10;
+    shoot(r);
+    expect(r.kit.sim.urns[0].overcharge).toBe('gracia');
+    shoot(r);
+    expect(r.kit.sim.zones).toEqual([expect.objectContaining({ kind: 'aura' })]);
+    expect(r.allyRun.hp).toBeGreaterThanOrEqual(10 + UT.sunHeal);
+    const hp = r.allyRun.hp;
+    tick(r.w, r.kit, UT.auraMs);
+    expect(r.allyRun.hp - hp).toBeGreaterThanOrEqual(20);
+  });
+
+  it('sobrecarga ☀☾: cura 25 y hace 35 de daño', () => {
+    const r = urnRig();
+    const e = spawnEnemy(r.w, 450, 470, 'melee');
+    e.hp = 500;
+    r.ally.body.x = 430;
+    r.ally.body.y = 330;
+    r.allyRun.hp = 10;
+    shoot(r);
+    r.kit.secondaryDown();
+    shoot(r);
+    expect(e.hp).toBe(500 - UT.mixDamage);
+    expect(r.allyRun.hp).toBe(10 + UT.mixHeal);
+    expect(r.kit.sim.zones).toHaveLength(0);
+  });
+
+  it('espejos: 1 espejo deja un cono de 1 s: 4 de daño cada 0,25 s (16)', () => {
+    const { w, kit, run } = rig();
+    unlock(run, 'espejos', 3);
+    kit.aim = 0;
+    tapF(kit);
+    const e = spawnEnemy(w, 360 + 150, 440, 'melee');
+    e.hp = 500;
+    const out = spawnEnemy(w, 360 + 150, 600, 'melee');
+    const hpOut = out.hp;
+    tick(w, kit, 400);
+    kit.primary(0);
+    tick(w, kit, 1500);
+    expect(kit.sim.bolts.filter((b) => b.mirrored)).toHaveLength(0);
+    expect(e.hp).toBe(500 - 4 * MT.coneDamage);
+    expect(out.hp).toBe(hpOut);
+    expect(kit.sim.flows).toHaveLength(0);
+  });
+
+  it('espejos: el cono de Gracia cura 1,5 cada 0,25 s (6)', () => {
+    const { w, kit, run, ally, allyRun } = rig();
+    unlock(run, 'espejos', 3);
+    kit.aim = 0;
+    tapF(kit);
+    ally.body.x = 480;
+    ally.body.y = 400;
+    allyRun.hp = 10;
+    kit.secondaryDown();
+    // Que el disparo no le dé al aliado antes que al espejo: el espejo está a 60 px, el aliado a 180
+    tick(w, kit, 400);
+    kit.primary(0);
+    tick(w, kit, 1500);
+    expect(allyRun.hp).toBe(10 + 4 * MT.coneHeal);
+  });
+
+  it('espejos: 2 alineados dejan un haz de 1 s: 12 cada 0,25 s (48) a todos en la línea', () => {
+    const { w, kit, run } = rig(250, 400);
+    unlock(run, 'espejos', 3);
+    kit.aim = 0;
+    tapF(kit);
+    kit.player.body.x = 350;
+    tapF(kit);
+    const a = spawnEnemy(w, 560, 400, 'melee');
+    const b = spawnEnemy(w, 700, 400, 'melee');
+    a.hp = 500;
+    b.hp = 500;
+    kit.player.body.x = 250;
+    tick(w, kit, 400);
+    kit.primary(0);
+    tick(w, kit, 1500);
+    expect(a.hp).toBe(500 - 4 * MT.beamDamage);
+    expect(b.hp).toBe(500 - 4 * MT.beamDamage);
+  });
+
+  it('atado: hasta 2 vínculos; el 3.º mueve el más viejo; 2,7 de maná/s por vínculo', () => {
+    const { w, kit, run, ally } = rig();
+    unlock(run, 'atado', 3);
+    const e1 = spawnEnemy(w, 300, 250, 'melee');
+    const e2 = spawnEnemy(w, 300, 600, 'melee');
+    const aimAt = (x: number, y: number) => {
+      kit.aim = Math.atan2(y - 400, x - 300);
+      kit.aimDist = Math.hypot(x - 300, y - 400);
+    };
+    aimAt(ally.body.x, ally.body.y);
+    kit.skillDown('atado');
+    tick(w, kit, SKILL_BY_ID.atado.cooldownMs + 20);
+    aimAt(e1.body.x, e1.body.y);
+    kit.skillDown('atado');
+    expect(kit.sim.links.map((l) => l.id)).toEqual(['aliado', e1.id]);
+    // Sostener 2 vínculos 1 s: 5,4 de maná
+    run.mana = 100;
+    tick(w, kit, 1000);
+    expect(run.mana).toBeCloseTo(100 - 2 * 2.7, 0);
+    aimAt(e2.body.x, e2.body.y);
+    kit.skillDown('atado');
+    expect(kit.sim.links.map((l) => l.id)).toEqual([e1.id, e2.id]);
+    // Volver a lanzarlo sobre uno ya atado no gasta nada
+    tick(w, kit, SKILL_BY_ID.atado.cooldownMs + 20);
+    const mana = run.mana;
+    kit.skillDown('atado');
+    expect(run.mana).toBe(mana);
   });
 });

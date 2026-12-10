@@ -8,6 +8,7 @@ import { dist, emitFx } from '../types';
 import { BOLT_STEP, HL, type HealerBolt, type Stance } from './common';
 import type { HealerKitSim } from './kit';
 import { crossMirror, mirrorAt } from './espejos';
+import { chargeUrn, urnAt } from './urna';
 
 const S = HL.staff;
 
@@ -97,6 +98,14 @@ export function stepBolts(kit: HealerKitSim, dt: number): void {
       const outside = b.x < bounds.minX || b.x > bounds.maxX || b.y < bounds.minY || b.y > bounds.maxY;
       if (b.traveled >= S.range || outside || pointInRects(b.x, b.y, world.room.solids)) {
         emitFx(ctx, { k: 'sparks', x: b.x, y: b.y, color: stanceColor(b.stance), n: 3 });
+        alive = false;
+        break;
+      }
+
+      // v0.23.3: la urna en Tier III absorbe el disparo (lo carga o la hace explotar)
+      const urn = urnAt(kit, b);
+      if (urn) {
+        chargeUrn(kit, urn, b.stance);
         alive = false;
         break;
       }

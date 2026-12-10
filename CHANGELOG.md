@@ -15,6 +15,33 @@ Reglas para versionar:
 
 ---
 
+## [0.23.3] — alpha 0.23.3 — 2026-12-10
+
+Cuarta fase del **Curandero del Yanantin** (rama `curandero-0.23`): el **Tier III** de la urna, los espejos y el atado, con las cifras de la ficha. El Juicio del Altar no tiene Tier III. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.
+
+### Añadido
+- **[Q] Urna, Tier III: la sobrecarga.** Hay que dispararle a la urna: un anillo marca dónde.
+  - El **1.er disparo** la carga con su postura y el anillo brilla de ese color. El **2.º** la hace explotar en todo su radio (140) y la urna se gasta.
+  - **☀☀ Ofrenda:** cura 45 al instante y deja un aura dorada que cura 8/s durante 3 s.
+  - **☾☾ Azufre:** 60 de daño y rompe la armadura (vulnerable: +25 % de daño durante 4 s). Deja un charco de azufre verde que hace 10/s durante 3 s.
+  - **☀☾ Equilibrio:** cura 25 y hace 35 de daño con empuje.
+  - En Tier I y II los disparos atraviesan la urna como antes.
+- **[F] Espejos, Tier III: agua viva.** En vez del abanico o el rayo, lo que cruza un espejo deja un efecto de 1 s que pega cada 0,25 s. Si vuelves a disparar por el mismo espejo, el efecto empieza de nuevo.
+  - **1 espejo:** un cono de 220 px y 60°, débil: 4 de daño o 1,5 de curación por golpe.
+  - **2 espejos alineados:** un haz del largo del rayo (700 px), fuerte: 12 de daño o 4 de curación por golpe.
+  - Daña en Condena, también al jefe, y cura a los aliados en Gracia.
+- **[R] Atado, Tier III: doble atado.**
+  - Hasta 2 vínculos, puestos de uno en uno. Con 2, el siguiente mueve el más viejo.
+  - Cada vínculo cuesta 2,7 de maná/s (−55 %), o sea 5,4/s con los dos.
+  - Lanzarlo sobre un objetivo ya atado no hace nada ni gasta maná. Lanzarlo al vacío los corta todos.
+- 9 pruebas nuevas en `healer.test.ts` (45 en total).
+
+### Cambiado
+- Los textos de Tier III del catálogo tienen las cifras.
+- `tools/classBot.mjs`: con `TIER3=1`, el curandero le dispara a su urna (puesta a 120 px) y a su último espejo, y anota la carga, el aura, el azufre, el cono, el haz y el doble atado.
+
+---
+
 ## [0.23.2] — alpha 0.23.2 — 2026-12-10
 
 Tercera fase del **Curandero del Yanantin** (rama `curandero-0.23`): **[R] Atado de Cera** con sus orbes y la definitiva **[X] Juicio del Altar**, en Tier I y II, con las cifras de la ficha. Con esto las 4 habilidades del curandero están hechas; el Tier III llega en la 0.23.3. Cambian los datos del juego (`src/data/`): el navegador abierto con la versión anterior tendrá que recargar. El protocolo no cambia.

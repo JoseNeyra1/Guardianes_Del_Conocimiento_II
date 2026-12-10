@@ -130,6 +130,15 @@ function bot(classId, hostCode) {
                 note('orbes', sim.orbs.length > 0);
                 note('supay', sim.supay.length > 0);
                 note('juicio', (sim.cooldowns.altar ?? 0) > 0);
+                // v0.23.3 Tier III: urna cargada, aura/azufre y cono/haz de los espejos
+                note('tier3 espejo', sim.mirrors.some((m) => m.tier >= 3));
+                note('urna t3', sim.urns.some((u) => u.tier >= 3));
+                note('urna cargada', sim.urns.some((u) => u.overcharge));
+                note('aura', sim.zones.some((z) => z.kind === 'aura'));
+                note('azufre', sim.zones.some((z) => z.kind === 'azufre'));
+                note('cono', sim.flows.some((x) => x.kind === 'cono'));
+                note('haz', sim.flows.some((x) => x.kind === 'haz'));
+                note('2 atados', sim.links.length === 2);
               } else if (classId === 'guerrero') {
                 // v0.18.0: el combo del champi (2 mazazos); sus habilidades llegan en las fases siguientes
                 note('mazazo', p.state.attackCooldownMs > 0);
@@ -205,6 +214,8 @@ function bot(classId, hostCode) {
         const idle = step === 0 || step > holdSteps;
         let a = seq * 0.02;
         let aimDist;
+        // v0.23.3: la urna cerca (120 px) para que los disparos le lleguen antes que a un enemigo
+        if (classId === 'curandero' && btn === BTN.skill1) aimDist = 120;
         // v0.23.2: el atado del curandero apunta al compañero (o al enemigo más cercano en fases impares)
         if (classId === 'curandero' && btn === BTN.skill2 && match) {
           const meP = match.players.find((x) => x.id === me);
@@ -216,6 +227,17 @@ function bot(classId, hostCode) {
           }
         }
         const cmd = { seq, moveX: 0, moveY: 0, aim: a, held: last || idle ? 0 : btn, pressed: !idle && (first || (phase === 0 && seq % 8 === 0)) ? btn : 0, released: last ? btn : 0 };
+        // v0.23.3: tras poner la urna o un espejo, el curandero les dispara (sobrecarga, cono y haz)
+        if (classId === 'curandero' && (btn === BTN.skill1 || btn === BTN.skill3) && step > holdSteps + 6 && step % 24 === 0 && match) {
+          const meP = match.players.find((x) => x.id === me);
+          const sim = meP ? kitOf(match, meP).sim : null;
+          const tgt = btn === BTN.skill1 ? sim?.urns?.[0] : sim?.mirrors?.[sim.mirrors.length - 1];
+          if (meP && tgt) {
+            cmd.aim = Math.atan2(tgt.y - meP.body.y, tgt.x - meP.body.x);
+            cmd.pressed |= BTN.attack;
+            cmd.held |= BTN.attack;
+          }
+        }
         if (aimDist !== undefined) cmd.aimDist = aimDist;
         return cmd;
       });

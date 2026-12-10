@@ -116,7 +116,9 @@ export const HEALER_NET = {
   mirrorHoldMs: 'net',
   links: 'net',
   orbs: 'net',
-  supay: 'net'
+  supay: 'net',
+  zones: 'net',
+  flows: 'net'
 } as const satisfies Record<SimFields<HealerSim>, NetRole>;
 
 /** El curandero en la simulación: su kit y lo que viaja de él. */

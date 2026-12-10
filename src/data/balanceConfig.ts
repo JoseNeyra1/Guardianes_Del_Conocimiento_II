@@ -209,7 +209,27 @@ export const BALANCE = {
       tiers: [
         { radius: 110, healPerSec: 4, manaPerSec: 2, slow: 0.35 },
         { radius: 140, healPerSec: 6, manaPerSec: 3, slow: 0.45 }
-      ]
+      ],
+      /**
+       * v0.23.3 Tier III, la sobrecarga: el 1.er disparo propio que toca la urna (a `hitRadius` px
+       * de su centro) la carga con su postura; el 2.º la hace explotar en todo su radio según los
+       * dos disparos. ☀☀ cura y deja un aura; ☾☾ daña, rompe la armadura (vulnerable) y deja un
+       * charco de azufre; ☀☾ cura y daña con empuje. Las áreas que quedan pegan cada `zoneTickMs`.
+       */
+      tier3: {
+        hitRadius: 24,
+        zoneTickMs: 500,
+        sunHeal: 45,
+        auraPerSec: 8,
+        auraMs: 3000,
+        moonDamage: 60,
+        armorBreakMs: 4000,
+        sulfurPerSec: 10,
+        sulfurMs: 3000,
+        mixHeal: 25,
+        mixDamage: 35,
+        knockback: 240
+      }
     },
     /**
      * v0.23.1: [F] ESPEJOS DE AGUA. Tocar F pone un espejo a `offset` px mirando hacia el cursor;
@@ -235,7 +255,22 @@ export const BALANCE = {
       tiers: [
         { durationMs: 5000, fanMult: 0.7, beamRange: 600 },
         { durationMs: 7000, fanMult: 0.85, beamRange: 700 }
-      ]
+      ],
+      /**
+       * v0.23.3 Tier III: en vez del abanico y el rayo, lo que cruza un espejo deja 1 s un efecto
+       * que pega cada `tickMs`: con 1 espejo, un **cono** (220 px, 60°) débil; con 2 alineados, un
+       * **haz** (el largo del rayo del Tier II) fuerte. Daño en Condena, curación en Gracia.
+       */
+      tier3: {
+        flowMs: 1000,
+        tickMs: 250,
+        coneRange: 220,
+        coneHalfDeg: 30,
+        coneDamage: 4,
+        coneHeal: 1.5,
+        beamDamage: 12,
+        beamHeal: 4
+      }
     },
     /**
      * v0.23.2: [R] ATADO DE CERA. Se lanza sobre el aliado o enemigo más cercano al cursor (a
@@ -256,7 +291,9 @@ export const BALANCE = {
       tiers: [
         { healPerSec: 5, damageMult: 1.2 },
         { healPerSec: 7, damageMult: 1.25 }
-      ]
+      ],
+      /** v0.23.3 Tier III, doble atado: hasta 2 vínculos y cada uno cuesta un 55 % menos (2,7/s). */
+      tier3: { maxLinks: 2, manaPerSecPerLink: 2.7 }
     },
     /**
      * v0.23.2: [X] JUICIO DEL ALTAR (definitiva). Lee las 3 últimas cargas y las borra. Área

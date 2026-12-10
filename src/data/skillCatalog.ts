@@ -270,8 +270,8 @@ export const SKILL_CATALOG: SkillDef[] = [
   },
 
   // ---------- Curandero del Yanantin (v0.23.0, `mejoras/Ficha_Curandero_0.23.md`) ----------
-  // Cifras de prueba de la ficha. v0.23.1: urna y espejos. v0.23.2: atado y juicio. El Tier III
-  // llega en la 0.23.3.
+  // Cifras de prueba de la ficha. v0.23.1: urna y espejos. v0.23.2: atado y juicio. v0.23.3: Tier III
+  // de la urna, los espejos y el atado.
   {
     id: 'urna',
     classId: 'curandero',
@@ -287,7 +287,8 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: radio · durationMs: lo que dura la urna
     base: { damage: 0, range: 110, durationMs: 5000, manaCost: 25 },
-    tier3Text: 'Sobrecarga: el 1.er disparo la carga y el 2.º la hace explotar según las dos posturas (☀☀ cura, ☾☾ daña y rompe armadura, ☀☾ ambas).'
+    tier3Text:
+      'Sobrecarga: dispárale a la urna. El 1.er disparo la carga y el 2.º la hace explotar en su radio según las dos posturas: ☀☀ cura 45 y deja un aura de 8/s por 3 s; ☾☾ hace 60, rompe la armadura (+25 % de daño, 4 s) y deja azufre de 10/s por 3 s; ☀☾ cura 25 y hace 35 con empuje.'
   },
   {
     id: 'atado',
@@ -304,7 +305,7 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: alcance al lanzarlo · manaCost: al lanzarlo (luego 6 por segundo)
     base: { damage: 0, range: 420, durationMs: 0, manaCost: 10 },
-    tier3Text: 'Doble atado: dos vínculos a la vez y cada uno cuesta un 55 % menos de maná.'
+    tier3Text: 'Doble atado: hasta dos vínculos, puestos de uno en uno (el tercero mueve el más viejo), y cada uno cuesta 2,7 de maná/s (−55 %).'
   },
   {
     id: 'espejos',
@@ -321,7 +322,8 @@ export const SKILL_CATALOG: SkillDef[] = [
     requiresFullMana: false,
     // range: alcance del rayo · durationMs: lo que dura un espejo · manaCost: por espejo
     base: { damage: 0, range: 600, durationMs: 5000, manaCost: 15 },
-    tier3Text: 'Agua viva: un espejo lanza un cono y dos alineados un haz que dura 1 s.'
+    tier3Text:
+      'Agua viva: lo que cruza un espejo deja 1 s un cono (220 px, 60°) que pega 4 o cura 1,5 cada 0,25 s; con dos espejos alineados, un haz que pega 12 o cura 4 cada 0,25 s.'
   },
   {
     id: 'altar',

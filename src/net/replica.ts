@@ -450,6 +450,8 @@ export function applySnapshot(match: SimMatch, snap: MatchSnapshot, alpha = 1): 
   setPrev(bullets, before.bullets, roomChanged);
   if (w.boss) {
     const b = w.boss;
+    // v0.27.1: el título y el HUD nombran al jefe que hay de verdad (la depuración puede cambiarlo)
+    match.dungeon.bossProfile = b.profile;
     const jump = !bossBefore || roomChanged || Math.abs(bossBefore.x - b.body.x) + Math.abs(bossBefore.y - b.body.y) > SNAP_DIST;
     b.prevX = jump ? b.body.x : bossBefore.x;
     b.prevY = jump ? b.body.y : bossBefore.y;

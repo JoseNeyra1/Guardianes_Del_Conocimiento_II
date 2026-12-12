@@ -1,7 +1,8 @@
 import { CODEX_PAGES } from '../../data/codexPages';
 import { FINAL_FLOOR, ROTATION_BOSS_IDS, bossProfileById, type BossArchetypeId, type MapSizePreset } from '../../rules/dungeonGenerator';
 import { grantXp } from '../../rules/progression';
-import { bossAlive, debugForceNextLock } from '../boss/bossSim';
+import { bossAlive, clearBoss, debugForceNextLock } from '../boss/bossSim';
+import { spawnFloorBoss } from '../room/logic/boss';
 import { killEnemy } from '../enemySim';
 import { applyMatchEvent, currentRoom, newRun, runOf, startFloor, type SimMatch } from '../match';
 import type { SimEvent } from '../events';
@@ -104,13 +105,20 @@ function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp, by?: string):
     }
     case 'bossRoom': {
       const room = match.dungeon.rooms[match.dungeon.bossRoomId];
-      if (!room || room.id === match.roomId) {
+      const here = room?.id === match.roomId;
+      if (!room || (here && (room.cleared || !op.boss || match.dungeon.bossProfile.isFinal))) {
         toast(match, '[DEBUG] Ya estás en la sala del jefe.');
         return;
       }
       if (op.boss && !room.cleared && !match.dungeon.bossProfile.isFinal) match.dungeon.bossProfile = bossProfileById(op.boss, match.floor);
-      room.discovered = true;
-      goToRoom(match, flow, room.id, null);
+      // v0.27.1: ya en la sala, cambia al jefe siguiente sin salir
+      if (here) {
+        clearBoss(world);
+        spawnFloorBoss(match);
+      } else {
+        room.discovered = true;
+        goToRoom(match, flow, room.id, null);
+      }
       toast(match, `[DEBUG] A la sala del jefe: ${match.dungeon.bossProfile.name}.`);
       return;
     }

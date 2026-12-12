@@ -2,11 +2,11 @@ import { BOSS_SEALS, ROMAN_SLOTS, type BossSealConcept, type RomanSlot } from '.
 import { buildFinalMinigame, type FinalMinigameKind, type FinalMinigameState } from './finalBossRules';
 import { SeededRng } from './prng';
 import type { CodexEntity } from '../data/codexEntities';
-import { buildPillars, buildTurrets, type MiniBossMinigameKind, type MiniBossMinigameState } from './miniBossRules';
+import { buildLanes, buildPillars, buildSpheres, buildTurrets, type MiniBossMinigameKind, type MiniBossMinigameState } from './miniBossRules';
 
 export type BossPhaseState = 'COMBAT' | 'SHIELDED_MINIGAME' | 'VULNERABLE' | 'DEFEATED';
 
-export type BossMinigameKind = 'ORBS_4' | 'SAFE_ZONES_3_STEPS' | FinalMinigameKind | MiniBossMinigameKind | 'PILARES_SALTOS';
+export type BossMinigameKind = 'ORBS_4' | 'SAFE_ZONES_3_STEPS' | FinalMinigameKind | MiniBossMinigameKind | 'PILARES_SALTOS' | 'MAREAS_VELOZ';
 
 export interface BossOrbOption {
   slot: RomanSlot;
@@ -192,8 +192,13 @@ export function buildMinigame(
   const rng = new SeededRng(`${seedBase}_mg_${lockIndex}_${seedNum}`);
 
   // v0.27.0: minijuegos de los minijefes (íconos de las fichas activas)
-  if (kind === 'TORRETAS') return buildTurrets(rng, src?.pool ?? [], src?.fillPool ?? [], src?.cultureId ?? null);
-  if (kind === 'PILARES' || kind === 'PILARES_SALTOS') return buildPillars(rng, src?.pool ?? [], src?.fillPool ?? [], src?.cultureId ?? null, kind === 'PILARES_SALTOS');
+  const pool = src?.pool ?? [];
+  const fill = src?.fillPool ?? [];
+  const culture = src?.cultureId ?? null;
+  if (kind === 'TORRETAS') return buildTurrets(rng, pool, fill, culture);
+  if (kind === 'PILARES' || kind === 'PILARES_SALTOS') return buildPillars(rng, pool, fill, culture, kind === 'PILARES_SALTOS');
+  if (kind === 'ESFERAS') return buildSpheres(rng, pool, fill, culture);
+  if (kind === 'MAREAS' || kind === 'MAREAS_VELOZ') return buildLanes(rng, pool, fill, culture, kind === 'MAREAS_VELOZ');
 
   if (kind === 'ORBS_4') {
     // Bloqueo del Eclipse en el 1.er umbral; Bloqueo Solar en los siguientes (si el plan los usa)
@@ -361,7 +366,7 @@ export function stepBossTimers(
   if (mg.kind === 'ORBS_4') {
     mg.timeRemainingMs -= deltaMs;
     if (mg.timeRemainingMs <= 0) out.orbTimeoutHealed = failBossMinigame(state);
-  } else if (mg.kind === 'TORRETAS' || mg.kind === 'PILARES') {
+  } else if (mg.kind === 'TORRETAS' || mg.kind === 'PILARES' || mg.kind === 'ESFERAS' || mg.kind === 'MAREAS') {
     mg.timeRemainingMs -= deltaMs;
     if (mg.timeRemainingMs <= 0) out.miniTimeoutHealed = Math.max(1, failBossMinigame(state));
   } else if (mg.kind === 'FINAL_STONE' && mg.stage === 'SURVIVE') {

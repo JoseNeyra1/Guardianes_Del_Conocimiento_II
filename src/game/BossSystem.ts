@@ -30,6 +30,7 @@ import {
   degolladorPhase
 } from '../sim/boss/degollador';
 import { TURRET_HITS } from '../rules/miniBossRules';
+import { TejedoraView } from './TejedoraView';
 import type { BossFx, SimBoss } from '../sim/boss/types';
 import { destroyEnemyBulletsInCircle } from '../sim/enemySim';
 import type { SimPlayer } from '../sim/player/playerSim';
@@ -54,6 +55,9 @@ export class BossSystem {
   private finalArena: FinalBossArena;
   /** v0.27.0: las 6 Cabezas Clavas de las paredes (Degollador, fases 3 y 4). */
   private clavaHeads: Phaser.GameObjects.Image[] = [];
+  /** v0.27.1: hilos, esferas y carriles de la Tejedora. */
+  private tejedora: TejedoraView | null = null;
+  private drawnBoss = '';
 
   constructor(
     scene: Phaser.Scene,
@@ -93,6 +97,8 @@ export class BossSystem {
     this.shieldGfx = null;
     for (const h of this.clavaHeads) h.destroy();
     this.clavaHeads = [];
+    this.tejedora?.destroy();
+    this.tejedora = null;
     this.sprite?.destroy();
     this.sprite = null;
   }
@@ -109,6 +115,7 @@ export class BossSystem {
   /** v0.12.0: el jefe ya lo puso la partida al entrar (`enterMatchRoom`); aquí su dibujo. */
   attachBoss(profile: FloorBossProfile): void {
     this.destroyVisuals();
+    this.drawnBoss = profile.archetypeId;
     const b = this.world().boss;
     if (!b) return;
     this.arenaGfx = this.scene.add.graphics().setDepth(2);
@@ -118,12 +125,15 @@ export class BossSystem {
       ? 'boss_amaru'
       : profile.archetypeId === 'DEGOLLADOR_CHAVIN'
         ? 'boss_degollador'
-        : profile.archetypeId === 'ARCONTE_ECLIPSE'
+        : profile.archetypeId === 'TEJEDORA_PARACAS'
+          ? 'boss_tejedora'
+          : profile.archetypeId === 'ARCONTE_ECLIPSE'
         ? 'boss_eclipse'
         : profile.archetypeId === 'EMPERADOR_OBSIDIANA'
           ? 'boss_obsidian'
           : 'boss_skull';
     this.sprite = this.scene.add.image(b.body.x, b.body.y, texKey).setDepth(10);
+    if (profile.archetypeId === 'TEJEDORA_PARACAS') this.tejedora = new TejedoraView(this.scene);
     if (profile.archetypeId === 'DEGOLLADOR_CHAVIN') {
       for (const x of [CLAVA_LEFT_X, CLAVA_RIGHT_X]) {
         for (const y of CLAVA_HEAD_YS) {
@@ -231,6 +241,8 @@ export class BossSystem {
   render(alpha: number): void {
     const b = bossAlive(this.world());
     if (!b || !this.sprite) return;
+    // v0.27.1: la depuración puede cambiar de jefe sin salir de la sala
+    if (this.drawnBoss !== b.profile.archetypeId) this.attachBoss(b.profile);
     const s = this.sprite;
     s.setPosition(b.prevX + (b.body.x - b.prevX) * alpha, b.prevY + (b.body.y - b.prevY) * alpha);
     const now = this.scene.time.now;
@@ -280,12 +292,13 @@ export class BossSystem {
       shield?.lineStyle(3, 0xc084fc, 0.85);
       shield?.strokeCircle(s.x, s.y, b.body.r + 10 + Math.sin(now * 0.012) * 2);
     }
-    if (b.profile.miniBoss) this.drawMiniBoss(b, now);
+    this.tejedora?.render(b, now);
+    if (b.profile.archetypeId === 'DEGOLLADOR_CHAVIN') this.drawMiniBoss(b, now);
     if (this.drawnMgVersion !== b.mgVersion) this.rebuildMinigameVisuals(b);
     this.finalArena.render(st, b.arena, p.x, p.y);
   }
 
-  /** v0.27.0: lo propio de los minijefes: salto, embestida telegrafiada, cabezas, torretas y pilares. */
+  /** v0.27.0: lo propio del Degollador: salto, embestida telegrafiada, cabezas, torretas y pilares. */
   private drawMiniBoss(b: SimBoss, now: number): void {
     const s = this.sprite;
     const g = this.arenaGfx;

@@ -74,7 +74,7 @@ export function showBossCleared(ev: Extract<SimEvent, { type: 'bossCleared' }>, 
 
   spawnTrapdoorAndBanner(ctx);
   ctx.showToast(
-    `🏆 ¡${dungeon.bossProfile.name.toUpperCase()} DERROTADO! Baja por la Trampilla [E] al campamento del Piso ${floor + 1}.`
+    `🏆 ¡${dungeon.bossProfile.name.toUpperCase()} HA CAÍDO! Baja por la Trampilla [E] al campamento del Piso ${floor + 1}.`
   );
   ctx.syncHud();
 }
@@ -101,7 +101,7 @@ function spawnTrapdoorAndBanner(ctx: RoomCtx): void {
     .text(
       ROOM_CENTER_X,
       ROOM_CENTER_Y - 52,
-      `🏆 ¡${ctx.dungeon.bossProfile.name.toUpperCase()} DERROTADO!\nUsa la Trampilla [E] para bajar al siguiente piso${DEBUG_MODE ? ' o [N] para otra semilla' : ''}`,
+      `🏆 ¡${ctx.dungeon.bossProfile.name.toUpperCase()} HA CAÍDO!\nUsa la Trampilla [E] para bajar al siguiente piso${DEBUG_MODE ? ' o [N] para otra semilla' : ''}`,
       { ...labelStyle('#fde047', { x: 14, y: 8 }, '14px', '#140e1aee'), align: 'center' }
     )
     .setOrigin(0.5)

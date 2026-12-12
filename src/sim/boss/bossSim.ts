@@ -24,6 +24,7 @@ import type { SimWorld } from '../world';
 import { arenaInteract, arenaSwordHit, arenaThrowStone, clearArena, emptyArena, ensureArena, isCarryingStone, stepArena } from './finalArena';
 import { minigameDef } from './minigames';
 import { DEGOLLADOR_PLAN, degolladorHidden, stepDegolladorCombat } from './degollador';
+import { BORDER_WARN_MS, TEJEDORA_PLAN, cutThreads, stepTejedoraCombat } from './tejedora';
 import type { CodexEntity } from '../../data/codexEntities';
 import { failBossMinigame } from '../../rules/bossRules';
 import type { BossAttackPattern, BossFx, MinigameFrame, MinigameHost, SimBoss } from './types';
@@ -113,6 +114,11 @@ export function bossTaunter(b: SimBoss): string {
   return b.status.has(STATUS_TAG.taunted) ? b.tauntedBy : '';
 }
 
+/** v0.27.1: un ataque en área corta los hilos de la Tejedora que toca. */
+export function cutBossThreads(world: SimWorld, x: number, y: number, r: number): void {
+  cutThreads(bossAlive(world), x, y, r);
+}
+
 /** v0.18.1: el jefe recibe más daño `ms` (también el final). */
 export function makeBossVulnerable(world: SimWorld, ms: number): void {
   const b = bossAlive(world);
@@ -125,9 +131,10 @@ export interface BossGlyphSource {
   fill: readonly CodexEntity[];
 }
 
-/** v0.27.0: minijuegos de cada minijefe. */
-const MINI_BOSS_PLANS: Partial<Record<FloorBossProfile['archetypeId'], typeof DEGOLLADOR_PLAN>> = {
-  DEGOLLADOR_CHAVIN: DEGOLLADOR_PLAN
+/** v0.27.1: lo propio de cada minijefe: sus minijuegos y su paso de combate. */
+const MINI_BOSSES: Partial<Record<FloorBossProfile['archetypeId'], { plan: typeof DEGOLLADOR_PLAN; combat: typeof stepDegolladorCombat }>> = {
+  DEGOLLADOR_CHAVIN: { plan: DEGOLLADOR_PLAN, combat: stepDegolladorCombat },
+  TEJEDORA_PARACAS: { plan: TEJEDORA_PLAN, combat: stepTejedoraCombat }
 };
 
 /** v0.27.0: en cooperativo el jefe tiene un 10 % más de vida por cada jugador de más. */
@@ -140,7 +147,7 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile, glyphs: Bo
   const mb = BALANCE.miniBoss;
   const state: BossState = profile.miniBoss
     ? createBossState(hp, {
-        minigamePlan: MINI_BOSS_PLANS[profile.archetypeId],
+        minigamePlan: MINI_BOSSES[profile.archetypeId]?.plan,
         healRatioOnFail: mb.healRatioOnFail,
         vulnerableDurationMs: mb.vulnerableMs,
         vulnerableDamageMultiplier: mb.vulnerableMult,
@@ -190,7 +197,10 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile, glyphs: Bo
     tauntedBy: '',
     mark: null,
     jetMs: 2200,
-    jetLanes: []
+    jetLanes: [],
+    webs: [],
+    borderMs: BORDER_WARN_MS,
+    hoverMs: 0
   };
   world.boss = boss;
   return boss;
@@ -384,6 +394,9 @@ export function bossSwordArc(world: SimWorld, x: number, y: number, radius: numb
   if (!b) return false;
   const st = b.state;
 
+  // v0.27.1: el golpe corta los hilos que toca (y sigue su camino)
+  cutThreads(b, x, y, radius);
+
   // 0. Minijuegos del jefe final (tótems y sello central)
   if (isFinalMinigameActive(b)) {
     const used = arenaSwordHit(hostFor(world, b), b.arena, x, y, radius, (res) => onFinalResolved(world, b, res));
@@ -506,6 +519,7 @@ function receiveHit(world: SimWorld, b: SimBoss, amount: number, announceShield:
     b.defeated = true;
     setVelocity(b, 0, 0);
     b.hazards = [];
+    b.webs = [];
     b.orbs = [];
     clearArena(b.arena);
     world.enemyBullets = world.enemyBullets.filter((x) => x.look !== 'boss');
@@ -527,6 +541,7 @@ function enterMinigame(world: SimWorld, b: SimBoss): void {
   if (def.inPlace) {
     // v0.27.0: los minijefes no se van arriba: siguen peleando donde están
     b.hazards = [];
+    b.webs = [];
     b.patternTimerMs = 900;
     rebuildMinigame(world, b);
     fx(world, { k: 'toast', msg: `🛡️ ¡${b.profile.name.toUpperCase()} SE ESCUDA! Lee la consigna y consulta el Códice [TAB]. Sigue atacando.` });
@@ -714,8 +729,9 @@ function applyMinigamePressure(world: SimWorld, b: SimBoss, dtMs: number, px: nu
 }
 
 function stepCombatPatterns(world: SimWorld, b: SimBoss, dtMs: number, px: number, py: number): void {
-  if (b.profile.archetypeId === 'DEGOLLADOR_CHAVIN') {
-    stepDegolladorCombat(b, hostFor(world, b), dtMs, px, py);
+  const mini = MINI_BOSSES[b.profile.archetypeId];
+  if (mini) {
+    mini.combat(b, hostFor(world, b), dtMs, px, py);
     return;
   }
   const body = b.body;

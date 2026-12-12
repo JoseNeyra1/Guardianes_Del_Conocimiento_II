@@ -45,7 +45,7 @@ export type MinimapIcon =
   | 'CRANEO'
   | 'NONE';
 
-export type BossArchetypeId = 'GUARDIAN_CRANEO' | 'ARCONTE_ECLIPSE' | 'EMPERADOR_OBSIDIANA' | 'AMARU_FINAL' | 'DEGOLLADOR_CHAVIN';
+export type BossArchetypeId = 'GUARDIAN_CRANEO' | 'ARCONTE_ECLIPSE' | 'EMPERADOR_OBSIDIANA' | 'AMARU_FINAL' | 'DEGOLLADOR_CHAVIN' | 'TEJEDORA_PARACAS';
 
 export interface FloorBossProfile {
   archetypeId: BossArchetypeId;
@@ -249,6 +249,19 @@ const MINI_BOSSES: (Omit<FloorBossProfile, 'maxHp'> & { baseHp: number })[] = [
     spiralShots: false,
     doubleDash: false,
     miniBoss: { cultureId: 'chavin' }
+  },
+  {
+    archetypeId: 'TEJEDORA_PARACAS',
+    name: 'La Tejedora de Paracas',
+    title: 'Señora de los Hilos de la Necrópolis',
+    baseHp: 1520,
+    tintHex: 0xffffff,
+    accentHex: 0xf472b6,
+    bulletSpeed: 390,
+    chaseSpeed: 130,
+    spiralShots: false,
+    doubleDash: false,
+    miniBoss: { cultureId: 'paracas' }
   }
 ];
 

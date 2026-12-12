@@ -24,7 +24,13 @@ export type BossAttackPattern =
   | 'FRENZY'
   // v0.27.0: Degollador de Chavín
   | 'BONE_FAN'
-  | 'AMBUSH_JUMP';
+  | 'AMBUSH_JUMP'
+  // v0.27.1: Tejedora de Paracas
+  | 'NEEDLES'
+  | 'THREAD'
+  | 'WEB'
+  | 'LOOM'
+  | 'NEEDLE_SPIRAL';
 
 /** Zona de peligro telegrafiada (marcas de impacto, barridos, estelas). */
 export interface HazardZone {
@@ -79,6 +85,18 @@ export interface FinalArenaState {
   thrown: ThrownStone | null;
 }
 
+/** v0.27.1: hilo de la Tejedora tendido en el suelo. Frena al pisarlo; los de la red además cortan. */
+export interface BossThread {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** Aviso antes de tenderse. */
+  warnMs: number;
+  lifeMs: number;
+  hurts: boolean;
+}
+
 export interface SimBoss {
   profile: FloorBossProfile;
   state: BossState;
@@ -123,6 +141,12 @@ export interface SimBoss {
   jetMs: number;
   /** v0.27.0: cabeza de cada pared (0..2) que va a disparar el próximo chorro: [izquierda, derecha]. */
   jetLanes: number[];
+  /** v0.27.1: hilos de la Tejedora. */
+  webs: BossThread[];
+  /** v0.27.1: aviso del borde de hilos (fase 4 de la Tejedora); 0 = activo. */
+  borderMs: number;
+  /** v0.27.1: reloj de su vaivén al flotar. */
+  hoverMs: number;
 }
 
 export type BossSfx =

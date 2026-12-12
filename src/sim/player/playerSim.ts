@@ -2,6 +2,7 @@ import { BTN, wasPressed, type PlayerCommand } from '../commands';
 import { emit } from '../events';
 import { moveBody, type Bounds, type Rect, type SimBody, type SimGeometry } from '../physics';
 import type { SimWorld } from '../world';
+import { bossSlowAt, bossWind } from '../boss/fields';
 import { PLAYER_TIMING, createPlayerState, startDash, tickPlayerTimers, type PlayerId, type PlayerState } from './state';
 
 /**
@@ -128,12 +129,15 @@ export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dt
   }
 
   const move = opts.movement;
+  // v0.27.1: el viento de la Tejedora empuja al que no está en un dash ni en el aire
+  let wind = 0;
   if (move.mode === 'forzado' || move.mode === 'aire') {
     body.vx = move.vx;
     body.vy = move.vy;
   } else if (move.mode === 'bloqueado') {
     body.vx = 0;
     body.vy = 0;
+    wind = bossWind(world);
   } else if (s.dashActiveMs > 0) {
     s.dashActiveMs -= dtMs;
     body.vx = s.dashDirX * PLAYER_TIMING.dashSpeed;
@@ -141,8 +145,9 @@ export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dt
   } else if (s.attackLungeMs <= 0) {
     // Mientras dura el impulso del golpe, manda la velocidad del golpe
     const len = Math.hypot(cmd.moveX, cmd.moveY);
+    wind = bossWind(world);
     if (len > 0) {
-      const speed = opts.moveSpeed * move.speedFactor;
+      const speed = opts.moveSpeed * move.speedFactor * bossSlowAt(world, body.x, body.y, body.r);
       body.vx = (cmd.moveX / len) * speed;
       body.vy = (cmd.moveY / len) * speed;
       s.facingAngle = Math.atan2(body.vy, body.vx);
@@ -152,6 +157,7 @@ export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dt
     }
   }
   p.moving = body.vx * body.vx + body.vy * body.vy > 1;
+  body.vy += wind;
 
   geo.bounds = world.playerBounds;
   const extra = world.room.playerSolids;

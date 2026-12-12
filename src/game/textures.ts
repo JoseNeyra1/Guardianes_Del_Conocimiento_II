@@ -1009,6 +1009,43 @@ function generateBossesPixelArt(scene: Phaser.Scene): void {
   jag.outline(OUT, [SHAD]);
   jag.commit(scene, 'boss_degollador');
 
+  // v0.27.1: la Tejedora de Paracas: figura de manto bordado, ojos grandes y hilos que cuelgan
+  const tej = new PixelCanvas(48, 48, 2);
+  tej.ellipse(24, 44, 11, 2.5, SHAD, true);
+  // manto abierto como alas
+  tej.ellipse(24, 27, 20, 11, '#9f1239');
+  tej.ellipse(24, 26, 18, 9, '#be123c');
+  for (let i = 0; i < 9; i++) {
+    const x = 6 + i * 4;
+    tej.rect(x, 30 + (i % 2), 3, 3, ['#facc15', '#2dd4bf', '#f472b6'][i % 3]);
+    tej.vline(x + 1, 35, 38 + (i % 3) * 2, '#fbcfe8');
+  }
+  for (const [x, y] of [[9, 24], [14, 21], [34, 21], [39, 24]] as const) {
+    tej.disc(x, y, 1.8, '#facc15');
+    tej.px(x, y, '#881337');
+  }
+  // cuerpo y faja
+  tej.rect(19, 22, 10, 17, '#4c0519');
+  tej.rect(19, 29, 10, 2, '#2dd4bf');
+  for (const x of [20, 23, 26]) tej.rect(x, 33, 2, 2, '#facc15');
+  // manos con agujas
+  tej.rect(4, 26, 3, 3, '#d6a26a');
+  tej.rect(41, 26, 3, 3, '#d6a26a');
+  tej.vline(5, 17, 25, '#f8fafc');
+  tej.vline(42, 17, 25, '#f8fafc');
+  // cabeza alargada (estilo Paracas) con tocado y ojos redondos
+  tej.ellipse(24, 14, 7, 9, '#d6a26a');
+  tej.rect(17, 6, 14, 4, '#be123c');
+  tej.hline(17, 30, 8, '#facc15');
+  tej.rect(22, 2, 4, 4, '#facc15');
+  tej.disc(21, 14, 2.6, '#f8fafc');
+  tej.disc(27, 14, 2.6, '#f8fafc');
+  tej.rect(21, 14, 1, 1, OUT);
+  tej.rect(27, 14, 1, 1, OUT);
+  tej.hline(22, 26, 19, '#7f1d1d');
+  tej.outline(OUT, [SHAD]);
+  tej.commit(scene, 'boss_tejedora');
+
   // v0.27.0: Cabeza Clava (cabeza de piedra empotrada en el muro: torretas y chorros)
   const clava = new PixelCanvas(22, 22, 2);
   clava.disc(11, 11, 9, '#78716c');

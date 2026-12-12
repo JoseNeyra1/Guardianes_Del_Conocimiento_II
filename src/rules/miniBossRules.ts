@@ -102,7 +102,74 @@ export interface PillarsMinigameState {
 
 export const PILLARS_TIME_MS = 34_000;
 
-export type MiniBossMinigameState = TurretsMinigameState | PillarsMinigameState;
+// ---------------------------------------------------------------- Lluvia de Esferas con Empuje (v0.27.1)
+
+export interface BossSphere {
+  x: number;
+  y: number;
+  /** Oleada (0 o 1) y su turno dentro de ella (caen escalonadas). */
+  wave: number;
+  slot: number;
+  glyph: BossGlyph;
+  valid: boolean;
+  state: 'espera' | 'cae' | 'rota' | 'suelo';
+}
+
+export interface SpheresMinigameState {
+  kind: 'ESFERAS';
+  prompt: string;
+  criterionId: string;
+  spheres: BossSphere[];
+  timeRemainingMs: number;
+}
+
+/** 6 esferas en 2 oleadas de 3, en 11 s. */
+export const SPHERES_TIME_MS = 11_000;
+export const SPHERE_FALL_MS = 4700;
+export const SPHERE_WAVE_EVERY_MS = 5300;
+export const SPHERE_STAGGER_MS = 350;
+
+/** Avance de la caída de una esfera (0 arriba, 1 en el suelo); negativo si todavía no sale. */
+export function sphereProgress(s: BossSphere, elapsedMs: number): number {
+  return (elapsedMs - s.wave * SPHERE_WAVE_EVERY_MS - s.slot * SPHERE_STAGGER_MS) / SPHERE_FALL_MS;
+}
+
+// ---------------------------------------------------------------- Mareas de Carriles (v0.27.1)
+
+export const LANES = 4;
+
+export interface LaneWave {
+  question: string;
+  lanes: BossGlyph[];
+  /** Índice del carril seguro (uno solo). */
+  safe: number;
+}
+
+export interface LanesMinigameState {
+  kind: 'MAREAS';
+  prompt: string;
+  waves: LaneWave[];
+  wave: number;
+  /** `lee`: se ven los íconos; `barre`: la cortina cruza la arena. */
+  stage: 'lee' | 'barre';
+  stageMs: number;
+  /** Posición de la cortina y hacia dónde va. */
+  x: number;
+  dir: 1 | -1;
+  /** Jugadores a los que ya les pasó la cortina en esta ola, y los que cruzaron bien. */
+  crossed: string[];
+  passed: string[];
+  /** En el 25 %: más rápida y con agujas dirigidas. */
+  fast: boolean;
+  needleMs: number;
+  /** Solo por seguridad: las olas terminan antes. */
+  timeRemainingMs: number;
+}
+
+export const LANES_WAVES = 3;
+export const laneReadMs = (fast: boolean) => (fast ? 2600 : 3600);
+
+export type MiniBossMinigameState = TurretsMinigameState | PillarsMinigameState | SpheresMinigameState | LanesMinigameState;
 export type MiniBossMinigameKind = MiniBossMinigameState['kind'];
 
 // ---------------------------------------------------------------- armado
@@ -260,4 +327,102 @@ export function hitTurret(mg: TurretsMinigameState, idx: number): { destroyed: b
   t.destroyed = true;
   if (!t.valid) return { destroyed: true, wrong: true, done: false };
   return { destroyed: true, wrong: false, done: mg.turrets.every((x) => !x.valid || x.destroyed) };
+}
+
+/**
+ * Lluvia de Esferas: 6 esferas (2 oleadas de 3). Hay que romper en el aire SOLO las que cumplen el
+ * criterio: entre 2 y 4, y al menos una por oleada.
+ */
+export function buildSpheres(rng: SeededRng, primary: readonly CodexEntity[], fill: readonly CodexEntity[], cultureId: string | null): SpheresMinigameState {
+  for (const pool of pools(primary, fill)) {
+    for (const crit of rng.shuffle(CODEX_CRITERIA)) {
+      const group = pickGroup(rng, pool, 6, cultureId, (g) => {
+        const m = g.map((e) => entityMatches(e, crit));
+        const valid = m.filter(Boolean).length;
+        return !m.includes(null) && valid >= 2 && valid <= 4;
+      });
+      if (group) return spheresState(rng, group, crit);
+    }
+  }
+  return spheresState(rng, CODEX_ENTITIES.slice(0, 6), CODEX_CRITERIA[0]);
+}
+
+function spheresState(rng: SeededRng, group: CodexEntity[], crit: CodexCriterion): SpheresMinigameState {
+  const ok = (e: CodexEntity) => entityMatches(e, crit) === true;
+  const [a, b, ...more] = group.filter(ok);
+  const rest = rng.shuffle([...more, ...group.filter((e) => !ok(e))]);
+  // Una válida asegurada en cada oleada
+  const waves = [rng.shuffle([a, ...rest.slice(0, 2)]), rng.shuffle([b, ...rest.slice(2)])];
+  return {
+    kind: 'ESFERAS',
+    prompt: `🧵 LLUVIA DE ESFERAS: rompe en el aire SOLO las de culturas ${crit.phrase}, antes de que toquen el suelo. El viento te empuja. [Códice: Mapa de Regiones y Eras]`,
+    criterionId: crit.id,
+    spheres: waves.flatMap((list, wave) => list.map((e, slot) => ({ x: 0, y: 0, wave, slot, glyph: glyphOf(e), valid: ok(e), state: 'espera' as const }))),
+    timeRemainingMs: SPHERES_TIME_MS
+  };
+}
+
+/** Un golpe a una esfera. `wrong`: no había que romperla; `done`: era la última válida. */
+export function breakSphere(mg: SpheresMinigameState, idx: number): { broken: boolean; wrong: boolean; done: boolean } {
+  const s = mg.spheres[idx];
+  if (!s || s.state !== 'cae') return { broken: false, wrong: false, done: false };
+  s.state = 'rota';
+  return { broken: true, wrong: !s.valid, done: s.valid && mg.spheres.every((q) => !q.valid || q.state === 'rota') };
+}
+
+/** Mareas de Carriles: 3 olas; en cada una, 4 carriles con un glifo y uno solo seguro. */
+export function buildLanes(rng: SeededRng, primary: readonly CodexEntity[], fill: readonly CodexEntity[], cultureId: string | null, fast: boolean): LanesMinigameState {
+  const waves: LaneWave[] = [];
+  for (let i = 0; i < LANES_WAVES; i++) waves.push(buildLaneWave(rng, primary, fill, cultureId, waves[i - 1]));
+  return {
+    kind: 'MAREAS',
+    prompt: lanePrompt(waves[0], 0),
+    waves,
+    wave: 0,
+    stage: 'lee',
+    stageMs: laneReadMs(fast),
+    x: 0,
+    dir: 1,
+    crossed: [],
+    passed: [],
+    fast,
+    needleMs: 1600,
+    timeRemainingMs: 60_000
+  };
+}
+
+export function lanePrompt(w: LaneWave, idx: number): string {
+  return `🧵 MAREA ${idx + 1}/${LANES_WAVES}: ponte en el carril ${w.question} y cruza la cortina con DASH. [Códice: Guía del Guardián]`;
+}
+
+/** Los índices del grupo que responden a la pregunta (tiene que quedar uno solo). */
+interface LaneQuestion {
+  text: string;
+  answers(g: CodexEntity[]): number[];
+}
+
+const LANE_QUESTIONS: LaneQuestion[] = [
+  ...CODEX_CRITERIA.map((c) => ({
+    text: `de una cultura ${c.phrase}`,
+    // Con una ficha sin ese dato no se puede preguntar: sin respuesta
+    answers: (g: CodexEntity[]) => (g.some((e) => entityMatches(e, c) === null) ? [] : indices(g, (e) => entityMatches(e, c) === true))
+  })),
+  { text: 'de la cultura más ANTIGUA', answers: (g) => indices(g, (e) => e.order === Math.min(...g.map((q) => q.order))) },
+  { text: 'de la cultura más RECIENTE', answers: (g) => indices(g, (e) => e.order === Math.max(...g.map((q) => q.order))) }
+];
+
+function indices(g: CodexEntity[], ok: (e: CodexEntity) => boolean): number[] {
+  return g.flatMap((e, i) => (ok(e) ? [i] : []));
+}
+
+function buildLaneWave(rng: SeededRng, primary: readonly CodexEntity[], fill: readonly CodexEntity[], cultureId: string | null, prev?: LaneWave): LaneWave {
+  for (const pool of pools(primary, fill)) {
+    for (const q of rng.shuffle(LANE_QUESTIONS)) {
+      if (q.text === prev?.question) continue;
+      const group = pickGroup(rng, pool, LANES, cultureId, (g) => q.answers(g).length === 1);
+      if (group) return { question: q.text, lanes: group.map(glyphOf), safe: q.answers(group)[0] };
+    }
+  }
+  const last = CODEX_ENTITIES.slice(0, LANES);
+  return { question: 'de la cultura más ANTIGUA', lanes: last.map(glyphOf), safe: 0 };
 }

@@ -15,6 +15,22 @@ Reglas para versionar:
 
 ---
 
+## [0.27.1] - 2026-12-12 — La Tejedora de Paracas
+
+### Agregado
+- Segundo minijefe: **La Tejedora de Paracas** (1520 de vida base), en la rotación de los pisos I a III.
+  - Fase 1 (100–75 %): flota arriba, dispara agujas rápidas y tiende hilos que frenan al pisarlos.
+  - Fase 2 (75–50 %): Red Geométrica, triángulos o cruces de hilos que además cortan.
+  - Fase 3 (50–25 %): Oleadas de Telar, cortinas de agujas de lado a lado con un hueco.
+  - Fase 4 (25–0 %): los bordes de la arena se cubren de hilos que dañan y dispara en espiral lenta.
+- Los golpes, las balas, las bombas y los ataques en área cortan los hilos del suelo.
+- Minijuego **Lluvia de Esferas con Empuje** (75 %): 6 esferas en 2 oleadas con viento en contra; se rompen en el aire solo las que cumplen el criterio.
+- Minijuego **Mareas de Carriles** (50 % y 25 %): 3 cortinas cruzan la arena; hay que estar en el carril correcto y cruzarlas con dash. Cruzar caminando solo hace un rasguño. En cooperativo basta con que uno cruce bien. En el 25 % van más rápido y con agujas dirigidas.
+
+### Cambiado
+- El aviso de victoria dice «HA CAÍDO» (antes «DERROTADO», que no concordaba con la Tejedora).
+- Depuración: «Sala del jefe» cambia al jefe siguiente aunque ya estés en la sala.
+
 ## [0.27.0] — alpha 0.27.0 — 2026-12-10
 
 Etapa 6, fase 1: reglas comunes de los minijefes, rotación de jefes y el primero de los 4 minijefes nuevos, **el Degollador de Chavín**.

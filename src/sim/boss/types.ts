@@ -30,7 +30,12 @@ export type BossAttackPattern =
   | 'THREAD'
   | 'WEB'
   | 'LOOM'
-  | 'NEEDLE_SPIRAL';
+  | 'NEEDLE_SPIRAL'
+  // v0.27.2: Ai Apaec
+  | 'TIDE'
+  | 'CLAWS'
+  | 'TUMI'
+  | 'RING';
 
 /** Zona de peligro telegrafiada (marcas de impacto, barridos, estelas). */
 export interface HazardZone {
@@ -97,6 +102,17 @@ export interface BossThread {
   hurts: boolean;
 }
 
+/** v0.27.2: ola de marea de Ai Apaec: un frente que avanza en línea recta, golpea una vez y empuja. */
+export interface BossTide {
+  x: number;
+  y: number;
+  /** Dirección (unitaria). */
+  dx: number;
+  dy: number;
+  /** Jugadores a los que ya golpeó. */
+  hit: string[];
+}
+
 export interface SimBoss {
   profile: FloorBossProfile;
   state: BossState;
@@ -147,6 +163,15 @@ export interface SimBoss {
   borderMs: number;
   /** v0.27.1: reloj de su vaivén al flotar. */
   hoverMs: number;
+  /** v0.27.2: postura de Ai Apaec, y lo que falta para cambiarla. */
+  stance: 'cangrejo' | 'guerrero';
+  stanceMs: number;
+  /** v0.27.2: hacia dónde mira (el cangrejo gira despacio y solo se cubre de frente). */
+  facing: number;
+  /** v0.27.2: olas de marea en la arena. */
+  tides: BossTide[];
+  /** v0.27.2: espera para repetir el aviso de las tenazas. */
+  guardToastMs: number;
 }
 
 export type BossSfx =

@@ -9,7 +9,9 @@ import type { FinalMinigameKind, FinalMinigameState } from '../../rules/finalBos
 import { ROOM_CENTER_X, ROOM_CENTER_Y, getRomanSlotWorldPos } from '../room/layout';
 import type { BossMinigameDef, BossMinigameRegistry, MinigameHost } from './types';
 import { pillarsMinigame, turretsMinigame } from './degollador';
-import { lanesMinigame, spheresMinigame } from './tejedora';
+import { orbitMinigame } from './apaec';
+import { spheresMinigame } from './spheres';
+import { lanesMinigame } from './tejedora';
 
 /**
  * v0.11.5: minijuegos del jefe en la simulación (antes `game/bossMinigames/`). Un minijuego
@@ -166,7 +168,9 @@ export const BOSS_MINIGAMES: BossMinigameRegistry = {
   PILARES: pillarsMinigame,
   // v0.27.1: Tejedora de Paracas
   ESFERAS: spheresMinigame,
-  MAREAS: lanesMinigame
+  MAREAS: lanesMinigame,
+  // v0.27.2: Ai Apaec
+  ORBITA: orbitMinigame
 };
 
 /** La definición del minijuego activo (con el tipo general, para llamarla sin `switch`). */

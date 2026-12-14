@@ -1,5 +1,5 @@
 import type { SimWorld } from '../world';
-import type { BossThread } from './types';
+import type { BossThread, BossTide } from './types';
 
 /**
  * v0.27.1: lo que el jefe le hace al PASO del jugador: hilos que frenan y viento que empuja. Lo
@@ -34,8 +34,25 @@ export function bossSlowAt(world: SimWorld, x: number, y: number, r: number): nu
   return b.webs.some((t) => onThread(t, x, y, r)) ? THREAD_SLOW : 1;
 }
 
-/** Empuje vertical del viento (px/s). */
-export function bossWind(world: SimWorld): number {
+/** v0.27.2: ola de marea: medio ancho del frente, medio grosor y empuje (px/s). */
+export const TIDE_HALF_W = 95;
+export const TIDE_HALF_T = 16;
+export const TIDE_PUSH = 150;
+
+/** ¿La ola toca el círculo (x, y, r)? */
+export function tideTouches(t: BossTide, x: number, y: number, r: number): boolean {
+  const rx = x - t.x;
+  const ry = y - t.y;
+  return Math.abs(rx * t.dx + ry * t.dy) <= TIDE_HALF_T + r && Math.abs(ry * t.dx - rx * t.dy) <= TIDE_HALF_W + r;
+}
+
+/** Empuje del jefe en (x, y), en px/s: la corriente de las esferas y las olas de marea. Lo suma a `vel`. */
+export function addBossPush(world: SimWorld, x: number, y: number, r: number, vel: { vx: number; vy: number }): void {
   const b = world.boss;
-  return b && !b.defeated && b.state.phase === 'SHIELDED_MINIGAME' && b.state.activeMinigame?.kind === 'ESFERAS' ? SPHERES_WIND : 0;
+  if (!b || b.defeated) return;
+  if (b.state.phase === 'SHIELDED_MINIGAME' && b.state.activeMinigame?.kind === 'ESFERAS') vel.vy += SPHERES_WIND;
+  const tide = b.tides.find((t) => tideTouches(t, x, y, r));
+  if (!tide) return;
+  vel.vx += tide.dx * TIDE_PUSH;
+  vel.vy += tide.dy * TIDE_PUSH;
 }

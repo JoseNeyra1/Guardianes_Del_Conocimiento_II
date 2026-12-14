@@ -30,12 +30,23 @@ import {
   degolladorPhase
 } from '../sim/boss/degollador';
 import { TURRET_HITS } from '../rules/miniBossRules';
+import { ApaecView } from './ApaecView';
+import { SpheresView } from './SpheresView';
 import { TejedoraView } from './TejedoraView';
 import type { BossFx, SimBoss } from '../sim/boss/types';
 import { destroyEnemyBulletsInCircle } from '../sim/enemySim';
 import type { SimPlayer } from '../sim/player/playerSim';
 import type { SimWorld } from '../sim/world';
 import { ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X, ROOM_INNER_Y } from './roomGeometry';
+
+/** Dibujo de cada jefe de piso. */
+const BOSS_TEXTURES: Partial<Record<FloorBossProfile['archetypeId'], string>> = {
+  DEGOLLADOR_CHAVIN: 'boss_degollador',
+  TEJEDORA_PARACAS: 'boss_tejedora',
+  AI_APAEC: 'boss_apaec_cangrejo',
+  ARCONTE_ECLIPSE: 'boss_eclipse',
+  EMPERADOR_OBSIDIANA: 'boss_obsidian'
+};
 
 /**
  * Vista del jefe. Desde la v0.11.5 el jefe vive en la simulación (`sim/boss/`): patrones,
@@ -57,6 +68,10 @@ export class BossSystem {
   private clavaHeads: Phaser.GameObjects.Image[] = [];
   /** v0.27.1: hilos, esferas y carriles de la Tejedora. */
   private tejedora: TejedoraView | null = null;
+  /** v0.27.2: postura, olas y órbita de Ai Apaec. */
+  private apaec: ApaecView | null = null;
+  /** v0.27.2: Lluvia de Esferas (la usan varios minijefes). */
+  private spheres: SpheresView | null = null;
   private drawnBoss = '';
 
   constructor(
@@ -99,6 +114,10 @@ export class BossSystem {
     this.clavaHeads = [];
     this.tejedora?.destroy();
     this.tejedora = null;
+    this.apaec?.destroy();
+    this.apaec = null;
+    this.spheres?.destroy();
+    this.spheres = null;
     this.sprite?.destroy();
     this.sprite = null;
   }
@@ -121,18 +140,10 @@ export class BossSystem {
     this.arenaGfx = this.scene.add.graphics().setDepth(2);
     this.shieldGfx = this.scene.add.graphics().setDepth(11);
     this.hazardGfx = this.scene.add.graphics().setDepth(3);
-    const texKey = profile.isFinal
-      ? 'boss_amaru'
-      : profile.archetypeId === 'DEGOLLADOR_CHAVIN'
-        ? 'boss_degollador'
-        : profile.archetypeId === 'TEJEDORA_PARACAS'
-          ? 'boss_tejedora'
-          : profile.archetypeId === 'ARCONTE_ECLIPSE'
-        ? 'boss_eclipse'
-        : profile.archetypeId === 'EMPERADOR_OBSIDIANA'
-          ? 'boss_obsidian'
-          : 'boss_skull';
+    const texKey = profile.isFinal ? 'boss_amaru' : (BOSS_TEXTURES[profile.archetypeId] ?? 'boss_skull');
     this.sprite = this.scene.add.image(b.body.x, b.body.y, texKey).setDepth(10);
+    if (profile.miniBoss) this.spheres = new SpheresView(this.scene);
+    if (profile.archetypeId === 'AI_APAEC') this.apaec = new ApaecView(this.scene, this.sprite);
     if (profile.archetypeId === 'TEJEDORA_PARACAS') this.tejedora = new TejedoraView(this.scene);
     if (profile.archetypeId === 'DEGOLLADOR_CHAVIN') {
       for (const x of [CLAVA_LEFT_X, CLAVA_RIGHT_X]) {
@@ -293,6 +304,8 @@ export class BossSystem {
       shield?.strokeCircle(s.x, s.y, b.body.r + 10 + Math.sin(now * 0.012) * 2);
     }
     this.tejedora?.render(b, now);
+    this.apaec?.render(b, now);
+    this.spheres?.render(b, now);
     if (b.profile.archetypeId === 'DEGOLLADOR_CHAVIN') this.drawMiniBoss(b, now);
     if (this.drawnMgVersion !== b.mgVersion) this.rebuildMinigameVisuals(b);
     this.finalArena.render(st, b.arena, p.x, p.y);

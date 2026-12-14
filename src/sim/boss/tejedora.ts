@@ -2,13 +2,9 @@ import type { BossMinigameKind, BossState } from '../../rules/bossRules';
 import {
   LANES,
   LANES_WAVES,
-  SPHERES_TIME_MS,
-  breakSphere,
   laneReadMs,
   lanePrompt,
-  sphereProgress,
-  type LanesMinigameState,
-  type SpheresMinigameState
+  type LanesMinigameState
 } from '../../rules/miniBossRules';
 import { PLAYER_TIMING } from '../player/state';
 import { outOfPlay } from '../player/playerSim';
@@ -226,76 +222,6 @@ export function borderShown(b: SimBoss): boolean {
   return b.state.phase === 'COMBAT' && phaseOf(b.state) === 4;
 }
 
-// ---------------------------------------------------------------- minijuego: Lluvia de Esferas
-
-export const SPHERE_R = 22;
-const SPHERE_XS = [ROOM_CENTER_X - 240, ROOM_CENTER_X, ROOM_CENTER_X + 240];
-const SPHERE_TOP = TOP + 24;
-const SPHERE_FLOOR = BOTTOM - 20;
-
-export const spheresMinigame: BossMinigameDef<SpheresMinigameState> = {
-  final: false,
-  inPlace: true,
-  keepsAttacking: true,
-
-  build(mg, host) {
-    for (const s of mg.spheres) {
-      s.x = SPHERE_XS[s.slot] + Math.round((host.random() - 0.5) * 90);
-      s.y = SPHERE_TOP;
-    }
-  },
-
-  update(mg, host) {
-    const elapsed = SPHERES_TIME_MS - mg.timeRemainingMs;
-    for (const s of mg.spheres) {
-      if (s.state !== 'espera' && s.state !== 'cae') continue;
-      const t = sphereProgress(s, elapsed);
-      if (t < 0) continue;
-      if (s.state === 'espera') {
-        s.state = 'cae';
-        host.boss.mgVersion++;
-      }
-      s.y = SPHERE_TOP + (SPHERE_FLOOR - SPHERE_TOP) * Math.min(1, t);
-      if (t < 1) continue;
-      s.state = 'suelo';
-      host.boss.mgVersion++;
-      if (s.valid) {
-        host.fail(`❌ La esfera de ${s.glyph.shortName} tocó el suelo.`);
-        return;
-      }
-    }
-  },
-
-  hit(mg, host, x, y, r) {
-    const b = host.boss;
-    if (b.orbSwingGuard) return false;
-    let best = -1;
-    let bestD = Infinity;
-    mg.spheres.forEach((s, i) => {
-      const d = Math.hypot(x - s.x, y - s.y);
-      if (s.state === 'cae' && d <= r + SPHERE_R && d < bestD) {
-        best = i;
-        bestD = d;
-      }
-    });
-    if (best < 0) return false;
-    b.orbSwingGuard = true;
-    const s = mg.spheres[best];
-    const res = breakSphere(mg, best);
-    b.mgVersion++;
-    host.fx({ k: 'boom', x: s.x, y: s.y, color: s.glyph.colorHex });
-    if (res.wrong) {
-      host.fail(`❌ La esfera de ${s.glyph.shortName} no había que romperla.`);
-    } else if (res.done) {
-      host.succeed('⚡ ¡Rompiste las esferas correctas! El escudo estalla: ¡pégale ahora (x2,25)!');
-    } else {
-      host.fx({ k: 'sfx', name: 'puzzleStepOk' });
-      host.fx({ k: 'toast', msg: `✔ Esfera de ${s.glyph.shortName}. Faltan ${mg.spheres.filter((q) => q.valid && q.state !== 'rota').length}.` });
-    }
-    return true;
-  }
-};
-
 // ---------------------------------------------------------------- minijuego: Mareas de Carriles
 
 export const LANE_H = ROOM_INNER_H / LANES;
@@ -390,6 +316,3 @@ function loosePressure(mg: LanesMinigameState, host: MinigameHost, dtMs: number,
   for (const off of spread) host.fireBullet(b.x, b.y, aim + off, mg.fast ? 300 : 240);
   host.fx({ k: 'sfx', name: 'bossShot' });
 }
-
-/** Bordes de la arena, para la vista. */
-export const ARENA = { left: LEFT, right: RIGHT, top: TOP, bottom: BOTTOM, cx: ROOM_CENTER_X };

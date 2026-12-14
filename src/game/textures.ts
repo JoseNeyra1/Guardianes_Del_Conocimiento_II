@@ -1009,6 +1009,67 @@ function generateBossesPixelArt(scene: Phaser.Scene): void {
   jag.outline(OUT, [SHAD]);
   jag.commit(scene, 'boss_degollador');
 
+  // v0.27.2: Ai Apaec. Cabeza mochica (colmillos, orejeras y tocado dorado), común a las dos posturas
+  const apaecHead = (c: PixelCanvas, y: number) => {
+    c.ellipse(24, y, 8, 7, '#c2703d');
+    c.disc(15, y + 1, 2.6, '#facc15');
+    c.disc(33, y + 1, 2.6, '#facc15');
+    // Tocado en media luna (como un tumi)
+    c.ellipse(24, y - 9, 11, 4.5, '#facc15');
+    c.rect(17, y - 8, 14, 4, '#b45309');
+    c.hline(17, 30, y - 6, '#fde68a');
+    c.rect(22, y - 13, 4, 4, '#dc2626');
+    for (const x of [20, 28]) {
+      c.disc(x, y - 1, 2.2, '#f8fafc');
+      c.rect(x, y - 1, 1, 1, OUT);
+    }
+    c.rect(23, y, 2, 3, '#9a4f24');
+    c.rect(19, y + 3, 10, 3, '#7f1d1d');
+    for (const x of [19, 22, 25, 28]) c.vline(x, y + 3, y + 4, '#f8fafc');
+  };
+  // Postura de Cangrejo: caparazón rojo, patas y dos tenazas enormes
+  const crab = new PixelCanvas(48, 48, 2);
+  crab.ellipse(24, 44, 17, 2.5, SHAD, true);
+  for (const [x0, x1] of [[10, 3], [12, 6], [37, 44], [35, 41]] as const) {
+    crab.rect(Math.min(x0, x1), 35, Math.abs(x0 - x1) + 1, 2, '#9a3412');
+    crab.vline(x1, 36, 42, '#9a3412');
+  }
+  crab.ellipse(24, 33, 17, 9, '#9a3412');
+  crab.ellipse(24, 32, 15, 7.5, '#ea580c');
+  for (const [x, y] of [[13, 32], [18, 36], [24, 38], [30, 36], [35, 32]] as const) crab.disc(x, y, 1.5, '#fdba74');
+  for (const x of [6, 42]) {
+    crab.ellipse(x, 21, 5.5, 7.5, '#9a3412');
+    crab.ellipse(x, 21, 4.2, 6, '#f97316');
+    crab.vline(x, 12, 20, OUT);
+    crab.rect(x - 1, 27, 3, 6, '#9a3412');
+  }
+  apaecHead(crab, 20);
+  crab.outline(OUT, [SHAD]);
+  crab.commit(scene, 'boss_apaec_cangrejo');
+  // Postura de Guerrero: de pie, túnica con cinturón de serpientes y el Tumi en la mano
+  const war = new PixelCanvas(48, 48, 2);
+  war.ellipse(24, 44, 11, 2.5, SHAD, true);
+  war.rect(18, 37, 4, 7, '#c2703d');
+  war.rect(26, 37, 4, 7, '#c2703d');
+  war.rect(16, 25, 16, 13, '#b91c1c');
+  for (const x of [17, 21, 25, 29]) war.rect(x, 34, 2, 3, '#facc15');
+  war.rect(14, 30, 20, 2, '#facc15');
+  war.disc(13, 31, 1.8, '#16a34a');
+  war.disc(35, 31, 1.8, '#16a34a');
+  war.rect(11, 25, 5, 3, '#c2703d');
+  war.rect(32, 25, 7, 3, '#c2703d');
+  // Tumi: mango y hoja en media luna
+  war.rect(39, 18, 2, 14, '#facc15');
+  war.hline(35, 45, 12, '#f8fafc');
+  war.hline(35, 45, 13, '#e2e8f0');
+  war.hline(35, 45, 14, '#e2e8f0');
+  war.hline(36, 44, 15, '#e2e8f0');
+  war.hline(37, 43, 16, '#94a3b8');
+  war.hline(38, 42, 17, '#94a3b8');
+  apaecHead(war, 18);
+  war.outline(OUT, [SHAD]);
+  war.commit(scene, 'boss_apaec_guerrero');
+
   // v0.27.1: la Tejedora de Paracas: figura de manto bordado, ojos grandes y hilos que cuelgan
   const tej = new PixelCanvas(48, 48, 2);
   tej.ellipse(24, 44, 11, 2.5, SHAD, true);

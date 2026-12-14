@@ -15,6 +15,19 @@ Reglas para versionar:
 
 ---
 
+## [0.27.2] - 2026-12-14 — Ai Apaec, el Decapitador
+
+### Agregado
+- Tercer minijefe: **Ai Apaec** (1840 de vida base), en la rotación de los pisos I a III. Pelea en dos posturas, cada una con su dibujo:
+  - **Cangrejo:** sus tenazas paran los golpes de frente, pero gira despacio: hay que rodearlo. Lanza olas de marea que golpean y empujan; con dash se atraviesan. Los ataques en área no se bloquean.
+  - **Guerrero:** se le puede pegar por todos lados. Persigue y corta en arco con el Tumi; si no alcanza, lanza un abanico.
+- Fases: alterna posturas (100–75 %); suma el Barrido de Tenazas de 180° (75–50 %); orbes que giran a su alrededor y doble embestida (50–25 %); frenesí casi sin pausas (25–0 %).
+- Minijuego **Órbita Escudo** (50 % y 25 %): 4 orbes giran alrededor del jefe mientras sigue atacando; hay que golpear solo el correcto. En el 25 %, golpear al jefe invierte el giro.
+- En el 75 % usa la Lluvia de Esferas con Empuje.
+
+### Cambiado
+- La Lluvia de Esferas es ahora un módulo aparte (simulación y vista), porque la usan dos jefes.
+
 ## [0.27.1] - 2026-12-12 — La Tejedora de Paracas
 
 ### Agregado

@@ -45,7 +45,7 @@ export type MinimapIcon =
   | 'CRANEO'
   | 'NONE';
 
-export type BossArchetypeId = 'GUARDIAN_CRANEO' | 'ARCONTE_ECLIPSE' | 'EMPERADOR_OBSIDIANA' | 'AMARU_FINAL' | 'DEGOLLADOR_CHAVIN' | 'TEJEDORA_PARACAS';
+export type BossArchetypeId = 'GUARDIAN_CRANEO' | 'ARCONTE_ECLIPSE' | 'EMPERADOR_OBSIDIANA' | 'AMARU_FINAL' | 'DEGOLLADOR_CHAVIN' | 'TEJEDORA_PARACAS' | 'AI_APAEC';
 
 export interface FloorBossProfile {
   archetypeId: BossArchetypeId;
@@ -262,6 +262,19 @@ const MINI_BOSSES: (Omit<FloorBossProfile, 'maxHp'> & { baseHp: number })[] = [
     spiralShots: false,
     doubleDash: false,
     miniBoss: { cultureId: 'paracas' }
+  },
+  {
+    archetypeId: 'AI_APAEC',
+    name: 'Ai Apaec',
+    title: 'El Decapitador de los Mochicas',
+    baseHp: 1840,
+    tintHex: 0xffffff,
+    accentHex: 0xffb37a,
+    bulletSpeed: 290,
+    chaseSpeed: 135,
+    spiralShots: false,
+    doubleDash: false,
+    miniBoss: { cultureId: 'mochica' }
   }
 ];
 

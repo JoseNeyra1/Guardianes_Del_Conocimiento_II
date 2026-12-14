@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
-import { SPHERES_WIND } from '../sim/boss/fields';
-import { ARENA, BORDER_INSET, LANE_H, SPHERE_R, borderShown, laneY } from '../sim/boss/tejedora';
+import { ARENA } from '../sim/boss/spheres';
+import { BORDER_INSET, LANE_H, borderShown, laneY } from '../sim/boss/tejedora';
 import type { SimBoss } from '../sim/boss/types';
+import { GLYPH_TEXT } from './SpheresView';
 
 /**
- * v0.27.1: dibujo de la Tejedora de Paracas: hilos, borde de la fase 4, esferas con su viento y los
+ * v0.27.1: dibujo de la Tejedora de Paracas: hilos, borde de la fase 4 y los
  * carriles con su cortina. El sprite y los anillos los dibuja `BossSystem`.
  */
-const TEXT = { fontFamily: 'Segoe UI Symbol, sans-serif', fontSize: '14px', fontStyle: 'bold', backgroundColor: '#0f172add', padding: { x: 5, y: 2 } };
 const THREAD = 0xfbcfe8;
 const CUT = 0xf43f5e;
 
@@ -15,8 +15,6 @@ export class TejedoraView {
   private readonly floor: Phaser.GameObjects.Graphics;
   private readonly top: Phaser.GameObjects.Graphics;
   private objects: Phaser.GameObjects.GameObject[] = [];
-  /** Esferas en el aire: el dibujo sigue a la simulación. */
-  private spheres: { i: number; img: Phaser.GameObjects.Image; lbl: Phaser.GameObjects.Text }[] = [];
   private drawnVersion = -1;
 
   constructor(private readonly scene: Phaser.Scene) {
@@ -33,7 +31,6 @@ export class TejedoraView {
   private clearObjects(): void {
     for (const o of this.objects) o.destroy();
     this.objects = [];
-    this.spheres = [];
   }
 
   render(b: SimBoss, now: number): void {
@@ -43,15 +40,7 @@ export class TejedoraView {
     this.drawThreads(b, now);
     if (borderShown(b)) this.drawBorder(b, now);
     const mg = b.state.phase === 'SHIELDED_MINIGAME' ? b.state.activeMinigame : null;
-    if (mg?.kind === 'ESFERAS') {
-      this.drawWind(now);
-      for (const s of this.spheres) {
-        const q = mg.spheres[s.i];
-        s.img.setPosition(q.x, s.img.y + (q.y - s.img.y) * 0.4);
-        s.lbl.setPosition(q.x, s.img.y - SPHERE_R - 12);
-        this.floor.fillStyle(0x000000, 0.28).fillEllipse(q.x, ARENA.bottom - 16, 34, 10);
-      }
-    } else if (mg?.kind === 'MAREAS') {
+    if (mg?.kind === 'MAREAS') {
       const g = this.floor;
       for (let i = 0; i < mg.waves[mg.wave].lanes.length; i++) {
         g.fillStyle(mg.waves[mg.wave].lanes[i].colorHex, 0.07).fillRect(ARENA.left, ARENA.top + i * LANE_H, ARENA.right - ARENA.left, LANE_H);
@@ -92,17 +81,6 @@ export class TejedoraView {
     for (let y = ARENA.top; y < ARENA.bottom - i; y += i) g.lineBetween(ARENA.left, y, ARENA.left + i, y + i).lineBetween(ARENA.right, y, ARENA.right - i, y + i);
   }
 
-  /** Rayas que bajan: hacia dónde empuja el viento. */
-  private drawWind(now: number): void {
-    const h = ARENA.bottom - ARENA.top - 30;
-    this.floor.lineStyle(2, 0xe0f2fe, 0.28);
-    for (let k = 0; k < 26; k++) {
-      const x = ARENA.left + 18 + ((k * 137) % (ARENA.right - ARENA.left - 36));
-      const y = ARENA.top + ((k * 83 + now * SPHERES_WIND * 0.003) % h);
-      this.floor.lineBetween(x, y, x, y + 24);
-    }
-  }
-
   /** La cortina de hilos. Es igual en los 4 carriles: no delata cuál es el seguro. */
   private drawCurtain(x: number, alpha: number, now: number): void {
     const g = this.top;
@@ -116,7 +94,7 @@ export class TejedoraView {
   }
 
   private label(x: number, y: number, text: string, color: string): Phaser.GameObjects.Text {
-    const t = this.scene.add.text(x, y, text, { ...TEXT, color }).setOrigin(0.5).setDepth(13);
+    const t = this.scene.add.text(x, y, text, { ...GLYPH_TEXT, color }).setOrigin(0.5).setDepth(13);
     this.objects.push(t);
     return t;
   }
@@ -125,14 +103,7 @@ export class TejedoraView {
     this.clearObjects();
     this.drawnVersion = b.mgVersion;
     const mg = b.state.phase === 'SHIELDED_MINIGAME' ? b.state.activeMinigame : null;
-    if (mg?.kind === 'ESFERAS') {
-      mg.spheres.forEach((s, i) => {
-        if (s.state !== 'cae') return;
-        const img = this.scene.add.image(s.x, s.y, 'orb_magic').setDepth(12).setTint(s.glyph.colorHex);
-        this.objects.push(img);
-        this.spheres.push({ i, img, lbl: this.label(s.x, s.y, `${s.glyph.symbol} ${s.glyph.shortName}`, s.glyph.color) });
-      });
-    } else if (mg?.kind === 'MAREAS') {
+    if (mg?.kind === 'MAREAS') {
       mg.waves[mg.wave].lanes.forEach((q, i) => {
         for (const x of [ARENA.left + 90, ARENA.cx, ARENA.right - 90]) this.label(x, laneY(i), `${q.symbol} ${q.shortName}`, q.color).setDepth(4).setAlpha(0.92);
       });

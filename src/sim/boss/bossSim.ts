@@ -24,6 +24,7 @@ import type { SimWorld } from '../world';
 import { arenaInteract, arenaSwordHit, arenaThrowStone, clearArena, emptyArena, ensureArena, isCarryingStone, stepArena } from './finalArena';
 import { minigameDef } from './minigames';
 import { DEGOLLADOR_PLAN, degolladorHidden, stepDegolladorCombat } from './degollador';
+import { APAEC_PLAN, clawsBlock, stepApaecCombat } from './apaec';
 import { BORDER_WARN_MS, TEJEDORA_PLAN, cutThreads, stepTejedoraCombat } from './tejedora';
 import type { CodexEntity } from '../../data/codexEntities';
 import { failBossMinigame } from '../../rules/bossRules';
@@ -79,6 +80,7 @@ export function stunBoss(world: SimWorld, ms: number): boolean {
   b.dashChainRemaining = 0;
   b.subStep = 0;
   b.mark = null;
+  b.tides = [];
   setVelocity(b, 0, 0);
   return true;
 }
@@ -134,7 +136,8 @@ export interface BossGlyphSource {
 /** v0.27.1: lo propio de cada minijefe: sus minijuegos y su paso de combate. */
 const MINI_BOSSES: Partial<Record<FloorBossProfile['archetypeId'], { plan: typeof DEGOLLADOR_PLAN; combat: typeof stepDegolladorCombat }>> = {
   DEGOLLADOR_CHAVIN: { plan: DEGOLLADOR_PLAN, combat: stepDegolladorCombat },
-  TEJEDORA_PARACAS: { plan: TEJEDORA_PLAN, combat: stepTejedoraCombat }
+  TEJEDORA_PARACAS: { plan: TEJEDORA_PLAN, combat: stepTejedoraCombat },
+  AI_APAEC: { plan: APAEC_PLAN, combat: stepApaecCombat }
 };
 
 /** v0.27.0: en cooperativo el jefe tiene un 10 % más de vida por cada jugador de más. */
@@ -200,7 +203,12 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile, glyphs: Bo
     jetLanes: [],
     webs: [],
     borderMs: BORDER_WARN_MS,
-    hoverMs: 0
+    hoverMs: 0,
+    stance: 'cangrejo',
+    stanceMs: 6000,
+    facing: Math.PI / 2,
+    tides: [],
+    guardToastMs: 0
   };
   world.boss = boss;
   return boss;
@@ -352,6 +360,7 @@ function afterMiniGame(world: SimWorld, b: SimBoss): void {
   b.subStep = 0;
   b.dashActive = false;
   b.mark = null;
+  b.tides = [];
   b.patternTimerMs = 900;
   setVelocity(b, 0, 0);
 }
@@ -388,8 +397,11 @@ export function resetBossSwing(world: SimWorld): void {
   b.arena.swingGuard = false;
 }
 
-/** Tajo de espada en (x, y) con radio r. Devuelve true si golpeó algo del jefe. */
-export function bossSwordArc(world: SimWorld, x: number, y: number, radius: number, damage: number): boolean {
+/**
+ * Tajo de espada en (x, y) con radio r. Devuelve true si golpeó algo del jefe. `from`: desde dónde
+ * pega el jugador (v0.27.2: las tenazas de Ai Apaec solo paran lo que viene de frente).
+ */
+export function bossSwordArc(world: SimWorld, x: number, y: number, radius: number, damage: number, from: { x: number; y: number } = { x, y }): boolean {
   const b = bossAlive(world);
   if (!b) return false;
   const st = b.state;
@@ -446,6 +458,13 @@ export function bossSwordArc(world: SimWorld, x: number, y: number, radius: numb
   // 2. Golpe directo al jefe
   if (!b.swingHit && Math.hypot(x - b.body.x, y - b.body.y) <= radius + BOSS_HIT_REACH) {
     b.swingHit = true;
+    if (clawsBlock(b, from.x, from.y)) {
+      fx(world, { k: 'sfx', name: 'puzzleStepOk' });
+      fx(world, { k: 'boom', x, y, color: 0x94a3b8 });
+      if (b.guardToastMs <= 0) fx(world, { k: 'toast', msg: '🦀 Las tenazas paran los golpes de frente: rodéalo y pégale por la espalda.' });
+      b.guardToastMs = 2600;
+      return true;
+    }
     damageBoss(world, damage, true);
     return true;
   }
@@ -520,6 +539,7 @@ function receiveHit(world: SimWorld, b: SimBoss, amount: number, announceShield:
     setVelocity(b, 0, 0);
     b.hazards = [];
     b.webs = [];
+    b.tides = [];
     b.orbs = [];
     clearArena(b.arena);
     world.enemyBullets = world.enemyBullets.filter((x) => x.look !== 'boss');
@@ -542,6 +562,7 @@ function enterMinigame(world: SimWorld, b: SimBoss): void {
     // v0.27.0: los minijefes no se van arriba: siguen peleando donde están
     b.hazards = [];
     b.webs = [];
+    b.tides = [];
     b.patternTimerMs = 900;
     rebuildMinigame(world, b);
     fx(world, { k: 'toast', msg: `🛡️ ¡${b.profile.name.toUpperCase()} SE ESCUDA! Lee la consigna y consulta el Códice [TAB]. Sigue atacando.` });

@@ -76,7 +76,7 @@ function atWall(b: SimBoss): boolean {
 
 // ---------------------------------------------------------------- piezas comunes
 
-function startCharge(b: SimBoss, angle: number, telegraphMs: number, chain: number): void {
+export function startCharge(b: SimBoss, angle: number, telegraphMs: number, chain: number): void {
   b.pattern = 'DASH';
   b.subStep = 0;
   b.dashActive = false;
@@ -99,7 +99,7 @@ function startJump(b: SimBoss, px: number, py: number): void {
  * Avanza la embestida. Devuelve 'running' mientras sigue, 'chain' si empieza otra, o 'end'.
  * `onMove` se llama en cada paso de la carrera (los pilares miran ahí si los tocó).
  */
-function stepCharge(b: SimBoss, host: MinigameHost, angleToPlayer: number, onMove?: () => boolean): 'running' | 'end' {
+export function stepCharge(b: SimBoss, host: MinigameHost, angleToPlayer: number, onMove?: () => boolean): 'running' | 'end' {
   if (!b.dashActive) {
     setVel(b, 0, 0);
     // Apunta al jugador hasta poco antes de salir; después la línea queda fija

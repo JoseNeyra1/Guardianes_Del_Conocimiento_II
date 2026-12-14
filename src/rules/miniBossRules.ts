@@ -169,7 +169,28 @@ export interface LanesMinigameState {
 export const LANES_WAVES = 3;
 export const laneReadMs = (fast: boolean) => (fast ? 2600 : 3600);
 
-export type MiniBossMinigameState = TurretsMinigameState | PillarsMinigameState | SpheresMinigameState | LanesMinigameState;
+// ---------------------------------------------------------------- Órbita Escudo (v0.27.2)
+
+export interface OrbitMinigameState {
+  kind: 'ORBITA';
+  prompt: string;
+  /** Los 4 orbes que giran alrededor del jefe. */
+  orbs: BossGlyph[];
+  /** Índice del orbe que hay que golpear (uno solo). */
+  valid: number;
+  /** Ángulo del primer orbe y sentido del giro. */
+  angle: number;
+  spin: 1 | -1;
+  /** En el 25 %: golpear el cuerpo del jefe invierte el giro. */
+  reverses: boolean;
+  /** Espera entre una inversión y la siguiente. */
+  reverseCdMs: number;
+  timeRemainingMs: number;
+}
+
+export const ORBIT_TIME_MS = 22_000;
+
+export type MiniBossMinigameState = TurretsMinigameState | PillarsMinigameState | SpheresMinigameState | LanesMinigameState | OrbitMinigameState;
 export type MiniBossMinigameKind = MiniBossMinigameState['kind'];
 
 // ---------------------------------------------------------------- armado
@@ -355,7 +376,7 @@ function spheresState(rng: SeededRng, group: CodexEntity[], crit: CodexCriterion
   const waves = [rng.shuffle([a, ...rest.slice(0, 2)]), rng.shuffle([b, ...rest.slice(2)])];
   return {
     kind: 'ESFERAS',
-    prompt: `🧵 LLUVIA DE ESFERAS: rompe en el aire SOLO las de culturas ${crit.phrase}, antes de que toquen el suelo. El viento te empuja. [Códice: Mapa de Regiones y Eras]`,
+    prompt: `🔮 LLUVIA DE ESFERAS: rompe en el aire SOLO las de culturas ${crit.phrase}, antes de que toquen el suelo. La corriente te empuja. [Códice: Mapa de Regiones y Eras]`,
     criterionId: crit.id,
     spheres: waves.flatMap((list, wave) => list.map((e, slot) => ({ x: 0, y: 0, wave, slot, glyph: glyphOf(e), valid: ok(e), state: 'espera' as const }))),
     timeRemainingMs: SPHERES_TIME_MS
@@ -425,4 +446,23 @@ function buildLaneWave(rng: SeededRng, primary: readonly CodexEntity[], fill: re
   }
   const last = CODEX_ENTITIES.slice(0, LANES);
   return { question: 'de la cultura más ANTIGUA', lanes: last.map(glyphOf), safe: 0 };
+}
+
+/** Órbita Escudo: 4 orbes con un glifo y uno solo correcto (las mismas preguntas que las Mareas). */
+export function buildOrbit(rng: SeededRng, primary: readonly CodexEntity[], fill: readonly CodexEntity[], cultureId: string | null, reverses: boolean): OrbitMinigameState {
+  const q = buildLaneWave(rng, primary, fill, cultureId);
+  return {
+    kind: 'ORBITA',
+    prompt:
+      `🦀 ÓRBITA ESCUDO: golpea SOLO el orbe ${q.question}.` +
+      (reverses ? ' Si golpeas al jefe, el giro se invierte.' : ' Espera a que la rotación lo acerque.') +
+      ' [Códice: Guía del Guardián]',
+    orbs: q.lanes,
+    valid: q.safe,
+    angle: rng.next() * Math.PI * 2,
+    spin: rng.next() < 0.5 ? 1 : -1,
+    reverses,
+    reverseCdMs: 0,
+    timeRemainingMs: ORBIT_TIME_MS
+  };
 }

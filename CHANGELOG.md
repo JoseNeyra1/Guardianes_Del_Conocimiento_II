@@ -15,6 +15,26 @@ Reglas para versionar:
 
 ---
 
+## [0.27.4] - 2026-12-18 — Jefe final, Forma 1: el Amaru de Piedra
+
+### Agregado
+- Nuevo jefe final del piso IV: **el Amaru de Piedra**, una serpiente gólem. El jefe final tiene ahora 6000 de vida; esta Forma 1 baja hasta 2400 (la Forma 2, el Kuntur Solar, llega en la 0.27.5).
+  - La cabeza y la cola son indestructibles. Solo sus **3 segmentos** reciben daño (brillan en verde). Se puede golpear cualquiera, pero caen de a uno.
+  - Entra y sale por **6 Paqarinas**: 4 en los costados y 2 al norte.
+  - Tramo 1 (3 segmentos): se desliza en curvas lanzando rocas por los costados, y su cola golpea el suelo con una onda de agua en línea.
+  - Tramo 2 (2 segmentos): más rápido. Se mete en una Paqarina y embiste en línea recta desde otra, dejando charcos de barro que frenan.
+  - Tramo 3 (1 segmento): encadena embestidas desde los muros y hace brotar géiseres en cruz.
+  - No se aturde. Superar una prueba lo deja vulnerable 3 s (daño x2,25). Fallar lo cura un 50 % sin pasar el techo del umbral anterior: el segmento caído vuelve.
+- Minijuego **Derrumbe** (4800): caen rocas con glifos (su sombra avisa y hacen daño). Se agarran con [E] y se lanzan con [Clic]. Hay que lanzarle solo las que cumplen una condición doble (por ejemplo «de la COSTA O de nuestra era»). Una roca que no le da se parte y cae otra; el cuerpo del Amaru empuja las rocas del suelo.
+- Minijuego **Emboscada en las Paqarinas** (3600): el Amaru se esconde y asoman 4 cabezas con glifos en 4 de las 6 Paqarinas. Hay que golpearlas en el orden del tiempo que se pide (del más antiguo o del más reciente); una fuera de orden dispara desde su hueco y reinicia la secuencia.
+- Minijuego **Reensamblaje Hidráulico** (2400): el agua arrastra 3 piedras con reliquias hacia el centro. Hay que empujarlas a golpes o con disparos hasta el altar de la cultura de su reliquia (hay un altar de más); si una llega al centro, falla.
+- Por ahora, tras el último minijuego la cabeza queda expuesta hasta el final de la pelea.
+
+### Quitado
+- El Amaru viejo y sus 5 sellos (Tótems, Cuadrantes, Orbes y pilares, Polaridad y Piedra), con su arena y sus pruebas.
+- Los minijuegos viejos de los jefes de piso (4 Orbes y Cataclismo) y el jefe genérico que ya no usaba ningún piso.
+- Sus textos en el Códice: la hoja «Sellos Arcanos y Guardianes», la guía de los bloqueos y la Hoja Única ahora explican las pruebas de los jefes nuevos.
+
 ## [0.27.3] - 2026-12-17 — El Inca de Obsidiana (y adiós a los jefes viejos)
 
 ### Agregado

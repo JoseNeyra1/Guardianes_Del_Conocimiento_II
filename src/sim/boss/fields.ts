@@ -30,9 +30,15 @@ export function onThread(t: BossThread, x: number, y: number, r: number): boolea
 /** Factor de velocidad al caminar (1 si no pisa hilos). */
 export function bossSlowAt(world: SimWorld, x: number, y: number, r: number): number {
   const b = world.boss;
-  if (!b || b.defeated || b.webs.length === 0) return 1;
-  return b.webs.some((t) => onThread(t, x, y, r)) ? THREAD_SLOW : 1;
+  if (!b || b.defeated) return 1;
+  if (b.webs.length > 0 && b.webs.some((t) => onThread(t, x, y, r))) return THREAD_SLOW;
+  // v0.27.4: barro del Amaru (Ola de Huayco)
+  if (b.mud.length > 0 && b.mud.some((m) => Math.hypot(x - m.x, y - m.y) <= m.r + r * 0.5)) return MUD_SLOW;
+  return 1;
 }
+
+/** v0.27.4: velocidad al pisar barro. */
+export const MUD_SLOW = 0.55;
 
 /** v0.27.2: ola de marea: medio ancho del frente, medio grosor y empuje (px/s). */
 export const TIDE_HALF_W = 95;

@@ -11,6 +11,7 @@ import {
   createPlayer,
   createWorld,
   damageBoss,
+  debugForceNextLock,
   resetBossSwing,
   spawnBoss,
   stepBoss,
@@ -21,9 +22,10 @@ import {
 
 /** v0.11.5: el jefe corre en la simulación (Node, sin Phaser). */
 
-/** v0.27.3: los jefes viejos se fueron; este es el jefe genérico (sin minijefe ni jefe final). */
+/** v0.27.4: ya no hay jefe genérico: las pruebas usan al Degollador con 600 de vida. */
 const PROFILE: FloorBossProfile = {
-  archetypeId: 'AMARU_FINAL',
+  archetypeId: 'DEGOLLADOR_CHAVIN',
+  miniBoss: { cultureId: 'chavin' },
   name: 'Jefe de prueba',
   title: 'Prueba',
   maxHp: 600,
@@ -49,12 +51,9 @@ function run(w: SimWorld, p: ReturnType<typeof createPlayer>, ms: number) {
 }
 
 describe('jefe en la simulación (v0.11.5)', () => {
-  it('persigue al jugador y dispara balas enemigas con su color', () => {
-    const { w, p, b } = setup();
-    const y0 = b.body.y;
-    run(w, p, 600);
-    expect(b.body.y).toBeGreaterThan(y0);
-    run(w, p, 1200);
+  it('dispara balas enemigas con su color', () => {
+    const { w, p } = setup();
+    run(w, p, 4000);
     const boss = w.enemyBullets.filter((x) => x.look === 'boss');
     expect(boss.length).toBeGreaterThan(0);
     expect(boss[0].tint).toBe(PROFILE.accentHex);
@@ -62,31 +61,22 @@ describe('jefe en la simulación (v0.11.5)', () => {
     expect(boss[0].damage).toBe(14);
   });
 
-  it('al 75% se escuda, sube al centro y arma los 4 Orbes', () => {
-    const { w, p, b } = setup();
+  it('al 75% se escuda y arma su minijuego; el escudo para el daño', () => {
+    const { w, b } = setup();
     expect(damageBoss(w, 160)).toBe(true);
     expect(b.state.phase).toBe('SHIELDED_MINIGAME');
-    expect(b.orbs).toHaveLength(4);
-    expect(ofType(w, 'bossFx').some((e) => e.fx.k === 'toast' && e.fx.msg.includes('BLOQUEO'))).toBe(true);
-    run(w, p, 400);
-    expect(b.body.x).toBeCloseTo(ROOM_CENTER_X);
-    expect(b.body.y).toBeCloseTo(ROOM_INNER_Y + 86);
-    // Escudado: el daño no entra
+    expect(b.state.activeMinigame?.kind).toBe('TORRETAS');
+    expect(ofType(w, 'bossFx').some((e) => e.fx.k === 'toast' && e.fx.msg.includes('SE ESCUDA'))).toBe(true);
     const hp = b.state.hp;
     expect(damageBoss(w, 50)).toBe(false);
     expect(b.state.hp).toBe(hp);
   });
 
-  it('el orbe correcto rompe el escudo y el daño entra multiplicado', () => {
+  it('superado el minijuego queda vulnerable y el daño entra multiplicado', () => {
     const { w, b } = setup();
     damageBoss(w, 160);
-    const mg = b.state.activeMinigame;
-    if (mg?.kind !== 'ORBS_4') throw new Error('se esperaba ORBS_4');
-    const good = mg.options.find((o) => o.isCorrect)!;
-    const orb = b.orbs.find((o) => o.slot === good.slot)!;
-    expect(bossSwordArc(w, orb.x, orb.y, 30, 10)).toBe(true);
+    debugForceNextLock(w);
     expect(b.state.phase).toBe('VULNERABLE');
-    expect(b.orbs).toHaveLength(0);
     const hp = b.state.hp;
     resetBossSwing(w);
     expect(bossSwordArc(w, b.body.x, b.body.y, 30, 20)).toBe(true);
@@ -98,13 +88,9 @@ describe('jefe en la simulación (v0.11.5)', () => {
     damageBoss(w, 160);
     run(w, p, 50);
     expect(ofType(w, 'bossSeal')).toHaveLength(0);
-    const mg = b.state.activeMinigame;
-    if (mg?.kind !== 'ORBS_4') throw new Error('se esperaba ORBS_4');
-    const good = mg.options.find((o) => o.isCorrect)!;
-    const orb = b.orbs.find((o) => o.slot === good.slot)!;
-    bossSwordArc(w, orb.x, orb.y, 30, 10);
+    debugForceNextLock(w);
     run(w, p, 50);
-    expect(ofType(w, 'bossSeal')).toEqual([{ type: 'bossSeal', boss: PROFILE.name, seal: 1, of: b.state.thresholds.length, threshold: 75, minigame: 'ORBS_4', ok: true }]);
+    expect(ofType(w, 'bossSeal')).toEqual([{ type: 'bossSeal', boss: PROFILE.name, seal: 1, of: b.state.thresholds.length, threshold: 75, minigame: 'TORRETAS', ok: true }]);
     run(w, p, 200);
     expect(ofType(w, 'bossSeal')).toHaveLength(1);
   });
@@ -137,16 +123,13 @@ describe('jefe en la simulación (v0.11.5)', () => {
     expect(w.enemyBullets.filter((x) => x.look === 'boss')).toHaveLength(0);
   });
 
-  it('el tajo del jefe golpea al jugador cerca (bossStrike)', () => {
+  it('golpea al jugador que se queda pegado (bossStrike)', () => {
     const { w, p, b } = setup();
-    // Lleva el ciclo hasta el tajo (RADIAL, DASH, FAN, TAJO) con el jugador pegado al jefe
-    for (let i = 0; i < 1200 && ofType(w, 'bossStrike').length === 0; i++) {
+    for (let i = 0; i < 1500 && ofType(w, 'bossStrike').length === 0; i++) {
       teleportPlayer(p, b.body.x + 40, b.body.y);
       stepBoss(w, p, w.stepMs);
     }
-    const s = ofType(w, 'bossStrike');
-    expect(s.length).toBeGreaterThan(0);
-    expect(Math.abs(s[0].fromX - b.body.x)).toBeLessThan(20);
+    expect(ofType(w, 'bossStrike').length).toBeGreaterThan(0);
   });
 
   it('es determinista: misma semilla, mismos eventos', () => {
@@ -165,7 +148,7 @@ describe('jefe en la simulación (v0.11.5)', () => {
     expect(play()).toBe(play());
   });
 
-  it('el Amaru arma su arena final al primer bloqueo', () => {
+  it('v0.27.4: el Amaru de Piedra arma el Derrumbe al primer bloqueo (80 %)', () => {
     const profile = buildFloorBossProfile(FINAL_FLOOR, new SeededRng('perfil'));
     expect(profile.isFinal).toBe(true);
     const { w, p, b } = setup(profile, 'amaru');
@@ -173,6 +156,6 @@ describe('jefe en la simulación (v0.11.5)', () => {
     damageBoss(w, lock);
     expect(b.state.phase).toBe('SHIELDED_MINIGAME');
     run(w, p, 100);
-    expect(b.arena.builtFor).toMatch(/^FINAL_/);
+    expect(b.state.activeMinigame?.kind).toBe('DERRUMBE');
   });
 });

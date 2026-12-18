@@ -146,15 +146,14 @@ export const CODEX_CHAPTERS: CodexChapter[] = [
     subtitle: 'Guía para los 3 Bloqueos de cada jefe (75%, 50% y 25% de vida)',
     chronicleParagraphs: [
       'Al bajar a un jefe al 75%, 50% y 25% de su vida, se escuda y te pone una prueba mientras sigue atacando. Si la superas, el escudo estalla y recibe daño x2,25 durante 3 s; si fallas, te castiga y se cura. Las pruebas usan las culturas de tu Códice.',
-      '• Prueba de los 4 Orbes: Golpea con tu espada ÚNICAMENTE el orbe cuyo sello coincida con el conjuro anunciado. Si aciertas, romperás su escudo y quedará Vulnerable (daño x2.25); si golpeas otro, el Guardián absorberá la energía y se curará.',
-      '• Prueba del Cataclismo (3 fases): Dos veces cubrirá toda la sala salvo una de las 4 zonas en el suelo (Obsidiana ante el Fuego Telúrico; Aurora ante el Vacío Astral). ¡A la 3.ª vez atacará TODO el suelo, pero arrojará un Orbe de Ruptura: golpéalo con tu espada para aturdirlo!'
+      'En el piso IV espera el Amaru de Piedra: solo sus 3 segmentos reciben daño, y sus pruebas llegan al 80 %, 60 % y 40 %.'
     ],
-    tableHeaders: ['Sello', 'Nombre', 'Efecto frente al Guardián'],
+    tableHeaders: ['Guardián', 'Prueba del 75 %', 'Prueba del 50 % y 25 %'],
     tableRows: [
-      ['☽', 'Sello del Eclipse', 'Rompe el bloqueo cuando el Jefe conjura el "Escudo del Eclipse".'],
-      ['⬢', 'Sello de Obsidiana', 'Zona segura en el suelo cuando desciende el "Fuego Telúrico".'],
-      ['✧', 'Sello de la Aurora', 'Zona segura ante el "Vacío Astral" y rompe el "Escudo Solar".'],
-      ['❖', 'Sello de Ceniza', 'Trampa: cura al Jefe en orbes y recibe daño letal en el suelo.']
+      ['🐆', 'Degollador de Chavín', 'Torretas Clava | Pilares de Emboscada'],
+      ['🕸️', 'Tejedora de Paracas', 'Lluvia de Esferas | Mareas de Carriles'],
+      ['🦀', 'Ai Apaec', 'Lluvia con Empuje | Órbita Escudo'],
+      ['☀️', 'Inca de Obsidiana', 'Óptica con Escombros | Láser de Barrido']
     ]
   }
 ];

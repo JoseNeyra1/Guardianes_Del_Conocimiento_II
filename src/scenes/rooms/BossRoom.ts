@@ -43,7 +43,7 @@ export const BossRoom: RoomHandler = {
     const boss = ctx.dungeon.bossProfile;
     return {
       title: `💀 ${boss.name} — ${room.bossArena?.name ?? 'Santuario'}`,
-      subtitle: `${boss.title} · ${boss.isFinal ? '5 bloqueos (83·66·50·33·16%)' : 'Bloqueos en 75%, 50% y 25%'}`
+      subtitle: `${boss.title} · ${boss.isFinal ? 'Bloqueos en 80%, 60% y 40%' : 'Bloqueos en 75%, 50% y 25%'}`
     };
   }
 };

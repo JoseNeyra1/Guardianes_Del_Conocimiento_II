@@ -44,7 +44,7 @@ export * from './room/roomUse';
 export * from './room/logic';
 export * from './boss/types';
 export * from './boss/minigames';
-export * from './boss/finalArena';
+export * from './boss/amaru';
 export * from './boss/bossSim';
 export * from './player/swordSwing';
 export * from './player/playerKit';

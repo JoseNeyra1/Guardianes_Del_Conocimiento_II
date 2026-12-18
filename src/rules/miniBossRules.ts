@@ -321,7 +321,7 @@ export function isCulture(e: { id: string; shortName: string }, cultureId: strin
  * Elige `n` fichas de `pool` que cumplan `ok` como grupo. El 75 % de las veces exige que la cultura
  * del jefe esté entre ellas (si está en el pool). Prueba varias veces; `null` si no hay forma.
  */
-function pickGroup(
+export function pickGroup(
   rng: SeededRng,
   pool: readonly CodexEntity[],
   n: number,
@@ -340,7 +340,7 @@ function pickGroup(
 }
 
 /** Las fichas a probar, de la más deseable a la de respaldo: las de la clase, más las de repaso, más las de prueba. */
-function pools(primary: readonly CodexEntity[], fill: readonly CodexEntity[]): CodexEntity[][] {
+export function pools(primary: readonly CodexEntity[], fill: readonly CodexEntity[]): CodexEntity[][] {
   const a = uniqueById(primary);
   const b = uniqueById([...primary, ...fill]);
   return [a, b, uniqueById([...b, ...CODEX_ENTITIES])];

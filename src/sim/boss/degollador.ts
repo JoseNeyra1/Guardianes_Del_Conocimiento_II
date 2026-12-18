@@ -424,3 +424,8 @@ function onPillar(mg: PillarsMinigameState, host: MinigameHost, idx: number): vo
     host.fx({ k: 'toast', msg: `✖ ${p.glyph.shortName} no iba ahora: los pilares se levantan de nuevo. Del más antiguo al más reciente.` });
   }
 }
+
+/** v0.27.4: el jefe no se ve ni se le puede pegar: en el aire (Degollador) o bajo tierra (Amaru). */
+export function bossHidden(b: SimBoss): boolean {
+  return b.hidden || degolladorHidden(b);
+}

@@ -96,7 +96,6 @@ export const BOSS_NET = {
   glide: 'net',
   orbs: 'net',
   mgVersion: 'net',
-  arena: 'net',
   defeated: 'net',
   sealSeen: 'local',
   status: 'net',
@@ -114,7 +113,11 @@ export const BOSS_NET = {
   guardToastMs: 'local',
   walls: 'net',
   beams: 'net',
-  beamWarnMs: 'net'
+  beamWarnMs: 'net',
+  snake: 'net',
+  hidden: 'net',
+  mud: 'net',
+  holeIdx: 'net'
 } as const satisfies Record<keyof SimBoss, NetRole>;
 
 /** Los recolectables no pasan por `setPrev`: su posición anterior sí viaja. */

@@ -123,10 +123,12 @@ export const CODEX_PAGES: CodexPage[] = [
     isKey: true,
     art: 'seals',
     html: `
-      <p class="codex-p">Al bajar la vida de un Jefe al <strong>75%, 50% y 25%</strong> se protege con un escudo hasta superar su prueba:</p>
-      <p class="codex-p"><strong>Prueba de los 4 Orbes:</strong> ante el <em>Escudo del Eclipse</em> golpea <strong>☽ Eclipse</strong>; ante el <em>Escudo Solar</em>, <strong>✧ Aurora</strong>.</p>
-      <p class="codex-p"><strong>Cataclismo (3 rondas):</strong> ante el <em>Fuego Telúrico</em> párate en <strong>⬢ Obsidiana</strong>; ante el <em>Vacío Astral</em>, en <strong>✧ Aurora</strong>. En la 3.ª ronda destruye el <strong>Orbe de Ruptura</strong> con tu espada.</p>
-      <p class="codex-p">❖ <strong>Ceniza</strong> es un sello trampa: nunca es seguro y cura al Jefe.</p>
+      <p class="codex-p">Al bajar la vida de un Guardián al <strong>75%, 50% y 25%</strong> se escuda y te pone una prueba <strong>sin dejar de atacar</strong>. Si la superas, queda vulnerable 3 s (daño x2,25); si fallas o se acaba el tiempo, te castiga y se cura.</p>
+      <p class="codex-p"><strong>Degollador de Chavín:</strong> Torretas Clava (destruye solo las que cumplen la condición) y Pilares de Emboscada (en orden).<br/>
+      <strong>Tejedora de Paracas:</strong> Lluvia de Esferas y Mareas de Carriles.<br/>
+      <strong>Ai Apaec:</strong> Lluvia con Empuje y Órbita Escudo.<br/>
+      <strong>Inca de Obsidiana:</strong> Óptica con Escombros y Láser de Barrido con pilares.</p>
+      <p class="codex-p">Las condiciones salen del <em>Mapa de Regiones y Eras</em>; los órdenes, de la <em>Línea del Tiempo</em>.</p>
     `
   },
 
@@ -242,16 +244,15 @@ export const CODEX_PAGES: CodexPage[] = [
   {
     id: 'hoja_unica',
     section: 'final',
-    title: 'La Hoja Única: el Amaru',
+    title: 'La Hoja Única: el Amaru de Piedra',
     isKey: true,
     art: 'guardian',
     html: `
-      <p class="codex-p">El <strong>Amaru</strong>, serpiente de las eras, rompe 5 sellos al 83%, 66%, 50%, 33% y 16% de su vida:</p>
-      <p class="codex-p"><strong>1. Tótems:</strong> enciende con tu espada solo los tótems que cumplan la condición (Sierra, Costa, a.C., d.C.) y golpea el sello central.<br/>
-      <strong>2. Cuadrantes:</strong> pisa los 4 cuadrantes en el orden cronológico pedido.<br/>
-      <strong>3. Orbes y pilares:</strong> lleva cada reliquia al pilar de su cultura. ¡Una reliquia en el pilar equivocado lo cura!<br/>
-      <strong>4. Polaridad:</strong> absorbe solo los orbes verdaderos y esquiva los falsos.<br/>
-      <strong>5. La piedra:</strong> sobrevive y lánzale la piedra tallada por <em>la cultura que esculpió el Lanzón</em>.</p>
+      <p class="codex-p">El <strong>Amaru de Piedra</strong> es una serpiente gólem del Uku Pacha. Su cabeza y su cola son indestructibles: solo sus <strong>3 segmentos</strong> reciben daño, y caen de a uno. Entra y sale por las 6 <em>Paqarinas</em> de los muros.</p>
+      <p class="codex-p"><strong>1. Derrumbe (80 %):</strong> agarra [E] las rocas que caen y lánzale [Clic] solo las que cumplen la condición (Costa, Sierra, Norte, Sur, a.C., d.C., unidas con Y, O o NO).<br/>
+      <strong>2. Emboscada en las Paqarinas (60 %):</strong> golpea las cabezas que asoman en el orden del tiempo que se pide.<br/>
+      <strong>3. Reensamblaje (40 %):</strong> empuja a golpes o con disparos cada piedra hasta el altar de la cultura de su reliquia, antes de que el agua la lleve al centro.</p>
+      <p class="codex-p">Si fallas una prueba, el Amaru recupera hasta un segmento.</p>
     `
   }
 ];

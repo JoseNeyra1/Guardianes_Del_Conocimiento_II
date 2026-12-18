@@ -1,23 +1,17 @@
 import { STATUS_TAG } from '../rules/status';
 import Phaser from 'phaser';
 import { getRomanSlotWorldPos } from './roomGeometry';
-import { FinalBossArena } from './FinalBossArena';
-import type { BossState, SafeZonesMinigameState } from '../rules/bossRules';
+import type { BossState } from '../rules/bossRules';
 import type { FloorBossProfile } from '../rules/dungeonGenerator';
 import {
   bossAlive,
-  bossCarryingStone,
   bossInteract,
   bossOverlaps,
   bossProjectile,
   bossSwordArc,
-  bossThrowStone,
   damageBoss,
-  isFinalMinigameActive,
-  meleeSlashRadius,
   resetBossSwing
 } from '../sim/boss/bossSim';
-import { SAFE_ZONE_R, safeZoneProgress } from '../sim/boss/minigames';
 import {
   CLAVA_HEAD_YS,
   CLAVA_LEFT_X,
@@ -32,6 +26,7 @@ import {
 import { TURRET_HITS } from '../rules/miniBossRules';
 import { ApaecView } from './ApaecView';
 import { IncaView } from './IncaView';
+import { AmaruView } from './AmaruView';
 import { SpheresView } from './SpheresView';
 import { TejedoraView } from './TejedoraView';
 import type { BossFx, SimBoss } from '../sim/boss/types';
@@ -63,7 +58,6 @@ export class BossSystem {
   private hazardGfx: Phaser.GameObjects.Graphics | null = null;
   private mgObjects: Phaser.GameObjects.GameObject[] = [];
   private drawnMgVersion = -1;
-  private finalArena: FinalBossArena;
   /** v0.27.0: las 6 Cabezas Clavas de las paredes (Degollador, fases 3 y 4). */
   private clavaHeads: Phaser.GameObjects.Image[] = [];
   /** v0.27.1: hilos, esferas y carriles de la Tejedora. */
@@ -74,6 +68,8 @@ export class BossSystem {
   private spheres: SpheresView | null = null;
   /** v0.27.3: muros, haces, Óptica y Láser del Inca. */
   private inca: IncaView | null = null;
+  /** v0.27.4: cuerpo, Paqarinas y minijuegos del Amaru de Piedra. */
+  private amaru: AmaruView | null = null;
   private drawnBoss = '';
 
   constructor(
@@ -82,7 +78,6 @@ export class BossSystem {
     private readonly player: () => SimPlayer
   ) {
     this.scene = scene;
-    this.finalArena = new FinalBossArena(scene);
   }
 
   private get boss(): SimBoss | null {
@@ -105,7 +100,6 @@ export class BossSystem {
 
   private destroyVisuals(): void {
     this.clearMinigameVisuals();
-    this.finalArena.clear();
     this.hazardGfx?.destroy();
     this.hazardGfx = null;
     this.arenaGfx?.destroy();
@@ -122,6 +116,8 @@ export class BossSystem {
     this.spheres = null;
     this.inca?.destroy();
     this.inca = null;
+    this.amaru?.destroy();
+    this.amaru = null;
     this.sprite?.destroy();
     this.sprite = null;
   }
@@ -148,6 +144,7 @@ export class BossSystem {
     this.sprite = this.scene.add.image(b.body.x, b.body.y, texKey).setDepth(10);
     if (profile.miniBoss) this.spheres = new SpheresView(this.scene);
     if (profile.archetypeId === 'INCA_OBSIDIANA') this.inca = new IncaView(this.scene);
+    if (profile.isFinal) this.amaru = new AmaruView(this.scene, this.sprite);
     if (profile.archetypeId === 'AI_APAEC') this.apaec = new ApaecView(this.scene, this.sprite);
     if (profile.archetypeId === 'TEJEDORA_PARACAS') this.tejedora = new TejedoraView(this.scene);
     if (profile.archetypeId === 'DEGOLLADOR_CHAVIN') {
@@ -162,14 +159,6 @@ export class BossSystem {
   // ----------------------------- golpes y acciones (los decide la simulación) -----------------------------
   resetSwingFlags(): void {
     resetBossSwing(this.world());
-  }
-
-  isCarryingStone(): boolean {
-    return bossCarryingStone(this.world());
-  }
-
-  throwStone(fromX: number, fromY: number, angle: number): void {
-    bossThrowStone(this.world(), fromX, fromY, angle);
   }
 
   /** Tecla E en la arena final (agarrar piedras). Devuelve true si la consumió. */
@@ -244,9 +233,6 @@ export class BossSystem {
         this.scene.tweens.add({ targets: boom, scale: 3, alpha: 0, duration: 200, onComplete: () => boom.destroy() });
         return;
       }
-      case 'crumble':
-        this.finalArena.crumble(fx.slot);
-        return;
       default:
         return;
     }
@@ -270,14 +256,9 @@ export class BossSystem {
     this.drawHazards(b, now);
 
     const st = b.state;
-    if (st.phase === 'SHIELDED_MINIGAME' && isFinalMinigameActive(b)) {
-      shield?.lineStyle(5, 0x84cc16, 0.9);
-      shield?.strokeCircle(s.x, s.y, 54 + Math.sin(now * 0.01) * 4);
-    } else if (st.phase === 'SHIELDED_MINIGAME') {
+    if (st.phase === 'SHIELDED_MINIGAME') {
       shield?.lineStyle(4, 0x38bdf8, 0.9);
       shield?.strokeCircle(s.x, s.y, 46 + Math.sin(now * 0.01) * 4);
-      const mg = st.activeMinigame;
-      if (mg?.kind === 'SAFE_ZONES_3_STEPS') this.drawSafeZones(mg);
     } else if (st.phase === 'VULNERABLE') {
       shield?.lineStyle(3, 0xfacc15, 0.9);
       shield?.strokeCircle(s.x, s.y, 42);
@@ -290,16 +271,9 @@ export class BossSystem {
       }
     } else if (st.phase === 'COMBAT' && arena) {
       // Ataques telegrafiados
-      if (b.pattern === 'MELEE_SLASH') {
-        arena.fillStyle(b.profile.accentHex, 0.24);
-        arena.slice(s.x, s.y, meleeSlashRadius(b), b.aimAngle - 0.95, b.aimAngle + 0.95, false);
-        arena.fillPath();
-      } else if (b.pattern === 'DASH' && !b.dashActive) {
+      if (b.pattern === 'DASH' && !b.dashActive) {
         arena.lineStyle(6, 0xef4444, 0.55);
         arena.lineBetween(s.x, s.y, s.x + b.dashDirX * 360, s.y + b.dashDirY * 360);
-      } else if (b.pattern === 'TRAIL_DASH' && !b.dashActive) {
-        arena.lineStyle(8, 0xf97316, 0.5);
-        arena.lineBetween(s.x, s.y, s.x + b.dashDirX * 420, s.y + b.dashDirY * 420);
       }
     }
 
@@ -312,9 +286,11 @@ export class BossSystem {
     this.apaec?.render(b, now);
     this.spheres?.render(b, now);
     this.inca?.render(b, s.x, s.y, now);
+    this.amaru?.render(b, now);
+    // v0.27.4: bajo tierra no se ve su anillo
+    if (b.hidden) this.shieldGfx?.clear();
     if (b.profile.archetypeId === 'DEGOLLADOR_CHAVIN') this.drawMiniBoss(b, now);
     if (this.drawnMgVersion !== b.mgVersion) this.rebuildMinigameVisuals(b);
-    this.finalArena.render(st, b.arena, p.x, p.y);
   }
 
   /** v0.27.0: lo propio del Degollador: salto, embestida telegrafiada, cabezas, torretas y pilares. */
@@ -398,26 +374,7 @@ export class BossSystem {
     }
   }
 
-  private drawSafeZones(mg: SafeZonesMinigameState): void {
-    const gfx = this.arenaGfx;
-    if (!gfx) return;
-    const progress = safeZoneProgress(mg);
-    gfx.fillStyle(0xdc2626, 0.14 + progress * 0.34);
-    gfx.fillRect(ROOM_INNER_X, ROOM_INNER_Y, ROOM_INNER_W, ROOM_INNER_H);
-    gfx.lineStyle(3, 0xf87171, 0.85);
-    gfx.strokeRect(ROOM_INNER_X + 2, ROOM_INNER_Y + 2, ROOM_INNER_W - 4, ROOM_INNER_H - 4);
-    if (mg.step === 1 || mg.step === 2) {
-      for (const z of mg.zones) {
-        const pos = getRomanSlotWorldPos(z.slot);
-        gfx.fillStyle(0x1e293b, 0.92);
-        gfx.fillCircle(pos.x, pos.y, SAFE_ZONE_R - 2);
-        gfx.lineStyle(3, z.seal.colorHex, 0.95);
-        gfx.strokeCircle(pos.x, pos.y, SAFE_ZONE_R - 2);
-      }
-    }
-  }
-
-  /** Orbes y etiquetas del minijuego (4 Orbes, zonas seguras, Orbe de Ruptura). */
+  /** Torretas y pilares del Degollador (los demás jefes dibujan lo suyo en su vista). */
   private rebuildMinigameVisuals(b: SimBoss): void {
     this.clearMinigameVisuals();
     this.drawnMgVersion = b.mgVersion;
@@ -425,27 +382,7 @@ export class BossSystem {
     if (!mg || b.state.phase !== 'SHIELDED_MINIGAME') return;
     const scene = this.scene;
 
-    if (mg.kind === 'ORBS_4') {
-      for (const orb of b.orbs) {
-        const opt = mg.options.find((o) => o.slot === orb.slot);
-        if (!opt) continue;
-        const spr = scene.add.image(orb.x, orb.y, 'orb_magic').setDepth(9).setTint(opt.seal.colorHex);
-        scene.tweens.add({ targets: spr, y: orb.y - 7, yoyo: true, repeat: -1, duration: 620, ease: 'Sine.InOut' });
-        const lbl = scene.add
-          .text(orb.x, orb.y, `${opt.seal.symbol}\n[${opt.slot}]`, {
-            fontFamily: 'Segoe UI Symbol, sans-serif',
-            fontSize: '16px',
-            fontStyle: 'bold',
-            align: 'center',
-            color: '#ffffff',
-            stroke: '#0f172a',
-            strokeThickness: 4
-          })
-          .setOrigin(0.5)
-          .setDepth(10);
-        this.mgObjects.push(spr, lbl);
-      }
-    } else if (mg.kind === 'TORRETAS') {
+    if (mg.kind === 'TORRETAS') {
       for (const t of mg.turrets) {
         const head = scene.add.image(t.x, t.y, 'clava_head').setScale(1.25).setDepth(9).setFlipX(t.side === 'R');
         if (t.destroyed) head.setAlpha(0.25).setTint(0x44403c);
@@ -478,42 +415,6 @@ export class BossSystem {
           .setOrigin(0.5)
           .setDepth(10);
         this.mgObjects.push(img, lbl);
-      }
-    } else if (mg.kind === 'SAFE_ZONES_3_STEPS') {
-      if (mg.step === 1 || mg.step === 2) {
-        for (const z of mg.zones) {
-          const pos = getRomanSlotWorldPos(z.slot);
-          const lbl = scene.add
-            .text(pos.x, pos.y, `${z.seal.symbol}\nZona ${z.slot}`, {
-              fontFamily: 'Segoe UI Symbol, sans-serif',
-              fontSize: '19px',
-              fontStyle: 'bold',
-              align: 'center',
-              color: z.seal.color,
-              backgroundColor: '#0f172add',
-              padding: { x: 6, y: 3 }
-            })
-            .setOrigin(0.5)
-            .setDepth(4);
-          this.mgObjects.push(lbl);
-        }
-      }
-      for (const orb of b.orbs) {
-        if (orb.slot !== 'RUPTURE') continue;
-        const spr = scene.add.image(orb.x, orb.y, 'orb_magic').setScale(1.22).setDepth(10).setTint(0xfde047);
-        scene.tweens.add({ targets: spr, scale: 1.38, yoyo: true, repeat: -1, duration: 340 });
-        const lbl = scene.add
-          .text(orb.x, orb.y - 38, '⚡ ¡GOLPÉAME CON ESPADA!', {
-            fontFamily: 'Segoe UI, sans-serif',
-            fontSize: '12.5px',
-            fontStyle: 'bold',
-            color: '#fef08a',
-            backgroundColor: '#7c2d12ee',
-            padding: { x: 6, y: 2 }
-          })
-          .setOrigin(0.5)
-          .setDepth(11);
-        this.mgObjects.push(spr, lbl);
       }
     }
   }

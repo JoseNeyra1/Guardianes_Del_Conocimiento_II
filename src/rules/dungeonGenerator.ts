@@ -314,8 +314,8 @@ export function buildFloorBossProfile(floorNumber: number, rng: SeededRng, runSe
   if (floorNumber === FINAL_FLOOR) {
     return {
       archetypeId: 'AMARU_FINAL',
-      name: 'Amaru, Devorador de Eras',
-      title: 'Serpiente de los Cinco Sellos',
+      name: 'Amaru de Piedra',
+      title: 'Serpiente del Uku Pacha',
       maxHp: BALANCE.finalBoss.maxHp,
       tintHex: 0xd9f99d,
       accentHex: 0x84cc16,

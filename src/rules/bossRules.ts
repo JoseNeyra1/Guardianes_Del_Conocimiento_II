@@ -1,38 +1,13 @@
-import { BOSS_SEALS, ROMAN_SLOTS, type BossSealConcept, type RomanSlot } from '../data/codexData';
-import { buildFinalMinigame, type FinalMinigameKind, type FinalMinigameState } from './finalBossRules';
+import { buildDerrumbe, buildEmboscada, buildReensamblaje, type AmaruMinigameKind, type AmaruMinigameState } from './amaruRules';
 import { SeededRng } from './prng';
 import type { CodexEntity } from '../data/codexEntities';
 import { buildLanes, buildLaser, buildOptics, buildOrbit, buildPillars, buildSpheres, buildTurrets, type MiniBossMinigameKind, type MiniBossMinigameState } from './miniBossRules';
 
 export type BossPhaseState = 'COMBAT' | 'SHIELDED_MINIGAME' | 'VULNERABLE' | 'DEFEATED';
 
-export type BossMinigameKind = 'ORBS_4' | 'SAFE_ZONES_3_STEPS' | FinalMinigameKind | MiniBossMinigameKind | 'PILARES_SALTOS' | 'MAREAS_VELOZ' | 'ORBITA_INVERSA' | 'LASER_DOBLE';
+export type BossMinigameKind = AmaruMinigameKind | MiniBossMinigameKind | 'PILARES_SALTOS' | 'MAREAS_VELOZ' | 'ORBITA_INVERSA' | 'LASER_DOBLE';
 
-export interface BossOrbOption {
-  slot: RomanSlot;
-  seal: BossSealConcept;
-  isCorrect: boolean;
-}
-
-export interface OrbsMinigameState {
-  kind: 'ORBS_4';
-  prompt: string;
-  options: BossOrbOption[];
-  timeRemainingMs: number;
-}
-
-export interface SafeZonesMinigameState {
-  kind: 'SAFE_ZONES_3_STEPS';
-  /** 1 = 1ra ronda de 4 zonas, 2 = 2da ronda de 4 zonas, 3 = 3ra ronda: ataca TODO el suelo pero tira un Orbe */
-  step: 1 | 2 | 3;
-  prompt: string;
-  zones: BossOrbOption[];
-  safeSlot: RomanSlot | null; // null en step 3 (todo el suelo hace daño)
-  ruptureOrbActive: boolean; // true en step 3
-  stepTimerMs: number;
-}
-
-export type ActiveBossMinigame = OrbsMinigameState | SafeZonesMinigameState | FinalMinigameState | MiniBossMinigameState;
+export type ActiveBossMinigame = AmaruMinigameState | MiniBossMinigameState;
 
 export interface BossState {
   maxHp: number;
@@ -76,14 +51,14 @@ function slimEntity(e: CodexEntity): CodexEntity {
   return { ...e, summary: '', hito: '', codexText: undefined, hint: undefined, wall: undefined, tags: [] };
 }
 
-/** Plan clásico de los 3 jefes de piso: 75% orbes, 50% y 25% cataclismo. */
+/** Umbrales de los minijefes (75 %, 50 % y 25 %). v0.27.4: sin los 4 Orbes ni el Cataclismo; por defecto, los del Degollador. */
 export const DEFAULT_BOSS_THRESHOLDS = [0.75, 0.5, 0.25];
-export const DEFAULT_MINIGAME_PLAN: BossMinigameKind[] = ['ORBS_4', 'SAFE_ZONES_3_STEPS', 'SAFE_ZONES_3_STEPS'];
+export const DEFAULT_MINIGAME_PLAN: BossMinigameKind[] = ['TORRETAS', 'PILARES', 'PILARES_SALTOS'];
 
 export function createBossState(maxHp: number = 600, opts: BossStateOptions = {}): BossState {
   const thresholds = [...(opts.thresholds ?? DEFAULT_BOSS_THRESHOLDS)].sort((a, b) => b - a);
   const plan = opts.minigamePlan ?? DEFAULT_MINIGAME_PLAN;
-  const minigamePlan = thresholds.map((_, i) => plan[i] ?? plan[plan.length - 1] ?? 'ORBS_4');
+  const minigamePlan = thresholds.map((_, i) => plan[i] ?? plan[plan.length - 1] ?? 'TORRETAS');
   return {
     maxHp,
     hp: maxHp,
@@ -202,48 +177,13 @@ export function buildMinigame(
   if (kind === 'LASER' || kind === 'LASER_DOBLE') return buildLaser(rng, pool, fill, culture, kind === 'LASER_DOBLE');
   if (kind === 'ORBITA' || kind === 'ORBITA_INVERSA') return buildOrbit(rng, pool, fill, culture, kind === 'ORBITA_INVERSA');
   if (kind === 'MAREAS' || kind === 'MAREAS_VELOZ') return buildLanes(rng, pool, fill, culture, kind === 'MAREAS_VELOZ');
+  // v0.27.4: el Amaru de Piedra (Forma 1 del jefe final)
+  if (kind === 'DERRUMBE') return buildDerrumbe(rng, pool, fill, culture);
+  if (kind === 'EMBOSCADA') return buildEmboscada(rng, pool, fill, culture);
+  if (kind === 'REENSAMBLAJE') return buildReensamblaje(rng, pool, fill, culture);
 
-  if (kind === 'ORBS_4') {
-    // Bloqueo del Eclipse en el 1.er umbral; Bloqueo Solar en los siguientes (si el plan los usa)
-    const useSolar = lockIndex >= 1;
-    const targetSealId = useSolar ? 'seal_aurora' : 'seal_eclipse';
-    const prompt = useSolar
-      ? '¡BLOQUEO SOLAR! Golpea el orbe del Sello de la Aurora [Códice TAB]'
-      : '¡BLOQUEO DEL ECLIPSE! Golpea el orbe del Sello del Eclipse [Códice TAB]';
-    const shuffledSeals = rng.shuffle(BOSS_SEALS);
-    const options: BossOrbOption[] = ROMAN_SLOTS.map((slot, idx) => ({
-      slot,
-      seal: shuffledSeals[idx],
-      isCorrect: shuffledSeals[idx].id === targetSealId
-    }));
-    return { kind: 'ORBS_4', prompt, options, timeRemainingMs: 9500 };
-  }
-
-  if (kind === 'SAFE_ZONES_3_STEPS') {
-    // Ronda 1: Fuego Telúrico -> Sello de Obsidiana
-    const zones = buildZoneOptions(rng, 'seal_obsidiana');
-    const safe = zones.find((z) => z.isCorrect)!.slot;
-    return {
-      kind: 'SAFE_ZONES_3_STEPS',
-      step: 1,
-      prompt: 'RONDA 1/3 — ¡FUEGO TELÚRICO! Párate en la zona que absorbe el magma',
-      zones,
-      safeSlot: safe,
-      ruptureOrbActive: false,
-      stepTimerMs: 5200
-    };
-  }
-
-  return buildFinalMinigame(kind, rng);
-}
-
-function buildZoneOptions(rng: SeededRng, correctSealId: string): BossOrbOption[] {
-  const shuffled = rng.shuffle(BOSS_SEALS);
-  return ROMAN_SLOTS.map((slot, idx) => ({
-    slot,
-    seal: shuffled[idx],
-    isCorrect: shuffled[idx].id === correctSealId
-  }));
+  // Los jefes de hoy tienen todos su plan; por si acaso, unas torretas
+  return buildTurrets(rng, pool, fill, culture);
 }
 
 /**
@@ -265,84 +205,6 @@ export function failBossMinigame(state: BossState): number {
   return heal;
 }
 
-/**
- * Resuelve el golpe del jugador a uno de los 4 orbes en el minijuego ORBS_4.
- * - Correcto -> quita el escudo, entra en VULNERABLE (daño multiplicado).
- * - Incorrecto -> cura al jefe y se acaba el minijuego (vuelve a COMBAT).
- */
-export function resolveOrbStrike(state: BossState, slot: RomanSlot): { correct: boolean; healedAmount: number } {
-  if (state.phase !== 'SHIELDED_MINIGAME' || !state.activeMinigame || state.activeMinigame.kind !== 'ORBS_4') {
-    return { correct: false, healedAmount: 0 };
-  }
-  const chosen = state.activeMinigame.options.find((o) => o.slot === slot);
-  if (chosen && chosen.isCorrect) {
-    enterBossVulnerable(state, 6500);
-    return { correct: true, healedAmount: 0 };
-  }
-  return { correct: false, healedAmount: failBossMinigame(state) };
-}
-
-/**
- * Resuelve cuando expira el tiempo de una fase de SAFE_ZONES_3_STEPS.
- * - En step 1 y step 2: evalúa si el jugador estaba en safeSlot (si no, recibe mucho daño) y pasa al siguiente step.
- * - En step 3: si el jugador NO golpeó el orbe antes de que explote todo el suelo, recibe mucho daño y termina el bloqueo.
- */
-export function resolveSafeZoneDetonation(
-  state: BossState,
-  playerCurrentZone: RomanSlot | null
-): { playerTookHeavyDamage: boolean; nextStep: 1 | 2 | 3 | 'ENDED' } {
-  if (state.phase !== 'SHIELDED_MINIGAME' || !state.activeMinigame || state.activeMinigame.kind !== 'SAFE_ZONES_3_STEPS') {
-    return { playerTookHeavyDamage: false, nextStep: 'ENDED' };
-  }
-
-  const mg = state.activeMinigame;
-  if (mg.step === 1) {
-    const safe = playerCurrentZone !== null && playerCurrentZone === mg.safeSlot;
-    const rng = new SeededRng(`boss_zone_step2_${state.rngSeedCounter++}`);
-    const nextZones = buildZoneOptions(rng, 'seal_aurora');
-    mg.step = 2;
-    mg.zones = nextZones;
-    mg.safeSlot = nextZones.find((z) => z.isCorrect)!.slot;
-    mg.prompt = 'RONDA 2/3 — ¡VACÍO ASTRAL! Corre a la zona que repele la tormenta oscura';
-    mg.stepTimerMs = 5200;
-    return { playerTookHeavyDamage: !safe, nextStep: 2 };
-  }
-
-  if (mg.step === 2) {
-    const safe = playerCurrentZone !== null && playerCurrentZone === mg.safeSlot;
-    mg.step = 3;
-    mg.zones = [];
-    mg.safeSlot = null; // ¡Todo el suelo atacará!
-    mg.ruptureOrbActive = true;
-    mg.prompt = 'RONDA 3/3 — ¡ATAQUE A TODO EL SUELO! ¡Golpea el Orbe de Ruptura para volverlo Vulnerable!';
-    mg.stepTimerMs = 6000;
-    return { playerTookHeavyDamage: !safe, nextStep: 3 };
-  }
-
-  // Step 3 expiró sin golpear el orbe: detona todo el suelo, daña al jugador y acaba el minijuego
-  state.phase = 'COMBAT';
-  state.activeMinigame = null;
-  return { playerTookHeavyDamage: true, nextStep: 'ENDED' };
-}
-
-/**
- * En la 3ra ronda de SAFE_ZONES_3_STEPS, si el jugador golpea el Orbe que arroja el jefe,
- * cancela el ataque al suelo, rompe el bloqueo y pone al jefe en VULNERABLE.
- */
-export function strikeThirdWaveRuptureOrb(state: BossState): boolean {
-  if (
-    state.phase !== 'SHIELDED_MINIGAME' ||
-    !state.activeMinigame ||
-    state.activeMinigame.kind !== 'SAFE_ZONES_3_STEPS' ||
-    state.activeMinigame.step !== 3 ||
-    !state.activeMinigame.ruptureOrbActive
-  ) {
-    return false;
-  }
-  enterBossVulnerable(state, 6800);
-  return true;
-}
-
 export function enterBossVulnerable(state: BossState, durationMs: number = state.vulnerableDurationMs): void {
   state.phase = 'VULNERABLE';
   state.vulnerableRemainingMs = durationMs;
@@ -352,8 +214,8 @@ export function enterBossVulnerable(state: BossState, durationMs: number = state
 export function stepBossTimers(
   state: BossState,
   deltaMs: number
-): { orbTimeoutHealed: number; vulnerableEnded: boolean; finalTimeoutHealed: number; miniTimeoutHealed: number } {
-  const out = { orbTimeoutHealed: 0, vulnerableEnded: false, finalTimeoutHealed: 0, miniTimeoutHealed: 0 };
+): { vulnerableEnded: boolean; miniTimeoutHealed: number } {
+  const out = { vulnerableEnded: false, miniTimeoutHealed: 0 };
   if (state.phase === 'VULNERABLE') {
     state.vulnerableRemainingMs -= deltaMs;
     if (state.vulnerableRemainingMs <= 0) {
@@ -366,21 +228,8 @@ export function stepBossTimers(
   if (state.phase !== 'SHIELDED_MINIGAME' || !state.activeMinigame) return out;
 
   const mg = state.activeMinigame;
-  if (mg.kind === 'ORBS_4') {
-    mg.timeRemainingMs -= deltaMs;
-    if (mg.timeRemainingMs <= 0) out.orbTimeoutHealed = failBossMinigame(state);
-  } else if (mg.kind === 'TORRETAS' || mg.kind === 'PILARES' || mg.kind === 'ESFERAS' || mg.kind === 'MAREAS' || mg.kind === 'ORBITA' || mg.kind === 'OPTICA' || mg.kind === 'LASER') {
-    mg.timeRemainingMs -= deltaMs;
-    if (mg.timeRemainingMs <= 0) out.miniTimeoutHealed = Math.max(1, failBossMinigame(state));
-  } else if (mg.kind === 'FINAL_STONE' && mg.stage === 'SURVIVE') {
-    mg.surviveRemainingMs -= deltaMs;
-    if (mg.surviveRemainingMs <= 0) {
-      mg.stage = 'STONES';
-      mg.prompt = '¡LAS PIEDRAS CAYERON! Agarra [E] la piedra de la cultura que esculpió el Lanzón y lánzala [Clic] al Amaru';
-    }
-  } else if (mg.kind !== 'SAFE_ZONES_3_STEPS') {
-    mg.timeRemainingMs -= deltaMs;
-    if (mg.timeRemainingMs <= 0) out.finalTimeoutHealed = failBossMinigame(state);
-  }
+  // v0.27.0: minijefes; v0.27.4: y el Amaru
+  mg.timeRemainingMs -= deltaMs;
+  if (mg.timeRemainingMs <= 0) out.miniTimeoutHealed = Math.max(1, failBossMinigame(state));
   return out;
 }

@@ -4,9 +4,8 @@ import { isDoorwaySafeZone } from '../data/roomTemplates';
 import {
   applyDamageToBoss,
   createBossState,
-  resolveOrbStrike,
-  resolveSafeZoneDetonation,
-  strikeThirdWaveRuptureOrb
+  enterBossVulnerable,
+  failBossMinigame
 } from '../rules/bossRules';
 import { coordKey, generateDungeon, roomDoorSlots, stepBushSpawner } from '../rules/dungeonGenerator';
 // v0.8.5: en salas XL cada celda tiene sus zonas de puerta
@@ -200,72 +199,24 @@ describe('Puzzle Room Rules (Interruptores, Antorchas, Pedestales)', () => {
   });
 });
 
-describe('Boss 3 Shield Locks (75%, 50%, 25%) & Minigames', () => {
-  it('locks at 75% for 4 Orbs minigame, enters Vulnerable on right orb, and heals on wrong orb', () => {
+describe('Bloqueos del jefe (75 %, 50 %, 25 %); v0.27.4 sin los 4 Orbes ni el Cataclismo', () => {
+  it('se escuda al 75 %, el escudo para el daño, vulnerable multiplica y fallar cura', () => {
     const boss = createBossState(600);
     const hit1 = applyDamageToBoss(boss, 200);
     expect(boss.hp).toBe(450);
     expect(hit1.triggeredLockIndex).toBe(0);
     expect(boss.phase).toBe('SHIELDED_MINIGAME');
-    expect(boss.activeMinigame?.kind).toBe('ORBS_4');
-
-    const blocked = applyDamageToBoss(boss, 100);
-    expect(blocked.blockedByShield).toBe(true);
+    expect(boss.activeMinigame?.kind).toBe('TORRETAS');
+    expect(applyDamageToBoss(boss, 100).blockedByShield).toBe(true);
     expect(boss.hp).toBe(450);
-
-    if (boss.activeMinigame?.kind === 'ORBS_4') {
-      const rightSlot = boss.activeMinigame.options.find((o) => o.isCorrect)!.slot;
-      const orbRes = resolveOrbStrike(boss, rightSlot);
-      expect(orbRes.correct).toBe(true);
-      expect(boss.phase).toBe('VULNERABLE');
-    }
-
-    const critHit = applyDamageToBoss(boss, 40);
-    expect(critHit.dealtDamage).toBe(90);
+    enterBossVulnerable(boss);
+    expect(applyDamageToBoss(boss, 40).dealtDamage).toBe(90);
     expect(boss.hp).toBe(360);
 
     const boss2 = createBossState(600);
     applyDamageToBoss(boss2, 200);
-    if (boss2.activeMinigame?.kind === 'ORBS_4') {
-      const wrongSlot = boss2.activeMinigame.options.find((o) => !o.isCorrect)!.slot;
-      const failOrb = resolveOrbStrike(boss2, wrongSlot);
-      expect(failOrb.correct).toBe(false);
-      expect(failOrb.healedAmount).toBeGreaterThan(0);
-      expect(boss2.hp).toBeGreaterThan(450);
-      expect(boss2.phase).toBe('COMBAT');
-    }
-  });
-
-  it('locks at 50% for 3-step Safe Zones minigame (2 safe zones + 3rd full-floor blast with orb)', () => {
-    const boss = createBossState(600);
-    applyDamageToBoss(boss, 200);
-    if (boss.activeMinigame?.kind === 'ORBS_4') {
-      const right = boss.activeMinigame.options.find((o) => o.isCorrect)!.slot;
-      resolveOrbStrike(boss, right);
-    }
-
-    const hit2 = applyDamageToBoss(boss, 100);
-    expect(hit2.triggeredLockIndex).toBe(1);
-    expect(boss.hp).toBe(300);
-    expect(boss.activeMinigame?.kind).toBe('SAFE_ZONES_3_STEPS');
-
-    if (boss.activeMinigame?.kind === 'SAFE_ZONES_3_STEPS') {
-      const mg = boss.activeMinigame;
-      expect(mg.step).toBe(1);
-      const r1 = resolveSafeZoneDetonation(boss, mg.safeSlot);
-      expect(r1.playerTookHeavyDamage).toBe(false);
-      expect(r1.nextStep).toBe(2);
-
-      const wrongZone = ROMAN_SLOTS.find((s) => s !== mg.safeSlot)!;
-      const r2 = resolveSafeZoneDetonation(boss, wrongZone);
-      expect(r2.playerTookHeavyDamage).toBe(true);
-      expect(r2.nextStep).toBe(3);
-      expect(mg.ruptureOrbActive).toBe(true);
-      expect(mg.safeSlot).toBeNull();
-
-      const broke = strikeThirdWaveRuptureOrb(boss);
-      expect(broke).toBe(true);
-      expect(boss.phase).toBe('VULNERABLE');
-    }
+    expect(failBossMinigame(boss2)).toBeGreaterThan(0);
+    expect(boss2.hp).toBeGreaterThan(450);
+    expect(boss2.phase).toBe('COMBAT');
   });
 });

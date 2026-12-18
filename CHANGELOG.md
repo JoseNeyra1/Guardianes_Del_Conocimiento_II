@@ -15,6 +15,21 @@ Reglas para versionar:
 
 ---
 
+## [0.27.3] - 2026-12-17 — El Inca de Obsidiana (y adiós a los jefes viejos)
+
+### Agregado
+- Cuarto minijefe: **El Inca de Obsidiana** (2160 de vida base), en la rotación de los pisos I a III.
+  - Fase 1 (100–75 %): levanta muros de piedra inca que chocan contigo y paran sus balas (se rompen a golpes, y los ataques en área les pegan más fuerte); lanza abanicos pesados y marca zonas de caída de rocas.
+  - Fase 2 (75–50 %): suma las Columnas de Fuego Telúrico, franjas que cruzan la sala, y arma laberintos de muros.
+  - Fase 3 (50–25 %): desde el centro proyecta un Haz Solar que gira hacia ti mientras caen meteoritos.
+  - Fase 4 (25–0 %): derriba los muros, los bordes se vuelven magma y encadena doble embestida con columnas de fuego.
+- Minijuego **Óptica con Escombros** (75 %): el Inca se cubre en un extremo y dispara abanicos cada 2 s. Hay que romper solo el escombro que tapa el prisma correcto y girar a golpes los 2 espejos para que la luz lo cruce. Romper el escombro de la trampa falla.
+- Minijuego **Láser de Barrido + Pilares** (50 %): desde el centro gira un haz que quema (con dash se cruza) y lanza anillos de balas lentas. Hay que golpear los 4 pilares del más antiguo al más reciente en 14 s; uno fuera de orden los enciende de nuevo. En el 25 % son dos haces opuestos.
+
+### Quitado
+- Los 3 jefes de piso de antes (Guardián del Cráneo, Arconte del Eclipse y Emperador de Obsidiana), con sus dibujos. Los pisos I a III rotan solo entre los 4 minijefes, sin repetir.
+- Los nombres de esos jefes en los biomas, en el selector de pisos y en la hoja del Códice sobre los bloqueos.
+
 ## [0.27.2] - 2026-12-14 — Ai Apaec, el Decapitador
 
 ### Agregado

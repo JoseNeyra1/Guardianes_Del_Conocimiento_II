@@ -31,6 +31,7 @@ import {
 } from '../sim/boss/degollador';
 import { TURRET_HITS } from '../rules/miniBossRules';
 import { ApaecView } from './ApaecView';
+import { IncaView } from './IncaView';
 import { SpheresView } from './SpheresView';
 import { TejedoraView } from './TejedoraView';
 import type { BossFx, SimBoss } from '../sim/boss/types';
@@ -44,8 +45,7 @@ const BOSS_TEXTURES: Partial<Record<FloorBossProfile['archetypeId'], string>> = 
   DEGOLLADOR_CHAVIN: 'boss_degollador',
   TEJEDORA_PARACAS: 'boss_tejedora',
   AI_APAEC: 'boss_apaec_cangrejo',
-  ARCONTE_ECLIPSE: 'boss_eclipse',
-  EMPERADOR_OBSIDIANA: 'boss_obsidian'
+  INCA_OBSIDIANA: 'boss_inca'
 };
 
 /**
@@ -72,6 +72,8 @@ export class BossSystem {
   private apaec: ApaecView | null = null;
   /** v0.27.2: Lluvia de Esferas (la usan varios minijefes). */
   private spheres: SpheresView | null = null;
+  /** v0.27.3: muros, haces, Óptica y Láser del Inca. */
+  private inca: IncaView | null = null;
   private drawnBoss = '';
 
   constructor(
@@ -118,6 +120,8 @@ export class BossSystem {
     this.apaec = null;
     this.spheres?.destroy();
     this.spheres = null;
+    this.inca?.destroy();
+    this.inca = null;
     this.sprite?.destroy();
     this.sprite = null;
   }
@@ -140,9 +144,10 @@ export class BossSystem {
     this.arenaGfx = this.scene.add.graphics().setDepth(2);
     this.shieldGfx = this.scene.add.graphics().setDepth(11);
     this.hazardGfx = this.scene.add.graphics().setDepth(3);
-    const texKey = profile.isFinal ? 'boss_amaru' : (BOSS_TEXTURES[profile.archetypeId] ?? 'boss_skull');
+    const texKey = profile.isFinal ? 'boss_amaru' : (BOSS_TEXTURES[profile.archetypeId] ?? 'boss_amaru');
     this.sprite = this.scene.add.image(b.body.x, b.body.y, texKey).setDepth(10);
     if (profile.miniBoss) this.spheres = new SpheresView(this.scene);
+    if (profile.archetypeId === 'INCA_OBSIDIANA') this.inca = new IncaView(this.scene);
     if (profile.archetypeId === 'AI_APAEC') this.apaec = new ApaecView(this.scene, this.sprite);
     if (profile.archetypeId === 'TEJEDORA_PARACAS') this.tejedora = new TejedoraView(this.scene);
     if (profile.archetypeId === 'DEGOLLADOR_CHAVIN') {
@@ -306,6 +311,7 @@ export class BossSystem {
     this.tejedora?.render(b, now);
     this.apaec?.render(b, now);
     this.spheres?.render(b, now);
+    this.inca?.render(b, s.x, s.y, now);
     if (b.profile.archetypeId === 'DEGOLLADOR_CHAVIN') this.drawMiniBoss(b, now);
     if (this.drawnMgVersion !== b.mgVersion) this.rebuildMinigameVisuals(b);
     this.finalArena.render(st, b.arena, p.x, p.y);

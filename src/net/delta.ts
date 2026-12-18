@@ -111,7 +111,10 @@ export const BOSS_NET = {
   stanceMs: 'local',
   facing: 'net',
   tides: 'net',
-  guardToastMs: 'local'
+  guardToastMs: 'local',
+  walls: 'net',
+  beams: 'net',
+  beamWarnMs: 'net'
 } as const satisfies Record<keyof SimBoss, NetRole>;
 
 /** Los recolectables no pasan por `setPrev`: su posición anterior sí viaja. */

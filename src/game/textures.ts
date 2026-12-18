@@ -893,75 +893,9 @@ function generateCharactersAndEnemiesPixelArt(scene: Phaser.Scene): void {
 }
 
 /* ============================================================================
- * 6. LOS 3 JEFES DE PISO EN PIXEL ART DETALLADO (48x48 -> 96x96)
+ * 6. LOS 4 MINIJEFES EN PIXEL ART DETALLADO (48x48 -> 96x96)
  * ============================================================================ */
 function generateBossesPixelArt(scene: Phaser.Scene): void {
-  const skull = new PixelCanvas(48, 48, 2);
-  skull.ellipse(24, 42, 16, 4.5, SHAD, true);
-  skull.disc(24, 28, 14, '#7f1d1d');
-  skull.rect(11, 24, 26, 16, '#991b1b');
-  skull.frame(11, 24, 26, 16, '#f59e0b');
-  skull.vline(19, 24, 39, '#facc15');
-  skull.vline(28, 24, 39, '#facc15');
-  skull.rect(7, 20, 8, 6, '#b91c1c');
-  skull.hline(7, 14, 20, '#facc15');
-  skull.rect(33, 20, 8, 6, '#b91c1c');
-  skull.hline(33, 40, 20, '#facc15');
-  skull.disc(24, 16, 10, '#cbd5e1');
-  skull.disc(23, 14, 8, '#f8fafc');
-  skull.rect(19, 22, 10, 6, '#e2e8f0');
-  skull.rect(19, 15, 4, 4, OUT);
-  skull.rect(25, 15, 4, 4, OUT);
-  skull.rect(20, 16, 2, 2, '#ef4444');
-  skull.rect(26, 16, 2, 2, '#ef4444');
-  skull.vline(21, 24, 27, OUT);
-  skull.vline(24, 24, 27, OUT);
-  skull.vline(27, 24, 27, OUT);
-  skull.outline(OUT, [SHAD]);
-  skull.commit(scene, 'boss_skull');
-
-  const eclipse = new PixelCanvas(48, 48, 2);
-  eclipse.ellipse(24, 42, 16, 4.5, SHAD, true);
-  eclipse.disc(24, 13, 11, '#60a5fa');
-  eclipse.disc(24, 10, 8, '#000000');
-  for (let y = 0; y < 22; y++) {
-    for (let x = 0; x < 48; x++) {
-      if (eclipse.getPx(x, y) === '#000000') eclipse.px(x, y, null);
-    }
-  }
-  eclipse.rect(12, 21, 24, 18, '#1e3a8a');
-  eclipse.frame(12, 21, 24, 18, '#93c5fd');
-  eclipse.disc(11, 23, 5, '#1d4ed8');
-  eclipse.disc(37, 23, 5, '#1d4ed8');
-  eclipse.disc(24, 18, 6.5, '#2563eb');
-  eclipse.rect(21, 17, 6, 3, '#0f172a');
-  eclipse.px(22, 18, '#38bdf8');
-  eclipse.px(25, 18, '#38bdf8');
-  eclipse.disc(24, 28, 4.5, '#facc15');
-  eclipse.disc(24, 28, 2.5, '#e0f2fe');
-  eclipse.outline(OUT, [SHAD]);
-  eclipse.commit(scene, 'boss_eclipse');
-
-  const obs = new PixelCanvas(48, 48, 2);
-  obs.ellipse(24, 42, 17, 5, SHAD, true);
-  obs.rect(11, 6, 4, 10, '#facc15');
-  obs.rect(33, 6, 4, 10, '#facc15');
-  obs.rect(15, 10, 18, 5, '#eab308');
-  obs.rect(9, 19, 30, 20, '#292524');
-  obs.frame(9, 19, 30, 20, '#57534e');
-  obs.disc(10, 22, 6, '#1c1917');
-  obs.disc(38, 22, 6, '#1c1917');
-  obs.rect(18, 13, 12, 9, '#1c1917');
-  obs.frame(18, 13, 12, 9, '#f59e0b');
-  obs.rect(20, 16, 3, 2, '#f97316');
-  obs.rect(25, 16, 3, 2, '#f97316');
-  obs.vline(24, 22, 36, '#f97316');
-  obs.hline(16, 32, 27, '#f97316');
-  obs.hline(19, 29, 32, '#facc15');
-  obs.px(24, 27, '#fef9c3');
-  obs.outline(OUT, [SHAD]);
-  obs.commit(scene, 'boss_obsidian');
-
   // v0.27.0: el Degollador de Chavín: felino de piedra con colmillos y serpientes en la cabeza
   const jag = new PixelCanvas(48, 48, 2);
   jag.ellipse(24, 43, 17, 4.5, SHAD, true);
@@ -1008,6 +942,43 @@ function generateBossesPixelArt(scene: Phaser.Scene): void {
   jag.hline(16, 32, 7, '#78716c');
   jag.outline(OUT, [SHAD]);
   jag.commit(scene, 'boss_degollador');
+
+  // v0.27.3: el Inca de Obsidiana: armadura negra con vetas de fuego, mascaipacha roja, disco solar y cetro
+  const inca = new PixelCanvas(48, 48, 2);
+  inca.ellipse(24, 44, 14, 2.5, SHAD, true);
+  // capa
+  inca.ellipse(24, 33, 15, 11, '#7f1d1d');
+  inca.ellipse(24, 33, 13, 9.5, '#b91c1c');
+  // cuerpo de obsidiana con tocapus dorados
+  inca.rect(15, 22, 18, 19, '#1c1917');
+  inca.rect(16, 23, 16, 17, '#292524');
+  for (let y = 25; y < 39; y += 5) for (let x = 17; x < 31; x += 5) inca.rect(x, y, 3, 3, (x + y) % 2 ? '#facc15' : '#ea580c');
+  inca.vline(24, 23, 39, '#f97316');
+  inca.rect(14, 22, 4, 5, '#facc15');
+  inca.rect(30, 22, 4, 5, '#facc15');
+  // cetro con disco solar
+  inca.vline(39, 10, 40, '#a16207');
+  inca.disc(39, 9, 5, '#facc15');
+  inca.disc(39, 9, 2.5, '#fde68a');
+  for (let k = 0; k < 8; k++) inca.px(39 + Math.round(Math.cos((k * Math.PI) / 4) * 7), 9 + Math.round(Math.sin((k * Math.PI) / 4) * 7), '#fbbf24');
+  inca.rect(34, 26, 6, 3, '#a8734a');
+  // cabeza: piel, orejeras de oro, mascaipacha (borla roja) y pluma
+  inca.ellipse(24, 15, 6.5, 7, '#a8734a');
+  inca.disc(17, 16, 2.4, '#facc15');
+  inca.disc(31, 16, 2.4, '#facc15');
+  inca.rect(17, 7, 14, 3, '#facc15');
+  inca.hline(17, 30, 8, '#b45309');
+  inca.rect(20, 10, 8, 3, '#dc2626');
+  for (const x of [20, 22, 24, 26]) inca.vline(x, 10, 13, '#991b1b');
+  inca.vline(24, 1, 6, '#f8fafc');
+  inca.rect(23, 1, 3, 2, '#1c1917');
+  for (const x of [21, 27]) {
+    inca.rect(x, 15, 2, 2, '#1c1917');
+    inca.px(x, 15, '#fde047');
+  }
+  inca.hline(22, 27, 19, '#7c2d12');
+  inca.outline(OUT, [SHAD]);
+  inca.commit(scene, 'boss_inca');
 
   // v0.27.2: Ai Apaec. Cabeza mochica (colmillos, orejeras y tocado dorado), común a las dos posturas
   const apaecHead = (c: PixelCanvas, y: number) => {

@@ -35,7 +35,13 @@ export type BossAttackPattern =
   | 'TIDE'
   | 'CLAWS'
   | 'TUMI'
-  | 'RING';
+  | 'RING'
+  // v0.27.3: Inca de Obsidiana
+  | 'HEAVY_FAN'
+  | 'STONE_WALLS'
+  | 'ROCKFALL'
+  | 'FIRE_COLUMN'
+  | 'SOLAR_BEAM';
 
 /** Zona de peligro telegrafiada (marcas de impacto, barridos, estelas). */
 export interface HazardZone {
@@ -113,6 +119,18 @@ export interface BossTide {
   hit: string[];
 }
 
+/** v0.27.3: muro de piedra inca: choca con el jugador, para las balas del jefe y se rompe a golpes. */
+export interface BossWall {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  hp: number;
+  /** Aviso antes de levantarse (todavía no choca). */
+  warnMs: number;
+  lifeMs: number;
+}
+
 export interface SimBoss {
   profile: FloorBossProfile;
   state: BossState;
@@ -172,6 +190,12 @@ export interface SimBoss {
   tides: BossTide[];
   /** v0.27.2: espera para repetir el aviso de las tenazas. */
   guardToastMs: number;
+  /** v0.27.3: muros del Inca. */
+  walls: BossWall[];
+  /** v0.27.3: ángulos de los haces de luz del Inca (vacío: ninguno). */
+  beams: number[];
+  /** v0.27.3: aviso del haz antes de quemar. */
+  beamWarnMs: number;
 }
 
 export type BossSfx =
@@ -210,6 +234,8 @@ export interface MinigameHost {
   rebuild(): void;
   fireBullet(x: number, y: number, angleRad: number, speed: number): void;
   spawnImpactMarks(px: number, py: number, count: number, delayMs?: number): void;
+  /** v0.27.3: zona rectangular que estalla tras `delayMs`. */
+  hazardRect(x: number, y: number, w: number, h: number, delayMs: number, damage: number): void;
   /** Avanza el giro de las ráfagas en espiral y devuelve el nuevo ángulo. */
   advanceSpiral(stepRad: number): number;
   /** Número al azar del flujo de combate, en [0, 1). */

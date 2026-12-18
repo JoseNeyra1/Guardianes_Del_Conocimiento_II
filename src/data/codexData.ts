@@ -142,10 +142,10 @@ export const CODEX_CHAPTERS: CodexChapter[] = [
   },
   {
     id: 'cap_jefe',
-    title: 'II. El Guardián del Cráneo',
-    subtitle: 'Guía para los 3 Bloqueos del Jefe (75%, 50% y 25% de vida)',
+    title: 'II. Los Guardianes de Piso',
+    subtitle: 'Guía para los 3 Bloqueos de cada jefe (75%, 50% y 25% de vida)',
     chronicleParagraphs: [
-      'Al reducir la vitalidad del Guardián al 75%, 50% y 25%, su armadura invoca un bloqueo impenetrable hasta superar su prueba arcana:',
+      'Al bajar a un jefe al 75%, 50% y 25% de su vida, se escuda y te pone una prueba mientras sigue atacando. Si la superas, el escudo estalla y recibe daño x2,25 durante 3 s; si fallas, te castiga y se cura. Las pruebas usan las culturas de tu Códice.',
       '• Prueba de los 4 Orbes: Golpea con tu espada ÚNICAMENTE el orbe cuyo sello coincida con el conjuro anunciado. Si aciertas, romperás su escudo y quedará Vulnerable (daño x2.25); si golpeas otro, el Guardián absorberá la energía y se curará.',
       '• Prueba del Cataclismo (3 fases): Dos veces cubrirá toda la sala salvo una de las 4 zonas en el suelo (Obsidiana ante el Fuego Telúrico; Aurora ante el Vacío Astral). ¡A la 3.ª vez atacará TODO el suelo, pero arrojará un Orbe de Ruptura: golpéalo con tu espada para aturdirlo!'
     ],

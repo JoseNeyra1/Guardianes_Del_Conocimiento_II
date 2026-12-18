@@ -1,4 +1,4 @@
-import { cutBossThreads } from '../../boss/bossSim';
+import { bossAreaHit } from '../../boss/bossSim';
 import { SKILL_BY_ID } from '../../../data/skillCatalog';
 import { STATUS } from '../../../data/statusCatalog';
 import { isManaFull, maxManaOf } from '../../../rules/mana';
@@ -100,7 +100,7 @@ function damageArea(kit: HealerKitSim, x: number, y: number, r: number, damage: 
     damageEnemy(world, e, damage, x, y, knockback);
     emitFx(kit.ctx, { k: 'sparks', x: e.body.x, y: e.body.y, color: 0xa78bfa, n: 5 });
   }
-  cutBossThreads(world, x, y, r);
+  bossAreaHit(world, x, y, r);
   const boss = kit.ctx.boss();
   if (boss?.alive() && boss.overlaps(x, y, r)) boss.damage(damage);
 }

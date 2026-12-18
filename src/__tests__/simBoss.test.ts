@@ -21,9 +21,10 @@ import {
 
 /** v0.11.5: el jefe corre en la simulación (Node, sin Phaser). */
 
+/** v0.27.3: los jefes viejos se fueron; este es el jefe genérico (sin minijefe ni jefe final). */
 const PROFILE: FloorBossProfile = {
-  archetypeId: 'GUARDIAN_CRANEO',
-  name: 'Guardián del Cráneo',
+  archetypeId: 'AMARU_FINAL',
+  name: 'Jefe de prueba',
   title: 'Prueba',
   maxHp: 600,
   tintHex: 0xffffff,

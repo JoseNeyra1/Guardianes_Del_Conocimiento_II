@@ -10,6 +10,7 @@ import { ROOM_CENTER_X, ROOM_CENTER_Y, getRomanSlotWorldPos } from '../room/layo
 import type { BossMinigameDef, BossMinigameRegistry, MinigameHost } from './types';
 import { pillarsMinigame, turretsMinigame } from './degollador';
 import { orbitMinigame } from './apaec';
+import { laserMinigame, opticsMinigame } from './inca';
 import { spheresMinigame } from './spheres';
 import { lanesMinigame } from './tejedora';
 
@@ -170,7 +171,10 @@ export const BOSS_MINIGAMES: BossMinigameRegistry = {
   ESFERAS: spheresMinigame,
   MAREAS: lanesMinigame,
   // v0.27.2: Ai Apaec
-  ORBITA: orbitMinigame
+  ORBITA: orbitMinigame,
+  // v0.27.3: Inca de Obsidiana
+  OPTICA: opticsMinigame,
+  LASER: laserMinigame
 };
 
 /** La definición del minijuego activo (con el tipo general, para llamarla sin `switch`). */

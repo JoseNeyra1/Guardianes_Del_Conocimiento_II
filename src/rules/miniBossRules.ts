@@ -190,7 +190,112 @@ export interface OrbitMinigameState {
 
 export const ORBIT_TIME_MS = 22_000;
 
-export type MiniBossMinigameState = TurretsMinigameState | PillarsMinigameState | SpheresMinigameState | LanesMinigameState | OrbitMinigameState;
+// ---------------------------------------------------------------- Óptica con Escombros (v0.27.3)
+
+/** Una celda de la cuadrícula de la sala (13 × 7 baldosas). */
+export interface Cell {
+  col: number;
+  row: number;
+}
+
+export interface OpticsMirror extends Cell {
+  /** `/` o `\\`; un golpe lo gira 90°. */
+  slash: boolean;
+}
+
+export interface OpticsRubble extends Cell {
+  hp: number;
+  /** El prisma que tapa (0 o 1). */
+  prism: number;
+}
+
+export interface OpticsPrism extends Cell {
+  glyph: BossGlyph;
+}
+
+export interface OpticsMinigameState {
+  kind: 'OPTICA';
+  prompt: string;
+  /** El emisor está a la derecha y el jefe a la izquierda (espejo de la cuadrícula). */
+  flip: boolean;
+  emitter: Cell;
+  /** 0: el espejo junto al emisor; 1: el del centro, que manda la luz al norte o al sur. */
+  mirrors: OpticsMirror[];
+  rubble: OpticsRubble[];
+  /** 0: el prisma del norte; 1: el del sur. */
+  prisms: OpticsPrism[];
+  /** El prisma correcto. */
+  valid: number;
+  fireMs: number;
+  timeRemainingMs: number;
+}
+
+export const OPTICS_TIME_MS = 32_000;
+export const RUBBLE_HITS = 3;
+export const GRID_COLS = 13;
+export const GRID_ROWS = 7;
+
+/** Hasta dónde llega la luz: las celdas que cruza y dónde se detiene. */
+export interface OpticsTrace {
+  cells: Cell[];
+  end: { kind: 'pared' } | { kind: 'escombro'; index: number } | { kind: 'prisma'; index: number };
+}
+
+/**
+ * Sigue la luz del emisor (sale hacia el norte) celda por celda. `/` cambia (dx, dy) por (-dy, -dx) y
+ * `\\` por (dy, dx): con y hacia abajo, `/` manda al este lo que sube.
+ */
+export function traceOptics(mg: OpticsMinigameState): OpticsTrace {
+  const cells: Cell[] = [{ ...mg.emitter }];
+  let { col, row } = mg.emitter;
+  let dx = 0;
+  let dy = -1;
+  for (let guard = 0; guard < 40; guard++) {
+    col += dx;
+    row += dy;
+    if (col < 0 || row < 0 || col >= GRID_COLS || row >= GRID_ROWS) return { cells, end: { kind: 'pared' } };
+    cells.push({ col, row });
+    const at = (c: Cell) => c.col === col && c.row === row;
+    const rubble = mg.rubble.findIndex((r) => r.hp > 0 && at(r));
+    if (rubble >= 0) return { cells, end: { kind: 'escombro', index: rubble } };
+    const prism = mg.prisms.findIndex(at);
+    if (prism >= 0) return { cells, end: { kind: 'prisma', index: prism } };
+    const mirror = mg.mirrors.find(at);
+    if (mirror) [dx, dy] = mirror.slash ? [-dy, -dx] : [dy, dx];
+  }
+  return { cells, end: { kind: 'pared' } };
+}
+
+/** Golpe a un escombro: `broken` si cayó con este golpe; `trap` si tapaba el prisma equivocado. */
+export function hitRubble(mg: OpticsMinigameState, idx: number): { broken: boolean; trap: boolean } {
+  const r = mg.rubble[idx];
+  if (!r || r.hp <= 0) return { broken: false, trap: false };
+  r.hp--;
+  return r.hp > 0 ? { broken: false, trap: false } : { broken: true, trap: r.prism !== mg.valid };
+}
+
+// ---------------------------------------------------------------- Láser de Barrido + Pilares (v0.27.3)
+
+export interface LaserMinigameState {
+  kind: 'LASER';
+  prompt: string;
+  pillars: BossPillar[];
+  order: number[];
+  next: number;
+  /** En el 25 %: dos haces opuestos. */
+  double: boolean;
+  /** Ángulo del haz; antes de girar avisa `warnMs`. */
+  angle: number;
+  warnMs: number;
+  ringMs: number;
+  timeRemainingMs: number;
+}
+
+/** 14 s de barrido más el aviso del primer haz. */
+export const LASER_WARN_MS = 1200;
+export const LASER_TIME_MS = 14_000 + LASER_WARN_MS;
+
+export type MiniBossMinigameState = TurretsMinigameState | PillarsMinigameState | SpheresMinigameState | LanesMinigameState | OrbitMinigameState | OpticsMinigameState | LaserMinigameState;
 export type MiniBossMinigameKind = MiniBossMinigameState['kind'];
 
 // ---------------------------------------------------------------- armado
@@ -326,7 +431,7 @@ function pillarsState(group: CodexEntity[], jumps: boolean): PillarsMinigameStat
  * Un pilar recibió la embestida. Devuelve `ok` (era el siguiente), `done` (era el último) o
  * `reset` (fuera de orden: todos se levantan de nuevo).
  */
-export function hitPillar(mg: PillarsMinigameState, idx: number): 'ok' | 'done' | 'reset' | 'none' {
+export function hitPillar(mg: Pick<PillarsMinigameState, 'pillars' | 'order' | 'next'>, idx: number): 'ok' | 'done' | 'reset' | 'none' {
   const p = mg.pillars[idx];
   if (!p || p.broken) return 'none';
   if (mg.order[mg.next] === idx) {
@@ -436,15 +541,15 @@ function indices(g: CodexEntity[], ok: (e: CodexEntity) => boolean): number[] {
   return g.flatMap((e, i) => (ok(e) ? [i] : []));
 }
 
-function buildLaneWave(rng: SeededRng, primary: readonly CodexEntity[], fill: readonly CodexEntity[], cultureId: string | null, prev?: LaneWave): LaneWave {
+function buildLaneWave(rng: SeededRng, primary: readonly CodexEntity[], fill: readonly CodexEntity[], cultureId: string | null, prev?: LaneWave, n = LANES): LaneWave {
   for (const pool of pools(primary, fill)) {
     for (const q of rng.shuffle(LANE_QUESTIONS)) {
       if (q.text === prev?.question) continue;
-      const group = pickGroup(rng, pool, LANES, cultureId, (g) => q.answers(g).length === 1);
+      const group = pickGroup(rng, pool, n, cultureId, (g) => q.answers(g).length === 1);
       if (group) return { question: q.text, lanes: group.map(glyphOf), safe: q.answers(group)[0] };
     }
   }
-  const last = CODEX_ENTITIES.slice(0, LANES);
+  const last = CODEX_ENTITIES.slice(0, n);
   return { question: 'de la cultura más ANTIGUA', lanes: last.map(glyphOf), safe: 0 };
 }
 
@@ -464,5 +569,62 @@ export function buildOrbit(rng: SeededRng, primary: readonly CodexEntity[], fill
     reverses,
     reverseCdMs: 0,
     timeRemainingMs: ORBIT_TIME_MS
+  };
+}
+
+/**
+ * Óptica con Escombros: el emisor sale de abajo, un espejo lo manda al centro y otro al norte o al
+ * sur; cada camino tiene un escombro y detrás un prisma. Hay que romper solo el escombro del prisma
+ * correcto y girar los espejos para que la luz lo atraviese (el prisma la dobla hacia el jefe).
+ */
+export function buildOptics(rng: SeededRng, primary: readonly CodexEntity[], fill: readonly CodexEntity[], cultureId: string | null): OpticsMinigameState {
+  const q = buildLaneWave(rng, primary, fill, cultureId, undefined, 2);
+  const flip = rng.next() < 0.5;
+  const c = (col: number) => (flip ? GRID_COLS - 1 - col : col);
+  const mirror = (col: number, row: number): OpticsMirror => ({ col: c(col), row, slash: rng.next() < 0.5 });
+  const mg: OpticsMinigameState = {
+    kind: 'OPTICA',
+    prompt: `🌞 ÓPTICA: lleva la luz al prisma ${q.question}. Rompe SOLO el escombro que lo tapa y gira los espejos a golpes. [Códice: Guía del Guardián]`,
+    flip,
+    emitter: { col: c(2), row: 5 },
+    mirrors: [mirror(2, 3), mirror(6, 3)],
+    rubble: [
+      { col: c(6), row: 2, hp: RUBBLE_HITS, prism: 0 },
+      { col: c(6), row: 4, hp: RUBBLE_HITS, prism: 1 }
+    ],
+    prisms: [
+      { col: c(6), row: 1, glyph: q.lanes[0] },
+      { col: c(6), row: 5, glyph: q.lanes[1] }
+    ],
+    valid: q.safe,
+    fireMs: 1600,
+    timeRemainingMs: OPTICS_TIME_MS
+  };
+  return mg;
+}
+
+/** Láser de Barrido: 4 pilares (3 si no alcanzan las fichas) de periodos distintos, del más antiguo al más reciente. */
+export function buildLaser(rng: SeededRng, primary: readonly CodexEntity[], fill: readonly CodexEntity[], cultureId: string | null, double: boolean): LaserMinigameState {
+  const distinct = (g: CodexEntity[]) => new Set(g.map((e) => e.order)).size === g.length;
+  let group: CodexEntity[] | null = null;
+  for (const pool of pools(primary, fill)) {
+    for (const n of [4, 3]) group ??= pickGroup(rng, pool, n, cultureId, distinct);
+    if (group) break;
+  }
+  const g = group ?? CODEX_ENTITIES.slice(0, 4);
+  const pillars: BossPillar[] = g.map((e) => ({ x: 0, y: 0, glyph: glyphOf(e), broken: false }));
+  return {
+    kind: 'LASER',
+    prompt:
+      `🌞 LÁSER DE BARRIDO${double ? ' DOBLE' : ''}: golpea los pilares del más ANTIGUO al más reciente antes de 14 s.` +
+      ' Cruza el haz con DASH. [Códice: Línea del Tiempo]',
+    pillars,
+    order: pillars.map((_, i) => i).sort((a, b) => pillars[a].glyph.order - pillars[b].glyph.order),
+    next: 0,
+    double,
+    angle: rng.next() * Math.PI * 2,
+    warnMs: LASER_WARN_MS,
+    ringMs: 1800,
+    timeRemainingMs: LASER_TIME_MS
   };
 }

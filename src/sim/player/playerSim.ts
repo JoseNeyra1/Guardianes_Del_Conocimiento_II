@@ -3,6 +3,7 @@ import { emit } from '../events';
 import { moveBody, type Bounds, type Rect, type SimBody, type SimGeometry } from '../physics';
 import type { SimWorld } from '../world';
 import { addBossPush, bossSlowAt } from '../boss/fields';
+import { solidWalls } from '../boss/inca';
 import { PLAYER_TIMING, createPlayerState, startDash, tickPlayerTimers, type PlayerId, type PlayerState } from './state';
 
 /**
@@ -161,14 +162,17 @@ export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dt
 
   geo.bounds = world.playerBounds;
   const extra = world.room.playerSolids;
+  // v0.27.3: los muros del Inca chocan como las rocas de la sala
+  const walls = world.boss ? solidWalls(world.boss) : [];
   if (move.mode === 'aire') {
     geo.solids = [];
-  } else if (extra.length === 0) {
+  } else if (extra.length === 0 && walls.length === 0) {
     geo.solids = world.room.solids;
   } else {
     solidsScratch.length = 0;
     for (const r of world.room.solids) solidsScratch.push(r);
     for (const r of extra) solidsScratch.push(r);
+    for (const r of walls) solidsScratch.push(r);
     geo.solids = solidsScratch;
   }
   moveBody(body, dtMs, geo);

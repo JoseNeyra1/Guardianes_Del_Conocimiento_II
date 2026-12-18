@@ -45,7 +45,7 @@ export type MinimapIcon =
   | 'CRANEO'
   | 'NONE';
 
-export type BossArchetypeId = 'GUARDIAN_CRANEO' | 'ARCONTE_ECLIPSE' | 'EMPERADOR_OBSIDIANA' | 'AMARU_FINAL' | 'DEGOLLADOR_CHAVIN' | 'TEJEDORA_PARACAS' | 'AI_APAEC';
+export type BossArchetypeId = 'AMARU_FINAL' | 'DEGOLLADOR_CHAVIN' | 'TEJEDORA_PARACAS' | 'AI_APAEC' | 'INCA_OBSIDIANA';
 
 export interface FloorBossProfile {
   archetypeId: BossArchetypeId;
@@ -195,21 +195,21 @@ const ALL_DIRS: Direction[] = ['N', 'S', 'E', 'W'];
 const BIOME_CATALOG: Omit<FloorBiomeTheme, 'floorNumber'>[] = [
   {
     name: 'Piso I — Catacumbas de Chavín',
-    subtitle: 'Galerías monolíticas húmedas custodiadas por el Guardián del Cráneo',
+    subtitle: 'Galerías monolíticas húmedas donde acecha el guardián del piso',
     floorColorA: 0x221d29,
     floorColorB: 0x272130,
     wallTint: 0xffffff
   },
   {
     name: 'Piso II — Cripta Lunar Mochica',
-    subtitle: 'Bóvedas cerámicas inundadas de luz astral bajo el Arconte del Eclipse',
+    subtitle: 'Bóvedas cerámicas inundadas de luz astral',
     floorColorA: 0x192331,
     floorColorB: 0x1e2a3b,
     wallTint: 0xbfdbfe
   },
   {
     name: 'Piso III — Santuario de Obsidiana',
-    subtitle: ' Cámaras volcánicas imperiales regidas por el Emperador de Obsidiana',
+    subtitle: 'Cámaras volcánicas imperiales de piedra y fuego',
     floorColorA: 0x2a181d,
     floorColorB: 0x331d24,
     wallTint: 0xfecdd3
@@ -275,6 +275,19 @@ const MINI_BOSSES: (Omit<FloorBossProfile, 'maxHp'> & { baseHp: number })[] = [
     spiralShots: false,
     doubleDash: false,
     miniBoss: { cultureId: 'mochica' }
+  },
+  {
+    archetypeId: 'INCA_OBSIDIANA',
+    name: 'El Inca de Obsidiana',
+    title: 'Soberano de la Fortaleza Imperial',
+    baseHp: 2160,
+    tintHex: 0xffffff,
+    accentHex: 0xfbbf24,
+    bulletSpeed: 245,
+    chaseSpeed: 92,
+    spiralShots: false,
+    doubleDash: false,
+    miniBoss: { cultureId: 'inca' }
   }
 ];
 
@@ -286,55 +299,13 @@ export function miniBossHp(baseHp: number, floorNumber: number): number {
   return Math.round(baseHp * (1 + BALANCE.miniBoss.floorHpGrowth * Math.max(0, floorNumber - 1)));
 }
 
-/** Los 3 jefes de piso de antes (se quitan en la 0.27.3). */
-const OLD_BOSSES: Omit<FloorBossProfile, 'maxHp'>[] = [
-  {
-    archetypeId: 'GUARDIAN_CRANEO',
-    name: 'Guardián del Cráneo',
-    title: 'Señor de los Umbrales Óseos',
-    tintHex: 0xffffff,
-    accentHex: 0xe11d48,
-    bulletSpeed: 240,
-    chaseSpeed: 94,
-    spiralShots: false,
-    doubleDash: false
-  },
-  {
-    archetypeId: 'ARCONTE_ECLIPSE',
-    name: 'Arconte del Eclipse',
-    title: 'Tejedor de Órbitas Astrales',
-    tintHex: 0x93c5fd,
-    accentHex: 0x38bdf8,
-    bulletSpeed: 265,
-    chaseSpeed: 106,
-    spiralShots: true,
-    doubleDash: false
-  },
-  {
-    archetypeId: 'EMPERADOR_OBSIDIANA',
-    name: 'Emperador de Obsidiana',
-    title: 'Coloso del Fuego Telúrico',
-    tintHex: 0xfda4af,
-    accentHex: 0xf59e0b,
-    bulletSpeed: 280,
-    chaseSpeed: 116,
-    spiralShots: true,
-    doubleDash: true
-  }
-];;
-
 /** v0.27.0: los jefes que rotan en los pisos I a III. */
-export const ROTATION_BOSS_IDS: BossArchetypeId[] = [...MINI_BOSSES.map((m) => m.archetypeId), ...OLD_BOSSES.map((a) => a.archetypeId)];
+export const ROTATION_BOSS_IDS: BossArchetypeId[] = MINI_BOSSES.map((m) => m.archetypeId);
 
 /** v0.27.0: el perfil de un jefe concreto en un piso (rotación y depuración). */
 export function bossProfileById(id: BossArchetypeId, floorNumber: number): FloorBossProfile {
-  const mini = MINI_BOSSES.find((m) => m.archetypeId === id);
-  if (mini) {
-    const { baseHp, ...profile } = mini;
-    return { ...profile, maxHp: miniBossHp(baseHp, floorNumber) };
-  }
-  const chosen = OLD_BOSSES.find((a) => a.archetypeId === id) ?? OLD_BOSSES[0];
-  return { ...chosen, maxHp: 600 + Math.max(0, floorNumber - 1) * 160 };
+  const { baseHp, ...profile } = MINI_BOSSES.find((m) => m.archetypeId === id) ?? MINI_BOSSES[0];
+  return { ...profile, maxHp: miniBossHp(baseHp, floorNumber) };
 }
 
 export function buildFloorBossProfile(floorNumber: number, rng: SeededRng, runSeed = ''): FloorBossProfile {
@@ -357,7 +328,7 @@ export function buildFloorBossProfile(floorNumber: number, rng: SeededRng, runSe
   }
 
   // v0.27.0: los pisos I a III rotan entre los jefes, sin repetir en la partida: el orden sale de la
-  // semilla de la partida (la misma en todos sus pisos). Hasta la 0.27.3 conviven los viejos y los nuevos.
+  // semilla de la partida (la misma en todos sus pisos). v0.27.3: solo los 4 minijefes.
   const pool = ROTATION_BOSS_IDS;
   const id = floorNumber <= 3 ? new SeededRng(`${runSeed}|jefes`).shuffle(pool)[floorNumber - 1] : pool[rng.int(0, pool.length - 1)];
   return bossProfileById(id, floorNumber);

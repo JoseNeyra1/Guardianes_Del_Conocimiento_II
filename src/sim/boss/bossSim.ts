@@ -24,6 +24,7 @@ import type { SimWorld } from '../world';
 import { arenaInteract, arenaSwordHit, arenaThrowStone, clearArena, emptyArena, ensureArena, isCarryingStone, stepArena } from './finalArena';
 import { minigameDef } from './minigames';
 import { DEGOLLADOR_PLAN, degolladorHidden, stepDegolladorCombat } from './degollador';
+import { INCA_PLAN, MAGMA_WARN_MS, hitWalls, stepIncaCombat } from './inca';
 import { APAEC_PLAN, clawsBlock, stepApaecCombat } from './apaec';
 import { BORDER_WARN_MS, TEJEDORA_PLAN, cutThreads, stepTejedoraCombat } from './tejedora';
 import type { CodexEntity } from '../../data/codexEntities';
@@ -81,6 +82,7 @@ export function stunBoss(world: SimWorld, ms: number): boolean {
   b.subStep = 0;
   b.mark = null;
   b.tides = [];
+  b.beams = [];
   setVelocity(b, 0, 0);
   return true;
 }
@@ -116,9 +118,11 @@ export function bossTaunter(b: SimBoss): string {
   return b.status.has(STATUS_TAG.taunted) ? b.tauntedBy : '';
 }
 
-/** v0.27.1: un ataque en área corta los hilos de la Tejedora que toca. */
-export function cutBossThreads(world: SimWorld, x: number, y: number, r: number): void {
-  cutThreads(bossAlive(world), x, y, r);
+/** v0.27.1: un ataque en área corta los hilos de la Tejedora que toca; v0.27.3: y golpea fuerte los muros del Inca. */
+export function bossAreaHit(world: SimWorld, x: number, y: number, r: number): void {
+  const b = bossAlive(world);
+  cutThreads(b, x, y, r);
+  hitWalls(b, x, y, r, 2);
 }
 
 /** v0.18.1: el jefe recibe más daño `ms` (también el final). */
@@ -137,7 +141,8 @@ export interface BossGlyphSource {
 const MINI_BOSSES: Partial<Record<FloorBossProfile['archetypeId'], { plan: typeof DEGOLLADOR_PLAN; combat: typeof stepDegolladorCombat }>> = {
   DEGOLLADOR_CHAVIN: { plan: DEGOLLADOR_PLAN, combat: stepDegolladorCombat },
   TEJEDORA_PARACAS: { plan: TEJEDORA_PLAN, combat: stepTejedoraCombat },
-  AI_APAEC: { plan: APAEC_PLAN, combat: stepApaecCombat }
+  AI_APAEC: { plan: APAEC_PLAN, combat: stepApaecCombat },
+  INCA_OBSIDIANA: { plan: INCA_PLAN, combat: stepIncaCombat }
 };
 
 /** v0.27.0: en cooperativo el jefe tiene un 10 % más de vida por cada jugador de más. */
@@ -202,13 +207,16 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile, glyphs: Bo
     jetMs: 2200,
     jetLanes: [],
     webs: [],
-    borderMs: BORDER_WARN_MS,
+    borderMs: profile.archetypeId === 'INCA_OBSIDIANA' ? MAGMA_WARN_MS : BORDER_WARN_MS,
     hoverMs: 0,
     stance: 'cangrejo',
     stanceMs: 6000,
     facing: Math.PI / 2,
     tides: [],
-    guardToastMs: 0
+    guardToastMs: 0,
+    walls: [],
+    beams: [],
+    beamWarnMs: 0
   };
   world.boss = boss;
   return boss;
@@ -316,6 +324,7 @@ function hostFor(world: SimWorld, b: SimBoss): MinigameHost {
     rebuild: () => rebuildMinigame(world, b),
     fireBullet: (x, y, a, speed) => fireBullet(world, b, x, y, a, speed),
     spawnImpactMarks: (px, py, count, delayMs) => spawnImpactMarks(world, b, px, py, count, delayMs),
+    hazardRect: (x, y, w, h, delayMs, damage) => addRectHazard(b, x, y, w, h, delayMs, damage),
     advanceSpiral: (step) => (b.spiralOffsetRad += step),
     random: () => world.rng.combat.next(),
     fx: (f) => fx(world, f),
@@ -361,6 +370,7 @@ function afterMiniGame(world: SimWorld, b: SimBoss): void {
   b.dashActive = false;
   b.mark = null;
   b.tides = [];
+  b.beams = [];
   b.patternTimerMs = 900;
   setVelocity(b, 0, 0);
 }
@@ -406,8 +416,9 @@ export function bossSwordArc(world: SimWorld, x: number, y: number, radius: numb
   if (!b) return false;
   const st = b.state;
 
-  // v0.27.1: el golpe corta los hilos que toca (y sigue su camino)
+  // v0.27.1: el golpe corta los hilos que toca (y sigue su camino); v0.27.3: y daña los muros
   cutThreads(b, x, y, radius);
+  hitWalls(b, x, y, radius);
 
   // 0. Minijuegos del jefe final (tótems y sello central)
   if (isFinalMinigameActive(b)) {
@@ -540,6 +551,8 @@ function receiveHit(world: SimWorld, b: SimBoss, amount: number, announceShield:
     b.hazards = [];
     b.webs = [];
     b.tides = [];
+    b.walls = [];
+    b.beams = [];
     b.orbs = [];
     clearArena(b.arena);
     world.enemyBullets = world.enemyBullets.filter((x) => x.look !== 'boss');
@@ -563,6 +576,8 @@ function enterMinigame(world: SimWorld, b: SimBoss): void {
     b.hazards = [];
     b.webs = [];
     b.tides = [];
+    b.walls = [];
+    b.beams = [];
     b.patternTimerMs = 900;
     rebuildMinigame(world, b);
     fx(world, { k: 'toast', msg: `🛡️ ¡${b.profile.name.toUpperCase()} SE ESCUDA! Lee la consigna y consulta el Códice [TAB]. Sigue atacando.` });
@@ -810,7 +825,7 @@ function stepCombatPatterns(world: SimWorld, b: SimBoss, dtMs: number, px: numbe
     setVelocity(b, 0, 0);
     if (b.patternTimerMs <= 0) {
       const enraged = st.hp <= st.maxHp * 0.5;
-      const dirs = profile.archetypeId === 'EMPERADOR_OBSIDIANA' ? (enraged ? 12 : 10) : enraged ? 10 : 8;
+      const dirs = enraged ? 10 : 8;
       const offset = profile.spiralShots ? (b.spiralOffsetRad += 0.34) : b.subStep * (Math.PI / dirs);
       for (let i = 0; i < dirs; i++) fireBullet(world, b, body.x, body.y, offset + (i * Math.PI * 2) / dirs, profile.bulletSpeed);
       fx(world, { k: 'sfx', name: 'bossShot' });
@@ -887,7 +902,7 @@ function stepCombatPatterns(world: SimWorld, b: SimBoss, dtMs: number, px: numbe
 
 /** Alcance del tajo del jefe (la vista dibuja el abanico con esto). */
 export function meleeSlashRadius(b: SimBoss): number {
-  return b.profile.archetypeId === 'EMPERADOR_OBSIDIANA' ? 130 : 118;
+  return b.profile.isFinal ? 130 : 118;
 }
 
 /** Patrones propios del Amaru. Devuelve true si gestionó el patrón actual. */

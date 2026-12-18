@@ -3,7 +3,7 @@ import { SKILL_BY_ID } from '../../../data/skillCatalog';
 import { STATUS } from '../../../data/statusCatalog';
 import { trySpendMana } from '../../../rules/mana';
 import { computeSkillStats } from '../../../rules/skills';
-import { bossAlive, cutBossThreads, damageBoss, makeBossVulnerable, pullBoss, stunBoss } from '../../boss/bossSim';
+import { bossAlive, bossAreaHit, damageBoss, makeBossVulnerable, pullBoss, stunBoss } from '../../boss/bossSim';
 import { damageEnemy, pullEnemyTowards, stunEnemy } from '../../enemySim';
 import { circleRectContact } from '../../physics';
 import type { PlayerMovement } from '../../player/playerSim';
@@ -124,7 +124,7 @@ function land(kit: WarriorKitSim): void {
     emitFx(ctx, { k: 'sparks', x: e.body.x, y: e.body.y, color: sweet ? 0xfacc15 : 0xfb923c, n: sweet ? 12 : 7 });
   }
 
-  cutBossThreads(world, x, y, J.landRadius);
+  bossAreaHit(world, x, y, J.landRadius);
   const b = ctx.boss() ? bossAlive(world) : null;
   if (b) {
     const d = Math.hypot(b.body.x - x, b.body.y - y);

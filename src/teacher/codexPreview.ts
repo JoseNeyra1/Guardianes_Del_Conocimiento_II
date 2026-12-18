@@ -1,5 +1,6 @@
 import { parseWallTemplate } from '../rules/puzzles/muro';
 import type { EntityDraft } from '../data/codexContent';
+import { glyphOf } from '../data/glyphs';
 
 /** v0.26.0: la vista previa de la ficha, compartida por el panel del profesor y el del admin. */
 
@@ -23,6 +24,7 @@ export function codexPreview(e: EntityDraft): HTMLElement {
   const page = h('div', 't-codex-page');
   const top = h('div', 't-codex-top');
   const glyph = h('span', 't-codex-glyph', e.symbol);
+  glyph.title = glyphOf(e.symbol)?.name ?? '';
   glyph.style.color = e.color;
   glyph.style.borderColor = e.color;
   top.appendChild(glyph);

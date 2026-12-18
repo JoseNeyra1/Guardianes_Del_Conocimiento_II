@@ -4,6 +4,7 @@ import { CODEX_ENTITIES } from '../data/codexEntities';
 import {
   CONTENT_LIMITS,
   GLYPHS,
+  entityKey,
   GRADES,
   gradeLabel,
   blockWarnings,
@@ -16,6 +17,7 @@ import {
   type TeacherEntity
 } from '../data/codexContent';
 import { PUZZLE_FORMATS, type PuzzleKind } from '../rules/puzzleRules';
+import { GLYPH_LIBRARY, glyphOf } from '../data/glyphs';
 import { REGION_LABEL, ZONE_LABEL, codexPreview } from './codexPreview';
 import {
   KPI_RULES,
@@ -1045,6 +1047,7 @@ function renderBlock(body: HTMLElement, rep: Report, b: TeacherBlock): void {
   b.entities.forEach((e, i) => {
     const tr = h('tr');
     const g = h('td', 't-glyph', e.symbol);
+    g.title = glyphOf(e.symbol)?.name ?? '';
     g.style.color = e.color;
     tr.appendChild(g);
     const nm = h('td');
@@ -1099,6 +1102,14 @@ function cleanTag(t: string): string {
 /** Texto del año a partir del número: -1200 → «1200 a.C.». */
 function entityForm(b: TeacherBlock, edit: TeacherEntity | null): void {
   const draft: EntityDraft = edit ? { ...emptyEntity(), ...edit, tags: [...edit.tags] } : emptyEntity();
+  // v0.28.0: el glifo es de la entidad. Quién usa cada uno en este bloque y en los demás
+  const others = (state.content?.blocks ?? []).flatMap((x) => x.entities.filter((e) => e.id !== edit?.id).map((e) => ({ e, block: x })));
+  const twinOf = (name: string) => (entityKey(name) ? others.find((o) => entityKey(o.e.name) === entityKey(name)) : undefined);
+  const userOf = (symbol: string) => {
+    const same = others.filter((o) => o.e.symbol === symbol && entityKey(o.e.name) !== entityKey(draft.name));
+    return same.find((o) => o.block.id === b.id) ?? same[0];
+  };
+  if (!edit) draft.symbol = GLYPHS.find((g) => !userOf(g)) ?? GLYPHS[0];
   modal(edit ? `Editar ficha — ${edit.name}` : `Nueva ficha — ${b.name}`, (card, close) => {
     card.classList.add('t-wide');
     const cols = h('div', 't-editor');
@@ -1155,24 +1166,56 @@ function entityForm(b: TeacherBlock, edit: TeacherEntity | null): void {
     };
 
     form.appendChild(h('div', 't-block-title', 'Identidad'));
-    textIn('Nombre', 'name', CONTENT_LIMITS.name, 'Cultura Chavín');
+    const nameIn = textIn('Nombre', 'name', CONTENT_LIMITS.name, 'Cultura Chavín');
     textIn('Nombre corto (tablas y notas)', 'shortName', CONTENT_LIMITS.shortName, 'Chavín');
-    const glyphs = h('div', 't-glyph-grid');
+    const glyphs = h('div');
+    const glyphNote = h('div', 't-glyph-note');
     const paintGlyphs = () => {
       glyphs.innerHTML = '';
-      for (const g of GLYPHS) {
-        const gb = btn(g, () => {
-          draft.symbol = g;
-          paintGlyphs();
-          refresh();
-        }, `t-glyph-btn${draft.symbol === g ? ' active' : ''}`);
-        gb.style.color = draft.color;
-        glyphs.appendChild(gb);
+      for (const group of new Set(GLYPH_LIBRARY.map((g) => g.group))) {
+        glyphs.appendChild(h('div', 't-glyph-group', group));
+        const grid = h('div', 't-glyph-grid');
+        for (const g of GLYPH_LIBRARY.filter((x) => x.group === group)) {
+          const user = userOf(g.char);
+          const gb = btn(g.char, () => {
+            draft.symbol = g.char;
+            paintGlyphs();
+            refresh();
+          }, `t-glyph-btn${draft.symbol === g.char ? ' active' : ''}${user ? ' used' : ''}`);
+          gb.title = user ? `${g.name} — lo usa ${user.e.name}` : g.name;
+          gb.setAttribute('aria-label', gb.title);
+          gb.setAttribute('aria-pressed', String(draft.symbol === g.char));
+          gb.style.color = draft.color;
+          grid.appendChild(gb);
+        }
+        glyphs.appendChild(grid);
       }
+      const twin = twinOf(draft.name);
+      const user = userOf(draft.symbol);
+      glyphNote.textContent = [
+        `Elegido: ${glyphOf(draft.symbol)?.name ?? '—'}.`,
+        user ? `⚠️ Ya es el glifo de ${user.e.name} («${user.block.name}»): conviene otro.` : '',
+        twin ? `${twin.e.name} también está en «${twin.block.name}»: las dos llevan siempre el mismo glifo y color; si lo cambias aquí, cambia allá.` : ''
+      ].filter(Boolean).join(' ');
     };
     paintGlyphs();
-    form.appendChild(field('Glifo', glyphs));
+    // Sin <label>: un clic entre los botones elegiría el primero
+    const glyphField = h('div', 't-field');
+    glyphField.appendChild(h('span', '', 'Glifo'));
+    glyphField.append(glyphs, glyphNote);
+    form.appendChild(glyphField);
     const colorIn = input('color', '', draft.color);
+    nameIn.addEventListener('input', () => {
+      // La misma entidad en otro bloque ya tiene glifo: se toma ese
+      const twin = twinOf(draft.name);
+      if (twin) {
+        draft.symbol = twin.e.symbol;
+        draft.color = twin.e.color;
+        colorIn.value = draft.color;
+      }
+      paintGlyphs();
+      refresh();
+    });
     colorIn.addEventListener('input', () => {
       draft.color = colorIn.value;
       paintGlyphs();

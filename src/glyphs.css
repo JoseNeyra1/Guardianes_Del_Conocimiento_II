@@ -1,0 +1,8 @@
+/* v0.28.0: la librería de glifos (src/data/glyphs.json) como fuente. Solo cubre sus caracteres. */
+@font-face {
+  font-family: Glifos;
+  src: url('./assets/glifos.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: block;
+  unicode-range: U+E100-E1FF;
+}

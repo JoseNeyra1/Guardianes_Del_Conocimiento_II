@@ -3,6 +3,7 @@ import { initGamePanel } from './ui/gamePanel';
 import { runLoginFlow } from './ui/loginScreen';
 import { runLobby } from './ui/lobbyScreen';
 import { chooseClass, chooseNet, chooseSeed } from './game/runContext';
+import { loadGlyphFont } from './ui/glyphFont';
 import { net } from './game/netClient';
 import './game/telemetry';
 import { installGameListeners } from './game/listeners';
@@ -16,6 +17,7 @@ initGamePanel();
 // v0.6.0: el motor (Phaser + escenas) se descarga en paralelo mientras se muestra
 // la pantalla de entrada, pero no bloquea que aparezca.
 const gameModule = import('./startGame');
+const glyphFont = loadGlyphFont();
 
 // v0.5.0: primero la pantalla de entrada (alumno o invitado). v0.12.3: luego el lobby en el
 // servidor (crear o unirse con código, clase y listo); después se crea el juego con la clase y
@@ -32,5 +34,5 @@ void runLoginFlow()
     chooseSeed(seed);
     chooseNet(play);
   })
-  .then(() => gameModule)
-  .then(({ startGame }) => startGame());
+  .then(() => Promise.all([gameModule, glyphFont]))
+  .then(([{ startGame }]) => startGame());

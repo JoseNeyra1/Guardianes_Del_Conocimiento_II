@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockWarnings, emptyEntity, entityWarnings, sharedTags, toCodexEntity, type TeacherEntity } from '../data/codexContent';
+import { GLYPHS, blockWarnings, emptyEntity, entityWarnings, sharedTags, toCodexEntity, type TeacherEntity } from '../data/codexContent';
 
 /** v0.25.2: avisos del editor de contenido y la ficha del profesor como ficha del juego. */
 const ent = (id: number, over: Partial<TeacherEntity> = {}): TeacherEntity => ({
@@ -8,6 +8,7 @@ const ent = (id: number, over: Partial<TeacherEntity> = {}): TeacherEntity => ({
   blockId: 1,
   position: id,
   name: `Ficha ${id}`,
+  symbol: GLYPHS[id],
   status: 'aprobada',
   year: -100 * id,
   region: 'COSTA',

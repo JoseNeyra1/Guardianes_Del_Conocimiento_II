@@ -348,7 +348,7 @@ export class RoomView {
     const label = (x: number, y: number, text: string, color: string) =>
       s.add
         .text(x, y, text, {
-          fontFamily: 'Consolas, "Segoe UI", monospace',
+          fontFamily: 'Glifos, Consolas, "Segoe UI", monospace',
           fontSize: '13px',
           fontStyle: 'bold',
           color,

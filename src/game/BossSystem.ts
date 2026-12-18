@@ -217,7 +217,7 @@ export class BossSystem {
         });
         const pop = this.scene.add
           .text(s.x + Phaser.Math.Between(-20, 20), s.y - 42, `-${fx.amount}`, {
-            fontFamily: 'Segoe UI, sans-serif',
+            fontFamily: 'Glifos, Segoe UI, sans-serif',
             fontSize: fx.vulnerable ? '20px' : '15px',
             fontStyle: 'bold',
             color: fx.vulnerable ? '#fde047' : '#ffffff'
@@ -397,7 +397,7 @@ export class BossSystem {
         if (t.destroyed) head.setAlpha(0.25).setTint(0x44403c);
         const lbl = scene.add
           .text(t.x + (t.side === 'L' ? 34 : -34), t.y, `${t.glyph.symbol} ${t.glyph.shortName}`, {
-            fontFamily: 'Segoe UI Symbol, sans-serif',
+            fontFamily: 'Glifos, Segoe UI Symbol, sans-serif',
             fontSize: '13px',
             fontStyle: 'bold',
             color: t.destroyed ? '#64748b' : t.glyph.color,
@@ -414,7 +414,7 @@ export class BossSystem {
         if (p.broken) img.setAlpha(0.22).setTint(0x44403c);
         const lbl = scene.add
           .text(p.x, p.y - 52, `${p.glyph.symbol} ${p.glyph.shortName}`, {
-            fontFamily: 'Segoe UI Symbol, sans-serif',
+            fontFamily: 'Glifos, Segoe UI Symbol, sans-serif',
             fontSize: '13px',
             fontStyle: 'bold',
             color: p.broken ? '#64748b' : p.glyph.color,

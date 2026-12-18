@@ -284,7 +284,7 @@ export function playClassFx(host: ClassFxHost, by: PlayerId, fx: ClassFx): void 
     }
     case 'floatText': {
       const t = scene.add
-        .text(fx.x, fx.y, fx.text, { fontFamily: 'monospace', fontSize: '13px', color: fx.color, stroke: '#000000', strokeThickness: 3 })
+        .text(fx.x, fx.y, fx.text, { fontFamily: 'Glifos, monospace', fontSize: '13px', color: fx.color, stroke: '#000000', strokeThickness: 3 })
         .setOrigin(0.5)
         .setDepth(16);
       scene.tweens.add({ targets: t, y: fx.y - 22, alpha: 0, duration: 650, onComplete: () => t.destroy() });

@@ -4,11 +4,30 @@
  * comprueba): el juego lee estas fichas igual que las 10 culturas de prueba.
  */
 
-/** Los 10 glifos de prueba más un juego base (la librería de glifos llega en la etapa 7). */
-export const GLYPHS = [
-  '■', '◆', '▲', '✚', '●', '◈', '★', '◉', '✿', '✦',
-  '☽', '⬢', '✧', '❖', '☀', '▼', '◐', '✶', '⬟', '✺', '◇', '○'
-];
+/** v0.28.0: la librería de glifos (`src/data/glyphs.json`): los caracteres U+E100 en adelante de su fuente. */
+const GLYPH_COUNT = 40;
+const glyph = (i) => String.fromCharCode(0xe100 + i);
+export const GLYPHS = Array.from({ length: GLYPH_COUNT }, (_, i) => glyph(i));
+
+/** Los signos de antes de la librería → su glifo. Las fichas viejas se leen así; al guardarlas quedan al día. */
+export const LEGACY_GLYPHS = {
+  '■': glyph(26), '◆': glyph(0), '▲': glyph(17), '✚': glyph(3), '●': glyph(7), '◈': glyph(2),
+  '★': glyph(10), '◉': glyph(24), '✿': glyph(12), '✦': glyph(29), '☽': glyph(9), '⬢': glyph(23),
+  '✧': glyph(13), '❖': glyph(15), '☀': glyph(11), '▼': glyph(18), '◐': glyph(20), '✶': glyph(16),
+  '⬟': glyph(31), '✺': glyph(34), '◇': glyph(33), '○': glyph(21)
+};
+export const currentGlyph = (s) => (GLYPHS.includes(s) ? s : Object.hasOwn(LEGACY_GLYPHS, s) ? LEGACY_GLYPHS[s] : null);
+
+/** v0.28.0: el glifo es de la entidad: dos fichas con el mismo nombre (sin «Cultura», tildes ni mayúsculas) son la misma. */
+export function entityKey(name) {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/^(la |el |los |las )?(cultura |civilizacion |imperio )?/, '');
+}
 
 export const PUZZLE_KINDS = ['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES', 'ALTAR', 'NAZCA', 'BALANZAS', 'MURO', 'HACES', 'INTIHUATANA'];
 export const REGIONS = ['COSTA', 'SIERRA'];
@@ -92,7 +111,7 @@ export function cleanEntity(body) {
   const e = body ?? {};
   const name = str(e.name, LIMITS.name);
   if (!name) return { error: 'Escribe el nombre de la ficha.' };
-  const symbol = oneOf(e.symbol, GLYPHS);
+  const symbol = currentGlyph(e.symbol);
   if (!symbol) return { error: 'Elige un glifo para la ficha.' };
   const year = int(e.year, -10000, 2100);
   const order = int(e.order, 1, 99) ?? 1;
@@ -143,7 +162,7 @@ export function entityFromRow(r) {
     blockId: r.block_id,
     name: r.name,
     shortName: r.short_name,
-    symbol: r.symbol,
+    symbol: currentGlyph(r.symbol) ?? GLYPHS[0],
     color: r.color,
     order: r.ord,
     periodName: r.period_name,

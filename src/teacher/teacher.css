@@ -1,4 +1,6 @@
 /* Panel del Profesor (v0.5.0) — misma paleta que el juego, pero legible para trabajar */
+@import '../glyphs.css';
+
 * {
   box-sizing: border-box;
 }
@@ -6,7 +8,7 @@ body {
   margin: 0;
   background: #120d17;
   color: #f4ece1;
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: Glifos, 'Segoe UI', system-ui, -apple-system, sans-serif;
   font-size: 14px;
 }
 button,
@@ -28,14 +30,14 @@ textarea {
   margin-bottom: 18px;
 }
 .t-brand {
-  font-family: Georgia, serif;
+  font-family: Glifos, Georgia, serif;
   font-size: 22px;
   font-weight: 800;
   color: #fde68a;
 }
 .t-brand small {
   display: block;
-  font-family: 'Segoe UI', sans-serif;
+  font-family: Glifos, 'Segoe UI', sans-serif;
   font-size: 12px;
   font-weight: 600;
   color: #b9a98f;
@@ -174,7 +176,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-family: Consolas, monospace;
+  font-family: Glifos, Consolas, monospace;
   font-size: 22px;
   font-weight: 800;
   letter-spacing: 1px;
@@ -194,7 +196,7 @@ textarea {
 }
 .t-class-head h2 {
   margin: 0;
-  font-family: Georgia, serif;
+  font-family: Glifos, Georgia, serif;
   color: #fde68a;
 }
 .t-row {
@@ -505,13 +507,36 @@ table.t-table {
   gap: 4px;
 }
 .t-glyph-btn {
-  width: 34px;
-  height: 34px;
-  font-size: 18px;
+  position: relative;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
   background: #1c1424;
   border: 1px solid #3d2b4c;
   border-radius: 6px;
   cursor: pointer;
+}
+.t-glyph-group {
+  font-size: 11px;
+  color: #a893b8;
+  margin: 6px 0 3px;
+}
+.t-glyph-btn.used::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.t-glyph-note {
+  font-size: 12px;
+  color: #cbb9d6;
+  margin-top: 6px;
 }
 .t-glyph-btn.active {
   border: 2px solid #fde68a;
@@ -522,7 +547,7 @@ table.t-table {
   color: #3b2a17;
   border-radius: 8px;
   padding: 16px 18px;
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: Glifos, Georgia, 'Times New Roman', serif;
   font-size: 14px;
   line-height: 1.45;
   box-shadow: inset 0 0 30px rgba(120, 80, 30, 0.25);
@@ -556,7 +581,7 @@ table.t-table {
   color: #6b4f2a;
 }
 .t-codex-chip {
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: Glifos, 'Segoe UI', system-ui, sans-serif;
   font-size: 11px;
   font-weight: 700;
   padding: 2px 7px;
@@ -595,7 +620,7 @@ table.t-table {
 
 /* v0.26.1: monitor del servidor, configuración y auditoría en /admin */
 .t-section { border: 1px solid #3d2b4c; background: #140e19; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
-.t-section h3 { margin: 0 0 6px; font-family: Georgia, serif; font-size: 16px; color: #fde68a; }
+.t-section h3 { margin: 0 0 6px; font-family: Glifos, Georgia, serif; font-size: 16px; color: #fde68a; }
 .t-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .t-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #2d2236; color: #e7dcc8; }
 .t-badge.good { background: #14532d; color: #bbf7d0; }

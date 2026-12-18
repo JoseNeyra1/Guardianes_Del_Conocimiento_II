@@ -15,6 +15,22 @@ Reglas para versionar:
 
 ---
 
+## [0.28.0] - 2026-12-18 — Librería de glifos
+
+### Agregado
+- **40 glifos de la historia del Perú** en pixel art (12×12): animales, cielo y símbolos, objetos, lugares, naturaleza, y virreinato y república. Los dibujos están en `src/data/glyphs.json`; `node tools/buildGlyphFont.mjs` los convierte en una fuente (`src/assets/glifos.ttf`, 11 KB), así que se ven igual en el juego, el Códice y los paneles, del color de cada ficha.
+- **Selector de glifos en el editor del profesor:** por grupos, con el nombre al pasar el mouse y un punto en los que ya usa otra ficha. Una ficha nueva empieza con un glifo libre.
+- **El glifo es de la entidad:** si «Cultura Paracas» está en un bloque y «paracas» en otro, llevan siempre el mismo glifo y color. Al escribir el nombre, la ficha lo toma sola; al cambiarlo en una, cambia en la otra. La partida también los iguala.
+- Aviso en el bloque cuando dos entidades distintas comparten glifo.
+
+### Cambiado
+- Las 10 culturas de prueba dejan ■◆▲✚●◈★◉✿✦ por su glifo: Caral pirámide, Chavín felino, Paracas candelabro, Nazca colibrí, Mochica cangrejo, Lima serpiente, Tiahuanaco chakana, Wari gorro de cuatro puntas, Chimú luna, Inca piedra de doce ángulos. Ninguno es la reliquia de su cultura, para no regalar la respuesta de los Pedestales.
+- Salas de acertijo, minijuegos de los jefes, hojas clave, índice e ilustraciones del Códice muestran los glifos nuevos.
+- Las fichas ya guardadas con los signos viejos (también ☽⬢✧❖) pasan solas a un glifo de la librería: no hay que editar nada ni migrar la base.
+
+### Eliminado
+- Datos sin uso de las 4 culturas y los 4 sellos viejos (`codexData.ts`).
+
 ## [0.27.5] - 2026-12-18 — Jefe final, Forma 2: el Kuntur Solar
 
 ### Agregado

@@ -28,7 +28,7 @@ import type { BossAttackPattern, BossMinigameDef, MinigameHost, SimBoss } from '
  *   (Torrente de Paqarina).
  *
  * Minijuegos: 4800 Derrumbe (rocas que se lanzan), 3600 Emboscada en las Paqarinas, 2400
- * Reensamblaje Hidráulico. Hasta la 0.27.5 (Kuntur Solar), tras el último la cabeza queda expuesta.
+ * Reensamblaje Hidráulico. v0.27.5: después, el Amaru se parte y se alza el Kuntur Solar (kuntur.ts).
  */
 
 // ---------------------------------------------------------------- cuerpo

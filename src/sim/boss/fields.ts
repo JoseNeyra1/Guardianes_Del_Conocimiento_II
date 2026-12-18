@@ -1,4 +1,5 @@
 import type { SimWorld } from '../world';
+import { kunturPush } from './kuntur';
 import type { BossThread, BossTide } from './types';
 
 /**
@@ -57,6 +58,8 @@ export function addBossPush(world: SimWorld, x: number, y: number, r: number, ve
   const b = world.boss;
   if (!b || b.defeated) return;
   if (b.state.phase === 'SHIELDED_MINIGAME' && b.state.activeMinigame?.kind === 'ESFERAS') vel.vy += SPHERES_WIND;
+  // v0.27.5: Vientos Ígneos y vendaval del Kuntur
+  kunturPush(b, x, y, r, vel);
   const tide = b.tides.find((t) => tideTouches(t, x, y, r));
   if (!tide) return;
   vel.vx += tide.dx * TIDE_PUSH;

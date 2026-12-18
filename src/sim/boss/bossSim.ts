@@ -12,14 +12,16 @@ import {
   type BossState
 } from '../../rules/bossRules';
 import type { FloorBossProfile } from '../../rules/dungeonGenerator';
-import { AMARU_PLAN, AMARU_THRESHOLDS } from '../../rules/amaruRules';
+import { FINAL_PLAN } from '../../rules/amaruRules';
+import { FINAL_HEAL_BY_LOCK, FINAL_THRESHOLDS } from '../../rules/kunturRules';
+import { bossName, kunturDue, startKuntur, stepFinalCombat, stepKunturArena } from './kuntur';
 import { fireEnemyBullet } from '../enemySim';
 import { emit } from '../events';
 import { moveBody, type Bounds, type SimGeometry } from '../physics';
 import type { SimPlayer } from '../player/playerSim';
 import { ROOM_CENTER_X, ROOM_CENTER_Y, ROOM_INNER_H, ROOM_INNER_W, ROOM_INNER_X, ROOM_INNER_Y } from '../room/layout';
 import type { SimWorld } from '../world';
-import { amaruEmerge, amaruPartAt, carriedRock, derrumbeOf, grabRock, isAmaru, isTargetPart, resetSnake, stepAmaruBody, stepAmaruCombat, throwRock } from './amaru';
+import { amaruEmerge, amaruPartAt, carriedRock, derrumbeOf, grabRock, isAmaru, isTargetPart, resetSnake, stepAmaruBody, throwRock } from './amaru';
 import { minigameDef } from './minigames';
 import { DEGOLLADOR_PLAN, bossHidden, stepDegolladorCombat } from './degollador';
 import { INCA_PLAN, MAGMA_WARN_MS, hitWalls, stepIncaCombat } from './inca';
@@ -132,7 +134,8 @@ const MINI_BOSSES: Record<FloorBossProfile['archetypeId'], { plan: typeof DEGOLL
   AI_APAEC: { plan: APAEC_PLAN, combat: stepApaecCombat },
   INCA_OBSIDIANA: { plan: INCA_PLAN, combat: stepIncaCombat },
   // v0.27.4: el jefe final usa las reglas comunes (con sus propios umbrales y curación)
-  AMARU_FINAL: { plan: AMARU_PLAN, combat: stepAmaruCombat }
+  // v0.27.5: con sus dos formas (Amaru de Piedra y Kuntur Solar)
+  AMARU_FINAL: { plan: FINAL_PLAN as typeof DEGOLLADOR_PLAN, combat: stepFinalCombat }
 };
 
 /** v0.27.0: en cooperativo el jefe tiene un 10 % más de vida por cada jugador de más. */
@@ -146,7 +149,8 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile, glyphs: Bo
   const mini = MINI_BOSSES[profile.archetypeId];
   const fin = profile.isFinal ? BALANCE.finalBoss : null;
   const state: BossState = createBossState(hp, {
-        thresholds: fin ? AMARU_THRESHOLDS : undefined,
+        thresholds: fin ? FINAL_THRESHOLDS : undefined,
+        healRatioByLock: fin ? FINAL_HEAL_BY_LOCK : undefined,
         minigamePlan: mini.plan,
         healRatioOnFail: fin?.healRatioOnFail ?? mb.healRatioOnFail,
         vulnerableDurationMs: fin?.vulnerableMs ?? mb.vulnerableMs,
@@ -202,7 +206,15 @@ export function spawnBoss(world: SimWorld, profile: FloorBossProfile, glyphs: Bo
     snake: [],
     hidden: false,
     mud: [],
-    holeIdx: 0
+    holeIdx: 0,
+    form: 1,
+    magma: [],
+    nodes: [],
+    gust: null,
+    tornados: [],
+    burns: [],
+    kMs: 0,
+    kIdx: 0
   };
   if (profile.isFinal) resetSnake(boss, x, y);
   world.boss = boss;
@@ -334,7 +346,7 @@ function miniSucceed(world: SimWorld, b: SimBoss, msg: string): void {
 /** v0.27.0: minijuego fallado (golpe equivocado): castigo en área y el jefe se cura (con techo). */
 function miniFail(world: SimWorld, b: SimBoss, msg: string): void {
   const heal = failBossMinigame(b.state);
-  miniPunish(world, b, `${msg} ${b.profile.name} se curó +${heal}.`);
+  miniPunish(world, b, `${msg} ${bossName(b)} se curó +${heal}.`);
 }
 
 /** El castigo del fallo: una onda grande alrededor del jefe y un anillo de balas. */
@@ -505,6 +517,11 @@ function receiveHit(world: SimWorld, b: SimBoss, amount: number, announceShield:
     b.beams = [];
     b.orbs = [];
     b.mud = [];
+    b.magma = [];
+    b.nodes = [];
+    b.gust = null;
+    b.tornados = [];
+    b.burns = [];
     world.enemyBullets = world.enemyBullets.filter((x) => x.look !== 'boss');
     emit(world.events, { type: 'bossDefeated' });
   }
@@ -530,7 +547,7 @@ function enterMinigame(world: SimWorld, b: SimBoss): void {
     b.beams = [];
     b.patternTimerMs = 900;
     rebuildMinigame(world, b);
-    fx(world, { k: 'toast', msg: `🛡️ ¡${b.profile.name.toUpperCase()} SE ESCUDA! Lee la consigna y consulta el Códice [TAB]. Sigue atacando.` });
+    fx(world, { k: 'toast', msg: `🛡️ ¡${bossName(b).toUpperCase()} SE ESCUDA! Lee la consigna y consulta el Códice [TAB]. Sigue atacando.` });
     return;
   }
   b.glide = { fromX: b.body.x, fromY: b.body.y, toX: ROOM_CENTER_X, toY: ROOM_INNER_Y + 86, elapsedMs: 0, durMs: 320 };
@@ -626,10 +643,13 @@ export function stepBoss(world: SimWorld, p: SimPlayer, dtMs: number): void {
   if (b.status.size > 0) b.status.tick(dtMs);
   const timerRes = stepBossTimers(st, dtMs);
   if (timerRes.miniTimeoutHealed > 0) {
-    miniPunish(world, b, `⏱️ Se acabó el tiempo: ${b.profile.name} se curó.`);
+    miniPunish(world, b, `⏱️ Se acabó el tiempo: ${bossName(b)} se curó.`);
   } else if (timerRes.vulnerableEnded) {
-    fx(world, { k: 'toast', msg: `${b.profile.name} recuperó la postura.` });
+    fx(world, { k: 'toast', msg: `${bossName(b)} recuperó la postura.` });
   }
+  // v0.27.5: el Amaru se parte y se alza el Kuntur Solar
+  if (kunturDue(b)) startKuntur(world, b, (f) => fx(world, f));
+  if (b.form === 2) stepKunturArena(world, b, hostFor(world, b), dtMs);
 
   stepHazards(world, b, dtMs, px, py);
 

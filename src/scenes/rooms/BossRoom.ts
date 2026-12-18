@@ -43,7 +43,7 @@ export const BossRoom: RoomHandler = {
     const boss = ctx.dungeon.bossProfile;
     return {
       title: `💀 ${boss.name} — ${room.bossArena?.name ?? 'Santuario'}`,
-      subtitle: `${boss.title} · ${boss.isFinal ? 'Bloqueos en 80%, 60% y 40%' : 'Bloqueos en 75%, 50% y 25%'}`
+      subtitle: `${boss.title} · ${boss.isFinal ? 'Bloqueos en 80%, 60%, 40%, 20% y 10%' : 'Bloqueos en 75%, 50% y 25%'}`
     };
   }
 };
@@ -67,7 +67,7 @@ export function showBossCleared(ev: Extract<SimEvent, { type: 'bossCleared' }>, 
   ctx.showXpGain(ev.xp, grant, p.x, p.y - 30);
 
   if (ev.final) {
-    ctx.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');
+    ctx.showToast('🏆 ¡EL KUNTUR SOLAR HA CAÍDO! Fin de la run.');
     ctx.syncHud();
     return;
   }

@@ -2,6 +2,7 @@ import type { ActiveBossMinigame } from '../../rules/bossRules';
 import type { BossMinigameDef, BossMinigameRegistry } from './types';
 import { derrumbeMinigame, emboscadaMinigame, reensamblajeMinigame } from './amaru';
 import { pillarsMinigame, turretsMinigame } from './degollador';
+import { intiMinigame, magmaTidesMinigame } from './kuntur';
 import { orbitMinigame } from './apaec';
 import { laserMinigame, opticsMinigame } from './inca';
 import { spheresMinigame } from './spheres';
@@ -27,7 +28,10 @@ export const BOSS_MINIGAMES: BossMinigameRegistry = {
   // v0.27.4: Amaru de Piedra
   DERRUMBE: derrumbeMinigame,
   EMBOSCADA: emboscadaMinigame,
-  REENSAMBLAJE: reensamblajeMinigame
+  REENSAMBLAJE: reensamblajeMinigame,
+  // v0.27.5: Kuntur Solar
+  MAREAS_MAGMA: magmaTidesMinigame,
+  RENACIMIENTO_INTI: intiMinigame
 };
 
 /** La definición del minijuego activo (con el tipo general, para llamarla sin `switch`). */

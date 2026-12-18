@@ -13,6 +13,7 @@ export function generateV06Textures(scene: Phaser.Scene): void {
   generateWolf(scene);
   generateCrow(scene);
   generateAmaru(scene);
+  generateKuntur(scene);
   generatePickupsAndConsumables(scene);
   generateFinalBossProps(scene);
   generateHubProps(scene);
@@ -139,6 +140,45 @@ function generateAmaru(scene: Phaser.Scene): void {
   t.disc(13, 12, 2, WATER);
   t.outline(OUT, [SHAD]);
   t.commit(scene, 'amaru_tail');
+}
+
+/** v0.27.5: el Kuntur Solar (cóndor de fuego, visto desde arriba con las alas abiertas). */
+function generateKuntur(scene: Phaser.Scene): void {
+  const BLACK = '#1c1917';
+  const DARK = '#292524';
+  const WHITE = '#e7e5e4';
+  const FIRE = '#f97316';
+  const GOLD = '#facc15';
+  const k = new PixelCanvas(64, 48, 2);
+  k.ellipse(32, 44, 22, 3, SHAD, true);
+  for (const side of [-1, 1]) {
+    for (let d = 0; d <= 25; d++) {
+      const x = 32 + side * (5 + d);
+      const top = Math.round(17 + d * 0.18);
+      const bottom = Math.round(31 - d * 0.22);
+      k.vline(x, top, bottom, DARK);
+      // Banda blanca de las alas del cóndor
+      if (d >= 3 && d <= 18) k.vline(x, top + 2, top + 4, WHITE);
+      // Plumas primarias encendidas
+      if (d >= 17 && d % 2 === 0) k.vline(x, bottom, bottom + 4, d >= 22 ? GOLD : FIRE);
+      if (d >= 20) k.px(x, top, FIRE);
+    }
+  }
+  // Cola en abanico con puntas de fuego
+  k.ellipse(32, 36, 6, 5, DARK);
+  for (const x of [28, 30, 32, 34, 36]) k.vline(x, 39, 42, x === 32 ? GOLD : FIRE);
+  // Cuerpo, collar blanco y cabeza
+  k.ellipse(32, 25, 6.5, 10, BLACK);
+  k.ellipse(32, 17, 6, 2.5, '#f5f5f4');
+  k.disc(32, 12, 3.6, '#ef4444');
+  k.px(31, 11, OUT);
+  k.px(33, 11, OUT);
+  k.rect(31, 7, 3, 3, GOLD);
+  // Disco solar en el pecho
+  k.disc(32, 26, 3, GOLD);
+  k.disc(32, 26, 1.5, '#fef3c7');
+  k.outline(OUT, [SHAD]);
+  k.commit(scene, 'boss_kuntur');
 }
 
 function generatePickupsAndConsumables(scene: Phaser.Scene): void {

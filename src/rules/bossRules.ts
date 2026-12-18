@@ -1,13 +1,14 @@
 import { buildDerrumbe, buildEmboscada, buildReensamblaje, type AmaruMinigameKind, type AmaruMinigameState } from './amaruRules';
+import { buildInti, buildMagmaTides, type KunturMinigameKind, type KunturMinigameState } from './kunturRules';
 import { SeededRng } from './prng';
 import type { CodexEntity } from '../data/codexEntities';
 import { buildLanes, buildLaser, buildOptics, buildOrbit, buildPillars, buildSpheres, buildTurrets, type MiniBossMinigameKind, type MiniBossMinigameState } from './miniBossRules';
 
 export type BossPhaseState = 'COMBAT' | 'SHIELDED_MINIGAME' | 'VULNERABLE' | 'DEFEATED';
 
-export type BossMinigameKind = AmaruMinigameKind | MiniBossMinigameKind | 'PILARES_SALTOS' | 'MAREAS_VELOZ' | 'ORBITA_INVERSA' | 'LASER_DOBLE';
+export type BossMinigameKind = AmaruMinigameKind | KunturMinigameKind | MiniBossMinigameKind | 'PILARES_SALTOS' | 'MAREAS_VELOZ' | 'ORBITA_INVERSA' | 'LASER_DOBLE';
 
-export type ActiveBossMinigame = AmaruMinigameState | MiniBossMinigameState;
+export type ActiveBossMinigame = AmaruMinigameState | KunturMinigameState | MiniBossMinigameState;
 
 export interface BossState {
   maxHp: number;
@@ -22,6 +23,8 @@ export interface BossState {
   vulnerableDurationMs: number;
   vulnerableDamageMultiplier: number;
   healRatioOnFail: number;
+  /** v0.27.5: curación al fallar según el umbral (si falta, `healRatioOnFail`). */
+  healRatioByLock: number[];
   activeMinigame: ActiveBossMinigame | null;
   rngSeedCounter: number;
   seedBase: string;
@@ -38,6 +41,7 @@ export interface BossStateOptions {
   thresholds?: number[];
   minigamePlan?: BossMinigameKind[];
   healRatioOnFail?: number;
+  healRatioByLock?: number[];
   vulnerableDurationMs?: number;
   vulnerableDamageMultiplier?: number;
   seedBase?: string;
@@ -70,6 +74,7 @@ export function createBossState(maxHp: number = 600, opts: BossStateOptions = {}
     vulnerableDurationMs: opts.vulnerableDurationMs ?? 6500,
     vulnerableDamageMultiplier: opts.vulnerableDamageMultiplier ?? 2.25,
     healRatioOnFail: opts.healRatioOnFail ?? 0.14,
+    healRatioByLock: [...(opts.healRatioByLock ?? [])],
     activeMinigame: null,
     rngSeedCounter: 1,
     seedBase: opts.seedBase ?? 'boss',
@@ -181,6 +186,9 @@ export function buildMinigame(
   if (kind === 'DERRUMBE') return buildDerrumbe(rng, pool, fill, culture);
   if (kind === 'EMBOSCADA') return buildEmboscada(rng, pool, fill, culture);
   if (kind === 'REENSAMBLAJE') return buildReensamblaje(rng, pool, fill, culture);
+  // v0.27.5: el Kuntur Solar (Forma 2)
+  if (kind === 'MAREAS_MAGMA') return buildMagmaTides(rng, pool, fill, culture);
+  if (kind === 'RENACIMIENTO_INTI') return buildInti(rng, pool, fill, culture);
 
   // Los jefes de hoy tienen todos su plan; por si acaso, unas torretas
   return buildTurrets(rng, pool, fill, culture);
@@ -198,7 +206,8 @@ export function bossHealCeiling(state: BossState): number {
 
 export function failBossMinigame(state: BossState): number {
   const before = state.hp;
-  state.hp = Math.min(bossHealCeiling(state), state.hp + Math.round(state.maxHp * state.healRatioOnFail));
+  const ratio = state.healRatioByLock[state.triggeredThresholds.lastIndexOf(true)] ?? state.healRatioOnFail;
+  state.hp = Math.min(bossHealCeiling(state), state.hp + Math.round(state.maxHp * ratio));
   const heal = Math.max(0, state.hp - before);
   state.phase = 'COMBAT';
   state.activeMinigame = null;

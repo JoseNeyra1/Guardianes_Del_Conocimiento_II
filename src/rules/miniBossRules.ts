@@ -541,7 +541,7 @@ function indices(g: CodexEntity[], ok: (e: CodexEntity) => boolean): number[] {
   return g.flatMap((e, i) => (ok(e) ? [i] : []));
 }
 
-function buildLaneWave(rng: SeededRng, primary: readonly CodexEntity[], fill: readonly CodexEntity[], cultureId: string | null, prev?: LaneWave, n = LANES): LaneWave {
+export function buildLaneWave(rng: SeededRng, primary: readonly CodexEntity[], fill: readonly CodexEntity[], cultureId: string | null, prev?: LaneWave, n = LANES): LaneWave {
   for (const pool of pools(primary, fill)) {
     for (const q of rng.shuffle(LANE_QUESTIONS)) {
       if (q.text === prev?.question) continue;

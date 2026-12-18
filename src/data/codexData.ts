@@ -146,7 +146,7 @@ export const CODEX_CHAPTERS: CodexChapter[] = [
     subtitle: 'Guía para los 3 Bloqueos de cada jefe (75%, 50% y 25% de vida)',
     chronicleParagraphs: [
       'Al bajar a un jefe al 75%, 50% y 25% de su vida, se escuda y te pone una prueba mientras sigue atacando. Si la superas, el escudo estalla y recibe daño x2,25 durante 3 s; si fallas, te castiga y se cura. Las pruebas usan las culturas de tu Códice.',
-      'En el piso IV espera el Amaru de Piedra: solo sus 3 segmentos reciben daño, y sus pruebas llegan al 80 %, 60 % y 40 %.'
+      'En el piso IV espera el Amaru de Piedra: solo sus 3 segmentos reciben daño, y sus pruebas llegan al 80 %, 60 % y 40 %. Luego se alza el Kuntur Solar, con pruebas al 20 % y al 10 %.'
     ],
     tableHeaders: ['Guardián', 'Prueba del 75 %', 'Prueba del 50 % y 25 %'],
     tableRows: [

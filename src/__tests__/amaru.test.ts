@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CODEX_ENTITIES } from '../data/codexEntities';
+import { FINAL_THRESHOLDS } from '../rules/kunturRules';
 import { AMARU_THRESHOLDS, buildDerrumbe, buildEmboscada, buildReensamblaje, segmentsAlive } from '../rules/amaruRules';
 import type { ActiveBossMinigame } from '../rules/bossRules';
 import { FINAL_FLOOR, buildFloorBossProfile } from '../rules/dungeonGenerator';
@@ -60,12 +61,12 @@ function hitAt(s: S, x: number, y: number, from = { x, y }) {
 }
 
 describe('Amaru de Piedra: vida y segmentos (v0.27.4)', () => {
-  it('6000 de vida, umbrales en 4800, 3600 y 2400; un segmento cae por umbral', () => {
+  it('6000 de vida, umbrales en 4800, 3600 y 2400 (y los 2 del Kuntur); un segmento cae por umbral', () => {
     const { b } = setup();
     expect(b.profile.name).toBe('Amaru de Piedra');
     expect(b.state.maxHp).toBe(6000);
-    expect(b.state.thresholds).toEqual(AMARU_THRESHOLDS);
-    expect(b.state.minigamePlan).toEqual(['DERRUMBE', 'EMBOSCADA', 'REENSAMBLAJE']);
+    expect(b.state.thresholds).toEqual(FINAL_THRESHOLDS);
+    expect(b.state.minigamePlan).toEqual(['DERRUMBE', 'EMBOSCADA', 'REENSAMBLAJE', 'MAREAS_MAGMA', 'RENACIMIENTO_INTI']);
     expect([6000, 4801, 4800, 3601, 3600, 2401, 2400, 100].map((hp) => segmentsAlive(hp, 6000))).toEqual([3, 3, 2, 2, 1, 1, 0, 0]);
   });
 
@@ -98,7 +99,7 @@ describe('Amaru de Piedra: vida y segmentos (v0.27.4)', () => {
     expect(segmentsAlive(s.b.state.hp, 6000)).toBe(3);
   });
 
-  it('tras el último umbral la cabeza queda expuesta (hasta que llegue el Kuntur)', () => {
+  it('tras el tercer umbral no queda ningún segmento: si no hay transformación, la cabeza recibe el daño', () => {
     const s = setup();
     lock(s, 3);
     s.b.state.phase = 'COMBAT';

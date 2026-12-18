@@ -1,3 +1,5 @@
+import { kunturForm } from '../../rules/kunturRules';
+import { KUNTUR_NAME } from '../../sim/boss/kuntur';
 import Phaser from 'phaser';
 import { CLASS_BY_ID } from '../../data/classCatalog';
 import { SKILL_BY_ID } from '../../data/skillCatalog';
@@ -93,7 +95,8 @@ export function buildHudSnapshot(i: HudInput): HudSnapshot {
     currentRoomId: i.room.id,
     dungeon: i.dungeon,
     boss: i.room.kind === 'BOSS' ? i.boss : null,
-    bossName: i.dungeon.bossProfile.name,
+    // v0.27.5: el jefe final cambia de nombre al transformarse
+    bossName: i.dungeon.bossProfile.isFinal && i.room.kind === 'BOSS' && i.boss && kunturForm(i.boss) ? KUNTUR_NAME : i.dungeon.bossProfile.name,
     revealAllMap: i.revealAllMap,
     fullMapOpen: i.fullMapOpen,
     toastMessage: i.toastMessage

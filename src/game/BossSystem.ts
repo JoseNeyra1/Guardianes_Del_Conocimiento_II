@@ -27,6 +27,7 @@ import { TURRET_HITS } from '../rules/miniBossRules';
 import { ApaecView } from './ApaecView';
 import { IncaView } from './IncaView';
 import { AmaruView } from './AmaruView';
+import { KunturView } from './KunturView';
 import { SpheresView } from './SpheresView';
 import { TejedoraView } from './TejedoraView';
 import type { BossFx, SimBoss } from '../sim/boss/types';
@@ -70,6 +71,8 @@ export class BossSystem {
   private inca: IncaView | null = null;
   /** v0.27.4: cuerpo, Paqarinas y minijuegos del Amaru de Piedra. */
   private amaru: AmaruView | null = null;
+  /** v0.27.5: el Kuntur Solar y su caldera. */
+  private kuntur: KunturView | null = null;
   private drawnBoss = '';
 
   constructor(
@@ -118,6 +121,8 @@ export class BossSystem {
     this.inca = null;
     this.amaru?.destroy();
     this.amaru = null;
+    this.kuntur?.destroy();
+    this.kuntur = null;
     this.sprite?.destroy();
     this.sprite = null;
   }
@@ -144,7 +149,10 @@ export class BossSystem {
     this.sprite = this.scene.add.image(b.body.x, b.body.y, texKey).setDepth(10);
     if (profile.miniBoss) this.spheres = new SpheresView(this.scene);
     if (profile.archetypeId === 'INCA_OBSIDIANA') this.inca = new IncaView(this.scene);
-    if (profile.isFinal) this.amaru = new AmaruView(this.scene, this.sprite);
+    if (profile.isFinal) {
+      this.amaru = new AmaruView(this.scene, this.sprite);
+      this.kuntur = new KunturView(this.scene, this.sprite);
+    }
     if (profile.archetypeId === 'AI_APAEC') this.apaec = new ApaecView(this.scene, this.sprite);
     if (profile.archetypeId === 'TEJEDORA_PARACAS') this.tejedora = new TejedoraView(this.scene);
     if (profile.archetypeId === 'DEGOLLADOR_CHAVIN') {
@@ -287,6 +295,7 @@ export class BossSystem {
     this.spheres?.render(b, now);
     this.inca?.render(b, s.x, s.y, now);
     this.amaru?.render(b, now);
+    this.kuntur?.render(b, now);
     // v0.27.4: bajo tierra no se ve su anillo
     if (b.hidden) this.shieldGfx?.clear();
     if (b.profile.archetypeId === 'DEGOLLADOR_CHAVIN') this.drawMiniBoss(b, now);

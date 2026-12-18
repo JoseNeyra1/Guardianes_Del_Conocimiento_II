@@ -15,6 +15,24 @@ Reglas para versionar:
 
 ---
 
+## [0.27.5] - 2026-12-18 — Jefe final, Forma 2: el Kuntur Solar
+
+### Agregado
+- **Transformación:** al bajar de 2400 tras el tercer umbral, el Amaru se parte en la lava y se alza el **Kuntur Solar**, el cóndor del Hanan Pacha (de 2400 a 0). Si superas el Reensamblaje, se transforma al instante y sigue vulnerable. Si lo fallas, el Amaru se rearma y se transforma cuando vuelves a bajarlo a 2400.
+- **Caldera de magma:** 6 charcos de magma que queman al pisarlos (daño y unos segundos de quemadura). El dash no quema.
+- **8 Nodos Térmicos:** pararse en uno protege del magma y ancla contra el viento. El dash sobre un nodo te lleva al nodo más cercano en la dirección en que apuntas, y ese nodo se enfría 3,2 s.
+- Tramo 4 (2400 → 1200): Vientos Ígneos que empujan hacia el magma, embestidas rasantes telegrafiadas y abanicos de plumas.
+- Tramo 5 (1200 → 600): tornados de fuego que cruzan la sala y embestidas dobles.
+- Tramo 6 (600 → 0, Ocaso de Inti): en el centro, espirales de plumas y pausas para enfriarse («¡es tu momento!»), mientras caen bolas de fuego marcadas por toda la arena.
+- Minijuego **Mareas de Magma con Vendaval** (1200, 15 s): 3 olas de fuego cruzan la sala en 4 carriles con glifos. Hay que quedarse en el carril de la cultura que se pide mientras el vendaval empuja de lado; los nodos anclan.
+- Minijuego **Renacimiento de Inti** (600, 16 s): la supernova quema todo el suelo salvo un anillo dorado que gira. Hay que apagar los 4 orbes en el orden del tiempo, a golpes o con disparos; uno fuera de orden los enciende de nuevo.
+- Fallar en la Forma 2 cura un 30 % de su vida (720), sin pasar el techo del umbral anterior.
+- La barra del jefe, los avisos, la pantalla de victoria y la Hoja Única del Códice nombran al Kuntur.
+
+### Cambiado
+- Ya no queda la cabeza del Amaru expuesta tras el tercer umbral: ahora viene la transformación.
+- El jefe final tiene 5 bloqueos: 80 %, 60 %, 40 %, 20 % y 10 %.
+
 ## [0.27.4] - 2026-12-18 — Jefe final, Forma 1: el Amaru de Piedra
 
 ### Agregado

@@ -3,6 +3,7 @@ import { emit } from '../events';
 import { moveBody, type Bounds, type Rect, type SimBody, type SimGeometry } from '../physics';
 import type { SimWorld } from '../world';
 import { addBossPush, bossSlowAt } from '../boss/fields';
+import { NODE_CD_MS, nodeDashTarget } from '../boss/kuntur';
 import { solidWalls } from '../boss/inca';
 import { PLAYER_TIMING, createPlayerState, startDash, tickPlayerTimers, type PlayerId, type PlayerState } from './state';
 
@@ -127,6 +128,18 @@ export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dt
   p.lastSeq = cmd.seq;
   if (fresh && wasPressed(cmd, BTN.dash) && startDash(s, cmd.moveX, cmd.moveY)) {
     emit(world.events, { type: 'playerDashed', id: p.id, x: body.x, y: body.y });
+    // v0.27.5: sobre un Nodo Térmico, el dash salta al nodo más cercano hacia donde apuntas
+    const jump = world.boss && !world.boss.defeated ? nodeDashTarget(world.boss, body.x, body.y, body.r, s.dashDirX, s.dashDirY) : null;
+    if (jump && world.boss) {
+      const to = world.boss.nodes[jump.to];
+      world.boss.nodes[jump.from].cdMs = NODE_CD_MS;
+      body.x = to.x;
+      body.y = to.y;
+      p.prevX = to.x;
+      p.prevY = to.y;
+      s.dashActiveMs = 0;
+      emit(world.events, { type: 'playerDashed', id: p.id, x: to.x, y: to.y });
+    }
   }
 
   const move = opts.movement;

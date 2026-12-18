@@ -244,7 +244,7 @@ export const CODEX_PAGES: CodexPage[] = [
   {
     id: 'hoja_unica',
     section: 'final',
-    title: 'La Hoja Única: el Amaru de Piedra',
+    title: 'La Hoja Única: el Amaru y el Kuntur',
     isKey: true,
     art: 'guardian',
     html: `
@@ -253,6 +253,10 @@ export const CODEX_PAGES: CodexPage[] = [
       <strong>2. Emboscada en las Paqarinas (60 %):</strong> golpea las cabezas que asoman en el orden del tiempo que se pide.<br/>
       <strong>3. Reensamblaje (40 %):</strong> empuja a golpes o con disparos cada piedra hasta el altar de la cultura de su reliquia, antes de que el agua la lleve al centro.</p>
       <p class="codex-p">Si fallas una prueba, el Amaru recupera hasta un segmento.</p>
+      <p class="codex-p">Al caer el último segmento, el Amaru se parte en la lava y se alza el <strong>Kuntur Solar</strong>, el cóndor del Hanan Pacha. El suelo de magma quema: los <strong>Nodos Térmicos</strong> te protegen, te anclan contra el viento, y el dash sobre uno te lleva al siguiente nodo hacia donde apuntas.</p>
+      <p class="codex-p"><strong>4. Mareas de Magma (20 %):</strong> en cada ola de fuego, quédate en el carril de la cultura que se pide, contra el vendaval.<br/>
+      <strong>5. Renacimiento de Inti (10 %):</strong> no salgas del anillo dorado y apaga los 4 orbes en el orden del tiempo.<br/>
+      Después, el Ocaso de Inti: lluvia de bolas de fuego y ráfagas de plumas; ataca cuando el Kuntur se enfría.</p>
     `
   }
 ];

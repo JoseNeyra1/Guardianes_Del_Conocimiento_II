@@ -18,6 +18,12 @@ export type BossAttackPattern =
   | 'TAIL_SLAM'
   | 'BURROW'
   | 'GEYSERS'
+  // v0.27.5: Kuntur Solar (jefe final, Forma 2)
+  | 'GUST'
+  | 'SWOOP'
+  | 'TORNADO'
+  | 'FEATHERS'
+  | 'COOLDOWN'
   // v0.27.0: Degollador de Chavín
   | 'BONE_FAN'
   | 'AMBUSH_JUMP'
@@ -170,6 +176,21 @@ export interface SimBoss {
   mud: { x: number; y: number; r: number; ms: number }[];
   /** v0.27.4: Paqarina por la que entra o sale. */
   holeIdx: number;
+  /** v0.27.5: forma del jefe final (1: Amaru de Piedra; 2: Kuntur Solar). Los demás jefes, 1. */
+  form: 1 | 2;
+  /** v0.27.5: charcos de magma de la caldera (queman). */
+  magma: { x: number; y: number; r: number }[];
+  /** v0.27.5: Nodos Térmicos (puntos seguros; el dash salta entre ellos) y su enfriamiento. */
+  nodes: { x: number; y: number; cdMs: number }[];
+  /** v0.27.5: Vientos Ígneos: hacia dónde empujan, aviso y lo que les queda. */
+  gust: { dx: number; dy: number; warnMs: number; ms: number } | null;
+  /** v0.27.5: tornados de fuego que cruzan la sala. */
+  tornados: { x: number; y: number; vx: number; vy: number }[];
+  /** v0.27.5: quemaduras de los jugadores (solo en el servidor). */
+  burns: { id: string; ms: number; tickMs: number }[];
+  /** v0.27.5: contadores del Kuntur (ráfagas y bolas de fuego). */
+  kMs: number;
+  kIdx: number;
 }
 
 export type BossSfx =

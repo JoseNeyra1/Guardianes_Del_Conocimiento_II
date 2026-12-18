@@ -5,7 +5,7 @@ import type { SeededRng } from './prng';
 /**
  * v0.27.4: JEFE FINAL, FORMA 1: EL AMARU DE PIEDRA (reglas, sin física). Serpiente de cabeza y cola
  * indestructibles y 3 segmentos de 1200 de vida cada uno, sobre una vida total de 6000 (la Forma 2,
- * el Kuntur Solar, llega en la 0.27.5). Umbrales en 4800, 3600 y 2400. Si fallas, cura un 50 % de la
+ * el Kuntur Solar, está en kunturRules). Umbrales en 4800, 3600 y 2400. Si fallas, cura un 50 % de la
  * vida completa sin pasar el techo del umbral anterior: solo cae (o vuelve) un segmento por umbral.
  *
  * Las posiciones (`x`, `y`) las pone la simulación al armar cada minijuego (aquí quedan en 0).
@@ -246,6 +246,9 @@ export function buildReensamblaje(rng: SeededRng, primary: readonly CodexEntity[
 export type AmaruMinigameState = DerrumbeMinigameState | EmboscadaMinigameState | ReensamblajeMinigameState;
 export type AmaruMinigameKind = AmaruMinigameState['kind'];
 export const AMARU_PLAN: AmaruMinigameKind[] = ['DERRUMBE', 'EMBOSCADA', 'REENSAMBLAJE'];
+
+/** v0.27.5: el plan completo del jefe final (las dos formas). */
+export const FINAL_PLAN: Array<AmaruMinigameKind | 'MAREAS_MAGMA' | 'RENACIMIENTO_INTI'> = [...AMARU_PLAN, 'MAREAS_MAGMA', 'RENACIMIENTO_INTI'];
 
 /** Una cabeza de la Emboscada recibió el golpe (como los pilares: en orden o se reinician). */
 export function hitPillarAmaru(mg: EmboscadaMinigameState, idx: number): 'ok' | 'done' | 'reset' | 'none' {

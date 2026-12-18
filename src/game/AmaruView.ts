@@ -63,6 +63,15 @@ export class AmaruView {
     const t = this.top;
     f.clear();
     t.clear();
+    // v0.27.5: ya es el Kuntur (lo dibuja KunturView)
+    if (b.form === 2) {
+      if (this.builtFor !== 'kuntur') {
+        this.clearLabels();
+        for (const p of this.parts) p.setVisible(false);
+        this.builtFor = 'kuntur';
+      }
+      return;
+    }
     const mg = b.state.phase === 'SHIELDED_MINIGAME' ? b.state.activeMinigame : null;
     const key = mg ? `${mg.kind}#${b.mgVersion}` : '';
     if (key !== this.builtFor) this.rebuild(b);

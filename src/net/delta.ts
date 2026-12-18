@@ -117,7 +117,15 @@ export const BOSS_NET = {
   snake: 'net',
   hidden: 'net',
   mud: 'net',
-  holeIdx: 'net'
+  holeIdx: 'net',
+  form: 'net',
+  magma: 'net',
+  nodes: 'net',
+  gust: 'net',
+  tornados: 'net',
+  burns: 'local',
+  kMs: 'local',
+  kIdx: 'local'
 } as const satisfies Record<keyof SimBoss, NetRole>;
 
 /** Los recolectables no pasan por `setPrev`: su posición anterior sí viaja. */

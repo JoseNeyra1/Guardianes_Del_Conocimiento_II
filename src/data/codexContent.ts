@@ -1,6 +1,7 @@
 import { parseWallTemplate } from '../rules/puzzles/muro';
 import type { PuzzleKind } from '../rules/puzzles/types';
 import type { CodexEntity, CodexEra, CodexRegion, CodexZone } from './codexEntities';
+import { GLYPH_LIBRARY, currentGlyph, glyphOf } from './glyphs';
 
 /**
  * v0.25.2: CONTENIDO DEL PROFESOR. Bloques y fichas del Códice que el profesor carga en el panel
@@ -9,11 +10,33 @@ import type { CodexEntity, CodexEra, CodexRegion, CodexZone } from './codexEntit
  * del Muro del Cronista. Las listas y los topes son los de `server/content.mjs` (una prueba lo comprueba).
  */
 
-/** Los 10 glifos de prueba más un juego base (la librería de glifos llega en la etapa 7). */
-export const GLYPHS: readonly string[] = [
-  '■', '◆', '▲', '✚', '●', '◈', '★', '◉', '✿', '✦',
-  '☽', '⬢', '✧', '❖', '☀', '▼', '◐', '✶', '⬟', '✺', '◇', '○'
-];
+/** v0.28.0: los glifos que puede llevar una ficha (la librería entera). */
+export const GLYPHS: readonly string[] = GLYPH_LIBRARY.map((g) => g.char);
+
+/**
+ * v0.28.0: el glifo es de la ENTIDAD, no de la ficha: «Cultura Paracas» en un tema y «paracas» en otro
+ * son la misma y llevan el mismo glifo. Igual que `entityKey` de `server/content.mjs`.
+ */
+export function entityKey(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/^(la |el |los |las )?(cultura |civilizacion |imperio )?/, '');
+}
+
+/** Pone a las fichas de una misma entidad el glifo y el color de la primera. */
+export function shareGlyphs<T extends { name: string; symbol: string; color: string }>(list: readonly T[]): T[] {
+  const first = new Map<string, T>();
+  return list.map((e) => {
+    const k = entityKey(e.name);
+    const f = first.get(k);
+    if (!f) first.set(k, e);
+    return f && k ? { ...e, symbol: f.symbol, color: f.color } : e;
+  });
+}
 
 export const CONTENT_LIMITS = {
   blockName: 60,
@@ -162,6 +185,16 @@ export function blockWarnings(block: Pick<TeacherBlock, 'entities'>): ContentWar
       text: `Pocas etiquetas compartidas (${shared.length}): conviene que al menos ${MIN_SHARED_TAGS} etiquetas las tengan ${SHARED_TAG_MIN} fichas o más, para armar distractores.`
     });
   }
+  const byGlyph = new Map<string, Map<string, string>>();
+  for (const e of block.entities) {
+    const names = byGlyph.get(e.symbol) ?? new Map<string, string>();
+    names.set(entityKey(e.name), e.name);
+    byGlyph.set(e.symbol, names);
+  }
+  for (const [symbol, names] of byGlyph) {
+    if (names.size < 2) continue;
+    out.push({ level: 'aviso', text: `El glifo «${glyphOf(symbol)?.name ?? symbol}» lo comparten ${[...names.values()].join(', ').replace(/, ([^,]*)$/, ' y $1')}: dale uno distinto a cada una para que no se confundan en las salas.` });
+  }
   const orders = new Set(live.map((e) => e.order));
   if (live.length >= 3 && orders.size < 3) out.push({ level: 'aviso', text: 'Hay menos de 3 periodos (orden) distintos: los acertijos de ordenar quedarán cortos.' });
   if (drafts > 0) out.push({ level: 'aviso', text: `${drafts} ficha${drafts === 1 ? '' : 's'} en borrador: no entra${drafts === 1 ? '' : 'n'} al juego hasta publicarla${drafts === 1 ? '' : 's'}.` });
@@ -225,7 +258,8 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 export function teacherEntityFrom(raw: unknown): CodexEntity | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
-  if (!Number.isInteger(r.id) || !isStr(r.name) || !r.name || !isStr(r.symbol) || !GLYPHS.includes(r.symbol)) return null;
+  const symbol = isStr(r.symbol) ? currentGlyph(r.symbol) : null;
+  if (!Number.isInteger(r.id) || !isStr(r.name) || !r.name || !symbol) return null;
   const s = (v: unknown, max: number) => (isStr(v) ? v.slice(0, max) : '');
   const e: TeacherEntity = {
     id: r.id as number,
@@ -233,7 +267,7 @@ export function teacherEntityFrom(raw: unknown): CodexEntity | null {
     position: 0,
     name: s(r.name, CONTENT_LIMITS.name),
     shortName: s(r.shortName, CONTENT_LIMITS.shortName),
-    symbol: r.symbol,
+    symbol,
     color: isStr(r.color) && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : '#f59e0b',
     order: Number.isInteger(r.order) ? Math.min(99, Math.max(1, r.order as number)) : 1,
     periodName: s(r.periodName, CONTENT_LIMITS.periodName),
@@ -260,12 +294,16 @@ const KINDS = new Set<string>(['INTERRUPTORES', 'ANTORCHAS', 'PEDESTALES', 'ALTA
 /** El contenido que llega del servidor, validado. Sin fichas publicadas activas: null (culturas de prueba). */
 export function matchContentFrom(raw: RawMatchContent | null | undefined): MatchContent | null {
   if (!raw || !Array.isArray(raw.entities)) return null;
-  const entities = raw.entities.map(teacherEntityFrom).filter((e): e is CodexEntity => e !== null);
-  if (entities.length === 0) return null;
-  const ids = new Set(entities.map((e) => e.id));
-  const review = (Array.isArray(raw.review) ? raw.review : [])
+  const active = raw.entities.map(teacherEntityFrom).filter((e): e is CodexEntity => e !== null);
+  if (active.length === 0) return null;
+  const ids = new Set(active.map((e) => e.id));
+  const old = (Array.isArray(raw.review) ? raw.review : [])
     .map(teacherEntityFrom)
     .filter((e): e is CodexEntity => e !== null && !ids.has(e.id));
+  // v0.28.0: la misma entidad en dos temas (o en el repaso) lleva el mismo glifo
+  const shared = shareGlyphs([...active, ...old]).map((e) => ({ ...e, colorHex: parseInt(e.color.slice(1), 16) || 0xf59e0b }));
+  const entities = shared.slice(0, active.length);
+  const review = shared.slice(active.length);
   const formats = (Array.isArray(raw.formats) ? raw.formats : []).filter((f): f is PuzzleKind => isStr(f) && KINDS.has(f));
   const base = { entities, review, formats: [...new Set(formats)] };
   return { ...base, key: JSON.stringify(base) };

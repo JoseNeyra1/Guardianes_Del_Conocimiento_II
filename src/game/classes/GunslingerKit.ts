@@ -225,7 +225,7 @@ export class GunslingerKit implements ClassKit {
     while (this.markLabels.length <= i) {
       this.markLabels.push(
         this.host.scene.add
-          .text(0, 0, '', { fontFamily: 'monospace', fontSize: '13px', color: '#fecaca', stroke: '#000000', strokeThickness: 3 })
+          .text(0, 0, '', { fontFamily: 'Glifos, monospace', fontSize: '13px', color: '#fecaca', stroke: '#000000', strokeThickness: 3 })
           .setOrigin(0.5)
           .setDepth(16)
           .setVisible(false)

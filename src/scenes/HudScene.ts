@@ -110,27 +110,27 @@ export class HudScene extends Phaser.Scene {
     this.fullMapGfx = this.add.graphics().setDepth(30);
 
     this.hpText = this.add.text(28, 22, 'VIDA: 100 / 100', {
-      fontFamily: 'Segoe UI, sans-serif',
+      fontFamily: 'Glifos, Segoe UI, sans-serif',
       fontSize: '15px',
       fontStyle: 'bold',
       color: '#fef2f2'
     });
 
     this.statsText = this.add.text(22, 80, '', {
-      fontFamily: 'Segoe UI, sans-serif',
+      fontFamily: 'Glifos, Segoe UI, sans-serif',
       fontSize: '13px',
       color: '#fde68a'
     });
 
     // Botones interactivos superiores izquierdos (compactos para no tocar barra del Jefe)
     this.manaText = this.add.text(238, 47, '', {
-      fontFamily: 'Consolas, monospace',
+      fontFamily: 'Glifos, Consolas, monospace',
       fontSize: '11px',
       fontStyle: 'bold',
       color: '#93c5fd'
     });
     this.levelText = this.add.text(238, 62, '', {
-      fontFamily: 'Consolas, monospace',
+      fontFamily: 'Glifos, Consolas, monospace',
       fontSize: '11px',
       fontStyle: 'bold',
       color: '#a5f3fc'
@@ -139,34 +139,34 @@ export class HudScene extends Phaser.Scene {
       const x = 30 + i * 62;
       this.slotLabels.push(
         this.add
-          .text(x + 27, 652, '', { fontFamily: 'Segoe UI Emoji, Segoe UI, sans-serif', fontSize: '22px' })
+          .text(x + 27, 652, '', { fontFamily: 'Glifos, Segoe UI Emoji, Segoe UI, sans-serif', fontSize: '22px' })
           .setOrigin(0.5)
           .setDepth(2)
       );
       this.slotKeyLabels.push(
         this.add
-          .text(x + 4, 626, '', { fontFamily: 'Consolas, monospace', fontSize: '11px', fontStyle: 'bold', color: '#fef08a' })
+          .text(x + 4, 626, '', { fontFamily: 'Glifos, Consolas, monospace', fontSize: '11px', fontStyle: 'bold', color: '#fef08a' })
           .setDepth(3)
       );
       this.slotTierLabels.push(
         this.add
-          .text(x + 51, 676, '', { fontFamily: 'Consolas, monospace', fontSize: '10px', fontStyle: 'bold', color: '#c4b5fd' })
+          .text(x + 51, 676, '', { fontFamily: 'Glifos, Consolas, monospace', fontSize: '10px', fontStyle: 'bold', color: '#c4b5fd' })
           .setOrigin(1, 1)
           .setDepth(3)
       );
       this.slotBadgeLabels.push(
         this.add
-          .text(x + 52, 626, '', { fontFamily: 'Consolas, monospace', fontSize: '10px', fontStyle: 'bold', color: '#fde047' })
+          .text(x + 52, 626, '', { fontFamily: 'Glifos, Consolas, monospace', fontSize: '10px', fontStyle: 'bold', color: '#fde047' })
           .setOrigin(1, 0)
           .setDepth(3)
       );
     }
     this.ammoText = this.add
-      .text(30 + 6 * 11 + 6, 603, '', { fontFamily: 'Consolas, monospace', fontSize: '11px', fontStyle: 'bold', color: '#fde68a' })
+      .text(30 + 6 * 11 + 6, 603, '', { fontFamily: 'Glifos, Consolas, monospace', fontSize: '11px', fontStyle: 'bold', color: '#fde68a' })
       .setOrigin(0, 0.5)
       .setDepth(3);
     this.invText = this.add.text(284, 630, '', {
-      fontFamily: 'Consolas, monospace',
+      fontFamily: 'Glifos, Consolas, monospace',
       fontSize: '13px',
       fontStyle: 'bold',
       color: '#fef3c7',
@@ -183,7 +183,7 @@ export class HudScene extends Phaser.Scene {
 
     this.floorSeedText = this.add
       .text(1068, 16, '', {
-        fontFamily: 'Segoe UI, sans-serif',
+        fontFamily: 'Glifos, Segoe UI, sans-serif',
         fontSize: '11px',
         fontStyle: 'bold',
         color: '#fde68a'
@@ -192,7 +192,7 @@ export class HudScene extends Phaser.Scene {
 
     this.roomTitleText = this.add
       .text(600, 14, '', {
-        fontFamily: 'Segoe UI, sans-serif',
+        fontFamily: 'Glifos, Segoe UI, sans-serif',
         fontSize: '16px',
         fontStyle: 'bold',
         color: '#fef3c7'
@@ -201,7 +201,7 @@ export class HudScene extends Phaser.Scene {
 
     this.roomSubText = this.add
       .text(600, 35, '', {
-        fontFamily: 'Segoe UI, sans-serif',
+        fontFamily: 'Glifos, Segoe UI, sans-serif',
         fontSize: '12px',
         color: '#cbd5e1'
       })
@@ -210,7 +210,7 @@ export class HudScene extends Phaser.Scene {
     // Textos del Jefe
     this.bossNameText = this.add
       .text(600, 56, '', {
-        fontFamily: 'Segoe UI, sans-serif',
+        fontFamily: 'Glifos, Segoe UI, sans-serif',
         fontSize: '14px',
         fontStyle: 'bold',
         color: '#fda4af'
@@ -219,7 +219,7 @@ export class HudScene extends Phaser.Scene {
 
     this.bossStateText = this.add
       .text(600, 94, '', {
-        fontFamily: 'Segoe UI, sans-serif',
+        fontFamily: 'Glifos, Segoe UI, sans-serif',
         fontSize: '12px',
         fontStyle: 'bold',
         color: '#fde047'
@@ -228,7 +228,7 @@ export class HudScene extends Phaser.Scene {
 
     this.bossPromptText = this.add
       .text(600, 114, '', {
-        fontFamily: 'Segoe UI, sans-serif',
+        fontFamily: 'Glifos, Segoe UI, sans-serif',
         fontSize: '14px',
         fontStyle: 'bold',
         color: '#ffffff',
@@ -239,7 +239,7 @@ export class HudScene extends Phaser.Scene {
 
     this.toastText = this.add
       .text(600, 612, '', {
-        fontFamily: 'Segoe UI, sans-serif',
+        fontFamily: 'Glifos, Segoe UI, sans-serif',
         fontSize: '14.5px',
         fontStyle: 'bold',
         color: '#fef08a',
@@ -256,7 +256,7 @@ export class HudScene extends Phaser.Scene {
         'WASD Mover · Clic/J Espada · Clic der. Escudo · Espacio Dash · E Interactuar · Q/R/F/X Habilidades · 1 Poción · 2 Bomba · I Inventario · TAB Códice · M Mapa' +
           (DEBUG_MODE ? ' · [DEBUG] N Nueva run · G Semilla · V Niebla · T Acertijo · F7 +XP · F8 Sello' : ''),
         {
-          fontFamily: 'Segoe UI, sans-serif',
+          fontFamily: 'Glifos, Segoe UI, sans-serif',
           fontSize: '11px',
           color: '#cbd5e1',
           backgroundColor: '#0f0b14cc',
@@ -286,7 +286,7 @@ export class HudScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
     this.add
       .text(x, y, label, {
-        fontFamily: 'Segoe UI, sans-serif',
+        fontFamily: 'Glifos, Segoe UI, sans-serif',
         fontSize: '12px',
         fontStyle: 'bold',
         color: '#fef08a'
@@ -669,7 +669,7 @@ export class HudScene extends Phaser.Scene {
         panelY + 18,
         `🗺️ ${dungeon.biome.name.toUpperCase()}  —  Semilla: ${dungeon.seed}`,
         {
-          fontFamily: 'Segoe UI, sans-serif',
+          fontFamily: 'Glifos, Segoe UI, sans-serif',
           fontSize: '16px',
           fontStyle: 'bold',
           color: '#fef08a'
@@ -684,7 +684,7 @@ export class HudScene extends Phaser.Scene {
         panelY + 42,
         `Salas despejadas: ${clearedCount}/${dungeon.roomList.length}  |  Distancia Inicio→Jefe: ${bossRoom?.distanceFromStart ?? '?'} cuartos  |  Jefe: ${snap.bossName}`,
         {
-          fontFamily: 'Segoe UI, sans-serif',
+          fontFamily: 'Glifos, Segoe UI, sans-serif',
           fontSize: '12.5px',
           color: '#cbd5e1'
         }
@@ -699,7 +699,7 @@ export class HudScene extends Phaser.Scene {
         '🏠 Inicio   🎁 Cofre   ❓ Acertijo (azul) / Preguntas (ámbar)   ✦ Santuario   🕯️ Secreto   💀 Jefe   |   [M] Cerrar Mapa' +
           (DEBUG_MODE ? '   [V] Alternar Niebla   [G] Cambiar Semilla' : ''),
         {
-          fontFamily: 'Segoe UI, sans-serif',
+          fontFamily: 'Glifos, Segoe UI, sans-serif',
           fontSize: '12px',
           color: '#fde68a'
         }
@@ -849,7 +849,7 @@ export class HudScene extends Phaser.Scene {
       gfx.strokeRect(rx - 2, ry - 2, cellW + 4, cellH + 4);
       const star = this.add
         .text(rx + cellW, ry, '★', {
-          fontFamily: 'Segoe UI Symbol, sans-serif',
+          fontFamily: 'Glifos, Segoe UI Symbol, sans-serif',
           fontSize: isLarge ? '14px' : '11px',
           color: '#fde047',
           stroke: '#0f172a',
@@ -878,7 +878,7 @@ export class HudScene extends Phaser.Scene {
       const solved = Boolean(room.puzzle?.solved ?? room.quiz?.solved);
       const q = this.add
         .text(mx, my, '?', {
-          fontFamily: 'Segoe UI, sans-serif',
+          fontFamily: 'Glifos, Segoe UI, sans-serif',
           fontSize: isLarge ? '15px' : '12.5px',
           fontStyle: 'bold',
           color: solved ? '#4ade80' : room.quiz ? '#fbbf24' : '#38bdf8'
@@ -889,7 +889,7 @@ export class HudScene extends Phaser.Scene {
     } else if (room.minimapIcon === 'SANTUARIO') {
       const s = this.add
         .text(mx, my, '✦', {
-          fontFamily: 'Segoe UI Symbol, sans-serif',
+          fontFamily: 'Glifos, Segoe UI Symbol, sans-serif',
           fontSize: isLarge ? '15px' : '12px',
           fontStyle: 'bold',
           color: room.sanctuaryUsed ? '#94a3b8' : '#4ade80'
@@ -900,7 +900,7 @@ export class HudScene extends Phaser.Scene {
     } else if (room.minimapIcon === 'SECRETO') {
       const sec = this.add
         .text(mx, my, '?', {
-          fontFamily: 'Georgia, serif',
+          fontFamily: 'Glifos, Georgia, serif',
           fontSize: isLarge ? '15px' : '12.5px',
           fontStyle: 'bold',
           color: room.chestOpened ? '#94a3b8' : '#e879f9'

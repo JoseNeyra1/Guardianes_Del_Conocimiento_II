@@ -101,7 +101,7 @@ export class EnemySystem {
           pos.y + 26,
           b.depleted ? 'Arbusto seco (0)' : `Arbusto (${remaining}/${b.maxSpawns})`,
           {
-            fontFamily: 'Segoe UI, sans-serif',
+            fontFamily: 'Glifos, Segoe UI, sans-serif',
             fontSize: '11px',
             fontStyle: 'bold',
             color: b.depleted ? '#9ca3af' : '#86efac',

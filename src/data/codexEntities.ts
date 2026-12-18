@@ -1,3 +1,5 @@
+import { glyphChar } from './glyphs';
+
 /**
  * v0.22.0: ENTIDADES DEL CÓDICE (`mejoras/sistema_de_cuartos_de_acertijo_y_c_dice_modular.md`, Parte III).
  *
@@ -17,7 +19,7 @@ export type CodexEra = 'AC' | 'DC';
 
 export interface CodexEntity {
   id: string;
-  /** Glifo que se ve en la sala (hasta que llegue la librería de glifos, etapa 0.28). */
+  /** Glifo que se ve en la sala (un carácter de la librería, `glyphs.ts`). */
   symbol: string;
   name: string;
   /** Nombre corto para notas y tablas. */
@@ -49,7 +51,7 @@ export interface CodexEntity {
 export const CODEX_ENTITIES: CodexEntity[] = [
   {
     id: 'caral',
-    symbol: '■',
+    symbol: glyphChar('piramide'),
     name: 'Civilización Caral',
     shortName: 'Caral',
     color: '#a3e635',
@@ -68,7 +70,7 @@ export const CODEX_ENTITIES: CodexEntity[] = [
   },
   {
     id: 'chavin',
-    symbol: '◆',
+    symbol: glyphChar('felino'),
     name: 'Cultura Chavín',
     shortName: 'Chavín',
     color: '#f59e0b',
@@ -87,7 +89,7 @@ export const CODEX_ENTITIES: CodexEntity[] = [
   },
   {
     id: 'paracas',
-    symbol: '▲',
+    symbol: glyphChar('candelabro'),
     name: 'Cultura Paracas',
     shortName: 'Paracas',
     color: '#2dd4bf',
@@ -107,7 +109,7 @@ export const CODEX_ENTITIES: CodexEntity[] = [
   },
   {
     id: 'nazca',
-    symbol: '✚',
+    symbol: glyphChar('colibri'),
     name: 'Cultura Nazca',
     shortName: 'Nazca',
     color: '#fb923c',
@@ -127,7 +129,7 @@ export const CODEX_ENTITIES: CodexEntity[] = [
   },
   {
     id: 'mochica',
-    symbol: '●',
+    symbol: glyphChar('cangrejo'),
     name: 'Cultura Mochica',
     shortName: 'Mochica',
     color: '#fb7185',
@@ -147,7 +149,7 @@ export const CODEX_ENTITIES: CodexEntity[] = [
   },
   {
     id: 'lima',
-    symbol: '◈',
+    symbol: glyphChar('serpiente'),
     name: 'Cultura Lima',
     shortName: 'Lima',
     color: '#94a3b8',
@@ -167,7 +169,7 @@ export const CODEX_ENTITIES: CodexEntity[] = [
   },
   {
     id: 'tiahuanaco',
-    symbol: '★',
+    symbol: glyphChar('chakana'),
     name: 'Cultura Tiahuanaco',
     shortName: 'Tiahuanaco',
     color: '#38bdf8',
@@ -186,7 +188,7 @@ export const CODEX_ENTITIES: CodexEntity[] = [
   },
   {
     id: 'wari',
-    symbol: '◉',
+    symbol: glyphChar('gorro'),
     name: 'Cultura Wari',
     shortName: 'Wari',
     color: '#e879f9',
@@ -205,7 +207,7 @@ export const CODEX_ENTITIES: CodexEntity[] = [
   },
   {
     id: 'chimu',
-    symbol: '✿',
+    symbol: glyphChar('luna'),
     name: 'Cultura Chimú',
     shortName: 'Chimú',
     color: '#facc15',
@@ -225,7 +227,7 @@ export const CODEX_ENTITIES: CodexEntity[] = [
   },
   {
     id: 'inca',
-    symbol: '✦',
+    symbol: glyphChar('muro'),
     name: 'Imperio Inca',
     shortName: 'Inca',
     color: '#c084fc',

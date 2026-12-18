@@ -107,7 +107,7 @@ export class PuzzleRoomSystem {
 
     this.problemPillarLabel = this.scene.add
       .text(PROBLEM_PILLAR_X, PROBLEM_PILLAR_Y - 38, '🗿 Leer Problema [E]', {
-        fontFamily: 'Segoe UI, sans-serif',
+        fontFamily: 'Glifos, Segoe UI, sans-serif',
         fontSize: '11.5px',
         fontStyle: 'bold',
         align: 'center',
@@ -135,7 +135,7 @@ export class PuzzleRoomSystem {
     this.chestSprite = this.scene.add.image(ROOM_CENTER_X, ROOM_CENTER_Y + 6, this.chestTexture(room, puzzle)).setDepth(6);
     this.chestLabel = this.scene.add
       .text(ROOM_CENTER_X, ROOM_CENTER_Y + 46, this.getChestCaption(room, puzzle), {
-        fontFamily: 'Segoe UI, sans-serif',
+        fontFamily: 'Glifos, Segoe UI, sans-serif',
         fontSize: '11.5px',
         fontStyle: 'bold',
         align: 'center',
@@ -157,7 +157,7 @@ export class PuzzleRoomSystem {
 
       const romanTxt = this.scene.add
         .text(pos.x - 30, pos.y - 34, NODE_LABELS[idx], {
-          fontFamily: 'Georgia, serif',
+          fontFamily: 'Glifos, Georgia, serif',
           fontSize: '15px',
           fontStyle: 'bold',
           color: '#f8fafc',
@@ -169,7 +169,7 @@ export class PuzzleRoomSystem {
 
       const glyphTxt = this.scene.add
         .text(pos.x, pos.y - 2, node.symbol, {
-          fontFamily: 'Segoe UI Symbol, sans-serif',
+          fontFamily: 'Glifos, Segoe UI Symbol, sans-serif',
           fontSize: '30px',
           fontStyle: 'bold',
           color: node.color
@@ -179,7 +179,7 @@ export class PuzzleRoomSystem {
 
       const statusTxt = this.scene.add
         .text(pos.x, pos.y + 36, '', {
-          fontFamily: 'Segoe UI, sans-serif',
+          fontFamily: 'Glifos, Segoe UI, sans-serif',
           fontSize: '11px',
           fontStyle: 'bold',
           color: '#e2e8f0',
@@ -204,7 +204,7 @@ export class PuzzleRoomSystem {
         const special = i === puzzle.board!.start || i === puzzle.board!.end;
         const t = this.scene.add
           .text(c.x, c.y, cell.symbol, {
-            fontFamily: special ? 'Georgia, serif' : 'Segoe UI Symbol, sans-serif',
+            fontFamily: special ? 'Glifos, Georgia, serif' : 'Glifos, Segoe UI Symbol, sans-serif',
             fontSize: special ? '22px' : '24px',
             fontStyle: 'bold',
             color: cell.color
@@ -226,7 +226,7 @@ export class PuzzleRoomSystem {
         if (cell.t !== 'prism') return;
         const c = nazcaCellCenter(beamLayout, i);
         const t = this.scene.add
-          .text(c.x, c.y, cell.symbol ?? '?', { fontFamily: 'Segoe UI Symbol, sans-serif', fontSize: '22px', fontStyle: 'bold', color: cell.color ?? '#fff' })
+          .text(c.x, c.y, cell.symbol ?? '?', { fontFamily: 'Glifos, Segoe UI Symbol, sans-serif', fontSize: '22px', fontStyle: 'bold', color: cell.color ?? '#fff' })
           .setOrigin(0.5)
           .setDepth(5);
         this.objects.push(t);
@@ -237,7 +237,7 @@ export class PuzzleRoomSystem {
       ] as const) {
         const c = beamPortCenter(beamLayout, port);
         const t = this.scene.add
-          .text(c.x, c.y, icon, { fontFamily: 'Segoe UI Symbol, sans-serif', fontSize: '28px', fontStyle: 'bold', color, backgroundColor: '#0f172acc', padding: { x: 4, y: 0 } })
+          .text(c.x, c.y, icon, { fontFamily: 'Glifos, Segoe UI Symbol, sans-serif', fontSize: '28px', fontStyle: 'bold', color, backgroundColor: '#0f172acc', padding: { x: 4, y: 0 } })
           .setOrigin(0.5)
           .setDepth(5);
         this.objects.push(t);
@@ -251,7 +251,7 @@ export class PuzzleRoomSystem {
       puzzle.rings.forEach((ring, ri) => {
         this.ringTexts[ri] = ring.options.map((_, oi) => {
           const t = this.scene.add
-            .text(INTI_CENTER.x, INTI_CENTER.y, ring.options[oi], { fontFamily: 'Segoe UI, sans-serif', fontSize: '10.5px', fontStyle: 'bold', color: '#e2e8f0', backgroundColor: '#0f172acc', padding: { x: 3, y: 1 } })
+            .text(INTI_CENTER.x, INTI_CENTER.y, ring.options[oi], { fontFamily: 'Glifos, Segoe UI, sans-serif', fontSize: '10.5px', fontStyle: 'bold', color: '#e2e8f0', backgroundColor: '#0f172acc', padding: { x: 3, y: 1 } })
             .setOrigin(0.5)
             .setDepth(9);
           this.objects.push(t);
@@ -260,7 +260,7 @@ export class PuzzleRoomSystem {
       });
       intiLeverPositions(puzzle.rings.length).forEach((lp, ri) => {
         const t = this.scene.add
-          .text(lp.x, lp.y + 30, `◄ ${puzzle.rings![ri].field} ►`, { fontFamily: 'Segoe UI, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#fde68a', backgroundColor: '#0f172acc', padding: { x: 4, y: 1 } })
+          .text(lp.x, lp.y + 30, `◄ ${puzzle.rings![ri].field} ►`, { fontFamily: 'Glifos, Segoe UI, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#fde68a', backgroundColor: '#0f172acc', padding: { x: 4, y: 1 } })
           .setOrigin(0.5)
           .setDepth(7);
         this.objects.push(t);
@@ -275,7 +275,7 @@ export class PuzzleRoomSystem {
         const pedSprite = this.scene.add.image(ped.x, ped.y, 'pedestal_movable').setDepth(8);
         const pedLabel = this.scene.add
           .text(ped.x, ped.y - 36, `${pState.relicIcon}\n${pState.relicName}`, {
-            fontFamily: 'Segoe UI, sans-serif',
+            fontFamily: 'Glifos, Segoe UI, sans-serif',
             fontSize: '10.5px',
             fontStyle: 'bold',
             align: 'center',

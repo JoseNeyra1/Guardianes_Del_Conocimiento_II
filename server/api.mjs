@@ -19,7 +19,18 @@ import { streamDatabaseBackup } from './backup.mjs';
 import { hasDb, query, transaction } from './db.mjs';
 import { getSettings, isDebugAllowedSync, isInSchoolHours, limaTimeParts, saveSettings } from './settings.mjs';
 import { cleanEvents } from './telemetry.mjs';
-import { ENTITY_COLUMNS, GRADES, LIMITS as CONTENT_LIMITS, cleanBlock, cleanEntity, entityFromRow, entityParams, gradeOf } from './content.mjs';
+import {
+  ENTITY_COLUMNS,
+  GRADES,
+  LIMITS as CONTENT_LIMITS,
+  cleanBlock,
+  cleanEntity,
+  currentGlyph,
+  entityFromRow,
+  entityKey,
+  entityParams,
+  gradeOf
+} from './content.mjs';
 
 /** v0.26.1: versión de package.json para el monitor del servidor y la cabecera del backup. */
 const PKG_VERSION = (() => {
@@ -705,6 +716,22 @@ route('DELETE', '/api/teacher/blocks/:id', async (req, res, body, p) => {
   return { ok: true };
 });
 
+/**
+ * v0.28.0: el glifo es de la entidad. Al guardar una ficha, las del mismo nombre en los otros bloques
+ * del profesor toman su glifo y su color (no vuelven a revisión: su contenido no cambia).
+ */
+async function shareGlyph(teacherId, row) {
+  const key = entityKey(row.name);
+  if (!key) return;
+  const r = await query(
+    `SELECT e.id, e.name FROM codex_entities e JOIN codex_blocks b ON b.id = e.block_id
+      WHERE b.teacher_id = $1 AND e.id <> $2 AND (e.symbol <> $3 OR e.color <> $4)`,
+    [teacherId, row.id, row.symbol, row.color]
+  );
+  const ids = r.rows.filter((e) => entityKey(e.name) === key).map((e) => e.id);
+  if (ids.length > 0) await query('UPDATE codex_entities SET symbol = $1, color = $2 WHERE id = ANY($3::int[])', [row.symbol, row.color, ids]);
+}
+
 route('POST', '/api/teacher/blocks/:id/entities', async (req, res, body, p) => {
   const tid = await requireTeacher(req);
   const b = await ownBlock(tid, p.id);
@@ -721,6 +748,7 @@ route('POST', '/api/teacher/blocks/:id/entities', async (req, res, body, p) => {
   );
   await query('UPDATE codex_blocks SET updated_at = now() WHERE id = $1', [b.id]);
   const created = r.rows[0];
+  await shareGlyph(tid, created);
   await audit(
     { kind: 'teacher', id: tid },
     'ficha.crear',
@@ -758,6 +786,7 @@ route('PUT', '/api/teacher/entities/:id', async (req, res, body, p) => {
     old.id
   ]);
   await query('UPDATE codex_blocks SET updated_at = now() WHERE id = $1', [old.block_id]);
+  await shareGlyph(tid, r.rows[0]);
   if (publishedNow) {
     await audit(
       { kind: 'teacher', id: tid },
@@ -1070,7 +1099,7 @@ route('POST', '/api/admin/entities/:id/review', async (req, res, body, p) => {
     { kind: 'entity', id: row.id },
     {
       name: row.name,
-      symbol: row.symbol,
+      symbol: currentGlyph(row.symbol) ?? '',
       blockId: row.block_id,
       blockName: row.block_name,
       teacherId: row.teacher_id,

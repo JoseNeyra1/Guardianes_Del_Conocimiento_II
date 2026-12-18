@@ -1,5 +1,6 @@
 import { PUZZLE_FORMATS, type PuzzleKind } from '../rules/puzzleRules';
 import { chronologyPageHtml, regionsPageHtml, relicsPageHtml } from './codexKeyPages';
+import { glyphChar } from './glyphs';
 
 /**
  * EL LIBRO DEL CÓDICE (v0.6) — estilo Patchouli: el libro empieza VACÍO y cada hoja se encuentra
@@ -50,28 +51,28 @@ export const CODEX_SECTIONS: CodexSection[] = [
   {
     id: 'chavin',
     title: 'Cultura Chavín',
-    icon: '◆',
+    icon: glyphChar('felino'),
     color: '#b45309',
     description: 'Afinidad: Embiste Lineal [Q].'
   },
   {
     id: 'paracas',
     title: 'Cultura Paracas',
-    icon: '▲',
+    icon: glyphChar('candelabro'),
     color: '#0f766e',
     description: 'Afinidad: Sierra Remota [R].'
   },
   {
     id: 'mochica',
     title: 'Cultura Mochica',
-    icon: '●',
+    icon: glyphChar('cangrejo'),
     color: '#be123c',
     description: 'Afinidad: Tajo de Onda Cargada [F].'
   },
   {
     id: 'inca',
     title: 'Imperio Inca',
-    icon: '✦',
+    icon: glyphChar('muro'),
     color: '#6b21a8',
     description: 'Afinidad: Juicio de Sobrecarga [X].'
   },

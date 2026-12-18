@@ -99,7 +99,7 @@ export class PlayFeedback {
   showXpGain(amount: number, res: XpGrantResult, x: number, y: number): void {
     const h = this.host;
     const pop = h.scene.add
-      .text(x, y - 20, `+${amount} XP`, { fontFamily: 'Consolas, monospace', fontSize: '12px', fontStyle: 'bold', color: '#a5f3fc' })
+      .text(x, y - 20, `+${amount} XP`, { fontFamily: 'Glifos, Consolas, monospace', fontSize: '12px', fontStyle: 'bold', color: '#a5f3fc' })
       .setOrigin(0.5)
       .setDepth(15);
     h.scene.tweens.add({ targets: pop, y: pop.y - 24, alpha: 0, duration: 700, onComplete: () => pop.destroy() });

@@ -20,7 +20,7 @@ const esc = (t: string | undefined): string =>
   (t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const safeColor = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#f59e0b');
 
-const glyph = (e: CodexEntity) => `<strong style="color:${ink(safeColor(e.color))}">${esc(e.symbol)}</strong>`;
+const glyph = (e: CodexEntity) => `<strong class="codex-glyph" style="color:${ink(safeColor(e.color))}">${esc(e.symbol)}</strong>`;
 
 /** Línea del Tiempo (salas de INTERRUPTORES). */
 export function chronologyPageHtml(entities: readonly CodexEntity[] = CODEX_ENTITIES): string {
@@ -41,7 +41,7 @@ export function chronologyPageHtml(entities: readonly CodexEntity[] = CODEX_ENTI
 /** Mapa de Regiones y Eras (salas de ANTORCHAS). */
 export function regionsPageHtml(entities: readonly CodexEntity[] = CODEX_ENTITIES, custom = false): string {
   const cells = CODEX_CRITERIA.map((c) => {
-    const list = entities.filter((e) => entityMatches(e, c) === true).map((e) => `${glyph(e)} ${esc(e.shortName)}`);
+    const list = entities.filter((e) => entityMatches(e, c) === true).map((e) => `<span style="white-space:nowrap">${glyph(e)} ${esc(e.shortName)}</span>`);
     return `<div class="codex-craft-cell"><span>${c.icon} <strong>${c.label}:</strong> ${list.join(', ') || '—'}</span></div>`;
   }).join('');
   return `

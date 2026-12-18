@@ -3,6 +3,9 @@
  * (inspirado en libros de bestiario pixel-art tipo Ice & Fire / Patchouli).
  */
 
+import { CODEX_ENTITIES } from '../data/codexEntities';
+import { glyphOf } from '../data/glyphs';
+
 type Palette = Record<string, string>;
 
 function createPixelCanvas(w: number, h: number, scale: number): {
@@ -116,6 +119,13 @@ function cached(key: string, builder: () => string): string {
   return val;
 }
 
+/** v0.28.0: el glifo de una ficha de prueba, dibujado píxel a píxel (el mismo que se ve en las salas). */
+function drawGlyph(c: ReturnType<typeof createPixelCanvas>, x: number, y: number, entityId: string, color: string): void {
+  const e = CODEX_ENTITIES.find((x) => x.id === entityId);
+  const g = e && glyphOf(e.symbol);
+  if (g) c.art(x, y, g.art, { '#': color });
+}
+
 /**
  * Ilustración de portada/índice: Atril con Códice + Cofre Sellado + 4 Glifos flotantes.
  */
@@ -138,40 +148,11 @@ export function getCodexCoverArt(): string {
     c.px(41, 22, '#23170f');
     c.outline('#23170f', ['#d7c6a1']);
 
-    // 4 Glifos alrededor como gemas pixeladas
-    // Chavín rombo (izq arriba)
-    c.art(8, 7, [
-      '...O...',
-      '..OOO..',
-      '.OOYOO.',
-      'OOYYYOO',
-      '.OOYOO.',
-      '..OOO..',
-      '...O...'
-    ], { O: '#b45309', Y: '#f59e0b' });
-
-    // Paracas triángulo (der arriba)
-    c.art(68, 7, [
-      '...T...',
-      '..TTT..',
-      '..TTT..',
-      '.TTCTT.',
-      '.TTCTT.',
-      'TTTTTTT'
-    ], { T: '#0f766e', C: '#2dd4bf' });
-
-    // Mochica círculo (izq abajo)
-    c.disc(11, 28, 3.5, '#be123c');
-    c.disc(11, 28, 2.2, '#fb7185');
-
-    // Inca estrella (der abajo)
-    c.art(68, 25, [
-      '...P...',
-      '..PPP..',
-      'PPPLPPP',
-      '..PPP..',
-      '...P...'
-    ], { P: '#7e22ce', L: '#c084fc' });
+    // v0.28.0: los 4 glifos de las culturas base
+    drawGlyph(c, 3, 2, 'chavin', '#b45309');
+    drawGlyph(c, 69, 2, 'paracas', '#0f766e');
+    drawGlyph(c, 3, 22, 'mochica', '#be123c');
+    drawGlyph(c, 69, 22, 'inca', '#7e22ce');
 
     return c.toDataUrl();
   });
@@ -348,17 +329,17 @@ export function getPuzzleMechanicsArt(): string {
 export function getBossSealsArt(): string {
   return cached('boss_seals', () => {
     const c = createPixelCanvas(92, 34, 3);
-    const orbs: [number, string, string][] = [
-      [13, '#2563eb', '#93c5fd'], // Eclipse
-      [35, '#059669', '#6ee7b7'], // Obsidiana
-      [57, '#ca8a04', '#fef08a'], // Aurora
-      [79, '#dc2626', '#fca5a5']  // Ceniza
+    // v0.28.0: la cultura de cada Guardián, con su glifo
+    const seals: [number, string, string, string][] = [
+      [13, 'chavin', '#b45309', '#fef3c7'],
+      [35, 'paracas', '#0f766e', '#ccfbf1'],
+      [57, 'mochica', '#be123c', '#ffe4e6'],
+      [79, 'inca', '#6b21a8', '#f3e8ff']
     ];
-    for (const [cx, dark, hi] of orbs) {
+    for (const [cx, id, dark, light] of seals) {
       c.rect(cx - 5, 28, 10, 2, '#d7c6a1');
-      c.disc(cx, 16, 8, dark);
-      c.disc(cx - 1, 15, 5.5, hi);
-      c.rect(cx - 2, 13, 2, 2, '#ffffff');
+      c.rect(cx - 8, 8, 16, 16, dark);
+      drawGlyph(c, cx - 6, 10, id, light);
     }
     c.outline('#23170f', ['#d7c6a1']);
     return c.toDataUrl();

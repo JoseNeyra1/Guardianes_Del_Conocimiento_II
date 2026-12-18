@@ -8,7 +8,7 @@ export function labelStyle(
   bg = '#110c15ee'
 ): Phaser.Types.GameObjects.Text.TextStyle {
   return {
-    fontFamily: 'Consolas, "Segoe UI", monospace',
+    fontFamily: 'Glifos, Consolas, "Segoe UI", monospace',
     fontSize,
     fontStyle: 'bold',
     color,

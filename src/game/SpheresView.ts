@@ -4,7 +4,7 @@ import { ARENA, SPHERE_R } from '../sim/boss/spheres';
 import type { SimBoss } from '../sim/boss/types';
 
 /** Etiqueta de un glifo en los minijuegos de los minijefes. */
-export const GLYPH_TEXT = { fontFamily: 'Segoe UI Symbol, sans-serif', fontSize: '14px', fontStyle: 'bold', backgroundColor: '#0f172add', padding: { x: 5, y: 2 } };
+export const GLYPH_TEXT = { fontFamily: 'Glifos, Segoe UI Symbol, sans-serif', fontSize: '14px', fontStyle: 'bold', backgroundColor: '#0f172add', padding: { x: 5, y: 2 } };
 
 /** v0.27.2 (antes en `TejedoraView`): las esferas que caen y la corriente que empuja hacia abajo. */
 export class SpheresView {

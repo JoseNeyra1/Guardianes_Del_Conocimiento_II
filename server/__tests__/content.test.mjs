@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ENTITY_COLUMNS, GLYPHS, LIMITS, PUBLISH_STATUS, PUZZLE_KINDS, cleanBlock, cleanEntity, cleanTags, entityParams } from '../content.mjs';
-import { CONTENT_LIMITS, GLYPHS as TS_GLYPHS } from '../../src/data/codexContent';
+import { ENTITY_COLUMNS, GLYPHS, LEGACY_GLYPHS, LIMITS, PUBLISH_STATUS, PUZZLE_KINDS, cleanBlock, cleanEntity, cleanTags, entityFromRow, entityKey, entityParams } from '../content.mjs';
+import { CONTENT_LIMITS, GLYPHS as TS_GLYPHS, entityKey as tsEntityKey } from '../../src/data/codexContent';
+import { LEGACY_GLYPHS as TS_LEGACY, glyphChar } from '../../src/data/glyphs';
 import { PUZZLE_FORMATS } from '../../src/rules/puzzleRules';
 
 /** v0.25.2: lo que el servidor acepta del editor de contenido. */
 describe('contenido del profesor (v0.25.2)', () => {
   it('las listas y los topes son los mismos que en el juego', () => {
     expect(GLYPHS).toEqual([...TS_GLYPHS]);
+    expect(LEGACY_GLYPHS).toEqual(TS_LEGACY);
+    for (const n of ['Cultura Paracas', 'paracas', 'La Cultura  Chavín', 'Túpac Amaru II', '']) expect(entityKey(n)).toBe(tsEntityKey(n));
     expect(LIMITS).toEqual({ ...CONTENT_LIMITS });
     expect([...PUZZLE_KINDS].sort()).toEqual(Object.keys(PUZZLE_FORMATS).sort());
   });
@@ -47,6 +50,13 @@ describe('contenido del profesor (v0.25.2)', () => {
       status: PUBLISH_STATUS
     });
     expect(cleanEntity({ name: 'X', symbol: '■' }).entity.status).toBe('borrador');
+  });
+
+  it('v0.28.0: un signo viejo se guarda y se lee como su glifo de la librería', () => {
+    expect(cleanEntity({ name: 'X', symbol: '◆' }).entity.symbol).toBe(glyphChar('felino'));
+    expect(entityFromRow({ symbol: '▲' }).symbol).toBe(glyphChar('candelabro'));
+    expect(entityFromRow({ symbol: glyphChar('maiz') }).symbol).toBe(glyphChar('maiz'));
+    expect(cleanEntity({ name: 'X', symbol: 'constructor' }).error).toMatch(/glifo/);
   });
 
   it('las etiquetas tienen tope y los parámetros calzan con las columnas', () => {

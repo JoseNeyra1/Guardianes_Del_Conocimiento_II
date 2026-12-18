@@ -73,7 +73,7 @@ export class AllyView {
     const cls = CLASS_BY_ID[hero.classId];
     this.tag = scene.add
       .text(sim.body.x, sim.body.y, `${cls.icon} ${hero.name}`, {
-        fontFamily: 'monospace',
+        fontFamily: 'Glifos, monospace',
         fontSize: '10px',
         color: '#e0f2fe',
         stroke: '#000000',

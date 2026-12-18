@@ -1,8 +1,14 @@
 import type { SimRoomLogic } from './types';
+import type { SimMatch } from '../../match/types';
 import { bossInteract, bossTaunter, spawnBoss, stepBoss } from '../../boss/bossSim';
 import { nearestPlayer, outOfPlay } from '../../player/playerSim';
 import { roomInteractionAt } from '../rooms';
 import { setDoorsLocked } from '../terrain';
+
+/** El jefe del piso. v0.27.0: los íconos de sus minijuegos salen de las fichas de la clase (o las de prueba). */
+export function spawnFloorBoss(match: SimMatch): void {
+  spawnBoss(match.world, match.dungeon.bossProfile, match.content ? { pool: match.content.entities, fill: match.content.review } : null);
+}
 
 /**
  * Sala del jefe: su arena, el jefe al entrar y las puertas cerradas hasta vencerlo. [E] usa la
@@ -11,7 +17,7 @@ import { setDoorsLocked } from '../terrain';
 export const BOSS_ROOM: SimRoomLogic = {
   layout: (room) => room.bossArena ?? null,
   enter(match, room) {
-    if (!room.cleared) spawnBoss(match.world, match.dungeon.bossProfile);
+    if (!room.cleared) spawnFloorBoss(match);
     setDoorsLocked(match.world, !room.cleared);
   },
   step(match, _room, dtMs) {

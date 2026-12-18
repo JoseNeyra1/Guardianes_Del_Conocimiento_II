@@ -15,6 +15,129 @@ Reglas para versionar:
 
 ---
 
+## [0.27.5] - 2026-12-18 — Jefe final, Forma 2: el Kuntur Solar
+
+### Agregado
+- **Transformación:** al bajar de 2400 tras el tercer umbral, el Amaru se parte en la lava y se alza el **Kuntur Solar**, el cóndor del Hanan Pacha (de 2400 a 0). Si superas el Reensamblaje, se transforma al instante y sigue vulnerable. Si lo fallas, el Amaru se rearma y se transforma cuando vuelves a bajarlo a 2400.
+- **Caldera de magma:** 6 charcos de magma que queman al pisarlos (daño y unos segundos de quemadura). El dash no quema.
+- **8 Nodos Térmicos:** pararse en uno protege del magma y ancla contra el viento. El dash sobre un nodo te lleva al nodo más cercano en la dirección en que apuntas, y ese nodo se enfría 3,2 s.
+- Tramo 4 (2400 → 1200): Vientos Ígneos que empujan hacia el magma, embestidas rasantes telegrafiadas y abanicos de plumas.
+- Tramo 5 (1200 → 600): tornados de fuego que cruzan la sala y embestidas dobles.
+- Tramo 6 (600 → 0, Ocaso de Inti): en el centro, espirales de plumas y pausas para enfriarse («¡es tu momento!»), mientras caen bolas de fuego marcadas por toda la arena.
+- Minijuego **Mareas de Magma con Vendaval** (1200, 15 s): 3 olas de fuego cruzan la sala en 4 carriles con glifos. Hay que quedarse en el carril de la cultura que se pide mientras el vendaval empuja de lado; los nodos anclan.
+- Minijuego **Renacimiento de Inti** (600, 16 s): la supernova quema todo el suelo salvo un anillo dorado que gira. Hay que apagar los 4 orbes en el orden del tiempo, a golpes o con disparos; uno fuera de orden los enciende de nuevo.
+- Fallar en la Forma 2 cura un 30 % de su vida (720), sin pasar el techo del umbral anterior.
+- La barra del jefe, los avisos, la pantalla de victoria y la Hoja Única del Códice nombran al Kuntur.
+
+### Cambiado
+- Ya no queda la cabeza del Amaru expuesta tras el tercer umbral: ahora viene la transformación.
+- El jefe final tiene 5 bloqueos: 80 %, 60 %, 40 %, 20 % y 10 %.
+
+## [0.27.4] - 2026-12-18 — Jefe final, Forma 1: el Amaru de Piedra
+
+### Agregado
+- Nuevo jefe final del piso IV: **el Amaru de Piedra**, una serpiente gólem. El jefe final tiene ahora 6000 de vida; esta Forma 1 baja hasta 2400 (la Forma 2, el Kuntur Solar, llega en la 0.27.5).
+  - La cabeza y la cola son indestructibles. Solo sus **3 segmentos** reciben daño (brillan en verde). Se puede golpear cualquiera, pero caen de a uno.
+  - Entra y sale por **6 Paqarinas**: 4 en los costados y 2 al norte.
+  - Tramo 1 (3 segmentos): se desliza en curvas lanzando rocas por los costados, y su cola golpea el suelo con una onda de agua en línea.
+  - Tramo 2 (2 segmentos): más rápido. Se mete en una Paqarina y embiste en línea recta desde otra, dejando charcos de barro que frenan.
+  - Tramo 3 (1 segmento): encadena embestidas desde los muros y hace brotar géiseres en cruz.
+  - No se aturde. Superar una prueba lo deja vulnerable 3 s (daño x2,25). Fallar lo cura un 50 % sin pasar el techo del umbral anterior: el segmento caído vuelve.
+- Minijuego **Derrumbe** (4800): caen rocas con glifos (su sombra avisa y hacen daño). Se agarran con [E] y se lanzan con [Clic]. Hay que lanzarle solo las que cumplen una condición doble (por ejemplo «de la COSTA O de nuestra era»). Una roca que no le da se parte y cae otra; el cuerpo del Amaru empuja las rocas del suelo.
+- Minijuego **Emboscada en las Paqarinas** (3600): el Amaru se esconde y asoman 4 cabezas con glifos en 4 de las 6 Paqarinas. Hay que golpearlas en el orden del tiempo que se pide (del más antiguo o del más reciente); una fuera de orden dispara desde su hueco y reinicia la secuencia.
+- Minijuego **Reensamblaje Hidráulico** (2400): el agua arrastra 3 piedras con reliquias hacia el centro. Hay que empujarlas a golpes o con disparos hasta el altar de la cultura de su reliquia (hay un altar de más); si una llega al centro, falla.
+- Por ahora, tras el último minijuego la cabeza queda expuesta hasta el final de la pelea.
+
+### Quitado
+- El Amaru viejo y sus 5 sellos (Tótems, Cuadrantes, Orbes y pilares, Polaridad y Piedra), con su arena y sus pruebas.
+- Los minijuegos viejos de los jefes de piso (4 Orbes y Cataclismo) y el jefe genérico que ya no usaba ningún piso.
+- Sus textos en el Códice: la hoja «Sellos Arcanos y Guardianes», la guía de los bloqueos y la Hoja Única ahora explican las pruebas de los jefes nuevos.
+
+## [0.27.3] - 2026-12-17 — El Inca de Obsidiana (y adiós a los jefes viejos)
+
+### Agregado
+- Cuarto minijefe: **El Inca de Obsidiana** (2160 de vida base), en la rotación de los pisos I a III.
+  - Fase 1 (100–75 %): levanta muros de piedra inca que chocan contigo y paran sus balas (se rompen a golpes, y los ataques en área les pegan más fuerte); lanza abanicos pesados y marca zonas de caída de rocas.
+  - Fase 2 (75–50 %): suma las Columnas de Fuego Telúrico, franjas que cruzan la sala, y arma laberintos de muros.
+  - Fase 3 (50–25 %): desde el centro proyecta un Haz Solar que gira hacia ti mientras caen meteoritos.
+  - Fase 4 (25–0 %): derriba los muros, los bordes se vuelven magma y encadena doble embestida con columnas de fuego.
+- Minijuego **Óptica con Escombros** (75 %): el Inca se cubre en un extremo y dispara abanicos cada 2 s. Hay que romper solo el escombro que tapa el prisma correcto y girar a golpes los 2 espejos para que la luz lo cruce. Romper el escombro de la trampa falla.
+- Minijuego **Láser de Barrido + Pilares** (50 %): desde el centro gira un haz que quema (con dash se cruza) y lanza anillos de balas lentas. Hay que golpear los 4 pilares del más antiguo al más reciente en 14 s; uno fuera de orden los enciende de nuevo. En el 25 % son dos haces opuestos.
+
+### Quitado
+- Los 3 jefes de piso de antes (Guardián del Cráneo, Arconte del Eclipse y Emperador de Obsidiana), con sus dibujos. Los pisos I a III rotan solo entre los 4 minijefes, sin repetir.
+- Los nombres de esos jefes en los biomas, en el selector de pisos y en la hoja del Códice sobre los bloqueos.
+
+## [0.27.2] - 2026-12-14 — Ai Apaec, el Decapitador
+
+### Agregado
+- Tercer minijefe: **Ai Apaec** (1840 de vida base), en la rotación de los pisos I a III. Pelea en dos posturas, cada una con su dibujo:
+  - **Cangrejo:** sus tenazas paran los golpes de frente, pero gira despacio: hay que rodearlo. Lanza olas de marea que golpean y empujan; con dash se atraviesan. Los ataques en área no se bloquean.
+  - **Guerrero:** se le puede pegar por todos lados. Persigue y corta en arco con el Tumi; si no alcanza, lanza un abanico.
+- Fases: alterna posturas (100–75 %); suma el Barrido de Tenazas de 180° (75–50 %); orbes que giran a su alrededor y doble embestida (50–25 %); frenesí casi sin pausas (25–0 %).
+- Minijuego **Órbita Escudo** (50 % y 25 %): 4 orbes giran alrededor del jefe mientras sigue atacando; hay que golpear solo el correcto. En el 25 %, golpear al jefe invierte el giro.
+- En el 75 % usa la Lluvia de Esferas con Empuje.
+
+### Cambiado
+- La Lluvia de Esferas es ahora un módulo aparte (simulación y vista), porque la usan dos jefes.
+
+## [0.27.1] - 2026-12-12 — La Tejedora de Paracas
+
+### Agregado
+- Segundo minijefe: **La Tejedora de Paracas** (1520 de vida base), en la rotación de los pisos I a III.
+  - Fase 1 (100–75 %): flota arriba, dispara agujas rápidas y tiende hilos que frenan al pisarlos.
+  - Fase 2 (75–50 %): Red Geométrica, triángulos o cruces de hilos que además cortan.
+  - Fase 3 (50–25 %): Oleadas de Telar, cortinas de agujas de lado a lado con un hueco.
+  - Fase 4 (25–0 %): los bordes de la arena se cubren de hilos que dañan y dispara en espiral lenta.
+- Los golpes, las balas, las bombas y los ataques en área cortan los hilos del suelo.
+- Minijuego **Lluvia de Esferas con Empuje** (75 %): 6 esferas en 2 oleadas con viento en contra; se rompen en el aire solo las que cumplen el criterio.
+- Minijuego **Mareas de Carriles** (50 % y 25 %): 3 cortinas cruzan la arena; hay que estar en el carril correcto y cruzarlas con dash. Cruzar caminando solo hace un rasguño. En cooperativo basta con que uno cruce bien. En el 25 % van más rápido y con agujas dirigidas.
+
+### Cambiado
+- El aviso de victoria dice «HA CAÍDO» (antes «DERROTADO», que no concordaba con la Tejedora).
+- Depuración: «Sala del jefe» cambia al jefe siguiente aunque ya estés en la sala.
+
+## [0.27.0] — alpha 0.27.0 — 2026-12-10
+
+Etapa 6, fase 1: reglas comunes de los minijefes, rotación de jefes y el primero de los 4 minijefes nuevos, **el Degollador de Chavín**.
+
+### Añadido
+- **Reglas comunes de los minijefes** (`BALANCE.miniBoss`):
+  - **vida:** la base del jefe × 1,05 por piso (piso I ×1,00, II ×1,05, III ×1,10), y en cooperativo un 10 % más por cada jugador de más;
+  - **umbrales** al 75 %, 50 % y 25 %, en pleno combate: el jefe no se va arriba y sigue atacando mientras se resuelve el minijuego;
+  - **acierto:** el escudo estalla, se limpian sus balas y el jefe queda vulnerable **3 s** con daño ×2,25;
+  - **fallo** (golpe equivocado o tiempo agotado): ataque de castigo (una onda grande alrededor del jefe y un anillo de balas), y el jefe se cura un **30 %**, sin pasar del techo del umbral anterior.
+- **Íconos de los minijuegos:** salen de las fichas activas (las de la clase o las de prueba). Si no alcanzan, se completan con las de repaso y después con las de prueba. La cultura del jefe aparece entre ellos el **75 %** de las veces.
+- **El Degollador de Chavín** (1200 de vida base; arte nuevo: felino de piedra con colmillos y serpientes en la cabeza):
+  - **fase 1:** acecha a media distancia, lanza abanicos de 3 huesos y hace una embestida telegrafiada;
+  - **fase 2:** suma el **Salto de Emboscada**: desaparece 1 s (no se le puede pegar), la marca de caída sigue al jugador y cae con una onda corta;
+  - **fase 3:** se encienden las **Cabezas Clavas** de las paredes: en cada pared brilla una cabeza y dispara un chorro horizontal;
+  - **fase 4:** encadena salto y embestida sin descanso.
+- **Minijuegos del Degollador:**
+  - **75 %, Torretas Alternas:** 4 cabezas (2 por pared) con un glifo cada una. Hay que destruir (3 golpes cada una) **solo** las de culturas que cumplen el criterio (Costa/Sierra, Norte/Sur, a.C./d.C.). Cada 2,5 s, en cada pared dispara 1 de sus 2 cabezas, al azar, y antes se ilumina. Romper una que no va falla el minijuego.
+  - **50 %, Pilares de Emboscada:** 3 o 4 pilares de periodos distintos. El jefe telegrafía y embiste al jugador; hay que pararse delante del pilar y esquivar, para que lo derribe en orden **del más antiguo al más reciente**. Uno fuera de orden levanta todos de nuevo.
+  - **25 %, Pilares con saltos:** lo mismo, con saltos de emboscada entre las embestidas.
+- **Depuración:** botón **«💀 Sala del jefe»**. Cada clic lleva a la sala del jefe con el siguiente de la rotación (empieza por los nuevos).
+
+### Cambiado
+- **Rotación de jefes:** los pisos I a III ya no tienen un jefe fijo. Rotan sin repetir en la misma partida (el orden sale de la semilla). Hasta la 0.27.3 conviven el Degollador y los 3 jefes de antes; el piso IV sigue con el jefe final.
+- La curación por fallo de **todos** los jefes ya no pasa del techo del umbral anterior.
+
+### Pruebas
+- `src/__tests__/miniBoss.test.ts` (10 pruebas):
+  - vida por piso y por jugador;
+  - rotación sin repetir;
+  - techo de la curación;
+  - Torretas: entre 1 y 3 válidas, y romper la equivocada falla;
+  - la cultura sale cerca del 75 % de las veces;
+  - Pilares en orden y reinicio;
+  - fichas del profesor;
+  - en la simulación: sigue atacando escudado, queda vulnerable 3 s, el tiempo agotado cura hasta el techo, y la embestida derriba el pilar que toca.
+- En el navegador: el Degollador en la sala del jefe, las Torretas al 75 %, los Pilares con las Cabezas Clavas al 50 % y el salto al 25 %.
+- Bots: `classBot` (pistolero) y `puzzleBot`, con 0 errores.
+
+---
+
 ## [0.26.4] — alpha 0.26.4 — 2026-12-10
 
 El Códice ya no crece fuera de la pantalla: el libro tiene un alto fijo, y una hoja que no cabe en una página sigue en la siguiente.

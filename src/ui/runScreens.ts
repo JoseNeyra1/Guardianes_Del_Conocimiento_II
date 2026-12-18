@@ -353,7 +353,7 @@ export function openForgePanel(run: RunState, act: ActFn, onChange: () => void, 
 // ===================== FIN DE RUN =====================
 export function openVictoryPanel(run: RunState, onNewRun: () => void): void {
   openGamePanel({
-    title: '🏆 ¡EL AMARU HA SIDO SELLADO!',
+    title: '🏆 ¡EL AMARU Y EL KUNTUR HAN CAÍDO!',
     closable: false,
     wide: true,
     render: (body) => {

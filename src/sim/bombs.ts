@@ -1,5 +1,5 @@
 import { BALANCE } from '../data/balanceConfig';
-import { bossOverlaps, damageBoss } from './boss/bossSim';
+import { bossOverlaps, bossAreaHit, damageBoss } from './boss/bossSim';
 import { damageEnemy, destroyEnemyBulletsInCircle } from './enemySim';
 import { emit } from './events';
 import { revealSecretDoor } from './room/terrain';
@@ -45,6 +45,7 @@ function explode(world: SimWorld, b: SimBomb): void {
     if (Math.hypot(e.body.x - x, e.body.y - y) <= r) damageEnemy(world, e, BALANCE.economy.bombDamage, x, y, BOMB_KNOCKBACK);
   }
   destroyEnemyBulletsInCircle(world, x, y, r);
+  bossAreaHit(world, x, y, r);
   if (world.boss && bossOverlaps(world, x, y, r - BOMB_BOSS_MARGIN)) damageBoss(world, BALANCE.economy.bombDamage);
   // Las bombas también derriban muros agrietados
   for (const d of world.terrain.doors) {

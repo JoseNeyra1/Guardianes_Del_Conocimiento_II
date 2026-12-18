@@ -19,6 +19,8 @@ export interface DebugActions {
   nextFloor: () => void;
   /** v0.18.6: a una sala de combate sin limpiar. */
   combatRoom: () => void;
+  /** v0.27.0: a la sala del jefe (cada clic, el jefe siguiente). */
+  bossRoom: () => void;
   /** v0.20.0: todas las hojas del Códice (Tier III). */
   codexPages: () => void;
   /** v0.22.3: a una sala de acertijo (cada clic, el formato siguiente). */
@@ -98,6 +100,7 @@ export function initDebugPanel(actions: DebugActions): void {
   makeButton('🚪 Abrir puertas', () => actions.openDoors());
   makeButton('⬇ Siguiente piso', () => actions.nextFloor());
   makeButton('⚔ Sala de combate', () => actions.combatRoom());
+  makeButton('💀 Sala del jefe', () => actions.bossRoom());
   makeButton('🧩 Sala de acertijo', () => actions.puzzleRoom());
   makeButton('📜 Todas las hojas', () => actions.codexPages());
   makeButton('💔 1 de vida', () => actions.lowHp(false));

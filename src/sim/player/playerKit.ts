@@ -81,7 +81,7 @@ export interface PlayerKitSim {
 }
 
 /** El jefe visto por las habilidades (solo en su sala). */
-function bossPort(world: () => SimWorld): BossPort {
+function bossPort(world: () => SimWorld, playerId: () => string): BossPort {
   return {
     alive: () => Boolean(bossAlive(world())),
     overlaps: (x, y, r) => bossOverlaps(world(), x, y, r),
@@ -98,8 +98,8 @@ function bossPort(world: () => SimWorld): BossPort {
     },
     damageMult: () => bossDamageMult(world()),
     destroyBulletsInCircle: (x, y, r) => destroyEnemyBulletsInCircle(world(), x, y, r),
-    carryingStone: () => bossCarryingStone(world()),
-    throwStone: (x, y, a) => bossThrowStone(world(), x, y, a),
+    carryingStone: () => bossCarryingStone(world(), playerId()),
+    throwStone: (x, y, a) => bossThrowStone(world(), playerId(), x, y, a),
     projectile: (x, y, r, damage) => {
       const before = world().boss?.state.hp ?? 0;
       const hit = bossProjectile(world(), x, y, r, damage);
@@ -110,7 +110,7 @@ function bossPort(world: () => SimWorld): BossPort {
 
 /** Contexto de las habilidades a partir de la partida (el mundo cambia al bajar de piso). */
 export function kitClassCtx(env: KitEnv, player: SimPlayer, aim: () => number): ClassCtx {
-  const boss = bossPort(() => env.world());
+  const boss = bossPort(() => env.world(), () => player.id);
   return {
     get world() {
       return env.world();

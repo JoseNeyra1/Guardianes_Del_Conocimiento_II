@@ -30,7 +30,7 @@ import {
   type SimPlayer,
   type SimWorld
 } from '../sim';
-import { revealEntireMap, type DungeonMap, type DungeonRoom, type MapSizePreset } from '../rules/dungeonGenerator';
+import { ROTATION_BOSS_IDS, revealEntireMap, type DungeonMap, type DungeonRoom, type MapSizePreset } from '../rules/dungeonGenerator';
 import { bindCodexContent, bindCodexRun, closePuzzleNoteModal, hideNoteBanner, isCodexOpen, isPuzzleNoteModalOpen } from '../ui/codexModal';
 import { isGeneratorModalOpen, makeIsaacStyleSeed, syncGeneratorModalFields, type GeneratorConfigRequest } from '../ui/generatorModal';
 import type { HudScene } from './HudScene';
@@ -444,6 +444,13 @@ export class PlayScene extends Phaser.Scene {
   /** v0.18.6: a una sala de combate del piso que siga con enemigos. */
   public debugCombatRoom(): void {
     this.debugOp({ op: 'combatRoom' });
+  }
+
+  /** v0.27.0: a la sala del jefe; cada clic, el jefe siguiente de la rotación (empieza por los nuevos). */
+  private debugBossIdx = 0;
+  public debugBossRoom(): void {
+    const boss = ROTATION_BOSS_IDS[this.debugBossIdx++ % ROTATION_BOSS_IDS.length];
+    this.debugOp({ op: 'bossRoom', boss });
   }
 
   /** v0.22.3: a una sala de acertijo; cada clic, el formato siguiente (los 9). */

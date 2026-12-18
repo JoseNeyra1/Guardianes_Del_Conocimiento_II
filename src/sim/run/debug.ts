@@ -1,7 +1,8 @@
 import { CODEX_PAGES } from '../../data/codexPages';
-import { FINAL_FLOOR, type MapSizePreset } from '../../rules/dungeonGenerator';
+import { FINAL_FLOOR, ROTATION_BOSS_IDS, bossProfileById, type BossArchetypeId, type MapSizePreset } from '../../rules/dungeonGenerator';
 import { grantXp } from '../../rules/progression';
-import { bossAlive, debugForceNextLock } from '../boss/bossSim';
+import { bossAlive, clearBoss, debugForceNextLock } from '../boss/bossSim';
+import { spawnFloorBoss } from '../room/logic/boss';
 import { killEnemy } from '../enemySim';
 import { applyMatchEvent, currentRoom, newRun, runOf, startFloor, type SimMatch } from '../match';
 import type { SimEvent } from '../events';
@@ -20,6 +21,8 @@ export type DebugOp =
   | { op: 'nextFloor' }
   /** v0.18.6: lleva al grupo a una sala de combate del piso que no esté limpia (con enemigos). */
   | { op: 'combatRoom' }
+  /** v0.27.0: lleva al grupo a la sala del jefe; con `boss`, ese jefe pasa a ser el del piso (si sigue en pie). */
+  | { op: 'bossRoom'; boss?: BossArchetypeId }
   /** v0.22.0: lleva al grupo a una sala de acertijo del piso (si se pide un formato, la sala pasa a ese formato). */
   | { op: 'puzzleRoom'; kind?: PuzzleKind }
   /** v0.20.0: el grupo recibe todas las hojas del Códice (todas las habilidades en Tier III). */
@@ -98,6 +101,25 @@ function runDebugOp(match: SimMatch, flow: MatchFlow, op: DebugOp, by?: string):
       room.discovered = true;
       goToRoom(match, flow, room.id, null);
       toast(match, '[DEBUG] A una sala de combate.');
+      return;
+    }
+    case 'bossRoom': {
+      const room = match.dungeon.rooms[match.dungeon.bossRoomId];
+      const here = room?.id === match.roomId;
+      if (!room || (here && (room.cleared || !op.boss || match.dungeon.bossProfile.isFinal))) {
+        toast(match, '[DEBUG] Ya estás en la sala del jefe.');
+        return;
+      }
+      if (op.boss && !room.cleared && !match.dungeon.bossProfile.isFinal) match.dungeon.bossProfile = bossProfileById(op.boss, match.floor);
+      // v0.27.1: ya en la sala, cambia al jefe siguiente sin salir
+      if (here) {
+        clearBoss(world);
+        spawnFloorBoss(match);
+      } else {
+        room.discovered = true;
+        goToRoom(match, flow, room.id, null);
+      }
+      toast(match, `[DEBUG] A la sala del jefe: ${match.dungeon.bossProfile.name}.`);
       return;
     }
     case 'puzzleRoom': {

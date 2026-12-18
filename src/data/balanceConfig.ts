@@ -562,12 +562,25 @@ export const BALANCE = {
     enemyClearance: 90
   },
 
+  /**
+   * v0.27.0: reglas comunes de los minijefes (pisos I a III). La vida sale de la base de cada jefe,
+   * sube un 5 % por piso y un 10 % por cada jugador de más en la sala.
+   */
+  miniBoss: {
+    floorHpGrowth: 0.05,
+    coopHpPerPlayer: 0.1,
+    vulnerableMs: 3000,
+    vulnerableMult: 2.25,
+    healRatioOnFail: 0.3,
+    /** Ataque de castigo al fallar un minijuego: onda alrededor del jefe. */
+    punishRadius: 210,
+    punishDamage: 24
+  },
+  /** v0.27.4: jefe final dual (6000; la Forma 1, el Amaru, baja hasta 2400). Falla: cura el 50 % con techo. */
   finalBoss: {
-    maxHp: 1500,
-    thresholds: [0.83, 0.66, 0.5, 0.33, 0.16],
-    healRatioOnFail: 0.08,
-    vulnerableMs: 6500,
-    failPunishDamage: 20
+    maxHp: 6000,
+    healRatioOnFail: 0.5,
+    vulnerableMs: 3000
   }
 };
 

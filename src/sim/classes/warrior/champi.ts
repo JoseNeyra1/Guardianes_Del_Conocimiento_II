@@ -63,7 +63,7 @@ export function champiPrimary(kit: WarriorKitSim, angle: number): void {
     const b = world.boss;
     const hpBefore = b?.state.hp ?? 0;
     const { damage } = champiDamage(base, b ? Math.hypot(b.body.x - x, b.body.y - y) : 0);
-    bossSwordArc(world, hitX, hitY, C.radius * 0.75, damage);
+    bossSwordArc(world, hitX, hitY, C.radius * 0.75, damage, { x, y });
     if ((world.boss?.state.hp ?? 0) < hpBefore) gainManaOnSwordHit(env.run());
   }
 }

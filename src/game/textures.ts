@@ -893,74 +893,216 @@ function generateCharactersAndEnemiesPixelArt(scene: Phaser.Scene): void {
 }
 
 /* ============================================================================
- * 6. LOS 3 JEFES DE PISO EN PIXEL ART DETALLADO (48x48 -> 96x96)
+ * 6. LOS 4 MINIJEFES EN PIXEL ART DETALLADO (48x48 -> 96x96)
  * ============================================================================ */
 function generateBossesPixelArt(scene: Phaser.Scene): void {
-  const skull = new PixelCanvas(48, 48, 2);
-  skull.ellipse(24, 42, 16, 4.5, SHAD, true);
-  skull.disc(24, 28, 14, '#7f1d1d');
-  skull.rect(11, 24, 26, 16, '#991b1b');
-  skull.frame(11, 24, 26, 16, '#f59e0b');
-  skull.vline(19, 24, 39, '#facc15');
-  skull.vline(28, 24, 39, '#facc15');
-  skull.rect(7, 20, 8, 6, '#b91c1c');
-  skull.hline(7, 14, 20, '#facc15');
-  skull.rect(33, 20, 8, 6, '#b91c1c');
-  skull.hline(33, 40, 20, '#facc15');
-  skull.disc(24, 16, 10, '#cbd5e1');
-  skull.disc(23, 14, 8, '#f8fafc');
-  skull.rect(19, 22, 10, 6, '#e2e8f0');
-  skull.rect(19, 15, 4, 4, OUT);
-  skull.rect(25, 15, 4, 4, OUT);
-  skull.rect(20, 16, 2, 2, '#ef4444');
-  skull.rect(26, 16, 2, 2, '#ef4444');
-  skull.vline(21, 24, 27, OUT);
-  skull.vline(24, 24, 27, OUT);
-  skull.vline(27, 24, 27, OUT);
-  skull.outline(OUT, [SHAD]);
-  skull.commit(scene, 'boss_skull');
-
-  const eclipse = new PixelCanvas(48, 48, 2);
-  eclipse.ellipse(24, 42, 16, 4.5, SHAD, true);
-  eclipse.disc(24, 13, 11, '#60a5fa');
-  eclipse.disc(24, 10, 8, '#000000');
-  for (let y = 0; y < 22; y++) {
-    for (let x = 0; x < 48; x++) {
-      if (eclipse.getPx(x, y) === '#000000') eclipse.px(x, y, null);
-    }
+  // v0.27.0: el Degollador de Chavín: felino de piedra con colmillos y serpientes en la cabeza
+  const jag = new PixelCanvas(48, 48, 2);
+  jag.ellipse(24, 43, 17, 4.5, SHAD, true);
+  // cola enroscada
+  for (let i = 0; i < 9; i++) jag.px(36 + Math.round(Math.sin(i * 0.7) * 2) + Math.floor(i / 3), 30 - i, '#b45309');
+  // patas
+  jag.rect(12, 34, 5, 7, '#92400e');
+  jag.rect(31, 34, 5, 7, '#92400e');
+  jag.rect(11, 40, 7, 2, '#f8fafc');
+  jag.rect(30, 40, 7, 2, '#f8fafc');
+  // cuerpo con manchas
+  jag.ellipse(24, 31, 14, 9, '#d97706');
+  jag.ellipse(24, 33, 9, 5, '#fbbf24');
+  for (const [x, y] of [[15, 28], [19, 25], [30, 26], [33, 30], [17, 34], [29, 35], [24, 27]] as const) {
+    jag.disc(x, y, 1.6, '#451a03');
+    jag.px(x, y, '#d97706');
   }
-  eclipse.rect(12, 21, 24, 18, '#1e3a8a');
-  eclipse.frame(12, 21, 24, 18, '#93c5fd');
-  eclipse.disc(11, 23, 5, '#1d4ed8');
-  eclipse.disc(37, 23, 5, '#1d4ed8');
-  eclipse.disc(24, 18, 6.5, '#2563eb');
-  eclipse.rect(21, 17, 6, 3, '#0f172a');
-  eclipse.px(22, 18, '#38bdf8');
-  eclipse.px(25, 18, '#38bdf8');
-  eclipse.disc(24, 28, 4.5, '#facc15');
-  eclipse.disc(24, 28, 2.5, '#e0f2fe');
-  eclipse.outline(OUT, [SHAD]);
-  eclipse.commit(scene, 'boss_eclipse');
+  // cabeza
+  jag.disc(15, 9, 3.5, '#92400e');
+  jag.disc(33, 9, 3.5, '#92400e');
+  jag.px(15, 9, '#fda4af');
+  jag.px(33, 9, '#fda4af');
+  jag.disc(24, 16, 10, '#d97706');
+  jag.ellipse(24, 21, 6, 4, '#fef3c7');
+  // ojos de piedra (estilo Chavín: pupila arriba)
+  jag.rect(17, 12, 5, 4, '#fde047');
+  jag.rect(26, 12, 5, 4, '#fde047');
+  jag.rect(18, 12, 2, 2, OUT);
+  jag.rect(28, 12, 2, 2, OUT);
+  jag.rect(22, 19, 4, 2, '#1c1917');
+  // colmillos
+  jag.vline(20, 22, 27, '#ffffff');
+  jag.vline(21, 22, 26, '#e2e8f0');
+  jag.vline(28, 22, 27, '#ffffff');
+  jag.vline(27, 22, 26, '#e2e8f0');
+  jag.hline(19, 29, 22, '#7f1d1d');
+  // serpientes de piedra en la cabeza
+  for (const sx of [14, 20, 28, 34]) {
+    jag.px(sx, 5, '#57534e');
+    jag.px(sx + 1, 4, '#78716c');
+    jag.px(sx + 2, 5, '#57534e');
+    jag.px(sx + 3, 4, '#a8a29e');
+  }
+  jag.hline(16, 32, 7, '#78716c');
+  jag.outline(OUT, [SHAD]);
+  jag.commit(scene, 'boss_degollador');
 
-  const obs = new PixelCanvas(48, 48, 2);
-  obs.ellipse(24, 42, 17, 5, SHAD, true);
-  obs.rect(11, 6, 4, 10, '#facc15');
-  obs.rect(33, 6, 4, 10, '#facc15');
-  obs.rect(15, 10, 18, 5, '#eab308');
-  obs.rect(9, 19, 30, 20, '#292524');
-  obs.frame(9, 19, 30, 20, '#57534e');
-  obs.disc(10, 22, 6, '#1c1917');
-  obs.disc(38, 22, 6, '#1c1917');
-  obs.rect(18, 13, 12, 9, '#1c1917');
-  obs.frame(18, 13, 12, 9, '#f59e0b');
-  obs.rect(20, 16, 3, 2, '#f97316');
-  obs.rect(25, 16, 3, 2, '#f97316');
-  obs.vline(24, 22, 36, '#f97316');
-  obs.hline(16, 32, 27, '#f97316');
-  obs.hline(19, 29, 32, '#facc15');
-  obs.px(24, 27, '#fef9c3');
-  obs.outline(OUT, [SHAD]);
-  obs.commit(scene, 'boss_obsidian');
+  // v0.27.3: el Inca de Obsidiana: armadura negra con vetas de fuego, mascaipacha roja, disco solar y cetro
+  const inca = new PixelCanvas(48, 48, 2);
+  inca.ellipse(24, 44, 14, 2.5, SHAD, true);
+  // capa
+  inca.ellipse(24, 33, 15, 11, '#7f1d1d');
+  inca.ellipse(24, 33, 13, 9.5, '#b91c1c');
+  // cuerpo de obsidiana con tocapus dorados
+  inca.rect(15, 22, 18, 19, '#1c1917');
+  inca.rect(16, 23, 16, 17, '#292524');
+  for (let y = 25; y < 39; y += 5) for (let x = 17; x < 31; x += 5) inca.rect(x, y, 3, 3, (x + y) % 2 ? '#facc15' : '#ea580c');
+  inca.vline(24, 23, 39, '#f97316');
+  inca.rect(14, 22, 4, 5, '#facc15');
+  inca.rect(30, 22, 4, 5, '#facc15');
+  // cetro con disco solar
+  inca.vline(39, 10, 40, '#a16207');
+  inca.disc(39, 9, 5, '#facc15');
+  inca.disc(39, 9, 2.5, '#fde68a');
+  for (let k = 0; k < 8; k++) inca.px(39 + Math.round(Math.cos((k * Math.PI) / 4) * 7), 9 + Math.round(Math.sin((k * Math.PI) / 4) * 7), '#fbbf24');
+  inca.rect(34, 26, 6, 3, '#a8734a');
+  // cabeza: piel, orejeras de oro, mascaipacha (borla roja) y pluma
+  inca.ellipse(24, 15, 6.5, 7, '#a8734a');
+  inca.disc(17, 16, 2.4, '#facc15');
+  inca.disc(31, 16, 2.4, '#facc15');
+  inca.rect(17, 7, 14, 3, '#facc15');
+  inca.hline(17, 30, 8, '#b45309');
+  inca.rect(20, 10, 8, 3, '#dc2626');
+  for (const x of [20, 22, 24, 26]) inca.vline(x, 10, 13, '#991b1b');
+  inca.vline(24, 1, 6, '#f8fafc');
+  inca.rect(23, 1, 3, 2, '#1c1917');
+  for (const x of [21, 27]) {
+    inca.rect(x, 15, 2, 2, '#1c1917');
+    inca.px(x, 15, '#fde047');
+  }
+  inca.hline(22, 27, 19, '#7c2d12');
+  inca.outline(OUT, [SHAD]);
+  inca.commit(scene, 'boss_inca');
+
+  // v0.27.2: Ai Apaec. Cabeza mochica (colmillos, orejeras y tocado dorado), común a las dos posturas
+  const apaecHead = (c: PixelCanvas, y: number) => {
+    c.ellipse(24, y, 8, 7, '#c2703d');
+    c.disc(15, y + 1, 2.6, '#facc15');
+    c.disc(33, y + 1, 2.6, '#facc15');
+    // Tocado en media luna (como un tumi)
+    c.ellipse(24, y - 9, 11, 4.5, '#facc15');
+    c.rect(17, y - 8, 14, 4, '#b45309');
+    c.hline(17, 30, y - 6, '#fde68a');
+    c.rect(22, y - 13, 4, 4, '#dc2626');
+    for (const x of [20, 28]) {
+      c.disc(x, y - 1, 2.2, '#f8fafc');
+      c.rect(x, y - 1, 1, 1, OUT);
+    }
+    c.rect(23, y, 2, 3, '#9a4f24');
+    c.rect(19, y + 3, 10, 3, '#7f1d1d');
+    for (const x of [19, 22, 25, 28]) c.vline(x, y + 3, y + 4, '#f8fafc');
+  };
+  // Postura de Cangrejo: caparazón rojo, patas y dos tenazas enormes
+  const crab = new PixelCanvas(48, 48, 2);
+  crab.ellipse(24, 44, 17, 2.5, SHAD, true);
+  for (const [x0, x1] of [[10, 3], [12, 6], [37, 44], [35, 41]] as const) {
+    crab.rect(Math.min(x0, x1), 35, Math.abs(x0 - x1) + 1, 2, '#9a3412');
+    crab.vline(x1, 36, 42, '#9a3412');
+  }
+  crab.ellipse(24, 33, 17, 9, '#9a3412');
+  crab.ellipse(24, 32, 15, 7.5, '#ea580c');
+  for (const [x, y] of [[13, 32], [18, 36], [24, 38], [30, 36], [35, 32]] as const) crab.disc(x, y, 1.5, '#fdba74');
+  for (const x of [6, 42]) {
+    crab.ellipse(x, 21, 5.5, 7.5, '#9a3412');
+    crab.ellipse(x, 21, 4.2, 6, '#f97316');
+    crab.vline(x, 12, 20, OUT);
+    crab.rect(x - 1, 27, 3, 6, '#9a3412');
+  }
+  apaecHead(crab, 20);
+  crab.outline(OUT, [SHAD]);
+  crab.commit(scene, 'boss_apaec_cangrejo');
+  // Postura de Guerrero: de pie, túnica con cinturón de serpientes y el Tumi en la mano
+  const war = new PixelCanvas(48, 48, 2);
+  war.ellipse(24, 44, 11, 2.5, SHAD, true);
+  war.rect(18, 37, 4, 7, '#c2703d');
+  war.rect(26, 37, 4, 7, '#c2703d');
+  war.rect(16, 25, 16, 13, '#b91c1c');
+  for (const x of [17, 21, 25, 29]) war.rect(x, 34, 2, 3, '#facc15');
+  war.rect(14, 30, 20, 2, '#facc15');
+  war.disc(13, 31, 1.8, '#16a34a');
+  war.disc(35, 31, 1.8, '#16a34a');
+  war.rect(11, 25, 5, 3, '#c2703d');
+  war.rect(32, 25, 7, 3, '#c2703d');
+  // Tumi: mango y hoja en media luna
+  war.rect(39, 18, 2, 14, '#facc15');
+  war.hline(35, 45, 12, '#f8fafc');
+  war.hline(35, 45, 13, '#e2e8f0');
+  war.hline(35, 45, 14, '#e2e8f0');
+  war.hline(36, 44, 15, '#e2e8f0');
+  war.hline(37, 43, 16, '#94a3b8');
+  war.hline(38, 42, 17, '#94a3b8');
+  apaecHead(war, 18);
+  war.outline(OUT, [SHAD]);
+  war.commit(scene, 'boss_apaec_guerrero');
+
+  // v0.27.1: la Tejedora de Paracas: figura de manto bordado, ojos grandes y hilos que cuelgan
+  const tej = new PixelCanvas(48, 48, 2);
+  tej.ellipse(24, 44, 11, 2.5, SHAD, true);
+  // manto abierto como alas
+  tej.ellipse(24, 27, 20, 11, '#9f1239');
+  tej.ellipse(24, 26, 18, 9, '#be123c');
+  for (let i = 0; i < 9; i++) {
+    const x = 6 + i * 4;
+    tej.rect(x, 30 + (i % 2), 3, 3, ['#facc15', '#2dd4bf', '#f472b6'][i % 3]);
+    tej.vline(x + 1, 35, 38 + (i % 3) * 2, '#fbcfe8');
+  }
+  for (const [x, y] of [[9, 24], [14, 21], [34, 21], [39, 24]] as const) {
+    tej.disc(x, y, 1.8, '#facc15');
+    tej.px(x, y, '#881337');
+  }
+  // cuerpo y faja
+  tej.rect(19, 22, 10, 17, '#4c0519');
+  tej.rect(19, 29, 10, 2, '#2dd4bf');
+  for (const x of [20, 23, 26]) tej.rect(x, 33, 2, 2, '#facc15');
+  // manos con agujas
+  tej.rect(4, 26, 3, 3, '#d6a26a');
+  tej.rect(41, 26, 3, 3, '#d6a26a');
+  tej.vline(5, 17, 25, '#f8fafc');
+  tej.vline(42, 17, 25, '#f8fafc');
+  // cabeza alargada (estilo Paracas) con tocado y ojos redondos
+  tej.ellipse(24, 14, 7, 9, '#d6a26a');
+  tej.rect(17, 6, 14, 4, '#be123c');
+  tej.hline(17, 30, 8, '#facc15');
+  tej.rect(22, 2, 4, 4, '#facc15');
+  tej.disc(21, 14, 2.6, '#f8fafc');
+  tej.disc(27, 14, 2.6, '#f8fafc');
+  tej.rect(21, 14, 1, 1, OUT);
+  tej.rect(27, 14, 1, 1, OUT);
+  tej.hline(22, 26, 19, '#7f1d1d');
+  tej.outline(OUT, [SHAD]);
+  tej.commit(scene, 'boss_tejedora');
+
+  // v0.27.0: Cabeza Clava (cabeza de piedra empotrada en el muro: torretas y chorros)
+  const clava = new PixelCanvas(22, 22, 2);
+  clava.disc(11, 11, 9, '#78716c');
+  clava.disc(10, 10, 7, '#a8a29e');
+  clava.rect(5, 7, 5, 3, '#f5f5f4');
+  clava.rect(12, 7, 5, 3, '#f5f5f4');
+  clava.rect(6, 7, 2, 2, OUT);
+  clava.rect(14, 7, 2, 2, OUT);
+  clava.rect(7, 13, 8, 3, '#44403c');
+  clava.vline(8, 13, 16, '#f5f5f4');
+  clava.vline(13, 13, 16, '#f5f5f4');
+  clava.hline(4, 18, 3, '#57534e');
+  clava.outline(OUT);
+  clava.commit(scene, 'clava_head');
+
+  // v0.27.0: pilar de los Pilares de Emboscada
+  const pil = new PixelCanvas(24, 40, 2);
+  pil.ellipse(12, 37, 10, 2.5, SHAD, true);
+  pil.rect(4, 6, 16, 30, '#78716c');
+  pil.rect(6, 6, 4, 30, '#a8a29e');
+  pil.rect(2, 3, 20, 4, '#57534e');
+  pil.rect(2, 33, 20, 3, '#57534e');
+  for (const y of [13, 21, 29]) pil.hline(4, 19, y, '#57534e');
+  pil.outline(OUT, [SHAD]);
+  pil.commit(scene, 'boss_pillar');
 }
 
 /* ============================================================================

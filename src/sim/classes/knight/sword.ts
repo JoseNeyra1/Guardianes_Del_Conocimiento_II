@@ -44,7 +44,7 @@ export function swordPrimary(kit: KnightKitSim, angle: number): void {
   if (env.roomKind() === 'PUZZLE') env.puzzleSwordHit(swing.hitX, swing.hitY, 46);
   if (env.roomKind() === 'BOSS') {
     const hpBefore = world.boss?.state.hp ?? 0;
-    bossSwordArc(world, swing.hitX, swing.hitY, swing.radius * 0.75, swing.damage);
+    bossSwordArc(world, swing.hitX, swing.hitY, swing.radius * 0.75, swing.damage, p.body);
     if ((world.boss?.state.hp ?? 0) < hpBefore) gainManaOnSwordHit(env.run());
   }
 }

@@ -53,6 +53,7 @@ export function startGame(): void {
     openDoors: withPlay((p) => p.debugOpenDoors()),
     nextFloor: withPlay((p) => p.debugNextFloor()),
     combatRoom: withPlay((p) => p.debugCombatRoom()),
+    bossRoom: withPlay((p) => p.debugBossRoom()),
     codexPages: withPlay((p) => p.debugCodexPages()),
     puzzleRoom: withPlay((p) => p.debugPuzzleRoom()),
     lowHp: (all) => withPlay((p) => p.debugLowHp(all))()

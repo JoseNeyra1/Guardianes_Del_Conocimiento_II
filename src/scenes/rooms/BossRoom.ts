@@ -43,7 +43,7 @@ export const BossRoom: RoomHandler = {
     const boss = ctx.dungeon.bossProfile;
     return {
       title: `💀 ${boss.name} — ${room.bossArena?.name ?? 'Santuario'}`,
-      subtitle: `${boss.title} · ${boss.isFinal ? '5 bloqueos (83·66·50·33·16%)' : 'Bloqueos en 75%, 50% y 25%'}`
+      subtitle: `${boss.title} · ${boss.isFinal ? 'Bloqueos en 80%, 60%, 40%, 20% y 10%' : 'Bloqueos en 75%, 50% y 25%'}`
     };
   }
 };
@@ -67,14 +67,14 @@ export function showBossCleared(ev: Extract<SimEvent, { type: 'bossCleared' }>, 
   ctx.showXpGain(ev.xp, grant, p.x, p.y - 30);
 
   if (ev.final) {
-    ctx.showToast('🏆 ¡EL AMARU HA SIDO SELLADO! Fin de la run.');
+    ctx.showToast('🏆 ¡EL KUNTUR SOLAR HA CAÍDO! Fin de la run.');
     ctx.syncHud();
     return;
   }
 
   spawnTrapdoorAndBanner(ctx);
   ctx.showToast(
-    `🏆 ¡${dungeon.bossProfile.name.toUpperCase()} DERROTADO! Baja por la Trampilla [E] al campamento del Piso ${floor + 1}.`
+    `🏆 ¡${dungeon.bossProfile.name.toUpperCase()} HA CAÍDO! Baja por la Trampilla [E] al campamento del Piso ${floor + 1}.`
   );
   ctx.syncHud();
 }
@@ -101,7 +101,7 @@ function spawnTrapdoorAndBanner(ctx: RoomCtx): void {
     .text(
       ROOM_CENTER_X,
       ROOM_CENTER_Y - 52,
-      `🏆 ¡${ctx.dungeon.bossProfile.name.toUpperCase()} DERROTADO!\nUsa la Trampilla [E] para bajar al siguiente piso${DEBUG_MODE ? ' o [N] para otra semilla' : ''}`,
+      `🏆 ¡${ctx.dungeon.bossProfile.name.toUpperCase()} HA CAÍDO!\nUsa la Trampilla [E] para bajar al siguiente piso${DEBUG_MODE ? ' o [N] para otra semilla' : ''}`,
       { ...labelStyle('#fde047', { x: 14, y: 8 }, '14px', '#140e1aee'), align: 'center' }
     )
     .setOrigin(0.5)

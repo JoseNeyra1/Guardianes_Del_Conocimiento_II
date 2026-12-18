@@ -13,6 +13,7 @@ export function generateV06Textures(scene: Phaser.Scene): void {
   generateWolf(scene);
   generateCrow(scene);
   generateAmaru(scene);
+  generateKuntur(scene);
   generatePickupsAndConsumables(scene);
   generateFinalBossProps(scene);
   generateHubProps(scene);
@@ -85,38 +86,99 @@ function generateCrow(scene: Phaser.Scene): void {
   fb.commit(scene, 'bullet_crow');
 }
 
+/** v0.27.4: el Amaru de Piedra: cabeza de serpiente gólem, segmentos de sillar con vetas de agua y cola. */
 function generateAmaru(scene: Phaser.Scene): void {
-  const a = new PixelCanvas(56, 52, 2);
-  a.ellipse(28, 47, 20, 4.5, SHAD, true);
-  // Anillos del cuerpo de serpiente
-  const coil = [
-    [14, 38, 8],
-    [26, 40, 9],
-    [39, 37, 8],
-    [44, 28, 7],
-    [36, 21, 7]
-  ];
-  for (const [x, y, r] of coil) {
-    a.disc(x, y, r, '#3f6212');
-    a.disc(x - 1, y - 1, r - 2, '#65a30d');
-    a.hline(x - r + 2, x + r - 2, y, '#facc15');
-  }
-  // Cabeza con penacho
-  a.disc(24, 16, 10, '#4d7c0f');
-  a.disc(23, 15, 8, '#84cc16');
-  a.rect(15, 18, 18, 5, '#3f6212');
-  a.rect(18, 11, 4, 3, OUT);
-  a.rect(26, 11, 4, 3, OUT);
-  a.px(19, 12, '#ef4444');
-  a.px(27, 12, '#ef4444');
-  a.vline(22, 22, 25, '#fef3c7');
-  a.vline(26, 22, 25, '#fef3c7');
-  for (let i = 0; i < 5; i++) {
-    a.vline(16 + i * 4, 2 + (i % 2), 6, i % 2 === 0 ? '#f59e0b' : '#38bdf8');
-  }
-  a.hline(15, 33, 6, '#facc15');
+  const STONE = '#78716c';
+  const STONE_D = '#44403c';
+  const STONE_L = '#a8a29e';
+  const WATER = '#38bdf8';
+  // Cabeza (vista de arriba, mirando hacia abajo)
+  const a = new PixelCanvas(44, 44, 2);
+  a.ellipse(22, 40, 16, 3, SHAD, true);
+  a.ellipse(22, 20, 17, 16, STONE_D);
+  a.ellipse(22, 19, 15, 14, STONE);
+  a.ellipse(22, 27, 11, 9, STONE_D);
+  a.ellipse(22, 26, 10, 7.5, STONE_L);
+  // Placas talladas y escalonado andino en la frente
+  a.hline(12, 32, 12, STONE_D);
+  a.hline(14, 30, 9, STONE_D);
+  for (const x of [15, 19, 23, 27]) a.rect(x, 5, 3, 3, '#57534e');
+  a.vline(22, 4, 16, WATER);
+  a.vline(13, 14, 20, WATER);
+  a.vline(31, 14, 20, WATER);
+  // Ojos de lima y colmillos
+  a.rect(13, 16, 5, 4, OUT);
+  a.rect(26, 16, 5, 4, OUT);
+  a.rect(14, 17, 3, 2, '#a3e635');
+  a.rect(27, 17, 3, 2, '#a3e635');
+  a.hline(16, 28, 31, OUT);
+  a.vline(17, 31, 35, '#fef3c7');
+  a.vline(27, 31, 35, '#fef3c7');
   a.outline(OUT, [SHAD]);
   a.commit(scene, 'boss_amaru');
+
+  // Segmento: sillar redondo con anillo de agua
+  const s = new PixelCanvas(32, 32, 2);
+  s.ellipse(16, 29, 12, 2.5, SHAD, true);
+  s.disc(16, 15, 13, STONE_D);
+  s.disc(16, 14, 11.5, STONE);
+  s.disc(14, 12, 5, STONE_L);
+  s.hline(5, 27, 15, STONE_D);
+  s.vline(16, 3, 26, STONE_D);
+  s.disc(16, 15, 4, WATER);
+  s.disc(16, 15, 2, '#e0f2fe');
+  s.outline(OUT, [SHAD]);
+  s.commit(scene, 'amaru_seg');
+
+  // Cola: punta de piedra con escamas
+  const t = new PixelCanvas(26, 26, 2);
+  t.ellipse(13, 23, 9, 2, SHAD, true);
+  t.disc(13, 12, 10, STONE_D);
+  t.disc(13, 11, 8.5, STONE);
+  t.disc(11, 9, 3.5, STONE_L);
+  for (const [x, y] of [[9, 14], [13, 16], [17, 14], [13, 11]]) t.rect(x - 1, y - 1, 3, 2, '#57534e');
+  t.disc(13, 12, 2, WATER);
+  t.outline(OUT, [SHAD]);
+  t.commit(scene, 'amaru_tail');
+}
+
+/** v0.27.5: el Kuntur Solar (cóndor de fuego, visto desde arriba con las alas abiertas). */
+function generateKuntur(scene: Phaser.Scene): void {
+  const BLACK = '#1c1917';
+  const DARK = '#292524';
+  const WHITE = '#e7e5e4';
+  const FIRE = '#f97316';
+  const GOLD = '#facc15';
+  const k = new PixelCanvas(64, 48, 2);
+  k.ellipse(32, 44, 22, 3, SHAD, true);
+  for (const side of [-1, 1]) {
+    for (let d = 0; d <= 25; d++) {
+      const x = 32 + side * (5 + d);
+      const top = Math.round(17 + d * 0.18);
+      const bottom = Math.round(31 - d * 0.22);
+      k.vline(x, top, bottom, DARK);
+      // Banda blanca de las alas del cóndor
+      if (d >= 3 && d <= 18) k.vline(x, top + 2, top + 4, WHITE);
+      // Plumas primarias encendidas
+      if (d >= 17 && d % 2 === 0) k.vline(x, bottom, bottom + 4, d >= 22 ? GOLD : FIRE);
+      if (d >= 20) k.px(x, top, FIRE);
+    }
+  }
+  // Cola en abanico con puntas de fuego
+  k.ellipse(32, 36, 6, 5, DARK);
+  for (const x of [28, 30, 32, 34, 36]) k.vline(x, 39, 42, x === 32 ? GOLD : FIRE);
+  // Cuerpo, collar blanco y cabeza
+  k.ellipse(32, 25, 6.5, 10, BLACK);
+  k.ellipse(32, 17, 6, 2.5, '#f5f5f4');
+  k.disc(32, 12, 3.6, '#ef4444');
+  k.px(31, 11, OUT);
+  k.px(33, 11, OUT);
+  k.rect(31, 7, 3, 3, GOLD);
+  // Disco solar en el pecho
+  k.disc(32, 26, 3, GOLD);
+  k.disc(32, 26, 1.5, '#fef3c7');
+  k.outline(OUT, [SHAD]);
+  k.commit(scene, 'boss_kuntur');
 }
 
 function generatePickupsAndConsumables(scene: Phaser.Scene): void {

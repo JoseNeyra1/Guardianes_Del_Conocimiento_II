@@ -2,6 +2,9 @@ import { BTN, wasPressed, type PlayerCommand } from '../commands';
 import { emit } from '../events';
 import { moveBody, type Bounds, type Rect, type SimBody, type SimGeometry } from '../physics';
 import type { SimWorld } from '../world';
+import { addBossPush, bossSlowAt } from '../boss/fields';
+import { NODE_CD_MS, nodeDashTarget } from '../boss/kuntur';
+import { solidWalls } from '../boss/inca';
 import { PLAYER_TIMING, createPlayerState, startDash, tickPlayerTimers, type PlayerId, type PlayerState } from './state';
 
 /**
@@ -125,15 +128,30 @@ export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dt
   p.lastSeq = cmd.seq;
   if (fresh && wasPressed(cmd, BTN.dash) && startDash(s, cmd.moveX, cmd.moveY)) {
     emit(world.events, { type: 'playerDashed', id: p.id, x: body.x, y: body.y });
+    // v0.27.5: sobre un Nodo Térmico, el dash salta al nodo más cercano hacia donde apuntas
+    const jump = world.boss && !world.boss.defeated ? nodeDashTarget(world.boss, body.x, body.y, body.r, s.dashDirX, s.dashDirY) : null;
+    if (jump && world.boss) {
+      const to = world.boss.nodes[jump.to];
+      world.boss.nodes[jump.from].cdMs = NODE_CD_MS;
+      body.x = to.x;
+      body.y = to.y;
+      p.prevX = to.x;
+      p.prevY = to.y;
+      s.dashActiveMs = 0;
+      emit(world.events, { type: 'playerDashed', id: p.id, x: to.x, y: to.y });
+    }
   }
 
   const move = opts.movement;
+  // v0.27.1: la corriente y las olas del jefe empujan al que no está en un dash ni en el aire
+  let pushed = false;
   if (move.mode === 'forzado' || move.mode === 'aire') {
     body.vx = move.vx;
     body.vy = move.vy;
   } else if (move.mode === 'bloqueado') {
     body.vx = 0;
     body.vy = 0;
+    pushed = true;
   } else if (s.dashActiveMs > 0) {
     s.dashActiveMs -= dtMs;
     body.vx = s.dashDirX * PLAYER_TIMING.dashSpeed;
@@ -141,8 +159,9 @@ export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dt
   } else if (s.attackLungeMs <= 0) {
     // Mientras dura el impulso del golpe, manda la velocidad del golpe
     const len = Math.hypot(cmd.moveX, cmd.moveY);
+    pushed = true;
     if (len > 0) {
-      const speed = opts.moveSpeed * move.speedFactor;
+      const speed = opts.moveSpeed * move.speedFactor * bossSlowAt(world, body.x, body.y, body.r);
       body.vx = (cmd.moveX / len) * speed;
       body.vy = (cmd.moveY / len) * speed;
       s.facingAngle = Math.atan2(body.vy, body.vx);
@@ -152,17 +171,21 @@ export function stepPlayer(world: SimWorld, p: SimPlayer, cmd: PlayerCommand, dt
     }
   }
   p.moving = body.vx * body.vx + body.vy * body.vy > 1;
+  if (pushed) addBossPush(world, body.x, body.y, body.r, body);
 
   geo.bounds = world.playerBounds;
   const extra = world.room.playerSolids;
+  // v0.27.3: los muros del Inca chocan como las rocas de la sala
+  const walls = world.boss ? solidWalls(world.boss) : [];
   if (move.mode === 'aire') {
     geo.solids = [];
-  } else if (extra.length === 0) {
+  } else if (extra.length === 0 && walls.length === 0) {
     geo.solids = world.room.solids;
   } else {
     solidsScratch.length = 0;
     for (const r of world.room.solids) solidsScratch.push(r);
     for (const r of extra) solidsScratch.push(r);
+    for (const r of walls) solidsScratch.push(r);
     geo.solids = solidsScratch;
   }
   moveBody(body, dtMs, geo);

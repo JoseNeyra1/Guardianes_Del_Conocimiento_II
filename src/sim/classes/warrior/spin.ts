@@ -2,7 +2,7 @@ import { BALANCE } from '../../../data/balanceConfig';
 import { SKILL_BY_ID } from '../../../data/skillCatalog';
 import { trySpendMana } from '../../../rules/mana';
 import { computeSkillStats } from '../../../rules/skills';
-import { bossAlive, damageBoss } from '../../boss/bossSim';
+import { bossAlive, bossAreaHit, damageBoss } from '../../boss/bossSim';
 import { damageEnemy } from '../../enemySim';
 import { setPlayerVelocity } from '../../player/playerSim';
 import { emitFx } from '../types';
@@ -73,6 +73,7 @@ function strike(kit: WarriorKitSim): void {
     dealt += before - Math.max(0, e.hp);
     emitFx(ctx, { k: 'sparks', x: e.body.x, y: e.body.y, color: fx.sweet ? 0xfacc15 : 0xa8a29e, n: fx.sweet ? 10 : 6 });
   }
+  bossAreaHit(world, x, y, radius);
   const b = ctx.boss() ? bossAlive(world) : null;
   if (b) {
     const dist = Math.hypot(b.body.x - x, b.body.y - y);
